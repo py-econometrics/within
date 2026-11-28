@@ -1,0 +1,31 @@
+Q2 250k origin=zero near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_250k OL it= [3000] cons=0.01 solve=3.68 setup=59MB end=149MB coarse= declined cert= None 01da9a7d116cc7bd 
+Q2 250k origin=zero near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_250k OL it= [380] cons=0.01 solve=0.64 setup=60MB end=147MB coarse= declined cert= [True] 77eb88a12da6dcc4 
+Q2 250k origin=zero independent [PROBE_BASIS=raw] akm_sorting1e4_independent_250k OL it= [2766] cons=0.01 solve=3.40 setup=60MB end=171MB coarse= declined cert= [False] 7e3b89ea4e815d0e 
+Q2 250k origin=zero independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_250k OL it= [53] cons=0.01 solve=0.15 setup=60MB end=172MB coarse= declined cert= [True] 51abd3d900b206fe 
+Q2 250k origin=mean near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_250k OL it= [3000] cons=0.01 solve=3.79 setup=61MB end=154MB coarse= declined cert= None 6a972238905e6a7a 
+Q2 250k origin=mean near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_250k OL it= [190] cons=0.01 solve=0.36 setup=58MB end=158MB coarse= declined cert= [True] cd04278b54c3bafb 
+Q2 250k origin=mean independent [PROBE_BASIS=raw] akm_sorting1e4_independent_250k OL it= [2804] cons=0.01 solve=3.40 setup=60MB end=167MB coarse= declined cert= [True] 9e40b6a1f6a82193 
+Q2 250k origin=mean independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_250k OL it= [53] cons=0.01 solve=0.15 setup=59MB end=178MB coarse= declined cert= [True] 77b067d307ee1005 
+Q2 250k origin=-2000 near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_250k OL it= [3000] cons=0.01 solve=3.11 setup=61MB end=137MB coarse= declined cert= None 3c6c57eb4c7547d5 
+Q2 250k origin=-2000 near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_250k OL it= [3000] cons=0.01 solve=3.62 setup=59MB end=146MB coarse= declined cert= [False] 93158719f4c57b2e
+Q2 250k origin=-2000 independent [PROBE_BASIS=raw] akm_sorting1e4_independent_250k OL it= [3000] cons=0.01 solve=3.99 setup=58MB end=136MB coarse= declined cert= None 68622a50234b5eca 
+Q2 250k origin=-2000 independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_250k OL it= [67] cons=0.01 solve=0.30 setup=60MB end=141MB coarse= declined cert= [True] 21e6db7d5ba84548 
+Q3 250k [] akm_sorting1e4_near_shared_year_250k OL it= [298] cons=0.01 solve=0.63 setup=59MB end=168MB coarse= declined cert= [True] a3310abafcb83b4e 
+Q3 250k [PROBE_SPACE=agg PROBE_SA_THETA=0.01] akm_sorting1e4_near_shared_year_250k OL it= [87] cons=0.01 solve=0.36 setup=59MB end=206MB coarse= built cert= [True] b2b96f55b81e596b 
+Q3 250k [PROBE_BASIS=raw PROBE_SAME_PAIRS=1 PROBE_SPACE=agg PROBE_SA_THETA=0.01] akm_sorting1e4_near_shared_year_250k OL it= [127] cons=0.01 solve=0.45 setup=60MB end=191MB coarse= built cert= [True] 6befe4bce1e384bf 
+Q2 1000k origin=zero near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_1000k OL it= [3000] cons=0.03 solve=18.20 setup=160MB end=522MB coarse= declined cert= None 53ac2aa2d1748e7c
+Q2 1000k origin=zero near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_1000k OL it= [406] cons=0.03 solve=3.12 setup=161MB end=558MB coarse= declined cert= [True] 5a6eafbaff0bf6be
+Q2 1000k origin=zero independent [PROBE_BASIS=raw] akm_sorting1e4_independent_1000k OL it= [3000] cons=0.03 solve=19.21 setup=164MB end=661MB coarse= declined cert= None 54f27d3f2e4dc833 
+Q2 1000k origin=zero independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_1000k OL it= [46] cons=0.03 solve=0.79 setup=164MB end=671MB coarse= declined cert= [True] d3d41332a6a07334 
+Q2 1000k origin=mean near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_1000k OL it= [3000] cons=0.03 solve=18.34 setup=161MB end=611MB coarse= declined cert= None cb8b57e3c1ea62e1
+Q2 1000k origin=mean near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_1000k OL it= [233] cons=0.02 solve=1.96 setup=159MB end=659MB coarse= declined cert= [True] d47acb39c981bddc
+Q2 1000k origin=mean independent [PROBE_BASIS=raw] akm_sorting1e4_independent_1000k OL it= [3000] cons=0.03 solve=32.42 setup=164MB end=683MB coarse= declined cert= None a680f6bc2aa88c42 
+Q2 1000k origin=mean independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_1000k OL it= [46] cons=0.04 solve=0.97 setup=158MB end=681MB coarse= declined cert= [True] a62fab3687b69b14 
+Q2 1000k origin=-2000 near_shared_year [PROBE_BASIS=raw] akm_sorting1e4_near_shared_year_1000k OL it= [3000] cons=0.04 solve=21.87 setup=160MB end=485MB coarse= declined cert= None 16432a6e42f2f32b
+Q2 1000k origin=-2000 near_shared_year [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_near_shared_year_1000k OL it= [3000] cons=0.03 solve=21.47 setup=159MB end=534MB coarse= declined cert= [False] a99a1072dee23
+Q2 1000k origin=-2000 independent [PROBE_BASIS=raw] akm_sorting1e4_independent_1000k OL it= [3000] cons=0.08 solve=41.86 setup=165MB end=508MB coarse= declined cert= None 7c77745ac099cfcd 
+Q2 1000k origin=-2000 independent [PROBE_BASIS=raw PROBE_SAME_PAIRS=1] akm_sorting1e4_independent_1000k OL it= [53] cons=0.05 solve=1.80 setup=163MB end=545MB coarse= declined cert= [True] b33722c4ab888e4a 
+Q3 1000k [] akm_sorting1e4_near_shared_year_1000k OL it= [463] cons=0.04 solve=4.61 setup=160MB end=718MB coarse= declined cert= [True] b2c46bde26501dde
+Q3 1000k [PROBE_SPACE=agg PROBE_SA_THETA=0.01] akm_sorting1e4_near_shared_year_1000k OL it= [97] cons=0.03 solve=2.04 setup=159MB end=897MB coarse= built cert= [True] 3ad8290a94779915 
+Q3 1000k [PROBE_BASIS=raw PROBE_SAME_PAIRS=1 PROBE_SPACE=agg PROBE_SA_THETA=0.01] akm_sorting1e4_near_shared_year_1000k OL it= [122] cons=0.06 solve=2.20 setup=161MB end=893MB coarse= built cert= [True] 61dc2080148d7893 
+Q23_DONE

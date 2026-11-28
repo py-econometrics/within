@@ -1,0 +1,39 @@
+== sorted
+panel                                      cfg                    n  it      construct s        solve s (min,max)       build_in  setupMB endMB  B/obs(end-loaded) coarse cert shas
+sorting1e4_near_shared_year_10000k         base:OL PROBE_COARSE=c 3 [444]     0.48   81.55 (79.62,84.43)  17.26    1275   7503 [7464,7670]    735 declined True 1/1
+sorting1e4_near_shared_year_10000k         cand:OL PROBE_COARSE=c 3 [232]     0.49   41.88 (41.18,45.56)  16.28    1279   6534 [6381,6611]    633 declined True 1/1
+sorting1e4_near_shared_year_1000k          base:OL PROBE_COARSE=c 5 [463]     0.04    5.79 (4.37,11.27)   0.89     162    727 [720,740]    679 declined True 1/1
+sorting1e4_near_shared_year_1000k          cand:OL PROBE_COARSE=c 5 [233]     0.04    2.66 (2.29,4.97)   0.87     160    655 [631,660]    604 declined True 1/1
+sorting1e4_near_shared_year_250k           base:OL PROBE_COARSE=c 5 [298]     0.01    0.76 (0.66,2.16)   0.16      61    172 [168,178]    534 declined True 1/1
+sorting1e4_near_shared_year_250k           cand:OL PROBE_COARSE=c 5 [190]     0.01    0.50 (0.40,1.14)   0.13      59    163 [162,168]    500 declined True 1/1
+sorting1e4_near_shared_year_4000k          base:OL PROBE_COARSE=c 3 [665]     0.18   34.69 (29.39,54.08)   5.21     502   3029 [3026,3042]    745 declined True 1/1
+sorting1e4_near_shared_year_4000k          cand:OL PROBE_COARSE=c 3 [227]     0.18   13.40 (11.72,15.73)   5.15     505   2581 [2572,2597]    628 declined True 1/1
+== promise
+panel                                      cfg                    n  it      construct s        solve s (min,max)       build_in  setupMB endMB  B/obs(end-loaded) coarse cert shas
+mobility0.001_near_shared_year_10000k      base:OL PROBE_COARSE=c 3 [50]      0.28    2.94 (2.92,5.64)   1.30    1105   2063 [2044,2101]    165 built True 1/1
+mobility0.001_near_shared_year_10000k      cand:OL PROBE_COARSE=c 3 [46]      0.29    3.20 (3.04,4.32)   1.52    1110   2468 [2411,2515]    207 built True 1/1
+mobility0.001_near_shared_year_1000k       base:OL PROBE_COARSE=c 5 [53]      0.03    0.37 (0.32,0.51)   0.12     147    271 [263,272]    200 built True 1/1
+mobility0.001_near_shared_year_1000k       cand:OL PROBE_COARSE=c 5 [40]      0.03    0.33 (0.29,0.51)   0.14     146    298 [296,308]    229 built True 1/1
+mobility0.001_near_shared_year_250k        base:OL PROBE_COARSE=c 5 [35]      0.01    0.09 (0.08,0.11)   0.03      55     96 [96,100]    219 built True 1/1
+mobility0.001_near_shared_year_250k        cand:OL PROBE_COARSE=c 5 [34]      0.01    0.10 (0.09,0.11)   0.04      55    109 [106,110]    269 built True 1/1
+mobility0.001_near_shared_year_4000k       base:OL PROBE_COARSE=c 3 [48]      0.10    1.06 (1.04,1.71)   0.46     436    885 [873,888]    183 built True 1/1
+mobility0.001_near_shared_year_4000k       cand:OL PROBE_COARSE=c 3 [44]      0.11    1.17 (1.11,1.94)   0.58     439   1003 [996,1034]    214 built True 1/1
+mobility1.0_near_shared_year_1000k         base:OL PROBE_COARSE=c 5 [27]      0.04    0.80 (0.68,0.96)   0.67     163    869 [859,871]    827 None True 1/1
+mobility1.0_near_shared_year_1000k         cand:OL PROBE_COARSE=c 5 [27]      0.04    0.64 (0.57,0.76)   0.51     166    808 [797,820]    763 None True 1/1
+sorting1e4_independent_1000k               base:OL PROBE_COARSE=c 5 [43]      0.03    0.78 (0.72,1.21)   0.49     161    654 [650,662]    602 declined True 1/1
+sorting1e4_independent_1000k               cand:OL PROBE_COARSE=c 5 [46]      0.03    0.84 (0.74,1.02)   0.53     165    699 [678,716]    649 declined True 1/1
+sorting1e4_independent_250k                base:OL PROBE_COARSE=c 5 [49]      0.01    0.17 (0.16,0.26)   0.09      60    165 [163,173]    513 declined True 1/1
+sorting1e4_independent_250k                cand:OL PROBE_COARSE=c 5 [53]      0.01    0.20 (0.17,0.38)   0.09      60    182 [177,183]    577 declined True 1/1
+sorting1e4_intercepts_1000k                base:OL PROBE_COARSE=c 5 [28]      0.01    0.37 (0.30,0.53)   0.25      81    223 [221,224]    174 None True 1/1
+sorting1e4_intercepts_1000k                cand:OL PROBE_COARSE=c 5 [28]      0.01    0.39 (0.32,0.49)   0.27      81    223 [220,224]    174 None True 1/1
+== agg
+panel                                      cfg                    n  it      construct s        solve s (min,max)       build_in  setupMB endMB  B/obs(end-loaded) coarse cert shas
+sorting1e4_near_shared_year_1000k          base:OL PROBE_COARSE=c 5 [463]     0.04    4.65 (4.14,5.57)   0.80     161    721 [705,727]    672 declined True 1/1
+sorting1e4_near_shared_year_1000k          cand:OL PROBE_COARSE=c 5 [84]      0.04    2.31 (2.19,2.39)   1.42     163    922 [905,928]    883 built True 1/1
+sorting1e4_near_shared_year_1000k          cand:OL PROBE_COARSE=c 5 [97]      0.04    2.50 (2.38,2.99)   1.32     161    915 [894,927]    875 built True 1/1
+sorting1e4_near_shared_year_250k           base:OL PROBE_COARSE=c 5 [298]     0.01    0.74 (0.54,1.02)   0.13      61    171 [168,176]    533 declined True 1/1
+sorting1e4_near_shared_year_250k           cand:OL PROBE_COARSE=c 5 [70]      0.01    0.36 (0.32,0.42)   0.19      61    205 [200,214]    674 built True 1/1
+sorting1e4_near_shared_year_250k           cand:OL PROBE_COARSE=c 5 [87]      0.01    0.40 (0.34,0.53)   0.19      61    198 [196,200]    643 built True 1/1
+sorting1e4_near_shared_year_4000k          base:OL PROBE_COARSE=c 3 [665]     0.20   32.92 (30.49,37.44)   5.29     503   3032 [3030,3035]    746 declined True 1/1
+sorting1e4_near_shared_year_4000k          cand:OL PROBE_COARSE=c 3 [86]      0.22   12.04 (11.43,15.85)   8.03     510   5986 [5914,5991]   1520 built True 1/1
+sorting1e4_near_shared_year_4000k          cand:OL PROBE_COARSE=c 3 [97]      0.15   14.65 (12.24,18.99)   8.82     505   5970 [5962,5977]   1516 built True 1/1

@@ -1,0 +1,72 @@
+20:54:37 run 1/72 r0 akm_sorting1e4_independent_250k base:OL|PROBE_COARSE=climb 0.3s it=[49] eta=0min
+20:54:37 run 2/72 r0 akm_sorting1e4_independent_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.3s it=[53] eta=0min
+20:54:38 run 3/72 r0 akm_sorting1e4_independent_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 1.2s it=[46] eta=1min
+20:54:40 run 4/72 r0 akm_sorting1e4_independent_1000k base:OL|PROBE_COARSE=climb 1.4s it=[43] eta=1min
+20:54:40 run 5/72 r0 akm_sorting1e4_intercepts_1000k base:OL|PROBE_COARSE=climb 0.7s it=[28] eta=1min
+20:54:41 run 6/72 r0 akm_sorting1e4_intercepts_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.6s it=[28] eta=1min
+20:54:42 run 7/72 r0 akm_mobility1.0_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.9s it=[27] eta=1min
+20:54:43 run 8/72 r0 akm_mobility1.0_near_shared_year_1000k base:OL|PROBE_COARSE=climb 1.1s it=[27] eta=1min
+20:54:43 run 9/72 r0 akm_mobility0.001_near_shared_year_250k base:OL|PROBE_COARSE=climb 0.2s it=[35] eta=1min
+20:54:43 run 10/72 r0 akm_mobility0.001_near_shared_year_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.3s it=[34] eta=1min
+20:54:44 run 11/72 r0 akm_mobility0.001_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.7s it=[40] eta=1min
+20:54:45 run 12/72 r0 akm_mobility0.001_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.7s it=[53] eta=1min
+20:54:47 run 13/72 r0 akm_mobility0.001_near_shared_year_4000k base:OL|PROBE_COARSE=climb 2.1s it=[48] eta=1min
+20:54:49 run 14/72 r0 akm_mobility0.001_near_shared_year_4000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 2.3s it=[44] eta=1min
+20:54:54 run 15/72 r0 akm_mobility0.001_near_shared_year_10000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 5.0s it=[46] eta=1min
+20:55:01 run 16/72 r0 akm_mobility0.001_near_shared_year_10000k base:OL|PROBE_COARSE=climb 6.4s it=[50] eta=1min
+20:55:01 run 17/72 r1 akm_sorting1e4_independent_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.6s it=[53] eta=1min
+20:55:02 run 18/72 r1 akm_sorting1e4_independent_250k base:OL|PROBE_COARSE=climb 0.4s it=[49] eta=1min
+20:55:02 run 19/72 r1 akm_sorting1e4_independent_1000k base:OL|PROBE_COARSE=climb 0.9s it=[43] eta=1min
+20:55:03 run 20/72 r1 akm_sorting1e4_independent_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.9s it=[46] eta=1min
+20:55:04 run 21/72 r1 akm_sorting1e4_intercepts_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.4s it=[28] eta=1min
+20:55:04 run 22/72 r1 akm_sorting1e4_intercepts_1000k base:OL|PROBE_COARSE=climb 0.4s it=[28] eta=1min
+20:55:05 run 23/72 r1 akm_mobility1.0_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.8s it=[27] eta=1min
+20:55:06 run 24/72 r1 akm_mobility1.0_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.7s it=[27] eta=1min
+20:55:06 run 25/72 r1 akm_mobility0.001_near_shared_year_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.2s it=[34] eta=1min
+20:55:06 run 26/72 r1 akm_mobility0.001_near_shared_year_250k base:OL|PROBE_COARSE=climb 0.2s it=[35] eta=1min
+20:55:07 run 27/72 r1 akm_mobility0.001_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.5s it=[53] eta=1min
+20:55:07 run 28/72 r1 akm_mobility0.001_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.5s it=[40] eta=1min
+20:55:09 run 29/72 r1 akm_mobility0.001_near_shared_year_4000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 1.4s it=[44] eta=1min
+20:55:10 run 30/72 r1 akm_mobility0.001_near_shared_year_4000k base:OL|PROBE_COARSE=climb 1.3s it=[48] eta=1min
+20:55:13 run 31/72 r1 akm_mobility0.001_near_shared_year_10000k base:OL|PROBE_COARSE=climb 3.4s it=[50] eta=1min
+20:55:17 run 32/72 r1 akm_mobility0.001_near_shared_year_10000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 3.6s it=[46] eta=1min
+20:55:17 run 33/72 r2 akm_sorting1e4_independent_250k base:OL|PROBE_COARSE=climb 0.3s it=[49] eta=1min
+20:55:17 run 34/72 r2 akm_sorting1e4_independent_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.3s it=[53] eta=1min
+20:55:18 run 35/72 r2 akm_sorting1e4_independent_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.9s it=[46] eta=1min
+20:55:19 run 36/72 r2 akm_sorting1e4_independent_1000k base:OL|PROBE_COARSE=climb 0.9s it=[43] eta=1min
+20:55:20 run 37/72 r2 akm_sorting1e4_intercepts_1000k base:OL|PROBE_COARSE=climb 0.4s it=[28] eta=1min
+20:55:20 run 38/72 r2 akm_sorting1e4_intercepts_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.5s it=[28] eta=1min
+20:55:21 run 39/72 r2 akm_mobility1.0_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.7s it=[27] eta=1min
+20:55:22 run 40/72 r2 akm_mobility1.0_near_shared_year_1000k base:OL|PROBE_COARSE=climb 1.0s it=[27] eta=1min
+20:55:22 run 41/72 r2 akm_mobility0.001_near_shared_year_250k base:OL|PROBE_COARSE=climb 0.2s it=[35] eta=1min
+20:55:22 run 42/72 r2 akm_mobility0.001_near_shared_year_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.2s it=[34] eta=1min
+20:55:22 run 43/72 r2 akm_mobility0.001_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.4s it=[40] eta=1min
+20:55:23 run 44/72 r2 akm_mobility0.001_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.4s it=[53] eta=0min
+20:55:24 run 45/72 r2 akm_mobility0.001_near_shared_year_4000k base:OL|PROBE_COARSE=climb 1.3s it=[48] eta=0min
+20:55:26 run 46/72 r2 akm_mobility0.001_near_shared_year_4000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 1.4s it=[44] eta=0min
+20:55:29 run 47/72 r2 akm_mobility0.001_near_shared_year_10000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 3.7s it=[46] eta=0min
+20:55:33 run 48/72 r2 akm_mobility0.001_near_shared_year_10000k base:OL|PROBE_COARSE=climb 3.4s it=[50] eta=0min
+20:55:33 run 49/72 r3 akm_sorting1e4_independent_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.3s it=[53] eta=0min
+20:55:33 run 50/72 r3 akm_sorting1e4_independent_250k base:OL|PROBE_COARSE=climb 0.3s it=[49] eta=0min
+20:55:34 run 51/72 r3 akm_sorting1e4_independent_1000k base:OL|PROBE_COARSE=climb 0.9s it=[43] eta=0min
+20:55:35 run 52/72 r3 akm_sorting1e4_independent_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 1.1s it=[46] eta=0min
+20:55:36 run 53/72 r3 akm_sorting1e4_intercepts_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.5s it=[28] eta=0min
+20:55:37 run 54/72 r3 akm_sorting1e4_intercepts_1000k base:OL|PROBE_COARSE=climb 0.6s it=[28] eta=0min
+20:55:37 run 55/72 r3 akm_mobility1.0_near_shared_year_1000k base:OL|PROBE_COARSE=climb 1.0s it=[27] eta=0min
+20:55:38 run 56/72 r3 akm_mobility1.0_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.8s it=[27] eta=0min
+20:55:38 run 57/72 r3 akm_mobility0.001_near_shared_year_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.2s it=[34] eta=0min
+20:55:39 run 58/72 r3 akm_mobility0.001_near_shared_year_250k base:OL|PROBE_COARSE=climb 0.2s it=[35] eta=0min
+20:55:39 run 59/72 r3 akm_mobility0.001_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.5s it=[53] eta=0min
+20:55:40 run 60/72 r3 akm_mobility0.001_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.4s it=[40] eta=0min
+20:55:40 run 61/72 r4 akm_sorting1e4_independent_250k base:OL|PROBE_COARSE=climb 0.3s it=[49] eta=0min
+20:55:40 run 62/72 r4 akm_sorting1e4_independent_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.3s it=[53] eta=0min
+20:55:41 run 63/72 r4 akm_sorting1e4_independent_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 1.0s it=[46] eta=0min
+20:55:42 run 64/72 r4 akm_sorting1e4_independent_1000k base:OL|PROBE_COARSE=climb 0.9s it=[43] eta=0min
+20:55:42 run 65/72 r4 akm_sorting1e4_intercepts_1000k base:OL|PROBE_COARSE=climb 0.5s it=[28] eta=0min
+20:55:43 run 66/72 r4 akm_sorting1e4_intercepts_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.5s it=[28] eta=0min
+20:55:44 run 67/72 r4 akm_mobility1.0_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.8s it=[27] eta=0min
+20:55:45 run 68/72 r4 akm_mobility1.0_near_shared_year_1000k base:OL|PROBE_COARSE=climb 1.0s it=[27] eta=0min
+20:55:45 run 69/72 r4 akm_mobility0.001_near_shared_year_250k base:OL|PROBE_COARSE=climb 0.2s it=[35] eta=0min
+20:55:45 run 70/72 r4 akm_mobility0.001_near_shared_year_250k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.2s it=[34] eta=0min
+20:55:46 run 71/72 r4 akm_mobility0.001_near_shared_year_1000k cand:OL|PROBE_COARSE=climb PROBE_BASIS=raw PROBE_ORIGIN=mean PROBE_SAME_PAIRS=1 0.5s it=[40] eta=0min
+20:55:46 run 72/72 r4 akm_mobility0.001_near_shared_year_1000k base:OL|PROBE_COARSE=climb 0.5s it=[53] eta=0min
