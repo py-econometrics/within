@@ -7,7 +7,7 @@ use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{ApproxInverse, Config, ScalingPolicy};
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
-use crate::design::{Channel, ChannelPair};
+use crate::design::{Channel, ChannelPair, Column};
 
 /// What the preconditioners read of `S`: `diag(S)`, and local operators on its channel pairs,
 /// each formed from a pair block of `G = D̃ᵀ W D̃`.
@@ -103,7 +103,17 @@ impl<'p> Gramian<'p> {
     /// channel with each of `e`'s. Same-term channels are orthogonal, so their block is 0.
     #[allow(dead_code)] // PROTOTYPE(#614): the build reads `pair_blocks_in`
     pub(crate) fn pair_blocks(&self) -> Vec<PairBlock<'p>> {
-        self.pair_blocks_in(None, false)
+        self.pair_blocks_in(None, false, &|_| true)
+    }
+
+    /// PROTOTYPE(#614): whether `pair`'s block reads a raw loading: a slope channel of a term
+    /// `raw_terms` marks.
+    pub(crate) fn reads_raw(&self, pair: &ChannelPair, raw_terms: &[bool]) -> bool {
+        let terms = self.design.layout().terms();
+        let slope = |ch: &Channel| {
+            raw_terms[ch.term] && matches!(terms[ch.term].column(ch.column), Column::Slope(_))
+        };
+        slope(&pair.rows) || slope(&pair.cols)
     }
 
     /// PROTOTYPE(#614): the pair blocks with `raw`'s loadings in place of the orthogonal ones,
@@ -112,6 +122,7 @@ impl<'p> Gramian<'p> {
         &self,
         raw: Option<&'r RawSlopes>,
         same: bool,
+        keep: &dyn Fn(&ChannelPair) -> bool,
     ) -> Vec<PairBlock<'r>>
     where
         'p: 'r,
@@ -127,6 +138,9 @@ impl<'p> Gramian<'p> {
                         rows: *rows,
                         cols: *cols,
                     };
+                    if !keep(&pair) {
+                        continue;
+                    }
                     let (rows, cols) = (at_rows.clone(), at_cols.clone());
                     blocks.push(self.block(pair, BlockShape::Kept { rows, cols }, raw));
                 }
@@ -141,6 +155,9 @@ impl<'p> Gramian<'p> {
                     let (rows, cols) = (*channel, e);
                     (ChannelPair { rows, cols }, Side::Left)
                 };
+                if !keep(&pair) {
+                    continue;
+                }
                 let kept = at.clone();
                 blocks.push(self.block(pair, BlockShape::Complement { kept, side }, raw));
             }
@@ -164,7 +181,9 @@ impl<'p> Gramian<'p> {
         for t in 0..layout.n_terms() {
             let term = split.term(t);
             let tl = term.layout();
-            if !(tl.intercept() && tl.n_slopes() == 1) {
+            let orthogonal_eliminated =
+                t == split.eliminated() && std::env::var("PROBE_RAW_ELIM").as_deref() == Ok("0");
+            if !(tl.intercept() && tl.n_slopes() == 1) || orthogonal_eliminated {
                 loadings.push(None);
                 continue;
             }
@@ -211,10 +230,21 @@ impl<'p> Gramian<'p> {
                 };
                 let icept = at(tl.intercept_column().expect("an intercept"));
                 let gf = fs.iter().map(|&(f, s)| (f, f * c - s)).collect();
+                // `G`'s diagonal on the term's intercept and orthogonal slope, per level.
+                let mut g = vec![(0.0, 0.0); tl.n_levels()];
+                let sqrt_w = split.weights.sqrt();
+                for (i, &l) in levels.iter().enumerate() {
+                    let w = sqrt_w.map_or(1.0, |s| s[i] * s[i]);
+                    let e = &mut g[l as usize];
+                    e.0 += w;
+                    e.1 += w * u[i] * u[i];
+                }
+                let inv = |v: f64| if v > 0.0 { 1.0 / v } else { 0.0 };
                 maps.push(RawMap {
                     intercept: icept,
                     slope: at(slope),
                     levels: gf,
+                    pair_diagonal: g.into_iter().map(|(a, b)| (inv(a), inv(b))).collect(),
                 });
             }
         }
@@ -278,6 +308,17 @@ pub(crate) struct RawMap {
     pub(crate) slope: usize,
     /// Per level `(f, g)`.
     pub(crate) levels: Vec<(f64, f64)>,
+    /// Per level the inverse of `G`'s diagonal on (intercept, orthogonal slope): the same-effect
+    /// pair's block `M⁻¹ G_raw⁻¹ M⁻ᵀ = G_orth⁻¹`, diagonal because the orthogonal slope is
+    /// orthogonal to the intercept within the level.
+    pub(crate) pair_diagonal: Vec<(f64, f64)>,
+}
+
+impl RawSlopes {
+    /// Which terms carry a raw loading.
+    pub(crate) fn raw_terms(&self) -> Vec<bool> {
+        self.loadings.iter().map(Option::is_some).collect()
+    }
 }
 
 impl RawMap {
@@ -288,6 +329,15 @@ impl RawMap {
                 let (a, b) = (self.intercept + l, self.slope + l);
                 r[b] = (r[b] - g * r[a]) / f;
             }
+        }
+    }
+
+    /// `y += G_orth⁻¹ x` on the term's intercept and slope: the same-effect pair's subdomain.
+    pub(crate) fn add_pair(&self, x: &[f64], y: &mut [f64]) {
+        for (l, &(di, ds)) in self.pair_diagonal.iter().enumerate() {
+            let (a, b) = (self.intercept + l, self.slope + l);
+            y[a] += di * x[a];
+            y[b] += ds * x[b];
         }
     }
 

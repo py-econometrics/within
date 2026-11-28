@@ -24,6 +24,9 @@ pub(super) struct FeSchwarz {
     /// PROTOTYPE(#614): built in the raw slope basis, applied as `M⁻¹ B M⁻ᵀ`; never persisted.
     #[serde(skip)]
     raw: Option<std::sync::Arc<Vec<RawMap>>>,
+    /// PROTOTYPE(#614): the same-effect pairs as `G_orth⁻¹`'s diagonal (`PROBE_SAME_PAIRS=diag`).
+    #[serde(skip)]
+    pair_diagonal: bool,
 }
 
 impl std::fmt::Debug for FeSchwarz {
@@ -68,6 +71,9 @@ impl Operator for FeSchwarz {
         maps.iter().for_each(|m| m.inverse_adjoint(&mut t));
         self.inner.apply_with(&t, y, stack)?;
         maps.iter().for_each(|m| m.inverse(y));
+        if self.pair_diagonal {
+            maps.iter().for_each(|m| m.add_pair(x, y));
+        }
         Ok(())
     }
 
@@ -87,18 +93,50 @@ pub(super) fn build(
     config: &LocalSolverConfig,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
     let raw = (std::env::var("PROBE_BASIS").as_deref() == Ok("raw")).then(|| gramian.raw_slopes());
-    let same = std::env::var_os("PROBE_SAME_PAIRS").is_some();
-    let (domains, warnings) = build_local_domains(gramian, config, raw.as_ref(), same)?;
+    let pairs = std::env::var("PROBE_SAME_PAIRS").unwrap_or_default();
+    let (same, pair_diagonal) = match pairs.as_str() {
+        "" => (false, false),
+        "diag" => (false, raw.is_some()),
+        _ => (true, false),
+    };
+    let grouped = raw.is_some() && std::env::var("PROBE_RAW_GROUPED").as_deref() != Ok("0");
+    let (domains, warnings, maps) = if grouped {
+        // The blocks that read a raw loading first, then the loadings dropped, then the rest.
+        let raw = raw.expect("raw");
+        let raw_terms = raw.raw_terms();
+        let reads = |p: &crate::design::ChannelPair| gramian.reads_raw(p, &raw_terms);
+        let (mut domains, mut warnings) =
+            build_local_domains(gramian, config, Some(&raw), same, &reads)?;
+        let maps = raw.maps;
+        let rest = |p: &crate::design::ChannelPair| !gramian.reads_raw(p, &raw_terms);
+        let (more, more_warnings) = build_local_domains(gramian, config, None, same, &rest)?;
+        domains.extend(more);
+        warnings.extend(more_warnings);
+        (domains, warnings, Some(maps))
+    } else {
+        let (domains, warnings) =
+            build_local_domains(gramian, config, raw.as_ref(), same, &|_| true)?;
+        (domains, warnings, raw.map(|r| r.maps))
+    };
     if domains.is_empty() {
         return Ok((None, warnings));
     }
     let mut schwarz = build_additive(domains, gramian.n())?;
-    schwarz.raw = raw.map(|r| std::sync::Arc::new(r.maps));
+    schwarz.raw = maps.map(std::sync::Arc::new);
+    schwarz.pair_diagonal = pair_diagonal;
     Ok((Some(schwarz), warnings))
 }
 
 /// `n_dofs` may exceed the span of subdomain indices; an uncovered column resolves to `0`.
 fn build_additive(domains: Vec<LocalDomain>, n_dofs: usize) -> Result<FeSchwarz, BuildError> {
+    if std::env::var_os("PROBE_COARSE").is_some() {
+        let steps: usize = domains.iter().map(|d| d.solver.inverse.n_steps()).sum();
+        let verts: usize = domains.iter().map(|d| d.solver.inverse.n()).sum();
+        eprintln!(
+            "[probe-schwarz] domains={} vertices={verts} steps={steps}",
+            domains.len()
+        );
+    }
     let entries = domains
         .into_par_iter()
         .map(build_entry)
@@ -106,6 +144,7 @@ fn build_additive(domains: Vec<LocalDomain>, n_dofs: usize) -> Result<FeSchwarz,
     Ok(FeSchwarz {
         inner: SchwarzPreconditioner::with_n_dofs(entries, n_dofs),
         raw: None,
+        pair_diagonal: false,
     })
 }
 
@@ -127,11 +166,12 @@ fn build_local_domains(
     config: &LocalSolverConfig,
     raw: Option<&crate::system::RawSlopes>,
     same: bool,
+    keep: &dyn Fn(&crate::design::ChannelPair) -> bool,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
     let on_failure = config.scaling.on_failure;
     let per_pair: Vec<(Option<LocalDomain>, Vec<BuildWarning>)> = gramian
-        .pair_blocks_in(raw, same)
+        .pair_blocks_in(raw, same, keep)
         .into_par_iter()
         .map(|block| factor_pair(block, approx, scaling, on_failure))
         .collect::<Result<_, BuildError>>()?;
@@ -296,6 +336,7 @@ mod tests {
             &LocalSolverConfig::default(),
             None,
             false,
+            &|_| true,
         )
         .expect("plain domains build");
         // 3 factor pairs; each pair may produce multiple components
@@ -310,6 +351,7 @@ mod tests {
             &LocalSolverConfig::default(),
             None,
             false,
+            &|_| true,
         )
         .expect("plain domains build");
         let n_dofs = design.unknowns().len();
@@ -348,6 +390,7 @@ mod tests {
             &LocalSolverConfig::default(),
             None,
             false,
+            &|_| true,
         )
         .expect("slope domains build");
 
@@ -393,6 +436,7 @@ mod tests {
             &LocalSolverConfig::default(),
             None,
             false,
+            &|_| true,
         )
         .expect("domains");
         let [domain] = &domains[..] else {
@@ -421,6 +465,7 @@ mod tests {
             &LocalSolverConfig::default(),
             None,
             false,
+            &|_| true,
         )
         .expect("plain domains build");
         let mut covered = vec![false; design.unknowns().len()];
