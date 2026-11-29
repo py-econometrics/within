@@ -1,15 +1,38 @@
 //! Shared dense linear-algebra kernels.
 
-/// Neumaier accumulation: `sum + correction` keeps what each rounded add lost.
-#[inline]
-pub(crate) fn add_compensated(sum: &mut f64, correction: &mut f64, value: f64) {
-    let next = *sum + value;
-    if sum.abs() >= value.abs() {
-        *correction += (*sum - next) + value;
-    } else {
-        *correction += (value - next) + *sum;
+pub(crate) fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let s = a + b;
+    let b_virtual = s - a;
+    (s, (a - (s - b_virtual)) + (b - b_virtual))
+}
+
+/// Ogita–Rump–Oishi's Sum2: `hi + lo` is the sum, `lo` what `hi`'s rounded adds lost.
+///
+/// Prop. 4.5 (SISC 26(6), 2005) bounds one cascade of [`Self::add`] steps; its proof holds for the
+/// tree the leaves and [`Self::merge`]s make. The sum plus every TwoSum error is exact (4.2). An
+/// error is at most `u` times its TwoSum's sum (3.2), a float sum of the terms below it, so at
+/// most `u(1 + γₙ₋₁)` times their magnitudes (2.4). A term lies below at most `n − 1` steps, so the
+/// errors total at most `γₙ₋₁ Σ|x|`, (4.4) for a tree; the `lo`s sum them in any order within
+/// `γₙ₋₂` of that (2.4), and (4.12) finishes: `n` terms land within `u|Σx| + γ²ₙ₋₁ Σ|x|`.
+/// approx-chol's `Sum2` makes the same argument for its lanes. Error terms written to `lo`
+/// directly are outside it.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Sum2 {
+    pub(crate) hi: f64,
+    pub(crate) lo: f64,
+}
+
+impl Sum2 {
+    pub(crate) fn add(&mut self, x: f64) {
+        let (hi, err) = two_sum(self.hi, x);
+        self.hi = hi;
+        self.lo += err;
     }
-    *sum = next;
+
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.add(other.hi);
+        self.lo += other.lo;
+    }
 }
 
 pub(crate) fn dot(left: &[f64], right: &[f64]) -> f64 {

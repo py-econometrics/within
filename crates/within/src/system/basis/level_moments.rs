@@ -2,6 +2,7 @@
 
 use super::super::RowWeights;
 use crate::design::TermIncidence;
+use crate::linalg::{two_sum, Sum2};
 
 /// Slope columns one row pass folds into their means.
 const MEANS_PER_PASS: usize = 4;
@@ -54,26 +55,7 @@ impl WeightedRows<'_> {
     }
 }
 
-fn two_sum(a: f64, b: f64) -> (f64, f64) {
-    let s = a + b;
-    let b_virtual = s - a;
-    (s, (a - (s - b_virtual)) + (b - b_virtual))
-}
-
-/// Ogita–Rump–Oishi Dot2 accumulator: `hi` is the plain running sum, `lo` its rounding errors.
-#[derive(Clone, Copy, Default)]
-struct DoubleWord {
-    hi: f64,
-    lo: f64,
-}
-
-impl DoubleWord {
-    fn add(&mut self, x: f64) {
-        let (hi, err) = two_sum(self.hi, x);
-        self.hi = hi;
-        self.lo += err;
-    }
-
+impl Sum2 {
     fn add_product(&mut self, a: f64, b: f64) {
         let p = a * b;
         self.add(p);
@@ -87,12 +69,6 @@ impl DoubleWord {
         // The remainder of a rounded quotient is representable, so this fma is exact.
         let r = (-q).mul_add(d, s) + s_lo - q * d_lo;
         Self { hi: q, lo: r / d }
-    }
-
-    fn plus(self, x: f64) -> LevelMean {
-        let (hi, lo) = two_sum(x, self.hi);
-        let (hi, lo) = two_sum(hi, lo + self.lo);
-        LevelMean { hi, lo }
     }
 }
 
@@ -117,16 +93,16 @@ impl LevelMean {
 /// sums scale with the spread.
 #[derive(Clone, Copy)]
 struct ShiftedMeans<const V: usize> {
-    w_sum: DoubleWord,
+    w_sum: Sum2,
     shift: [f64; V],
-    sum: [DoubleWord; V],
+    sum: [Sum2; V],
 }
 
 impl<const V: usize> ShiftedMeans<V> {
     const EMPTY: Self = Self {
-        w_sum: DoubleWord { hi: 0.0, lo: 0.0 },
+        w_sum: Sum2 { hi: 0.0, lo: 0.0 },
         shift: [0.0; V],
-        sum: [DoubleWord { hi: 0.0, lo: 0.0 }; V],
+        sum: [Sum2 { hi: 0.0, lo: 0.0 }; V],
     };
 
     fn add(&mut self, w: f64, z: [f64; V]) {
@@ -155,14 +131,12 @@ impl<const V: usize> ShiftedMeans<V> {
         for j in 0..V {
             let (d, e) = two_sum(0.5 * other.shift[j], -0.5 * self.shift[j]);
             let sum = &mut self.sum[j];
-            sum.add(other.sum[j].hi);
-            sum.lo += other.sum[j].lo;
+            sum.merge(other.sum[j]);
             sum.add_product(w.hi, d);
             sum.add_product(w.hi, d);
             sum.lo += 2.0 * (w.hi * e + w.lo * d);
         }
-        self.w_sum.add(w.hi);
-        self.w_sum.lo += w.lo;
+        self.w_sum.merge(w);
     }
 
     /// Column `j`'s mean; `0` for a level without weight.
@@ -170,7 +144,10 @@ impl<const V: usize> ShiftedMeans<V> {
         if self.w_sum.hi == 0.0 {
             return LevelMean::default();
         }
-        self.sum[j].quotient(self.w_sum).plus(self.shift[j])
+        let q = self.sum[j].quotient(self.w_sum);
+        let (hi, lo) = two_sum(self.shift[j], q.hi);
+        let (hi, lo) = two_sum(hi, lo + q.lo);
+        LevelMean { hi, lo }
     }
 
     fn overflowed(&self) -> bool {

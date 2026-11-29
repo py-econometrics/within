@@ -3,7 +3,7 @@
 use rayon::prelude::*;
 
 use crate::design::{Incidence, TermIncidence};
-use crate::linalg::add_compensated;
+use crate::linalg::Sum2;
 use crate::BuildError;
 use crate::PAR_THRESHOLD;
 
@@ -123,26 +123,16 @@ impl RowWeights {
                 &|l: &mut f64, r: &f64| *l += r,
                 &mut sums[..],
             ),
-            // Neumaier's steps in each leaf and at each merge make a tree, not the one cascade
-            // Ogita–Rump–Oishi (SISC 26(6), 2005) prove Prop. 4.5 for; the proof holds for the
-            // tree. Each step is error-free (the sum plus every error is exact, 4.2), its error
-            // at most u times its computed sum (3.2), a sum of the terms below it. A term lies
-            // below at most n − 1 steps, so the errors total at most γₙ₋₁ Σ|w| (4.4), and (4.12)
-            // finishes: a level of n rows lands within `u|Σw| + γ²ₙ₋₁ Σ|w|`. approx-chol's `Sum2`
-            // makes the same argument for its lanes.
             Some(_) => {
-                let mut compensated = vec![(0.0, 0.0); sums.len()];
+                let mut compensated = vec![Sum2::default(); sums.len()];
                 term.fold(
-                    (0.0, 0.0),
-                    &|(s, c): &mut (f64, f64), _, row| add_compensated(s, c, self.weight(row)),
-                    &|(s, c): &mut (f64, f64), &(rs, rc): &(f64, f64)| {
-                        add_compensated(s, c, rs);
-                        *c += rc;
-                    },
+                    Sum2::default(),
+                    &|s: &mut Sum2, _, row| s.add(self.weight(row)),
+                    &|l: &mut Sum2, r: &Sum2| l.merge(*r),
                     &mut compensated[..],
                 );
-                for (d, (s, c)) in sums.iter_mut().zip(compensated) {
-                    *d = s + c;
+                for (d, s) in sums.iter_mut().zip(compensated) {
+                    *d = s.hi + s.lo;
                 }
             }
         }
