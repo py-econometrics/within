@@ -1,6 +1,6 @@
 //! A solve returns the same bits at any thread count, run after run (#472).
 
-use inflight::parallel::testing::in_pool;
+use inflight::parallel::testing::{assert_pool_independent, in_pool};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
@@ -50,14 +50,13 @@ fn panel() -> Panel {
 }
 
 /// Everything a caller reads off a batch solve, floats as bits.
-#[derive(PartialEq)]
+#[derive(PartialEq, Eq)]
 struct Fingerprint {
     x: Vec<u64>,
     demeaned: Vec<u64>,
     residual: Vec<u64>,
     iterations: Vec<usize>,
     converged: Vec<bool>,
-    escalated: bool,
 }
 
 impl Panel {
@@ -91,7 +90,6 @@ impl Panel {
             residual: bits(&r.residual),
             iterations: r.iterations,
             converged: r.converged,
-            escalated: solver.has_escalated(),
         }
     }
 }
@@ -116,22 +114,17 @@ fn a_solve_returns_the_same_bits_at_any_thread_count(
     #[case] weighted: bool,
 ) {
     let adaptive = matches!(precond, PreconditionerConfig::Adaptive { .. });
+    assert_pool_independent(|| panel.fingerprint(&panel.solver(&precond, weighted)));
+    // A solver built at 1 thread is solved again in every pool, but Adaptive's: its second solve
+    // starts from the Schwarz its first one built (#370).
     let solver = in_pool(1, || panel.solver(&precond, weighted));
-    let reference = in_pool(1, || panel.fingerprint(&solver));
+    match adaptive {
+        true => drop(in_pool(1, || panel.fingerprint(&solver))),
+        false => assert_pool_independent(|| panel.fingerprint(&solver)),
+    }
     assert_eq!(
-        reference.escalated, adaptive,
+        solver.has_escalated(),
+        adaptive,
         "only the weighted ladder reaches its Schwarz build"
     );
-    // Not `assert_eq!`: a printed solution vector would bury the thread count.
-    for threads in [2, 3, 8] {
-        let fresh = in_pool(threads, || {
-            panel.fingerprint(&panel.solver(&precond, weighted))
-        });
-        assert!(fresh == reference, "{threads} threads");
-    }
-    // Adaptive's second solve starts from the Schwarz its first one built (#370).
-    if !adaptive {
-        let again = in_pool(8, || panel.fingerprint(&solver));
-        assert!(again == reference, "built at 1 thread, solved again at 8");
-    }
 }
