@@ -160,12 +160,19 @@ fn build_extra(
     };
     let raw_terms = raw.raw_terms();
     let slopes = |p: &crate::design::ChannelPair| gramian.slope_pair(p, &raw_terms);
-    let (mut extra, mut warnings) =
-        build_local_domains(gramian, config, Some(&raw), false, &slopes)?;
-    // The raw columns go before main's blocks are factored; only the per-level maps stay.
+    // Every block in one parallel batch: main's, then the extra ones over the raw columns.
     let n = gramian.n();
+    // `PROBE_EXTRA_SWAP=1`: the raw slope-pair blocks replace main's orthogonal ones.
+    let swap = std::env::var("PROBE_EXTRA_SWAP").as_deref() == Ok("1");
+    let main_blocks = gramian.pair_blocks_in(None, false, &|p| !(swap && slopes(p)));
+    let n_main = main_blocks.len();
+    let mut blocks = main_blocks;
+    blocks.extend(gramian.pair_blocks_in(Some(&raw), false, &slopes));
+    let (mut domains, mut warnings, n_main_domains) =
+        factor_blocks(gramian, config, blocks, n_main)?;
     let restrictions = raw.place(n);
     drop(raw);
+    let mut extra = domains.split_off(n_main_domains);
     for d in &mut extra {
         let moved: Vec<u32> = (d.core.global_indices().iter())
             .map(|&i| {
@@ -181,14 +188,13 @@ fn build_extra(
         .map(RawRestriction::end)
         .max()
         .unwrap_or(n);
-    let (mut domains, more) = build_local_domains(gramian, config, None, false, &|_| true)?;
-    warnings.extend(more);
-    if domains.is_empty() {
+    warnings.extend(Vec::new());
+    if domains.is_empty() && extra.is_empty() {
         return Ok((None, warnings));
     }
     let has_extra = !extra.is_empty();
     domains.extend(extra);
-    let mut schwarz = build_additive(domains, n_ext)?;
+    let mut schwarz = build_additive(domains, if has_extra { n_ext } else { n })?;
     if has_extra {
         schwarz.extra = Some(std::sync::Arc::new((n, restrictions)));
     }
@@ -227,6 +233,34 @@ fn build_entry(domain: LocalDomain) -> Result<SubdomainEntry<BlockSolver>, Build
 struct LocalDomain {
     core: SubdomainCore,
     solver: BlockSolver,
+}
+
+/// PROTOTYPE(#614): `blocks` factored in one parallel batch; the domains of the first `n_main`
+/// blocks come first, and their count is returned.
+fn factor_blocks(
+    gramian: Gramian<'_>,
+    config: &LocalSolverConfig,
+    blocks: Vec<PairBlock<'_>>,
+    n_main: usize,
+) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>, usize), BuildError> {
+    let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
+    let on_failure = config.scaling.on_failure;
+    let per_pair: Vec<(Option<LocalDomain>, Vec<BuildWarning>)> = blocks
+        .into_par_iter()
+        .map(|block| factor_pair(block, approx, scaling, on_failure))
+        .collect::<Result<_, BuildError>>()?;
+    let (mut domains, mut warnings, mut n_main_domains) = (Vec::new(), Vec::new(), 0);
+    for (k, (domain, pair_warnings)) in per_pair.into_iter().enumerate() {
+        if k < n_main && domain.is_some() {
+            n_main_domains += 1;
+        }
+        domains.extend(domain);
+        warnings.extend(pair_warnings);
+    }
+    if !gramian.has_slopes() {
+        compute_partition_weights(&mut domains[..n_main_domains], gramian.n());
+    }
+    Ok((domains, warnings, n_main_domains))
 }
 
 /// One subdomain per pair block of `S` with a component to act on.

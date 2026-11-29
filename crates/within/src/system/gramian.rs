@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{ApproxInverse, Config, ScalingPolicy};
+use rayon::prelude::*;
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair, Column};
@@ -311,8 +312,17 @@ impl<'p> Gramian<'p> {
             for j in 0..tl.n_slopes() {
                 let z: &[f64] = &split.raw[t][j];
                 let c = if tl.intercept() {
-                    let (sum, total) =
-                        (0..z.len()).fold((0.0, 0.0), |(s, n), i| (s + w(i) * z[i], n + w(i)));
+                    // Fixed chunks summed in order: the same bits on any thread count.
+                    let parts: Vec<(f64, f64)> = (0..z.len().div_ceil(1 << 14))
+                        .into_par_iter()
+                        .map(|c0| {
+                            ((c0 << 14)..((c0 + 1) << 14).min(z.len()))
+                                .fold((0.0, 0.0), |(s, n), i| (s + w(i) * z[i], n + w(i)))
+                        })
+                        .collect();
+                    let (sum, total) = parts
+                        .iter()
+                        .fold((0.0, 0.0), |(s, n), p| (s + p.0, n + p.1));
                     if total > 0.0 {
                         sum / total
                     } else {
@@ -328,13 +338,30 @@ impl<'p> Gramian<'p> {
                     let u: Vec<&[f64]> = (0..v)
                         .map(|k| term.loading(tl.slope_column(k)).expect("a slope"))
                         .collect();
-                    for (i, &l) in levels.iter().enumerate() {
-                        let (l, wi) = (l as usize, w(i));
-                        zw[l] += wi * z[i];
-                        ww[l] += wi;
-                        for k in 0..v {
-                            gamma[l * v + k] += wi * u[k][i] * z[i];
-                        }
+                    // Levels are contiguous only for the sort term, so accumulate per chunk and add.
+                    // Eight fixed chunks, whatever the thread count, so the sums keep their bits.
+                    let chunk = levels.len().div_ceil(8).max(1);
+                    let parts: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> =
+                        (0..levels.len().div_ceil(chunk))
+                            .into_par_iter()
+                            .map(|c0| {
+                                let (mut zw, mut ww, mut gamma) =
+                                    (vec![0.0; n], vec![0.0; n], vec![0.0; n * v]);
+                                for i in c0 * chunk..((c0 + 1) * chunk).min(levels.len()) {
+                                    let (l, wi) = (levels[i] as usize, w(i));
+                                    zw[l] += wi * z[i];
+                                    ww[l] += wi;
+                                    for k in 0..v {
+                                        gamma[l * v + k] += wi * u[k][i] * z[i];
+                                    }
+                                }
+                                (zw, ww, gamma)
+                            })
+                            .collect();
+                    for (pz, pw, pg) in parts {
+                        zw.iter_mut().zip(pz).for_each(|(a, b)| *a += b);
+                        ww.iter_mut().zip(pw).for_each(|(a, b)| *a += b);
+                        gamma.iter_mut().zip(pg).for_each(|(a, b)| *a += b);
                     }
                     let a = (0..n)
                         .map(|l| match tl.intercept() && ww[l] > 0.0 {
@@ -353,7 +380,8 @@ impl<'p> Gramian<'p> {
                         gamma,
                     });
                 }
-                per_column[tl.slope_column(j)] = Some(z.iter().map(|z| z - c).collect());
+                per_column[tl.slope_column(j)] =
+                    Some(z.par_iter().with_min_len(1 << 14).map(|z| z - c).collect());
             }
             columns.push(per_column);
         }
