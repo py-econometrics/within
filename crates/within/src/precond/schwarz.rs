@@ -14,7 +14,7 @@ use schwarz_precond::{
 use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
-use crate::system::{Gramian, PairBlock, RawMap};
+use crate::system::{Gramian, PairBlock, RawMap, RawRestriction};
 use crate::{BuildError, BuildWarning};
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains.
@@ -27,6 +27,10 @@ pub(super) struct FeSchwarz {
     /// PROTOTYPE(#614): the same-effect pairs as `G_orth⁻¹`'s diagonal (`PROBE_SAME_PAIRS=diag`).
     #[serde(skip)]
     pair_diagonal: bool,
+    /// PROTOTYPE(#614): `PROBE_BASIS=extra`, the subdomains over each pair of different terms'
+    /// raw slope columns, added to `inner`'s map as `M⁻¹ B_e M⁻ᵀ`; never persisted.
+    #[serde(skip)]
+    extra: Option<std::sync::Arc<(SchwarzPreconditioner<BlockSolver>, Vec<RawRestriction>)>>,
 }
 
 impl std::fmt::Debug for FeSchwarz {
@@ -39,9 +43,9 @@ impl std::fmt::Debug for FeSchwarz {
 
 impl FeSchwarz {
     pub(super) fn operator(&self) -> &dyn Operator {
-        match self.raw {
-            None => &self.inner,
-            Some(_) => self,
+        match (&self.raw, &self.extra) {
+            (None, None) => &self.inner,
+            _ => self,
         }
     }
 }
@@ -57,7 +61,10 @@ impl Operator for FeSchwarz {
     }
 
     fn scratch(&self) -> StackReq {
-        self.inner.scratch()
+        match &self.extra {
+            Some(e) => self.inner.scratch().or(e.0.scratch()),
+            None => self.inner.scratch(),
+        }
     }
 
     fn apply_with(
@@ -66,6 +73,16 @@ impl Operator for FeSchwarz {
         y: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
+        if let Some(extra) = &self.extra {
+            let (b, restrictions) = &**extra;
+            self.inner.apply_with(x, y, stack)?;
+            let mut t = vec![0.0; x.len()];
+            restrictions.iter().for_each(|r| r.restrict(x, &mut t));
+            let mut e = vec![0.0; y.len()];
+            b.apply_with(&t, &mut e, stack)?;
+            restrictions.iter().for_each(|r| r.prolong(&e, y));
+            return Ok(());
+        }
         let maps = self.raw.as_deref().expect("a raw-basis map");
         let mut t = x.to_vec();
         maps.iter().for_each(|m| m.inverse_adjoint(&mut t));
@@ -92,6 +109,9 @@ pub(super) fn build(
     gramian: Gramian<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
+    if std::env::var("PROBE_BASIS").as_deref() == Ok("extra") {
+        return build_extra(gramian, config);
+    }
     let raw = (std::env::var("PROBE_BASIS").as_deref() == Ok("raw")).then(|| gramian.raw_slopes());
     let pairs = std::env::var("PROBE_SAME_PAIRS").unwrap_or_default();
     let (same, pair_diagonal) = match pairs.as_str() {
@@ -127,6 +147,30 @@ pub(super) fn build(
     Ok((Some(schwarz), warnings))
 }
 
+/// PROTOTYPE(#614): main's subdomains, plus one over each pair of different terms' raw slope
+/// columns (`z − c`), kept or eliminated; without such a pair, main's map.
+fn build_extra(
+    gramian: Gramian<'_>,
+    config: &LocalSolverConfig,
+) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
+    let raw = gramian.raw_columns();
+    let raw_terms = raw.raw_terms();
+    let slopes = |p: &crate::design::ChannelPair| gramian.slope_pair(p, &raw_terms);
+    let (extra, mut warnings) = build_local_domains(gramian, config, Some(&raw), false, &slopes)?;
+    let maps = raw.restrictions;
+    let (domains, more) = build_local_domains(gramian, config, None, false, &|_| true)?;
+    warnings.extend(more);
+    if domains.is_empty() {
+        return Ok((None, warnings));
+    }
+    let mut schwarz = build_additive(domains, gramian.n())?;
+    if !extra.is_empty() {
+        let b = build_additive(extra, gramian.n())?.inner;
+        schwarz.extra = Some(std::sync::Arc::new((b, maps)));
+    }
+    Ok((Some(schwarz), warnings))
+}
+
 /// `n_dofs` may exceed the span of subdomain indices; an uncovered column resolves to `0`.
 fn build_additive(domains: Vec<LocalDomain>, n_dofs: usize) -> Result<FeSchwarz, BuildError> {
     if std::env::var_os("PROBE_COARSE").is_some() {
@@ -145,6 +189,7 @@ fn build_additive(domains: Vec<LocalDomain>, n_dofs: usize) -> Result<FeSchwarz,
         inner: SchwarzPreconditioner::with_n_dofs(entries, n_dofs),
         raw: None,
         pair_diagonal: false,
+        extra: None,
     })
 }
 

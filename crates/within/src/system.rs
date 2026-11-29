@@ -16,7 +16,7 @@ mod weights;
 
 pub(crate) use coarse::CoarseSolve;
 use gramian::SchurDiagonal;
-pub(crate) use gramian::{Gramian, PairBlock, RawMap, RawSlopes};
+pub(crate) use gramian::{Gramian, PairBlock, RawMap, RawRestriction, RawSlopes};
 use operator::Absorbed;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::{Fit, Response};
@@ -46,6 +46,9 @@ struct SplitDesign<'a> {
     /// `G_ee⁻¹`, level-major: `1/w_l` on the intercept, 1 on an identified slope, 0 where `W`
     /// erases the level or the slope is dropped.
     eliminated_inverse: Vec<f64>,
+    /// PROTOTYPE(#614): the caller's slope columns per term (`PROBE_BASIS=extra`), borrowed where
+    /// the caller's were; empty otherwise.
+    raw: Vec<Vec<std::borrow::Cow<'a, [f64]>>>,
 }
 
 /// The split `D̃` with what `A_r`'s columns yield: `diag(S)`, and the kept columns `e` absorbs.
@@ -61,6 +64,11 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
+        let raw = if std::env::var("PROBE_BASIS").as_deref() == Ok("extra") {
+            slopes.iter().map(|s| s.columns.clone()).collect()
+        } else {
+            Vec::new()
+        };
         let slopes: Vec<OrthogonalSlopes> = slopes
             .into_par_iter()
             .enumerate()
@@ -75,6 +83,7 @@ impl<'a> Design<'a> {
             weights,
             unknowns,
             eliminated_inverse,
+            raw,
         };
         let diag_s = SchurDiagonal::of(&split);
         Ok(ReducedDesign {

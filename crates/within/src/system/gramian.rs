@@ -116,6 +116,15 @@ impl<'p> Gramian<'p> {
         slope(&pair.rows) || slope(&pair.cols)
     }
 
+    /// PROTOTYPE(#614): whether both of `pair`'s channels are slopes of different `raw_terms`.
+    pub(crate) fn slope_pair(&self, pair: &ChannelPair, raw_terms: &[bool]) -> bool {
+        let terms = self.design.layout().terms();
+        let slope = |ch: &Channel| {
+            raw_terms[ch.term] && matches!(terms[ch.term].column(ch.column), Column::Slope(_))
+        };
+        pair.rows.term != pair.cols.term && slope(&pair.rows) && slope(&pair.cols)
+    }
+
     /// PROTOTYPE(#614): the pair blocks with `raw`'s loadings in place of the orthogonal ones,
     /// and with `same`, a block per pair of one kept term's intercept and slope.
     pub(crate) fn pair_blocks_in<'r>(
@@ -212,7 +221,23 @@ impl<'p> Gramian<'p> {
                         .fold((0.0, 0usize), |(s, n), v| (s + v, n + 1));
                     sum / count.max(1) as f64
                 }
-                other => other.parse().expect("PROBE_ORIGIN: zero, mean or a number"),
+                "wmean" => {
+                    let sqrt_w = split.weights.sqrt();
+                    let (sum, total) = (0..u.len())
+                        .filter_map(|i| {
+                            let w = sqrt_w.map_or(1.0, |s| s[i] * s[i]);
+                            Some((z(i), w)).filter(|(v, _)| v.is_finite())
+                        })
+                        .fold((0.0, 0.0), |(s, n), (v, w)| (s + w * v, n + w));
+                    if total > 0.0 {
+                        sum / total
+                    } else {
+                        0.0
+                    }
+                }
+                other => other
+                    .parse()
+                    .expect("PROBE_ORIGIN: zero, mean, wmean or a number"),
             };
             let raw: Vec<f64> = (0..u.len())
                 .map(|i| match z(i) {
@@ -248,7 +273,90 @@ impl<'p> Gramian<'p> {
                 });
             }
         }
-        RawSlopes { loadings, maps }
+        RawSlopes {
+            loadings,
+            maps,
+            columns: Vec::new(),
+            restrictions: Vec::new(),
+        }
+    }
+
+    /// PROTOTYPE(#614): every term's caller slopes `z_j − c_j` (`c_j` the weighted mean, 0 without
+    /// an intercept), and per kept term's slope its [`RawRestriction`].
+    pub(crate) fn raw_columns(&self) -> RawSlopes {
+        let split = &self.design.split;
+        let layout = self.design.layout();
+        let channels: Vec<(Channel, Range<usize>)> =
+            self.design.unknowns().channels(layout).collect();
+        let sqrt_w = split.weights.sqrt();
+        let w = |i: usize| sqrt_w.map_or(1.0, |s| s[i] * s[i]);
+        let mut columns = Vec::new();
+        let mut restrictions = Vec::new();
+        for t in 0..layout.n_terms() {
+            let term = split.term(t);
+            let tl = term.layout();
+            let mut per_column: Vec<Option<Vec<f64>>> = vec![None; tl.n_columns()];
+            let levels = term.levels();
+            let at = |column: usize| {
+                channels
+                    .iter()
+                    .find(|(ch, _)| ch.term == t && ch.column == column)
+                    .map(|(_, r)| r.start)
+            };
+            for j in 0..tl.n_slopes() {
+                let z: &[f64] = &split.raw[t][j];
+                let c = if tl.intercept() {
+                    let (sum, total) =
+                        (0..z.len()).fold((0.0, 0.0), |(s, n), i| (s + w(i) * z[i], n + w(i)));
+                    if total > 0.0 {
+                        sum / total
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.0
+                };
+                if t != split.eliminated() {
+                    let (n, v) = (tl.n_levels(), tl.n_slopes());
+                    let (mut zw, mut ww, mut gamma) =
+                        (vec![0.0; n], vec![0.0; n], vec![0.0; n * v]);
+                    let u: Vec<&[f64]> = (0..v)
+                        .map(|k| term.loading(tl.slope_column(k)).expect("a slope"))
+                        .collect();
+                    for (i, &l) in levels.iter().enumerate() {
+                        let (l, wi) = (l as usize, w(i));
+                        zw[l] += wi * z[i];
+                        ww[l] += wi;
+                        for k in 0..v {
+                            gamma[l * v + k] += wi * u[k][i] * z[i];
+                        }
+                    }
+                    let a = (0..n)
+                        .map(|l| match tl.intercept() && ww[l] > 0.0 {
+                            true => zw[l] / ww[l] - c,
+                            false => 0.0,
+                        })
+                        .collect();
+                    restrictions.push(RawRestriction {
+                        slot: at(tl.slope_column(j)).expect("a kept slope channel"),
+                        intercept: tl.intercept_column().and_then(at),
+                        slopes: (0..v)
+                            .map(|k| at(tl.slope_column(k)).expect("a kept slope channel"))
+                            .collect(),
+                        a,
+                        gamma,
+                    });
+                }
+                per_column[tl.slope_column(j)] = Some(z.iter().map(|z| z - c).collect());
+            }
+            columns.push(per_column);
+        }
+        RawSlopes {
+            loadings: Vec::new(),
+            maps: Vec::new(),
+            columns,
+            restrictions,
+        }
     }
 
     /// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`.
@@ -267,7 +375,10 @@ impl<'p> Gramian<'p> {
         );
         let side = |term: &TermBlock<'p>, t: usize, column: usize| -> FactorWidth1<'r, f64> {
             let (n, levels) = (term.layout().n_levels(), term.levels());
-            let raw = raw.and_then(|r| r.loadings[t].as_deref());
+            let raw = raw.and_then(|r| match r.columns.is_empty() {
+                true => r.loadings[t].as_deref(),
+                false => r.columns[t].get(column).and_then(Option::as_deref),
+            });
             match (term.loading(column), raw) {
                 (Some(_), Some(z)) => FactorWidth1::valued(n, levels, z),
                 (Some(z), None) => FactorWidth1::valued(n, levels, z),
@@ -298,6 +409,53 @@ pub(crate) struct RawSlopes {
     loadings: Vec<Option<Vec<f64>>>,
     /// The kept terms' solve-to-caller maps.
     pub(crate) maps: Vec<RawMap>,
+    /// `PROBE_BASIS=extra`: per term and column, the caller's slope `z − c`; `None` elsewhere.
+    columns: Vec<Vec<Option<Vec<f64>>>>,
+    /// `PROBE_BASIS=extra`: per kept term's slope, its restriction from the solve coordinates.
+    pub(crate) restrictions: Vec<RawRestriction>,
+}
+
+/// PROTOTYPE(#614): a kept term's caller slope `z_j − c_j` in each level's solve basis:
+/// `z_j − c_j = a_l·1 + Σ_k γ_lk·u_k` on level `l`'s rows, `a_l` the level's weighted mean less
+/// `c_j` (0 without an intercept) and `γ_lk = ⟨u_k, z_j⟩_W`, exact also where `u` drops a slope.
+#[derive(Clone, Debug)]
+pub(crate) struct RawRestriction {
+    /// Where the raw coordinate lives in a scratch vector: slope `j`'s own channel.
+    slot: usize,
+    intercept: Option<usize>,
+    /// The term's orthogonal slope channels `u_k`.
+    slopes: Vec<usize>,
+    a: Vec<f64>,
+    /// Per level × `k`.
+    gamma: Vec<f64>,
+}
+
+impl RawRestriction {
+    /// `t[slot + l] = a_l x_int + Σ_k γ_lk x_{u_k}`.
+    pub(crate) fn restrict(&self, x: &[f64], t: &mut [f64]) {
+        let v = self.slopes.len();
+        for (l, &a) in self.a.iter().enumerate() {
+            let mut sum = self.intercept.map_or(0.0, |i| a * x[i + l]);
+            for (k, &at) in self.slopes.iter().enumerate() {
+                sum += self.gamma[l * v + k] * x[at + l];
+            }
+            t[self.slot + l] = sum;
+        }
+    }
+
+    /// `y += Rᵀ e`.
+    pub(crate) fn prolong(&self, e: &[f64], y: &mut [f64]) {
+        let v = self.slopes.len();
+        for (l, &a) in self.a.iter().enumerate() {
+            let el = e[self.slot + l];
+            if let Some(i) = self.intercept {
+                y[i + l] += a * el;
+            }
+            for (k, &at) in self.slopes.iter().enumerate() {
+                y[at + l] += self.gamma[l * v + k] * el;
+            }
+        }
+    }
 }
 
 /// PROTOTYPE(#614): one kept term's `M = [[1, g], [0, f]]` per level, from its solve coefficients
@@ -317,6 +475,13 @@ pub(crate) struct RawMap {
 impl RawSlopes {
     /// Which terms carry a raw loading.
     pub(crate) fn raw_terms(&self) -> Vec<bool> {
+        if !self.columns.is_empty() {
+            return self
+                .columns
+                .iter()
+                .map(|c| c.iter().any(Option::is_some))
+                .collect();
+        }
         self.loadings.iter().map(Option::is_some).collect()
     }
 }
