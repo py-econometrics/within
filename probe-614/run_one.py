@@ -1,5 +1,5 @@
 # ruff: noqa
-"""One solve (or batch) of one panel; prints a JSON line. Configs: OL (main's ladder; PROBE_COARSE=climb
+"""One solve (weighted when the panel has `w`) (or batch) of one panel; prints a JSON line. Configs: OL (main's ladder; PROBE_COARSE=climb
 adds #607's rigid rung), F_schwarz (fixed one-level Schwarz). PROBE_BATCH=k solves k responses at once.
 PROBE_RITZ=path writes the first LSMR pass's Ritz values of the preconditioned normal operator."""
 
@@ -20,6 +20,7 @@ for i in range(n_terms):
     slopes = [d[k] for k in sorted(d.files) if k.startswith(f"slopes_{i}_")]
     effects.append(w.Effect(d[f"codes_{i}"], True, slopes or None))
 y = d["y"]
+weights = d["w"] if "w" in d.files else None
 k = int(os.environ.get("PROBE_BATCH", "0"))
 if k:
     rng = np.random.default_rng(1)
@@ -47,7 +48,7 @@ opts = w.LsmrOptions(
     maxiter=int(os.environ.get("PROBE_MAXITER", "20000")),
 )
 t0 = time.perf_counter()
-solver = w.Solver(effects, None, cfg, threads=threads)
+solver = w.Solver(effects, weights, cfg, threads=threads)
 t1 = time.perf_counter()
 rss_setup = rss_mb()
 if k:
