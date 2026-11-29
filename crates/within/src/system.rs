@@ -64,7 +64,8 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
-        let raw = if std::env::var("PROBE_BASIS").as_deref() == Ok("extra") {
+        let sloped = slopes.iter().filter(|s| !s.columns.is_empty()).count();
+        let raw = if std::env::var("PROBE_BASIS").as_deref() == Ok("extra") && sloped >= 2 {
             slopes.iter().map(|s| s.columns.clone()).collect()
         } else {
             Vec::new()

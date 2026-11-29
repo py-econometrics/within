@@ -283,9 +283,14 @@ impl<'p> Gramian<'p> {
 
     /// PROTOTYPE(#614): every term's caller slopes `z_j − c_j` (`c_j` the weighted mean, 0 without
     /// an intercept), and per kept term's slope its [`RawRestriction`].
-    pub(crate) fn raw_columns(&self) -> RawSlopes {
+    /// `None` unless two terms carry slopes.
+    pub(crate) fn raw_columns(&self) -> Option<RawSlopes> {
         let split = &self.design.split;
         let layout = self.design.layout();
+        let sloped = (0..layout.n_terms()).filter(|&t| split.term(t).layout().n_slopes() > 0);
+        if sloped.count() < 2 {
+            return None;
+        }
         let channels: Vec<(Channel, Range<usize>)> =
             self.design.unknowns().channels(layout).collect();
         let sqrt_w = split.weights.sqrt();
@@ -338,6 +343,7 @@ impl<'p> Gramian<'p> {
                         })
                         .collect();
                     restrictions.push(RawRestriction {
+                        ext: 0,
                         slot: at(tl.slope_column(j)).expect("a kept slope channel"),
                         intercept: tl.intercept_column().and_then(at),
                         slopes: (0..v)
@@ -351,12 +357,12 @@ impl<'p> Gramian<'p> {
             }
             columns.push(per_column);
         }
-        RawSlopes {
+        Some(RawSlopes {
             loadings: Vec::new(),
             maps: Vec::new(),
             columns,
             restrictions,
-        }
+        })
     }
 
     /// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`.
@@ -420,8 +426,10 @@ pub(crate) struct RawSlopes {
 /// `c_j` (0 without an intercept) and `γ_lk = ⟨u_k, z_j⟩_W`, exact also where `u` drops a slope.
 #[derive(Clone, Debug)]
 pub(crate) struct RawRestriction {
-    /// Where the raw coordinate lives in a scratch vector: slope `j`'s own channel.
+    /// Slope `j`'s own channel, which the extra blocks index before [`RawSlopes::place`].
     slot: usize,
+    /// Where the raw coordinate lives past the `n` unknowns.
+    ext: usize,
     intercept: Option<usize>,
     /// The term's orthogonal slope channels `u_k`.
     slopes: Vec<usize>,
@@ -439,15 +447,30 @@ impl RawRestriction {
             for (k, &at) in self.slopes.iter().enumerate() {
                 sum += self.gamma[l * v + k] * x[at + l];
             }
-            t[self.slot + l] = sum;
+            t[self.ext + l] = sum;
         }
+    }
+
+    /// Whether unknown `i` is in slope `j`'s channel.
+    pub(crate) fn holds(&self, i: usize) -> bool {
+        (self.slot..self.slot + self.a.len()).contains(&i)
+    }
+
+    /// Unknown `i` of slope `j`'s channel as its raw coordinate.
+    pub(crate) fn extended(&self, i: usize) -> usize {
+        self.ext + (i - self.slot)
+    }
+
+    /// One past the last raw coordinate.
+    pub(crate) fn end(&self) -> usize {
+        self.ext + self.a.len()
     }
 
     /// `y += Rᵀ e`.
     pub(crate) fn prolong(&self, e: &[f64], y: &mut [f64]) {
         let v = self.slopes.len();
         for (l, &a) in self.a.iter().enumerate() {
-            let el = e[self.slot + l];
+            let el = e[self.ext + l];
             if let Some(i) = self.intercept {
                 y[i + l] += a * el;
             }
@@ -474,6 +497,17 @@ pub(crate) struct RawMap {
 
 impl RawSlopes {
     /// Which terms carry a raw loading.
+    /// The restrictions with their raw coordinates placed one after another past `n`.
+    pub(crate) fn place(&mut self, n: usize) -> Vec<RawRestriction> {
+        let mut at = n;
+        let mut out = std::mem::take(&mut self.restrictions);
+        for r in &mut out {
+            r.ext = at;
+            at += r.a.len();
+        }
+        out
+    }
+
     pub(crate) fn raw_terms(&self) -> Vec<bool> {
         if !self.columns.is_empty() {
             return self

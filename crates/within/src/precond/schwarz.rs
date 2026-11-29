@@ -27,10 +27,10 @@ pub(super) struct FeSchwarz {
     /// PROTOTYPE(#614): the same-effect pairs as `G_orth⁻¹`'s diagonal (`PROBE_SAME_PAIRS=diag`).
     #[serde(skip)]
     pair_diagonal: bool,
-    /// PROTOTYPE(#614): `PROBE_BASIS=extra`, the subdomains over each pair of different terms'
-    /// raw slope columns, added to `inner`'s map as `M⁻¹ B_e M⁻ᵀ`; never persisted.
+    /// PROTOTYPE(#614): `PROBE_BASIS=extra`, `inner` runs over `n` unknowns plus one raw slope
+    /// coordinate per kept level and slope, which these restrictions fill and read; never persisted.
     #[serde(skip)]
-    extra: Option<std::sync::Arc<(SchwarzPreconditioner<BlockSolver>, Vec<RawRestriction>)>>,
+    extra: Option<std::sync::Arc<(usize, Vec<RawRestriction>)>>,
 }
 
 impl std::fmt::Debug for FeSchwarz {
@@ -53,18 +53,15 @@ impl FeSchwarz {
 /// PROTOTYPE(#614): `M⁻¹ B M⁻ᵀ`, `B` the Schwarz map in the raw basis; allocates per apply.
 impl Operator for FeSchwarz {
     fn nrows(&self) -> usize {
-        self.inner.nrows()
+        self.extra.as_ref().map_or(self.inner.nrows(), |e| e.0)
     }
 
     fn ncols(&self) -> usize {
-        self.inner.ncols()
+        self.nrows()
     }
 
     fn scratch(&self) -> StackReq {
-        match &self.extra {
-            Some(e) => self.inner.scratch().or(e.0.scratch()),
-            None => self.inner.scratch(),
-        }
+        self.inner.scratch()
     }
 
     fn apply_with(
@@ -74,12 +71,13 @@ impl Operator for FeSchwarz {
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         if let Some(extra) = &self.extra {
-            let (b, restrictions) = &**extra;
-            self.inner.apply_with(x, y, stack)?;
-            let mut t = vec![0.0; x.len()];
+            let (n, restrictions) = (extra.0, &extra.1);
+            let mut t = vec![0.0; self.inner.nrows()];
+            t[..n].copy_from_slice(x);
             restrictions.iter().for_each(|r| r.restrict(x, &mut t));
-            let mut e = vec![0.0; y.len()];
-            b.apply_with(&t, &mut e, stack)?;
+            let mut e = vec![0.0; t.len()];
+            self.inner.apply_with(&t, &mut e, stack)?;
+            y.copy_from_slice(&e[..n]);
             restrictions.iter().for_each(|r| r.prolong(&e, y));
             return Ok(());
         }
@@ -153,20 +151,46 @@ fn build_extra(
     gramian: Gramian<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
-    let raw = gramian.raw_columns();
+    let Some(mut raw) = gramian.raw_columns() else {
+        let (domains, warnings) = build_local_domains(gramian, config, None, false, &|_| true)?;
+        return match domains.is_empty() {
+            true => Ok((None, warnings)),
+            false => Ok((Some(build_additive(domains, gramian.n())?), warnings)),
+        };
+    };
     let raw_terms = raw.raw_terms();
     let slopes = |p: &crate::design::ChannelPair| gramian.slope_pair(p, &raw_terms);
-    let (extra, mut warnings) = build_local_domains(gramian, config, Some(&raw), false, &slopes)?;
-    let maps = raw.restrictions;
-    let (domains, more) = build_local_domains(gramian, config, None, false, &|_| true)?;
+    let (mut extra, mut warnings) =
+        build_local_domains(gramian, config, Some(&raw), false, &slopes)?;
+    // The raw columns go before main's blocks are factored; only the per-level maps stay.
+    let n = gramian.n();
+    let restrictions = raw.place(n);
+    drop(raw);
+    for d in &mut extra {
+        let moved: Vec<u32> = (d.core.global_indices().iter())
+            .map(|&i| {
+                let r = restrictions.iter().find(|r| r.holds(i as usize));
+                u32::try_from(r.expect("a raw slope's slot").extended(i as usize))
+                    .expect("the DOF space fits u32")
+            })
+            .collect();
+        d.core = SubdomainCore::uniform(moved);
+    }
+    let n_ext = restrictions
+        .iter()
+        .map(RawRestriction::end)
+        .max()
+        .unwrap_or(n);
+    let (mut domains, more) = build_local_domains(gramian, config, None, false, &|_| true)?;
     warnings.extend(more);
     if domains.is_empty() {
         return Ok((None, warnings));
     }
-    let mut schwarz = build_additive(domains, gramian.n())?;
-    if !extra.is_empty() {
-        let b = build_additive(extra, gramian.n())?.inner;
-        schwarz.extra = Some(std::sync::Arc::new((b, maps)));
+    let has_extra = !extra.is_empty();
+    domains.extend(extra);
+    let mut schwarz = build_additive(domains, n_ext)?;
+    if has_extra {
+        schwarz.extra = Some(std::sync::Arc::new((n, restrictions)));
     }
     Ok((Some(schwarz), warnings))
 }
