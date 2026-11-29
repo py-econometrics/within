@@ -307,53 +307,46 @@ fn orthogonalization_is_bitwise_identical_across_thread_counts() {
             .reduce(Some(&weights))
             .unwrap()
     };
-    let bits = |threads: usize| {
-        inflight::parallel::testing::in_pool(threads, || {
-            let design = prepare();
-            let mut x: Vec<f64> = (0..design.layout().n_dofs())
-                .map(|i| (i as f64).sin())
-                .collect();
-            design.split.back_transform(&mut x);
-            let slopes: Vec<u64> = (design.split.slopes.iter())
-                .flat_map(|s| s.columns().iter().flatten().map(|u| u.to_bits()))
-                .collect();
-            let incidence = &design.split.incidence;
-            let terms = || (0..design.layout().n_terms()).map(|t| incidence.term(t));
-            let by_row = terms().filter(|t| t.by_row()).count();
-            let largest_by_level = terms()
-                .filter(|t| !t.by_row())
-                .map(|t| {
-                    let mut rows = vec![0usize; t.layout().n_levels()];
-                    for &l in t.levels() {
-                        rows[l as usize] += 1;
-                    }
-                    rows.into_iter().max().unwrap_or(0)
-                })
-                .max()
-                .unwrap_or(0);
-            (
-                slopes,
-                x.iter().map(|c| c.to_bits()).collect::<Vec<_>>(),
-                design
-                    .diag_s
-                    .values()
-                    .iter()
-                    .map(|e| e.to_bits())
-                    .collect::<Vec<_>>(),
-                by_row,
-                largest_by_level,
-            )
-        })
+    let bits = || {
+        let design = prepare();
+        let mut x: Vec<f64> = (0..design.layout().n_dofs())
+            .map(|i| (i as f64).sin())
+            .collect();
+        design.split.back_transform(&mut x);
+        let slopes: Vec<u64> = (design.split.slopes.iter())
+            .flat_map(|s| s.columns().iter().flatten().map(|u| u.to_bits()))
+            .collect();
+        let incidence = &design.split.incidence;
+        let terms = || (0..design.layout().n_terms()).map(|t| incidence.term(t));
+        let by_row = terms().filter(|t| t.by_row()).count();
+        let largest_by_level = terms()
+            .filter(|t| !t.by_row())
+            .map(|t| {
+                let mut rows = vec![0usize; t.layout().n_levels()];
+                for &l in t.levels() {
+                    rows[l as usize] += 1;
+                }
+                rows.into_iter().max().unwrap_or(0)
+            })
+            .max()
+            .unwrap_or(0);
+        assert!(by_row >= 1, "the fixture needs a by-row term");
+        assert!(
+            largest_by_level > crate::design::LEVEL_LEAF,
+            "the fixture needs a by-level term with a level past one leaf"
+        );
+        (
+            slopes,
+            x.iter().map(|c| c.to_bits()).collect::<Vec<_>>(),
+            design
+                .diag_s
+                .values()
+                .iter()
+                .map(|e| e.to_bits())
+                .collect::<Vec<_>>(),
+        )
     };
-    let one = bits(1);
-    assert!(one.3 >= 1, "the fixture needs a by-row term");
-    assert!(
-        one.4 > crate::design::LEVEL_LEAF,
-        "the fixture needs a by-level term with a level past one leaf"
-    );
-    for threads in [4, 12] {
-        assert!(bits(threads) == one, "{threads} threads differ from one");
-    }
+    inflight::parallel::testing::assert_pool_independent(bits);
 }
 
 /// A level whose rows all weigh zero leaves its intercept unidentified, with or without slopes.
