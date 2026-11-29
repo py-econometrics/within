@@ -86,6 +86,6 @@ fn scatter_rows<'a, S>(
 
 /// Rows per leaf of a by-row fold: merging costs ∝ L per state word, a leaf ∝ its rows per word,
 /// so 4·L rows bound the merges.
-fn by_row_leaf_len(n_rows: usize, n_levels: usize) -> usize {
+pub(crate) fn by_row_leaf_len(n_rows: usize, n_levels: usize) -> usize {
     (4 * n_levels).min(n_rows.div_ceil(2)).max(65_536)
 }

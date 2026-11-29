@@ -9,6 +9,8 @@ mod row_index;
 pub(crate) use encoding::FactorEncoding;
 pub use layout::CoefficientLayout;
 pub(crate) use layout::{Column, TermLayout, Unknowns};
+#[cfg(test)]
+pub(crate) use level_reduction::by_row_leaf_len;
 use level_reduction::LevelReduction;
 #[cfg(test)]
 pub(crate) use level_segments::LEVEL_LEAF;
