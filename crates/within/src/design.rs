@@ -9,7 +9,7 @@ pub use channel::{Channel, ChannelPair, CoefficientAddress};
 pub use effect::Effect;
 pub use incidence::CoefficientLayout;
 #[cfg(test)]
-pub(crate) use incidence::LEVEL_LEAF;
+pub(crate) use incidence::{by_row_leaf_len, LEVEL_LEAF};
 pub(crate) use incidence::{
     Column, FittedMap, FittedSum, Incidence, LevelSegments, TermIncidence, TermLayout, Unknowns,
 };

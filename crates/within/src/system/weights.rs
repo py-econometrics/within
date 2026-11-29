@@ -123,6 +123,13 @@ impl RowWeights {
                 &|l: &mut f64, r: &f64| *l += r,
                 &mut sums[..],
             ),
+            // Neumaier's steps in each leaf and at each merge make a tree, not the one cascade
+            // Ogita–Rump–Oishi (SISC 26(6), 2005) prove Prop. 4.5 for; the proof holds for the
+            // tree. Each step is error-free (the sum plus every error is exact, 4.2), its error
+            // at most u times its computed sum (3.2), a sum of the terms below it. A term lies
+            // below at most n − 1 steps, so the errors total at most γₙ₋₁ Σ|w| (4.4), and (4.12)
+            // finishes: a level of n rows lands within `u|Σw| + γ²ₙ₋₁ Σ|w|`. approx-chol's `Sum2`
+            // makes the same argument for its lanes.
             Some(_) => {
                 let mut compensated = vec![(0.0, 0.0); sums.len()];
                 term.fold(
@@ -173,6 +180,71 @@ impl RowWeights {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A heavy row and `TINY`s that a plain sum would drop one by one, over enough rows that both a
+    /// segment fold and a by-row fold cut each level into several leaves: each level's sum keeps
+    /// Prop. 4.5's bound.
+    #[test]
+    fn level_weights_keep_the_sum2_bound_across_leaves() {
+        use crate::design::{by_row_leaf_len, LEVEL_LEAF};
+        const LEVELS: usize = 3;
+        const ROWS: usize = 600_000;
+        const {
+            assert!(
+                ROWS / LEVELS >= 2 * LEVEL_LEAF,
+                "a segment level spans leaves"
+            )
+        };
+        assert!(
+            ROWS >= 2 * by_row_leaf_len(ROWS, LEVELS),
+            "a by-row fold has leaves"
+        );
+        // A power of four, normal, below the heaviest weight 1: `√w` squares back exactly and
+        // the weights keep scale 1.
+        const TINY: f64 = 1.0 / (1u64 << 54) as f64;
+        let by_row = (0..ROWS).map(|i| (i % LEVELS) as u32).collect();
+        let segments = (0..ROWS).map(|i| (i * LEVELS / ROWS) as u32).collect();
+        let design = crate::design::Design::from_levels_for_test(vec![by_row, segments]);
+        // Heavy rows at the start of each segment, one per by-row level: every level holds some.
+        let heavy = |i: usize| i % (ROWS / LEVELS) < LEVELS;
+        let weights: Vec<f64> = (0..ROWS)
+            .map(|i| if heavy(i) { 1.0 } else { TINY })
+            .collect();
+        let weights = RowWeights::new(&design.incidence, Some(&weights)).expect("weights");
+        let n_heavy = (0..ROWS).filter(|&i| weights.weight(i) == 1.0).count();
+        assert_eq!(n_heavy, LEVELS * LEVELS, "weights kept at scale 1");
+        let terms = (0..2).map(|t| design.incidence.term(t));
+        assert_eq!(
+            terms.clone().filter(|t| t.by_row()).count(),
+            1,
+            "both folds"
+        );
+        let u = f64::EPSILON / 2.0;
+        for term in terms {
+            let mut heavy = [0usize; LEVELS];
+            let mut tiny = [0usize; LEVELS];
+            for (i, &l) in term.levels().iter().enumerate() {
+                match weights.weight(i) == 1.0 {
+                    true => heavy[l as usize] += 1,
+                    false => tiny[l as usize] += 1,
+                }
+            }
+            for (l, sum) in weights.level_weights(term).into_iter().enumerate() {
+                // `sum − heavy` is exact near `heavy` (Sterbenz), `tiny · TINY` a power of two
+                // times an integer.
+                let n = (heavy[l] + tiny[l]) as f64;
+                let gamma = (n - 1.0) * u / (1.0 - (n - 1.0) * u);
+                let (heavy, tiny) = (heavy[l] as f64, tiny[l] as f64 * TINY);
+                let exact = heavy + tiny;
+                let bound = u * exact + gamma * gamma * exact;
+                let error = ((sum - heavy) - tiny).abs();
+                assert!(
+                    error <= bound,
+                    "level {l}: error {error:e}, bound {bound:e}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn rejects_invalid_weights_before_permuting_them() {
