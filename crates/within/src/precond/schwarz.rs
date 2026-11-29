@@ -151,6 +151,7 @@ fn build_extra(
     gramian: Gramian<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
+    let t0 = std::time::Instant::now();
     let Some(mut raw) = gramian.raw_columns() else {
         let (domains, warnings) = build_local_domains(gramian, config, None, false, &|_| true)?;
         return match domains.is_empty() {
@@ -168,8 +169,10 @@ fn build_extra(
     let n_main = main_blocks.len();
     let mut blocks = main_blocks;
     blocks.extend(gramian.pair_blocks_in(Some(&raw), false, &slopes));
+    let t1 = std::time::Instant::now();
     let (mut domains, mut warnings, n_main_domains) =
         factor_blocks(gramian, config, blocks, n_main)?;
+    let t2 = std::time::Instant::now();
     let restrictions = raw.place(n);
     drop(raw);
     let mut extra = domains.split_off(n_main_domains);
@@ -197,6 +200,14 @@ fn build_extra(
     let mut schwarz = build_additive(domains, if has_extra { n_ext } else { n })?;
     if has_extra {
         schwarz.extra = Some(std::sync::Arc::new((n, restrictions)));
+    }
+    if std::env::var_os("PROBE_COARSE").is_some() {
+        eprintln!(
+            "[probe-build] raw={:.3} factor={:.3} rest={:.3}",
+            (t1 - t0).as_secs_f64(),
+            (t2 - t1).as_secs_f64(),
+            t2.elapsed().as_secs_f64()
+        );
     }
     Ok((Some(schwarz), warnings))
 }
@@ -247,7 +258,35 @@ fn factor_blocks(
     let on_failure = config.scaling.on_failure;
     let per_pair: Vec<(Option<LocalDomain>, Vec<BuildWarning>)> = blocks
         .into_par_iter()
-        .map(|block| factor_pair(block, approx, scaling, on_failure))
+        .enumerate()
+        .map(|(k, block)| {
+            let (t, pair) = (std::time::Instant::now(), block.pair);
+            // `PROBE_EXTRA_SCALING=k`: the raw blocks' scaling budget, main's left as configured.
+            let budget = std::env::var("PROBE_EXTRA_SCALING")
+                .ok()
+                .and_then(|v| v.parse().ok());
+            let scaling = match budget {
+                Some(b) if k >= n_main => {
+                    approx_chol::ScalingPolicy::new(scaling.tolerance(), b).unwrap_or(scaling)
+                }
+                _ => scaling,
+            };
+            let out = factor_pair(block, approx, scaling, on_failure);
+            if std::env::var_os("PROBE_COARSE").is_some() {
+                let steps = out
+                    .as_ref()
+                    .ok()
+                    .and_then(|o| o.0.as_ref())
+                    .map(|d| d.solver.inverse.n_steps());
+                eprintln!(
+                    "[probe-block] k={k} main={} {:?} {:.3}s steps={steps:?}",
+                    k < n_main,
+                    pair,
+                    t.elapsed().as_secs_f64()
+                );
+            }
+            out
+        })
         .collect::<Result<_, BuildError>>()?;
     let (mut domains, mut warnings, mut n_main_domains) = (Vec::new(), Vec::new(), 0);
     for (k, (domain, pair_warnings)) in per_pair.into_iter().enumerate() {
