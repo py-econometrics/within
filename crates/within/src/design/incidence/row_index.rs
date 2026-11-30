@@ -74,18 +74,21 @@ mod tests {
     }
 
     /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and
-    /// scatters, on any pool.
+    /// scatters, on any pool, over enough rows that a pool splits them.
     #[test]
     fn wide_rows_read_as_narrow_rows_on_any_pool() {
-        let key = [2u32, 0, 1, 0, 2, 1, 1];
-        let (_, narrow, _) = RowIndex::argsort(&key, 3, &[]);
-        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, 3).1);
-        let col = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0];
+        let (n, n_keys) = (100_000, 1_009);
+        let key: Vec<u32> = (0..n)
+            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
+            .collect();
+        let (_, narrow, _) = RowIndex::argsort(&key, n_keys, &[]);
+        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, n_keys).1);
+        let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         let read = |index: &RowIndex| {
             let gathered = index.gather(&col);
             (
-                rows(index, key.len()),
+                rows(index, n),
                 bits(&gathered),
                 bits(&index.scatter(&gathered)),
             )
