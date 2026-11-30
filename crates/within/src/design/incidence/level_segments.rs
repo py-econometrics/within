@@ -143,6 +143,10 @@ impl LevelSegments {
         let runs = Pieces::new(&mut out[..], &self.runs.rows);
         Threads::All.for_each_item(runs, |run, mut values| {
             let (mut level, mut at) = (self.runs.levels[run], self.runs.rows[run]);
+            debug_assert!(
+                self.offsets[level] <= at,
+                "a run starts inside its first level"
+            );
             while !values.is_empty() {
                 // The segment's end, or the run's in a long level's piece.
                 let end = self.offsets[level + 1].min(at + values.len());
