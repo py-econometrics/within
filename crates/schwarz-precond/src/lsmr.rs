@@ -488,7 +488,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 solution.update(bidiag.v(), curr_rot, prev_rot);
 
                 // The tolerance test catches breakdown when the residual recurrences collapse.
-                if convergence.triggers_audit(&recurrence) {
+                let estimate = convergence.backward_error_estimate(&recurrence);
+                if convergence.triggers_audit(&recurrence, estimate) {
                     break 'pass None;
                 }
                 if let Some(rule) = escalation.as_deref_mut() {
@@ -528,9 +529,9 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             });
         }
 
-        // One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
-        let residual_norm = bidiag.residual_norm(&x, b)?;
-        if !residual_norm.is_finite() {
+        let audited = audit(&mut bidiag, &criteria, &x, b)?;
+        let residual_norm = audited.residual_norm;
+        let Some(audit) = audited.audit else {
             return Ok(LsmrResult {
                 x,
                 iterations,
@@ -539,10 +540,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 stop_reason: LsmrStopReason::FalseConvergence,
                 true_residual: None,
             });
-        }
-        let audit = criteria.certify(residual_norm, || {
-            Ok((bidiag.plain_gradient(residual_norm)?, bidiag.norm_floor()?))
-        })?;
+        };
         let (stop_reason, normal_eq_residual, true_residual) = match audit {
             Audit::Certified(stop_reason) => (
                 stop_reason,
@@ -576,6 +574,33 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             true_residual,
         });
     }
+}
+
+/// An audit's measurement of one `x`: `‖b − A x‖`, and its verdict where that is finite.
+struct Audited {
+    residual_norm: f64,
+    audit: Option<Audit>,
+}
+
+/// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
+fn audit<B: Bidiagonalization>(
+    bidiag: &mut B,
+    criteria: &ConvergenceCriteria,
+    x: &[f64],
+    b: &[f64],
+) -> Result<Audited, SolveError> {
+    let residual_norm = bidiag.residual_norm(x, b)?;
+    let audit = if residual_norm.is_finite() {
+        Some(criteria.certify(residual_norm, || {
+            Ok((bidiag.plain_gradient(residual_norm)?, bidiag.norm_floor()?))
+        })?)
+    } else {
+        None
+    };
+    Ok(Audited {
+        residual_norm,
+        audit,
+    })
 }
 
 fn validate_lsmr_inputs<A: Operator + ?Sized>(
