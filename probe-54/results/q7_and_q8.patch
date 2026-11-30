@@ -1,0 +1,318 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 9e6dd7f..1ad0008 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -28,6 +28,8 @@ rstest = { version = "0.26.1", default-features = false }
+ pyo3 = ["dep:pyo3"]
+ rayon = ["dep:rayon", "dep:dyn-stack"]
+ testing = ["rayon"]
++# Factory prototype aai-institute/inflight#54 only: drops the push check to measure its cost. Unsound.
++probe-unchecked = []
+ 
+ # Denied, not forbidden: `parallel::disjoint` and `parallel::places` alone allow it, for tasks writing
+ # one shared slice.
+diff --git a/src/parallel.rs b/src/parallel.rs
+index 4159079..e6bef27 100644
+--- a/src/parallel.rs
++++ b/src/parallel.rs
+@@ -20,6 +20,6 @@ pub use disjoint::{
+     Claim, Disjoint, ListedIndex, Members, Partition, PartitionError, Scattered, Set,
+ };
+ pub use isolated::isolated;
+-pub use places::{Places, Slots};
++pub use places::{Count, Places, Slots};
+ pub use split::{fold_leaves, par_split, Accumulators, Blocks, Chunks, Pieces, Split};
+ pub use stack::{Regions, Workspaces};
+diff --git a/src/parallel/places.rs b/src/parallel/places.rs
+index 0bc2640..36b44cd 100644
+--- a/src/parallel/places.rs
++++ b/src/parallel/places.rs
+@@ -8,13 +8,55 @@
+ )]
+ 
+ use std::marker::PhantomData;
++use std::ops::AddAssign;
+ 
+ use super::budget::bounded_per;
+ use super::{fold_leaves, Blocks, Chunks, Split, Threads};
+ 
++/// A count of entries in a [`Places`] table: `u32` halves the tables of an input whose counts and
++/// total fit it, `usize` takes any.
++pub trait Count: sealed::Sealed + Copy + Default + Send + Sync + AddAssign + std::fmt::Debug {
++    /// One entry.
++    const ONE: Self;
++    /// The count as an index.
++    fn to_usize(self) -> usize;
++    /// `n` as a count, if it fits.
++    fn from_usize(n: usize) -> Option<Self>;
++}
++
++impl Count for u32 {
++    const ONE: Self = 1;
++    #[inline]
++    fn to_usize(self) -> usize {
++        self as usize
++    }
++    #[inline]
++    fn from_usize(n: usize) -> Option<Self> {
++        Self::try_from(n).ok()
++    }
++}
++
++impl Count for usize {
++    const ONE: Self = 1;
++    #[inline]
++    fn to_usize(self) -> usize {
++        self
++    }
++    #[inline]
++    fn from_usize(n: usize) -> Option<Self> {
++        Some(n)
++    }
++}
++
++mod sealed {
++    pub trait Sealed {}
++    impl Sealed for u32 {}
++    impl Sealed for usize {}
++}
++
+ /// Where each chunk of an input places its entries of each bucket, from a tally of them.
+ #[derive(Debug)]
+-pub struct Places {
++pub struct Places<C: Count = usize> {
+     threads: Threads,
+     /// Items per chunk, the last chunk shorter.
+     per: usize,
+@@ -23,7 +65,10 @@ pub struct Places {
+     n_buckets: usize,
+     /// Where chunk `c`'s run of bucket `b` starts, at `starts[c * n_buckets + b]`: the runs follow
+     /// each other a bucket at a time, its chunks in input order.
+-    starts: Vec<usize>,
++    starts: Vec<C>,
++    /// Where the last chunk's run of each bucket ends: the first chunk's start of the next
++    /// bucket, then the total.
++    last_ends: Vec<C>,
+     total: usize,
+ }
+ 
+@@ -34,20 +79,20 @@ impl Threads {
+     /// [`tasks`](Self::tasks) of them, under `All` too.
+     ///
+     /// # Panics
+-    /// If the counts, or the chunks times the buckets, add up past `usize::MAX`.
+-    pub fn places<P: Split>(
++    /// If the counts add up past what `C` holds, or the chunks times the buckets past `usize::MAX`.
++    pub fn places<P: Split, C: Count>(
+         self,
+         input: P,
+         grain: usize,
+         n_buckets: usize,
+-        tally: impl Fn(usize, P, &mut [usize]) + Sync,
+-    ) -> Places {
++        tally: impl Fn(usize, P, &mut [C]) + Sync,
++    ) -> Places<C> {
+         let len = input.n_items();
+         let per = bounded_per(len, grain, self.tasks());
+         let blocks = Blocks::new(input, per);
+         let n_chunks = blocks.n_items();
+         let cells = n_chunks.checked_mul(n_buckets);
+-        let mut starts = vec![0; cells.expect("a table that fits usize")];
++        let mut starts = vec![C::default(); cells.expect("a table that fits usize")];
+         let rows = Chunks::equal(&mut starts, n_chunks);
+         self.for_each_item((blocks, rows), |_, ((start, chunk), row)| {
+             tally(start, chunk, row);
+@@ -56,22 +101,29 @@ impl Threads {
+         let mut total: usize = 0;
+         for b in 0..n_buckets {
+             for c in 0..n_chunks {
+-                let count = std::mem::replace(&mut starts[c * n_buckets + b], total);
+-                total = total.checked_add(count).expect("a total that fits usize");
++                let start = C::from_usize(total).expect("a total that fits the count");
++                let count = std::mem::replace(&mut starts[c * n_buckets + b], start);
++                total = (total.checked_add(count.to_usize()))
++                    .filter(|&t| C::from_usize(t).is_some())
++                    .expect("a total that fits the count");
+             }
+         }
++        let last_ends = (starts[1.min(n_buckets)..n_buckets].iter().copied())
++            .chain(C::from_usize(total))
++            .collect();
+         Places {
+             threads: self,
+             per,
+             len,
+             n_buckets,
+             starts,
++            last_ends,
+             total,
+         }
+     }
+ }
+ 
+-impl Places {
++impl<C: Count> Places<C> {
+     /// Entries tallied, the length of the output.
+     #[must_use]
+     pub const fn total(&self) -> usize {
+@@ -82,7 +134,7 @@ impl Places {
+     /// `offsets[b]..offsets[b + 1]`.
+     pub fn offsets(&self) -> impl Iterator<Item = usize> + '_ {
+         let first_chunk = &self.starts[..self.n_buckets];
+-        first_chunk.iter().copied().chain([self.total])
++        first_chunk.iter().map(|s| s.to_usize()).chain([self.total])
+     }
+ 
+     /// `fill(start, chunk, slots)` for each chunk of `input`, cut as the tally cut it, each
+@@ -96,7 +148,7 @@ impl Places {
+         &self,
+         input: P,
+         out: &mut [O],
+-        fill: impl Fn(usize, P, &mut Slots<'_, O>) + Sync,
++        fill: impl Fn(usize, P, &mut Slots<'_, O, C>) + Sync,
+     ) {
+         assert_eq!(input.n_items(), self.len, "the tallied input");
+         assert_eq!(out.len(), self.total, "an output as long as the tally");
+@@ -119,18 +171,17 @@ impl Places {
+                 assert_eq!(next.len(), nb, "one cursor a bucket");
+                 // Each run ends where the next starts: the next chunk's of its bucket, or after
+                 // the last chunk, the first chunk's of the next bucket.
+-                let following = match c + 1 < n_chunks {
++                let ends = match c + 1 < n_chunks {
+                     true => &self.starts[(c + 1) * nb..(c + 2) * nb],
+-                    false => &self.starts[nb.min(1)..nb],
++                    false => &self.last_ends[..],
+                 };
+                 let mut slots = Slots {
+                     out: &out,
+                     next,
+-                    following,
+-                    total: self.total,
++                    ends,
+                 };
+                 fill(start, chunk, &mut slots);
+-                let pushed = (0..nb).all(|b| slots.next[b] == slots.end(b));
++                let pushed = (0..nb).all(|b| slots.next[b].to_usize() == slots.end(b));
+                 assert!(pushed, "every tallied entry pushed");
+             });
+     }
+@@ -146,20 +197,19 @@ struct Output<'o, O> {
+ unsafe impl<O: Send> Sync for Output<'_, O> {}
+ 
+ /// One chunk's runs of the output, by bucket, each filled from its first slot.
+-pub struct Slots<'s, O> {
++pub struct Slots<'s, O, C: Count = usize> {
+     out: &'s Output<'s, O>,
+     /// The slot each bucket's next entry lands in.
+-    next: &'s mut [usize],
+-    /// Where each bucket's run ends, but the last bucket's run of the last chunk.
+-    following: &'s [usize],
+-    total: usize,
++    next: &'s mut [C],
++    /// Where each bucket's run ends, one a bucket.
++    ends: &'s [C],
+ }
+ 
+-impl<O> Slots<'_, O> {
++impl<O, C: Count> Slots<'_, O, C> {
+     /// The slot of the output the next entry of `bucket` lands in.
+     #[must_use]
+     pub fn next(&self, bucket: usize) -> usize {
+-        self.next[bucket]
++        self.next[bucket].to_usize()
+     }
+ 
+     /// `value` as the next entry of `bucket`.
+@@ -168,19 +218,20 @@ impl<O> Slots<'_, O> {
+     /// If `bucket` is not below the bucket count, or the chunk tallied no more entries of it.
+     #[inline]
+     pub fn push(&mut self, bucket: usize, value: O) {
+-        let k = self.next[bucket];
++        let k = self.next[bucket].to_usize();
++        #[cfg(not(feature = "probe-unchecked"))]
+         assert!(k < self.end(bucket), "no more pushes than tallied");
+         // SAFETY: `k` is inside this chunk's run of `bucket`, which no other chunk writes: the runs
+         // are disjoint, each inside the output (`end` at most the total, the output's length),
+         // and each chunk's slots go to one task. The slot holds a value, which the write drops.
+         unsafe { *self.out.ptr.add(k) = value };
+-        self.next[bucket] = k + 1;
++        self.next[bucket] += C::ONE;
+     }
+ 
+     /// Where this chunk's run of `bucket` ends: at most the total, the output's length.
+     #[inline]
+     fn end(&self, bucket: usize) -> usize {
+-        self.following.get(bucket).copied().unwrap_or(self.total)
++        self.ends[bucket].to_usize()
+     }
+ }
+ 
+@@ -199,7 +250,7 @@ mod tests {
+ 
+     /// Each key's entries counted in its bucket.
+     fn by_key(threads: Threads, keys: &[u32], n_keys: usize) -> Places {
+-        threads.places(keys, 4, n_keys, |_, chunk, counts| {
++        threads.places(keys, 4, n_keys, |_, chunk, counts: &mut [usize]| {
+             chunk.iter().for_each(|&k| counts[k as usize] += 1);
+         })
+     }
+@@ -245,7 +296,7 @@ mod tests {
+     /// and `ptr[i]` where it starts.
+     fn rows(threads: Threads, n: usize) -> (Vec<usize>, Vec<u32>) {
+         let row = |i: usize| (1..=i).filter(move |j| i % 5 != 0 && j % (i % 5) == 0);
+-        let places = threads.places(0..n, 4, 1, |_, chunk, total| {
++        let places = threads.places(0..n, 4, 1, |_, chunk, total: &mut [usize]| {
+             total[0] = chunk.map(|i| row(i).count()).sum();
+         });
+         let (mut ptr, mut entries) = (vec![0; n + 1], vec![0; places.total()]);
+@@ -283,7 +334,7 @@ mod tests {
+     fn chunks_start_where_a_counts_loops_cut(#[case] threads: Threads, #[case] starts: Vec<usize>) {
+         let seen = std::sync::Mutex::new(Vec::new());
+         in_pool(4, || {
+-            threads.places(0..1_000, 7, 1, |start, _, _| {
++            threads.places(0..1_000, 7, 1, |start, _, _: &mut [usize]| {
+                 seen.lock().unwrap().push(start)
+             })
+         });
+@@ -297,13 +348,39 @@ mod tests {
+     }
+ 
+     #[test]
+-    #[should_panic(expected = "a total that fits usize")]
++    #[should_panic(expected = "a total that fits the count")]
+     fn counts_past_usize_panic() {
+-        Threads::ONE.places(0..1, 1, 2, |_, _, counts| {
++        Threads::ONE.places(0..1, 1, 2, |_, _, counts: &mut [usize]| {
+             counts.copy_from_slice(&[usize::MAX, 2]);
+         });
+     }
+ 
++    #[test]
++    #[should_panic(expected = "a total that fits the count")]
++    fn counts_past_u32_panic() {
++        Threads::ONE.places(0..1, 1, 2, |_, _, counts: &mut [u32]| {
++            counts.copy_from_slice(&[u32::MAX, 2]);
++        });
++    }
++
++    /// Narrow counts place as wide ones do.
++    #[test]
++    fn narrow_counts_place_as_wide_ones() {
++        let keys: Vec<u32> = (0..1000u32).map(|i| (i * 7919) % 13).collect();
++        let narrow: Places<u32> = Threads::All.places(&keys[..], 4, 13, |_, chunk, counts| {
++            chunk.iter().for_each(|&k| counts[k as usize] += 1);
++        });
++        let mut rows = vec![u32::MAX; narrow.total()];
++        narrow.place(&keys[..], &mut rows, |start, chunk, slots| {
++            for (i, &k) in (start..).zip(chunk) {
++                slots.push(k as usize, i as u32);
++            }
++        });
++        let wide = by_key(Threads::All, &keys, 13);
++        assert_eq!(narrow.offsets().collect::<Vec<_>>(), wide.offsets().collect::<Vec<_>>());
++        assert_eq!(rows, fill_rows(&wide, &keys));
++    }
++
+     #[rstest]
+     #[should_panic(expected = "no more pushes than tallied")]
+     #[case(3)]

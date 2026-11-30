@@ -159,13 +159,23 @@ pub(crate) enum Permuted {
 impl RowIndex {
     /// The rows as a permutation: grouped rows hold each row once.
     pub(crate) fn into_permutation(self) -> Permuted {
-        let checked = "grouped rows hold each row once";
-        match self {
-            Self::Narrow(rows) => {
-                Permuted::Narrow(Permutation::new(rows, Threads::All).expect(checked))
+        #[cfg(feature = "probe54-assumed")]
+        {
+            match self {
+                Self::Narrow(rows) => Permuted::Narrow(Permutation::assumed_for_prototype(rows)),
+                Self::Wide(rows) => Permuted::Wide(Permutation::assumed_for_prototype(rows)),
             }
-            Self::Wide(rows) => {
-                Permuted::Wide(Permutation::new(rows, Threads::All).expect(checked))
+        }
+        #[cfg(not(feature = "probe54-assumed"))]
+        {
+            let checked = "grouped rows hold each row once";
+            match self {
+                Self::Narrow(rows) => {
+                    Permuted::Narrow(Permutation::new(rows, Threads::All).expect(checked))
+                }
+                Self::Wide(rows) => {
+                    Permuted::Wide(Permutation::new(rows, Threads::All).expect(checked))
+                }
             }
         }
     }

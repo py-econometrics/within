@@ -25,6 +25,9 @@ rustc-hash = "2"
 [features]
 # Phase hooks for the factory prototype's probe (aai-institute/inflight#54).
 probe = ["approx-chol/probe"]
+# Prototype #54 stand-in: the row permutation taken unchecked, as inflight's own grouping would
+# build it valid by construction. Unsound; measurement only.
+probe54-assumed = ["probe"]
 
 [dev-dependencies]
 probe-alloc = { path = "../../probe-54/alloc" }

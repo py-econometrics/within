@@ -1,0 +1,8 @@
+- baseline (shortcut): within's signed wire fixture (preconditioner_v24.postcard) fails to decode on approx-chol main 0.9.0 (SerdeDeCustom); fails on the harness commit too.
+- baseline (shortcut): wire_format_fixture_deserializes_and_solves and a_full_system_map_is_refused fail on approx-chol 0.9.0 too (harness commit).
+- Q8: within ties count width to row width; Narrow rows admit n = 2^32 exactly, whose total does not fit a u32 count (panics). Production: narrow counts only while n <= u32::MAX.
+- Q3: a permutation valid by construction cannot be built in within (unsafe-free, "safe code unable to race"); it needs inflight's own grouping to return it. Measured by stand-in c7t (`Permutation::assumed_for_prototype`, unsound, feature `probe54-assumed`). Production: move the grouping (one/two pass, Q5 rule, Q2 carrying) into inflight, returning `(offsets, Permutation)`.
+- Q3: `Permutation::new`'s check is an atomic fetch_or per row on a random bit: 0.63 s at 160M, 3x the scatter it enables.
+- harness: within's baseline fixture failures stop `cargo test` at the lib target; integration targets (thread_count) run only with --no-fail-fast.
+- harness: within's and approx-chol's pre-commit clippy (--all-features) rewrites Cargo.lock under a path dependency; commits must stage it.
+- within row_index: the two-pass scatter (c6) and ONE_PASS_KEYS outlived their callers in the candidate tree; kept behind allow(dead_code) to compare.
