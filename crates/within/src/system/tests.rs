@@ -158,21 +158,33 @@ fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] interc
 
     let origin = [2.5, -1.0];
     let mut map = vec![0.0; 2 * 3];
-    let mut worst = 0.0f64;
-    for (i, &l) in level.iter().enumerate() {
-        slopes.caller_slopes(l as usize, &origin, &mut map);
-        let u = [slopes.columns()[0][i], slopes.columns()[1][i]];
-        for (j, z) in [experience[i], tenure[i]].into_iter().enumerate() {
-            let row = &map[j * 3..][..3];
-            let error = (row[0] + row[1] * u[0] + row[2] * u[1] - (z - origin[j])).abs();
-            if l == 4 && slopes.dropped(4).any(|k| k == j) {
-                // Dropped below the rank tolerance, the slope misses its residual, `±δ`.
-                assert!(error <= 1.5 * d, "level {l} row {i}: off by {error:e}");
-            } else {
-                worst = worst.max(error);
+    let (mut worst, mut near) = (0.0f64, 0.0f64);
+    for l in 0..5 {
+        slopes.caller_slopes(l, &origin, &mut map);
+        for i in (0..level.len()).filter(|&i| level[i] as usize == l) {
+            let u = [slopes.columns()[0][i], slopes.columns()[1][i]];
+            for (j, z) in [experience[i], tenure[i]].into_iter().enumerate() {
+                let row = &map[j * 3..][..3];
+                let error = (row[0] + row[1] * u[0] + row[2] * u[1] - (z - origin[j])).abs();
+                if l == 4 && slopes.dropped(4).any(|k| k == j) {
+                    near = near.max(error);
+                } else {
+                    worst = worst.max(error);
+                }
             }
         }
     }
+    // Dropped below the rank tolerance, the slope misses its weighted residual, which spreads the
+    // ±δ unevenly: measured 1.18δ.
+    assert!(
+        near <= 1.25 * d,
+        "off by {near:e} on the near-collinear level"
+    );
+    assert_eq!(
+        near > 0.0,
+        intercept,
+        "only with an intercept does level 4 drop a slope"
+    );
     // Rounding of values up to 10: measured 8.9e-16, here bounded by 16 ulps of 10.
     assert!(worst <= 16.0 * f64::EPSILON * 10.0, "off by {worst:e}");
 }

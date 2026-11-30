@@ -26,7 +26,7 @@ pub(super) struct OrthogonalSlopes {
     factor: Vec<f64>,
     shift: Vec<f64>,
     /// The caller's slopes the data cannot identify, per level, each through the ones it keeps.
-    dropped: DroppedSlopes,
+    unidentified: DroppedSlopes,
 }
 
 impl Slopes<'_> {
@@ -53,12 +53,12 @@ impl Slopes<'_> {
                 columns,
                 factor: Vec::new(),
                 shift: Vec::new(),
-                dropped: DroppedSlopes::default(),
+                unidentified: DroppedSlopes::default(),
             };
         }
         let moments = LevelMoments::build(term, &views(&columns), weights);
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
-        let dropped = DroppedSlopes::build(&moments, &first, &kept);
+        let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
         first.apply(term.levels(), &mut columns);
 
@@ -78,7 +78,7 @@ impl Slopes<'_> {
             columns,
             factor,
             shift,
-            dropped,
+            unidentified,
         }
     }
 }
@@ -90,7 +90,7 @@ impl OrthogonalSlopes {
 
     /// The caller's slopes the data cannot identify in `level`.
     pub(super) fn dropped(&self, level: usize) -> impl Iterator<Item = usize> + '_ {
-        self.dropped.of_level(level).map(|(j, _)| j)
+        self.unidentified.of_level(level).map(|(j, _)| j)
     }
 
     /// How many slopes the data identify in `level`.
@@ -139,7 +139,7 @@ impl OrthogonalSlopes {
         for (&j, row) in kept.iter().zip(z.chunks_exact(width)) {
             map[j * width..][..width].copy_from_slice(row);
         }
-        for (j, combination) in self.dropped.of_level(level) {
+        for (j, combination) in self.unidentified.of_level(level) {
             let row = &mut map[j * width..][..width];
             row[0] = combination[0];
             for (&i, z_i) in kept.iter().zip(z.chunks_exact(width)) {
@@ -157,7 +157,8 @@ impl OrthogonalSlopes {
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
             |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
-        let v = layout.n_slopes();
+        let v = self.columns.len();
+        debug_assert_eq!(v, layout.n_slopes());
         if v == 0 {
             return;
         }
@@ -210,6 +211,10 @@ impl DroppedSlopes {
                 dropped.map(move |j| (level as u32, j as u32))
             })
             .collect();
+        debug_assert!(
+            entries.is_sorted(),
+            "of_level's search needs ascending entries"
+        );
         let mut combinations = vec![0.0; entries.len() * (1 + v)];
         combinations
             .par_chunks_exact_mut(1 + v)

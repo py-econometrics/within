@@ -177,6 +177,27 @@ mod tests {
     }
 
     #[test]
+    fn solve_in_place_pivots_past_a_zero_leading_entry() {
+        // `m[0][0] = 0` needs the row swap; two right-hand sides solve together.
+        let m = [0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0];
+        let x_true = [1.0, -2.0, 0.5, 4.0, 3.0, -1.0];
+        let mut x = [0.0; 6];
+        for i in 0..3 {
+            for k in 0..2 {
+                x[i * 2 + k] = (0..3).map(|j| m[i * 3 + j] * x_true[j * 2 + k]).sum();
+            }
+        }
+        let mut lu = m;
+        solve_in_place(&mut lu, 3, &mut x, 2);
+        for (got, want) in x.iter().zip(&x_true) {
+            assert!(
+                (got - want).abs() <= 8.0 * f64::EPSILON * 4.0,
+                "{got} vs {want}"
+            );
+        }
+    }
+
+    #[test]
     fn a_dropped_column_is_zero_in_every_row() {
         // Both [1, 0] and [½, ½] satisfy W·G·Wᵀ = 1 here; only zero on the dropped column is valid.
         let g = [1.0, 1.0, 1.0, 1.0];
