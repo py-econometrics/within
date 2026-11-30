@@ -1,0 +1,195 @@
+# Appendix: Proofs
+
+Each proposition here is stated in a chapter and proved once, here. Each names the code that relies
+on it: when that code changes, recheck the proof. Results from the literature are cited where they
+are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
+
+*Draft: A.1 and A.3–A.7 are written; A.2 and A.8–A.11 follow with their chapters.*
+
+---
+
+## A.1 The normal equations and their solutions
+
+**Setting.** $A = W^{1/2}D$, $G = A^\top A$, an intercept-only design with $T$ terms.
+
+**Proposition.**
+1. The normal equations $G\beta = A^\top W^{1/2}y$ always have a solution.
+2. All solutions give the same fit $(D\beta)_i$ on every observation with $w_i > 0$, hence the
+   same demeaned response there.
+3. Their differences form $\ker G = \{z : (Dz)_i = 0 \text{ for every } i \text{ with } w_i > 0\}$.
+   With two terms, $\dim \ker G$ is the number of connected components of the interaction graph.
+   With $T \ge 3$, a component in which $p$ terms take part contributes at least $p - 1$
+   dimensions, and can contribute more.
+
+**Proof.**
+1. $A^\top W^{1/2} y \in \operatorname{range} A^\top = \operatorname{range} A^\top A$.
+2. Two solutions differ by some $z$ with $Gz = 0$, so $\lVert Az \rVert^2 = z^\top G z = 0$:
+   $W^{1/2} D z = 0$, i.e. $(Dz)_i = 0$ wherever $w_i > 0$.
+3. The description of $\ker G$ is step 2 read backwards. $(Dz)_i = \sum_t z_{t,\ell_t(i)}$, so
+   $z \in \ker G$ means every observation with $w_i > 0$ sums its levels' entries to 0. A level
+   with no such observation is a component of its own, and its entry is free.
+   *Two terms:* each edge $(j, k)$ forces $z_{1,j} = -z_{2,k}$; along a path, term 1's entries on
+   the component are one constant $c$ and term 2's are $-c$: one dimension per component.
+   *$T \ge 3$:* on a component, let $\mathbb 1_t$ be the indicator of term $t$'s levels in it,
+   and fix a term $t_0$ that takes part. Every observation of the component has exactly one level
+   of each participating term, so $\mathbb 1_t - \mathbb 1_{t_0} \in \ker G$ for each other
+   participating $t$: $p - 1$ independent vectors. Chapter 1's example with W1 staying at F1 is
+   connected, has $p = 3$, and has a kernel of dimension 3. ∎
+
+**Relied on by.** No code computes the kernel; the correctness criterion "correct mod
+identification" (chapter 1, chapter 5) rests on 1 and 2.
+
+---
+
+## A.3 The reduced system loses no solution
+
+**Setting.** $A = [A_e \; A_k]$, $G_{ee} = A_e^\top A_e$, $P_e = A_e G_{ee}^{+} A_e^\top$,
+$A_r = (I - P_e)A_k$, $b = (I - P_e)W^{1/2}y$, and for any $x$
+
+$$
+x_e(x) = G_{ee}^{+} A_e^\top \bigl(W^{1/2}y - A_k x\bigr).
+$$
+
+**Proposition.** The kept parts $x$ of the solutions $(x_e, x)$ of the full normal equations
+$A^\top(W^{1/2}y - A_e x_e - A_k x) = 0$ are exactly the solutions of the reduced normal equations
+$A_r^\top(b - A_r x) = 0$. For such an $x$, $(x_e(x), x)$ is a full solution, and its residual is
+
+$$
+W^{1/2}y - A_e\, x_e(x) - A_k x = b - A_r x .
+$$
+
+**Proof.** $P_e = A_e A_e^{+}$ is the orthogonal projection onto $\operatorname{range} A_e$:
+symmetric, idempotent, and $A_e^\top P_e = A_e^\top$. Write $v = W^{1/2}y - A_k x$.
+
+*Residual identity.* $A_e x_e(x) = P_e v$, so the full residual is
+$v - P_e v = (I - P_e)v = b - A_r x$.
+
+*Reduced ⇒ full.* Let $A_r^\top(b - A_r x) = 0$ and $r = (I - P_e)v$. Then
+$A_e^\top r = (A_e^\top - A_e^\top P_e)v = 0$, and, $I - P_e$ being a symmetric idempotent,
+$A_k^\top r = A_k^\top (I - P_e)(I - P_e) v = A_r^\top (b - A_r x) = 0$. So $A^\top r = 0$.
+
+*Full ⇒ reduced.* Let $(x_e, x)$ solve the full equations, with residual
+$r = v - A_e x_e$. From $A_e^\top r = 0$, $r \perp \operatorname{range} A_e$, so
+$r = (I - P_e) r = (I - P_e) v = b - A_r x$, since $(I - P_e)A_e = 0$. Then
+$A_r^\top(b - A_r x) = A_k^\top (I - P_e) r = A_k^\top r = 0$. ∎
+
+**Consequence.** The fit $D\beta$, and so $\tilde y$, is the same whichever reduced solution
+LSMR returns, and $\tilde y = W^{-1/2}(b - A_r x)$ wherever $w_i > 0$.
+
+**Relied on by.** `crates/within/src/system/response.rs`: `Response::new` forms $b$,
+`recover` forms $x_e$, `Response::fit` reads $\tilde y$ off the measured $b - A_r x$.
+
+---
+
+## A.4 The reduced Gramian is the Schur complement
+
+**Proposition.** $S = A_r^\top A_r = G_{kk} - G_{ke}\, G_{ee}^{+}\, G_{ek}$.
+
+**Proof.** With $I - P_e$ symmetric and idempotent,
+
+$$
+A_r^\top A_r = A_k^\top (I - P_e) A_k
+= A_k^\top A_k - A_k^\top A_e\, G_{ee}^{+}\, A_e^\top A_k
+= G_{kk} - G_{ke}\, G_{ee}^{+}\, G_{ek}. \qquad ∎
+$$
+
+**Consequences.** $S$ is symmetric positive semidefinite. Its diagonal entry
+$S_{jj} = \lVert (I - P_e) a_j \rVert^2$ is zero exactly when column $a_j$ of $A_k$ lies in the span
+of $A_e$: the **absorbed** columns. Since $G_{ee}$ is diagonal, $S$'s entries are read from $G$
+without forming $S$, which is how the preconditioners of chapter 3 build on it.
+
+**Relied on by.** `crates/within/src/system/gramian.rs` (`Gramian`, $\operatorname{diag}(S)$ and
+the pair blocks) and `crates/within/src/system/operator.rs` (the absorbed columns).
+
+---
+
+## A.5 A pair with the eliminated term gives S's diagonal block
+
+**Setting.** An intercept-only design; $e$ the eliminated term, $q$ a kept term. The pair block of
+$(e, q)$ is $\begin{pmatrix} \Delta_e & C_{eq} \\ C_{qe} & \Delta_q \end{pmatrix}$, and its
+complement onto $q$ is $\Delta_q - C_{qe}\,\Delta_e^{+}\,C_{eq}$.
+
+**Proposition.** The complement onto $q$ equals $S_{qq}$, the diagonal block of
+$S = A_r^\top A_r$ on $q$'s DOFs. It is a graph Laplacian on $q$'s levels: its off-diagonal
+entries are $\le 0$ and, where every level of $e$ has positive weight, its rows sum to 0.
+
+**Proof.** By A.4, $S = G_{kk} - G_{ke}\,G_{ee}^{+}\,G_{ek}$. Its block on $q$ is
+$G_{qq} - G_{qe}\,G_{ee}^{+}\,G_{eq}$, and in an intercept-only design $G_{qq} = \Delta_q$,
+$G_{qe} = C_{qe}$, $G_{ee} = \Delta_e$. Off the diagonal, the entries are
+$-\sum_l C_{qe}[j,l]\,C_{qe}[k,l] / \Delta_e[l] \le 0$. Row $j$ sums to
+$\Delta_q[j] - \sum_l C_{qe}[j,l] \sum_k C_{qe}[k,l] / \Delta_e[l]$; each observation at level
+$l$ of $e$ has exactly one level of $q$, so $\sum_k C_{qe}[k,l] = \Delta_e[l]$, and the sum is
+$\Delta_q[j] - \sum_l C_{qe}[j,l] = 0$. ∎
+
+With slopes, $e$ has several channels and a pair sees only one of them: the complement is then
+$\Delta_q$ less that channel's share, not all of $S_{qq}$ (slopes chapter).
+
+**Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Complement`, factored by
+`approx_chol::factorize_complement`.
+
+---
+
+## A.6 The partition of unity and the additive Schwarz operator
+
+**Setting.** Subdomains $i$ with restrictions $R_i$ (each row of $R_i$ selects one DOF), overlap
+counts $c_j$ (the number of subdomains containing DOF $j$), weights $\omega_j = c_j^{-1/2}$ and
+their diagonals $\Omega_i$ on each subdomain, and local solves $B_i$.
+
+**Proposition.**
+1. $\sum_i R_i^\top \Omega_i^2 R_i$ is the identity on covered DOFs ($c_j \ge 1$) and 0 on the rest.
+2. If every $B_i$ is symmetric positive semidefinite, so is
+   $M^{-1} = \sum_i R_i^\top \Omega_i B_i \Omega_i R_i$.
+
+**Proof.**
+1. $R_i^\top \Omega_i^2 R_i$ is diagonal, with $\omega_j^2$ at each DOF $j$ of subdomain $i$.
+   Summed over the $c_j$ subdomains containing $j$: $c_j \cdot c_j^{-1} = 1$.
+2. Each term is $X_i^\top B_i X_i$ with $X_i = \Omega_i R_i$: symmetric, and
+   $v^\top X_i^\top B_i X_i v = (X_i v)^\top B_i (X_i v) \ge 0$. A sum of symmetric PSD
+   matrices is symmetric PSD. ∎
+
+**Relied on by.** `crates/within/src/precond/schwarz.rs` (`compute_partition_weights`) and the
+apply in `crates/schwarz-precond/src/domain.rs`.
+
+---
+
+## A.7 A kept pair's block of S, and the block within uses
+
+**Setting.** An intercept-only design; $p = (q, r)$ a pair of kept terms; $G_{pp}$ its pair block
+of $G$ (written $G_{qr}$ in chapter 3), of factor width 2; $H = G_{pe}\,G_{ee}^{+}\,G_{ep}$, $e$'s
+Schur term on the pair; and, by A.4, $S$'s block on the pair $S_{pp} = G_{pp} - H$.
+
+**Proposition.**
+1. $H \succeq 0$, so $G_{pp} \succeq S_{pp}$.
+2. A matrix of factor width at most 2 whose off-diagonal pattern is connected (irreducible) has a
+   kernel of dimension at most 1. $S_{pp}$ can break this, so in general $S_{pp}$ does not have
+   factor width 2.
+3. $\ker G_{pp} \subseteq \ker H$, and with $K = G_{pp}^{+1/2}\,H\,G_{pp}^{+1/2}$,
+   $$S_{pp} = G_{pp}^{1/2}\,(I - K)\,G_{pp}^{1/2}, \qquad 0 \preceq K \preceq I \text{ on } \operatorname{range} G_{pp}.$$
+   On the subspace $U$ of $\operatorname{range} G_{pp}$ where $K$'s eigenvalues are below 1,
+   $(I - K)^{-1} = \sum_{j \ge 0} K^j$, and the zeroth term of
+   $G_{pp}^{+1/2}\bigl(\sum_j K^j\bigr)G_{pp}^{+1/2}$ is $G_{pp}^{+}$.
+
+**Proof.**
+1. $H = (G_{ee}^{+1/2} G_{ep})^\top (G_{ee}^{+1/2} G_{ep}) \succeq 0$.
+2. Let $A = VV^\top$ with at most two nonzeros per column $v_k$, on rows $i_k, j_k$. Since
+   $x^\top A x = \lVert V^\top x \rVert^2$, $x \in \ker A$ iff $v_k^\top x = 0$ for every $k$. Join
+   $i_k$ and $j_k$ by an edge whenever both entries of $v_k$ are nonzero. A nonzero $A_{ij}$,
+   $i \ne j$, needs such a column, so a connected off-diagonal pattern makes this graph connected.
+   Along an edge, $v_{k,i_k} x_{i_k} + v_{k,j_k} x_{j_k} = 0$ fixes $x_{j_k}$ from $x_{i_k}$; along a
+   spanning tree, one entry fixes all of $x$. So $\dim\ker A \le 1$.
+   In chapter 2's example, $S_{pp}$ for $(F, Y)$ is all of $S$: every off-diagonal entry is
+   nonzero, and its kernel has dimension 2.
+3. If $G_{pp} x = 0$ then $0 \le x^\top H x = -x^\top S_{pp} x \le 0$, so $x^\top H x = 0$ and,
+   $H$ being PSD, $Hx = 0$. Hence $H$ acts on $\operatorname{range} G_{pp}$ and
+   $G_{pp}^{1/2} K G_{pp}^{1/2} = H$, giving the factorization. $K \succeq 0$ as a congruence of
+   $H$. For $y \in \operatorname{range} G_{pp}$ and $x = G_{pp}^{+1/2} y$:
+   $y^\top K y = x^\top H x \le x^\top G_{pp} x = y^\top y$, so $K \preceq I$ there. On $U$ the
+   eigenvalues of $K$ lie in $[0, 1)$, so the series converges to $(I - K)^{-1}$. ∎
+
+**Remark.** $K$'s eigenvalue-1 directions are the images under $G_{pp}^{1/2}$ of the kernel
+$S_{pp}$ has beyond $G_{pp}$'s: directions $e$ absorbs completely. There $S_{pp}$ has nothing to
+invert, while $G_{pp}^{+}$ still acts. In the example $K$ has eigenvalues $0$, $0.75$ and $1$ on
+$\operatorname{range} G_{FY}$; the 1 is raising all firms and all years together.
+
+**Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Kept`, factored by
+`approx_chol::factorize_with`.

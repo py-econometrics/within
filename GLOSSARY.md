@@ -90,8 +90,9 @@ take. "(not: …)" lists synonyms we don't use.
   panel a **mover** is a worker observed at two or more firms, a **stayer** at one; few movers
   is low mobility, the hard case.
 - **Identified:** a direction of $\beta$ that changes the fit. In an intercept-only design each
-  connected component leaves (participating terms $-1$) unidentified shifts of a constant
-  between terms; slopes add more only through collinear loadings within a level.
+  connected component leaves at least (participating terms $-1$) unidentified shifts of a
+  constant between terms, exactly one with two terms; with three or more, connectivity alone
+  does not settle it. Slopes add more through collinear loadings within a level.
 - **Unidentified direction:** a per-level DOF the data cannot identify, reported to the caller:
   the intercept of a weightless level, or a **dropped slope**, one whose loadings within its
   level are collinear with the intercept and the earlier slopes. Its coefficient is $0$, never
