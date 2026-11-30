@@ -95,18 +95,18 @@ fn diagonal_blocks(
 ) -> Vec<f64> {
     let (t, slopes) = (incidence.term(term), &slopes[term]);
     let (layout, width) = (t.layout(), t.layout().n_columns());
-    let mut gram = vec![0.0; layout.n_levels() * width];
+    let mut blocks = vec![0.0; layout.n_levels() * width];
     if let Some(column) = layout.intercept_column() {
         for (level, w) in weights.level_weights(t).into_iter().enumerate() {
-            gram[level * width + column] = w;
+            blocks[level * width + column] = w;
         }
     }
     for level in 0..layout.n_levels() {
         for j in 0..slopes.rank(level) {
-            gram[level * width + layout.slope_column(j)] = 1.0;
+            blocks[level * width + layout.slope_column(j)] = 1.0;
         }
     }
-    gram
+    blocks
 }
 
 /// `G_ee⁻¹`, level-major: `e`'s [`diagonal_blocks`]' reciprocal, 0 where they are 0.
