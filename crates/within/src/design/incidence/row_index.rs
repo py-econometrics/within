@@ -43,7 +43,7 @@ impl RowIndex {
     }
 
     /// `out[k] = col[self[k]]`.
-    pub(crate) fn gather<T: Copy + Default + Send + Sync>(&self, col: &[T]) -> Vec<T> {
+    pub(crate) fn gather<T: Copy + Send + Sync>(&self, col: &[T]) -> Vec<T> {
         match self {
             Self::Narrow(rows) => rows.gather(Threads::All, col),
             Self::Wide(rows) => rows.gather(Threads::All, col),
