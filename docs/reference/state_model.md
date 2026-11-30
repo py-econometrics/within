@@ -164,7 +164,21 @@ have. Grounded components (most slope pairs) only shrink it.
 
 ## References
 
-Boman, Chen, Parekh & Toledo (2005), *On factor width and symmetric H-matrices*, Linear Algebra
-Appl. 405. Daitch & Spielman (2008), *Faster Approximate Lossy Generalized Flow via Interior Point Algorithms*,
-arXiv:0803.0988, §4. Gao, Kyng & Spielman (2023), arXiv:2303.00709. Jia, Lin & Liu (2015),
-Numerische Mathematik 130. Kyng & Sachdeva (2016), arXiv:1605.02353.
+**Boman, E. G., Chen, D., Parekh, O. & Toledo, S.** (2005). *On factor width and symmetric
+H-matrices*. Linear Algebra and its Applications, 405, 239–248. doi:10.1016/j.laa.2005.03.029.
+
+**Daitch, S. I. & Spielman, D. A.** (2008). *Faster Approximate Lossy Generalized Flow via
+Interior Point Algorithms*. arXiv:0803.0988. Section 4: the scales a dominance scaling is taken
+from.
+
+**Gao, Y., Kyng, R. & Spielman, D. A.** (2023). *Robust and Practical Solution of Laplacian
+Equations by Approximate Elimination*. arXiv:2303.00709. Journal version: *AC(k): Robust Solution
+of Laplacian Equations by Randomized Approximate Cholesky Factorization*, SIAM Journal on
+Scientific Computing (2025).
+
+**Jia, Z., Lin, W.-W. & Liu, C.-S.** (2015). *A positivity preserving inexact Noda iteration for
+computing the smallest eigenpair of a large irreducible M-matrix*. Numerische Mathematik, 130(4),
+645–679. doi:10.1007/s00211-014-0677-2. The inverse iteration behind the Perron vector.
+
+**Kyng, R. & Sachdeva, S.** (2016). *Approximate Gaussian Elimination for Laplacians: Fast,
+Sparse, and Simple*. FOCS 2016; arXiv:1605.02353.
