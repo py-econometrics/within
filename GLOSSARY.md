@@ -204,11 +204,19 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Residual** $r_k = b - A_r x_k$; the **normal-equation residual** is $A_r^\top r_k$.
 - **Relative normal-equation residual** (API: `residual`): $\lVert A_r^\top r_k \rVert /
   \lVert A_r^\top b \rVert$, in $M$'s metric when preconditioned.
-- **Tolerance stop:** the recurrence's estimate meets `tol`, either for the least-squares
-  residual or for the backward error $\lVert A_r^\top r_k \rVert / (\lVert A_r \rVert \lVert r_k \rVert)$.
-- **Exit audit:** at a tolerance stop, the residual and the unpreconditioned gradient
-  $A_r^\top r_k$ are recomputed. A **refuted** stop restarts from $x_k$; a stop that survives is
-  **converged**.
+- **Trigger:** the level at which the recurrence's estimate asks for an audit: `tol` relative to
+  $\lVert b \rVert$ (to the start's residual where $b = 0$) for the least-squares residual, and
+  `tol` for the backward error $\lVert A_r^\top r_k \rVert / (\lVert A_r \rVert \lVert r_k \rVert)$,
+  the one calibration audits and restarts move.
+- **Tolerance stop:** the estimate meeting its trigger; the audit it asks for ends the pass unless
+  it moves the trigger.
+- **Audit:** the residual and the unpreconditioned gradient $A_r^\top r_k$ measured at $x_k$;
+  where they meet `tol`, the solve has **converged**. An **exit audit** ends a pass; one that
+  **refutes** the stop restarts from $x_k$ while restarts and iterations remain. A **calibration
+  audit** comes mid-pass, early in a first pass or at a trigger, and either ends the pass as an
+  exit audit does or moves the backward-error trigger by the measured ratio of the backward error
+  in $M$'s metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
+  to `tol`.
 - **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M$
   meets $\operatorname{range} A_r^\top$, where the $M$-metric gradient vanishes but the true one
   does not.

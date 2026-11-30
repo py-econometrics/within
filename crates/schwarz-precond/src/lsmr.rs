@@ -13,7 +13,9 @@ use std::borrow::Cow;
 use crate::{MemBuffer, MemStack, Operator, SolveError};
 use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, StagedStart};
 use magnitude::Magnitude;
-use recurrence::{Audit, ConvergenceCriteria, LsmrRecurrenceState, RotationStep, SolutionState};
+use recurrence::{
+    Audit, ConvergenceCriteria, LsmrRecurrenceState, RotationStep, SolutionState, Trigger,
+};
 
 /// Euclidean norm of a vector.
 ///
@@ -388,9 +390,16 @@ fn splitmix64_unit(i: u64) -> f64 {
     2.0 * unit - 1.0
 }
 
-/// Restarts from a refuted tolerance stop before it ends in [`LsmrStopReason::FalseConvergence`]; a run pays
-/// for at most one more audit than this.
+/// Restarts from a refuted tolerance stop before it ends in [`LsmrStopReason::FalseConvergence`];
+/// a run pays for at most one more exit audit than this.
 const MAX_RESTARTS: usize = 2;
+
+/// Audits a pass makes mid-pass, the early one included: each moves the trigger, or certifies or
+/// refutes a stop and ends the pass. Past them, a trigger ends the pass in an exit audit, at the
+/// uncalibrated level the last one hands back. On #606's 19
+/// panels under the ladder and fixed Schwarz (tol 1e-8): 1, 2, 3, 5 take 33,679, 22,073, 21,776,
+/// 21,691 iterations in all, every stop certified.
+const MAX_CALIBRATIONS: usize = 3;
 
 /// Fixed metric `‖Âᵀb‖` reference for reporting.
 #[derive(Clone, Copy)]
@@ -437,6 +446,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
     let mut iterations = 0;
     let mut restarts = 0;
+    let mut x_now = Vec::new();
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
@@ -478,7 +488,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut recurrence = LsmrRecurrenceState::init(step1);
         let mut solution = SolutionState::init(bidiag.v(), step1.beta);
         let mut prev_rot = RotationStep::initial();
-        // `None` asks for an audit; only the audit names a tolerance stop.
+        let mut calibrate_at = (restarts == 0).then(|| criteria.calibration_level());
+        let mut calibrations = 0;
         let ended = 'pass: {
             while iterations < maxiter {
                 iterations += 1;
@@ -489,8 +500,36 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
 
                 // The tolerance test catches breakdown when the residual recurrences collapse.
                 let estimate = convergence.backward_error_estimate(&recurrence);
-                if convergence.triggers_audit(&recurrence, estimate) {
-                    break 'pass None;
+                let trigger = convergence.trigger(&recurrence, estimate);
+                let calibrates = calibrate_at.is_some_and(|level| estimate <= level);
+                if (trigger.is_some() || calibrates) && calibrations < MAX_CALIBRATIONS {
+                    calibrate_at = None;
+                    calibrations += 1;
+                    let x = current_x(&solution, base.as_deref(), &mut x_now);
+                    let audited = audit(&mut bidiag, &criteria, x, b)?;
+                    // The measured metric/plain ratio sets the trigger at the estimate where the
+                    // plain error meets the tolerance. An estimate reading better than the truth at
+                    // a trigger is drift, or a gap the restart measures: it ends the pass.
+                    let ratio = match audited.audit {
+                        Some(Audit::Refuted { backward_error }) => estimate / backward_error,
+                        _ => f64::NAN,
+                    };
+                    let recalibrates = ratio.is_finite()
+                        && match trigger {
+                            None => true,
+                            Some(Trigger::BackwardError) => ratio >= 1.0,
+                            Some(Trigger::Residual) => false,
+                        };
+                    if recalibrates {
+                        let last = calibrations == MAX_CALIBRATIONS;
+                        convergence.recalibrate(if last { 1.0 } else { ratio });
+                    } else if trigger.is_some()
+                        || matches!(audited.audit, Some(Audit::Certified(_)))
+                    {
+                        break 'pass PassEnd::Audited(audited);
+                    }
+                } else if trigger.is_some() {
+                    break 'pass PassEnd::Trigger;
                 }
                 if let Some(rule) = escalation.as_deref_mut() {
                     let progress = Progress {
@@ -499,12 +538,12 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && iterations < maxiter {
-                        break 'pass Some(LsmrStopReason::Escalated);
+                        break 'pass PassEnd::Stop(LsmrStopReason::Escalated);
                     }
                 }
                 prev_rot = curr_rot;
             }
-            Some(LsmrStopReason::MaxIterations)
+            PassEnd::Stop(LsmrStopReason::MaxIterations)
         };
 
         let mut x = solution.into_x();
@@ -518,18 +557,20 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             )));
         }
         let normal_eq_residual = reference.relative(recurrence.normal_eq_residual_estimate());
-        if let Some(stop_reason) = ended {
-            return Ok(LsmrResult {
-                x,
-                iterations,
-                residual_norm: recurrence.residual_estimate(),
-                normal_eq_residual,
-                stop_reason,
-                true_residual: None,
-            });
-        }
-
-        let audited = audit(&mut bidiag, &criteria, &x, b)?;
+        let audited = match ended {
+            PassEnd::Stop(stop_reason) => {
+                return Ok(LsmrResult {
+                    x,
+                    iterations,
+                    residual_norm: recurrence.residual_estimate(),
+                    normal_eq_residual,
+                    stop_reason,
+                    true_residual: None,
+                });
+            }
+            PassEnd::Audited(audited) => audited,
+            PassEnd::Trigger => audit(&mut bidiag, &criteria, &x, b)?,
+        };
         let residual_norm = audited.residual_norm;
         let Some(audit) = audited.audit else {
             return Ok(LsmrResult {
@@ -576,6 +617,16 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     }
 }
 
+/// How a pass ends.
+enum PassEnd {
+    /// Iterations or escalation stop the run, unmeasured.
+    Stop(LsmrStopReason),
+    /// A trigger with no calibration audit left: the exit audit measures `x` after the pass.
+    Trigger,
+    /// A mid-pass audit decided; its residual is staged.
+    Audited(Audited),
+}
+
 /// An audit's measurement of one `x`: `‖b − A x‖`, and its verdict where that is finite.
 struct Audited {
     residual_norm: f64,
@@ -601,6 +652,23 @@ fn audit<B: Bidiagonalization>(
         residual_norm,
         audit,
     })
+}
+
+/// The pass's `x`: its correction, plus the restart's base in `scratch` where there is one.
+fn current_x<'s>(
+    solution: &'s SolutionState,
+    base: Option<&[f64]>,
+    scratch: &'s mut Vec<f64>,
+) -> &'s [f64] {
+    match base {
+        None => solution.x(),
+        Some(base) => {
+            scratch.clear();
+            scratch.extend_from_slice(solution.x());
+            axpby(scratch, base, 1.0, 1.0);
+            scratch
+        }
+    }
 }
 
 fn validate_lsmr_inputs<A: Operator + ?Sized>(

@@ -43,11 +43,10 @@ impl Operator for Padded {
 
 /// `preconditioned` scales `M⁻¹ = diag(mᵢ / dᵢ²)` with `mᵢ` across three orders, so its metric
 /// estimate runs a few times ahead of the plain ratio: a refuted stop's next pass must iterate past
-/// that gap, not re-trigger on it. Without the gap, 38 of its 402 solves end unconverged; the gap
-/// still widens across restarts for the few it leaves.
+/// that gap, not re-trigger on it.
 #[rstest]
 #[case::plain(false, 0)]
-#[case::preconditioned(true, 5)]
+#[case::preconditioned(true, 0)]
 fn every_stop_converges_and_meets_its_tolerance(
     #[case] preconditioned: bool,
     #[case] unconverged: usize,
