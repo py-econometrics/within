@@ -15,27 +15,9 @@ One small worker–firm–year panel runs through every chapter, so each idea ca
 
 ## The pipeline
 
-```mermaid
-flowchart TD
-    IN["y, design D, weights W"]
-    ORTH["Orthogonalize each term with slopes, level by level<br/>(chapter 6)"]
-    ELIM["Eliminate the largest term e exactly:<br/>demean by e, segment by segment<br/>(chapter 2)"]
-    SYS["Reduced system: min ‖b − A_r x‖ on the other terms"]
-    LSMR["Modified LSMR on A_r<br/>(chapter 3)"]
-    DIAG["Diagonal preconditioner<br/>diag(S)"]
-    SCHW["Additive Schwarz over channel pairs:<br/>one Laplacian per pair, approximate Cholesky<br/>(chapters 3, 4)"]
-    AUDIT["Audit: measure r and A_rᵀr;<br/>certify, calibrate, or restart<br/>(chapter 5)"]
-    OUT["Recover e's coefficients, map back to the caller's basis:<br/>β̂ and ỹ"]
+![The within pipeline](images/pipeline.svg)
 
-    IN --> ORTH --> ELIM --> SYS --> LSMR
-    LSMR -- "starts on" --> DIAG
-    DIAG -- "on a stall" --> SCHW
-    DIAG -. "M⁻¹ once per iteration" .-> LSMR
-    SCHW -. "M⁻¹ once per iteration" .-> LSMR
-    LSMR -- "estimate meets its trigger" --> AUDIT
-    AUDIT -- "refuted: continue" --> LSMR
-    AUDIT -- "certified" --> OUT
-```
+Source: [`pipeline.dot`](images/src/pipeline.dot), rendered with Graphviz (`dot -Tsvg`).
 
 ## Three ideas
 

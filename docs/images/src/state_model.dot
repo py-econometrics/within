@@ -1,0 +1,42 @@
+// Regenerate: dot -Tsvg state_model.dot -o ../state_model.svg
+digraph state_model {
+  graph [rankdir=TB, bgcolor=white, fontname="Arial", nodesep=0.35, ranksep=0.4, pad=0.2];
+  node  [shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555", fontname="Arial", fontsize=10.5, fontcolor="#333333", margin="0.15,0.06"];
+  edge  [color="#555555", fontname="Arial", fontsize=9, fontcolor="#555555", arrowsize=0.65];
+
+  raw  [label="min ‖W½(y − Dβ)‖ per response", fillcolor="#f5f5f5"];
+  orth [label="orthogonal design D̃ = DR"];
+  red  [label="reduced: min ‖b − A_r x‖"];
+  g    [label="G, via pair factors V", fillcolor="#e8e8fb"];
+  p    [label="P: kept pair, G_qr"];
+  h    [label="H: complement onto a kept channel"];
+  c    [label="C: component"];
+  gdd  [label="GDD: Λ certified"];
+  sddm [label="SDDM: floating or grounded"];
+  kept [label="SDDM on the kept side"];
+  fact [label="LDLᵀ"];
+  b    [label="B: local solve"];
+  m    [label="M⁻¹ = Σ RᵀΩBΩR", fillcolor="#e8e8fb"];
+  it   [label="modified LSMR on A_r, audited stop", fillcolor="#e8e8fb"];
+  out  [label="β mod identification, ỹ unique", fillcolor="#f5f5f5"];
+
+  raw -> orth [label=" orthogonalize; β = R x̂"];
+  orth -> red [label=" eliminate e; recover x_e"];
+  orth -> g;
+  g -> p [label=" pair"];
+  g -> h [label=" complement"];
+  p -> c [label=" components"];
+  h -> c [label=" components"];
+  c -> gdd [label=" scale"];
+  c -> gdd [label=" clamp [quality]", style=dashed];
+  gdd -> sddm [label=" switch (balanced)"];
+  gdd -> sddm [label=" cover (frustrated), ×2"];
+  sddm -> kept [label=" eliminate one side"];
+  kept -> fact [label=" factor: dense or AC(k)"];
+  fact -> b [label=" pseudo-solve"];
+  b -> m [label=" recompose [quality]"];
+  g -> m [label=" diagonal rung: diag(S)⁺", style=dashed];
+  red -> it;
+  m -> it;
+  it -> out;
+}

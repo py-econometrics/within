@@ -34,12 +34,8 @@ $$
 
 After both, two lanes:
 
-$$
-\begin{aligned}
-A_r &&& \text{operator lane: applied, never assembled}\\
-G = \tilde D^\top W \tilde D \text{ via pair factors } V &&& \text{preconditioner lane: } S = A_r^\top A_r \text{ is never formed}
-\end{aligned}
-$$
+- **operator lane:** $A_r$, applied, never assembled;
+- **preconditioner lane:** $G = \tilde D^\top W \tilde D$, read through the pair factors $V$; $S = A_r^\top A_r$ is never formed.
 
 ## States
 
@@ -52,7 +48,7 @@ $$
 | **GDD** | $\Lambda C \Lambda$ weakly diagonally dominant for a positive diagonal $\Lambda$; exists for every C (factor width 2, Boman et al. 2005) |
 | **SDDM** | balanced after switching: a Laplacian plus a nonnegative surplus; **floating** (surplus 0, null vector $z = \Lambda\sigma\mathbf 1$) or **grounded** (positive definite) |
 | **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$; surplus as edges or on a ground vertex (`Auto`) |
-| **𝓛** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
+| **LDLᵀ** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
 | **B** | the local solve, block diagonal over components: inverse on grounded, kernel-matched pseudo-inverse in the orthogonal gauge on floating |
 | **M⁻¹** | Schwarz: $\sum_{(q,r)} R_{qr}^\top\Omega_{qr}B_{qr}\Omega_{qr}R_{qr}$, symmetric PSD (A.6); diagonal: $\operatorname{diag}(S)^{+}$; identity |
 
@@ -69,8 +65,8 @@ $$
 | switch | balanced GDD → SDDM | signature $\sigma$; plain pairs $\sigma = (+\mathbf 1_q, -\mathbf 1_r)$; floating iff every scaled row is within the rounding band | exact | $x = \sigma\tilde x$ |
 | cover | frustrated GDD → Cover | Gremban cover (default route); alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
 | eliminate | bipartite SDDM → SDDM on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8) | exact, or sampled clique trees (unbiased, kernel kept surely) | back-substitution |
-| factor | SDDM → 𝓛 | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
-| pseudo-solve | 𝓛 → B | pullbacks in reverse; floating: project $b$ off $z$, regauge the solution orthogonal to $z$ | — | is the pullback |
+| factor | SDDM → LDLᵀ | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
+| pseudo-solve | LDLᵀ → B | pullbacks in reverse; floating: project $b$ off $z$, regauge the solution orthogonal to $z$ | — | is the pullback |
 | recompose | {B} → M⁻¹ | the partition-of-unity sum | quality: **the** approximation locus | — |
 
 Boundaries:
@@ -88,42 +84,9 @@ Boundaries:
 
 ## Diagram
 
-```mermaid
-flowchart TD
-    RAW["min ‖W½(y − Dβ)‖ per response"]
-    ORTH["orthogonal design D̃ = DR"]
-    RED["reduced: min ‖b − A_r x‖"]
-    RAW -->|"orthogonalize — β = R x̂"| ORTH
-    ORTH -->|"eliminate e — recover x_e"| RED
+![State model, end to end](../images/state_model.svg)
 
-    G["G via pair factors V"]
-    ORTH --> G
-    P["P — kept pair, G_qr"]
-    H["H — complement onto kept channel"]
-    G -->|"pair"| P
-    G -->|"complement"| H
-
-    C["C — component"]
-    P -->|components| C
-    H -->|components| C
-    GDD["GDD — Λ certified"]
-    C -->|"scale"| GDD
-    C -.->|"clamp [quality]"| GDD
-    SDDM["SDDM — floating / grounded"]
-    GDD -->|"switch (balanced)"| SDDM
-    GDD -->|"cover (frustrated), ×2"| SDDM
-    SDDM -->|"eliminate one side"| SDDM2["SDDM on kept side"]
-    SDDM2 -->|"factor — dense / AC(k)"| FACT["𝓛"]
-    FACT -->|"pseudo-solve"| B["B — local solve"]
-    B -->|"recompose [quality]"| M["M⁻¹ = Σ RᵀΩBΩR"]
-    G -.->|"diagonal rung: diag(S)⁺"| M
-
-    IT["modified LSMR on A_r, audited stop"]
-    RED --> IT
-    M --> IT
-    OUT["β̂ mod identification, ỹ unique"]
-    IT --> OUT
-```
+Source: [`state_model.dot`](../images/src/state_model.dot), rendered with Graphviz (`dot -Tsvg`).
 
 The clique-tree rule is undefined outside SDDM: its probabilities are the entries, so one
 positive off-diagonal entry is a negative probability. That is [def], not [open]: sampling
