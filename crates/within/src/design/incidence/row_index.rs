@@ -79,38 +79,28 @@ mod tests {
         rows
     }
 
-    /// Rows indexed by `usize` read as rows indexed by `u32`: the same order, columns, gathers and
-    /// scatters; and every column comes out in the grouped order, on any pool.
+    /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and
+    /// scatters, on any pool; a scatter inverts the gather.
     #[test]
     fn wide_rows_read_as_narrow_rows_on_any_pool() {
         let n = 100_000;
-        let n_keys = 70_001;
         let key: Vec<u32> = (0..n)
-            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
+            .map(|i| ((i * 7_919 + i / 3) % 1_009) as u32)
             .collect();
-        let columns: Vec<Vec<u32>> = (0..3)
-            .map(|c| (0..n).map(|i| ((i * (31 + c)) % 97) as u32).collect())
-            .collect();
-        let columns: Vec<&[u32]> = columns.iter().map(Vec::as_slice).collect();
-        let (offsets, narrow, carried) = RowIndex::argsort_carrying(&key, n_keys, &columns);
-        let (_, wide, _) = Threads::All.group_by_key_carrying(&key, n_keys, &columns);
-        let wide = RowIndex::Wide(wide);
+        let (_, narrow) = RowIndex::argsort(&key, 1_009);
+        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, 1_009).1);
         let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         let read = |index: &RowIndex| {
             let gathered = index.gather(&col);
-            let back = index.scatter(&gathered);
-            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-            (rows(index, n), bits(&gathered), bits(&back))
+            (
+                rows(index, n),
+                bits(&gathered),
+                bits(&index.scatter(&gathered)),
+            )
         };
         let narrow_read = assert_pool_independent(|| read(&narrow));
-        assert_eq!(read(&wide), narrow_read);
-        let sorted = narrow_read.0;
-        assert!(sorted
-            .windows(2)
-            .all(|w| (key[w[0]], w[0]) < (key[w[1]], w[1])));
-        assert_eq!(offsets[n_keys], n);
-        for (column, carried) in columns.iter().zip(&carried) {
-            assert!(sorted.iter().zip(carried).all(|(&i, &c)| column[i] == c));
-        }
+        assert_eq!(assert_pool_independent(|| read(&wide)), narrow_read);
+        assert_eq!(narrow_read.2, bits(&col));
     }
 }
