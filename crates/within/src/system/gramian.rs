@@ -213,18 +213,12 @@ pub(super) struct SchurDiagonal {
 
 impl SchurDiagonal {
     /// `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
-    /// level's part of `a_j` less its energy in that level's span. A level's part is 0 within
-    /// `rows·ε` of its own norm, so a light level that identifies `a_j` is not lost in a heavy
-    /// one's cancellation.
+    /// level's part of `a_j` less its energy in that level's span, 0 within its
+    /// [`rounding_slack`](super::blocks::rounding_slack).
     pub(super) fn of(design: &SplitDesign<'_>) -> Self {
         let n = design.unknowns().len();
         let mut energies = vec![0.0; 2 * n];
-        // Measured, absorbed slopes round to at most 0.04·rows·ε here, to 10⁶ rows, weighted or
-        // not; the near-combination slope the solver must keep lies 11ε above its 8-row span. A
-        // worst-case bound, `(2√w + 3 + 6v)·rows·ε/2` with CholeskyQR2's orthogonality, would
-        // mask it.
-        let slack = |rows: usize, own: f64| rows as f64 * f64::EPSILON * own;
-        design.dynamic().column_energies(&mut energies, &slack);
+        design.dynamic().column_energies(&mut energies);
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
