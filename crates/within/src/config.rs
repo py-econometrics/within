@@ -213,14 +213,14 @@ impl Default for PreconditionerConfig {
 
 impl PreconditionerConfig {
     /// The rungs a solve climbs, in order, each with the stall that hands a solve to the next.
-    pub(crate) fn rungs(&self) -> impl Iterator<Item = (Rung<'_>, Option<&Staleness>)> {
+    pub(crate) fn rungs(&self) -> impl Iterator<Item = (RungConfig<'_>, Option<&Staleness>)> {
         let (first, second) = match self {
             Self::Off => (None, None),
-            Self::Diagonal => (Some((Rung::Diagonal, None)), None),
-            Self::Schwarz(schwarz) => (Some((Rung::Schwarz(schwarz), None)), None),
+            Self::Diagonal => (Some((RungConfig::Diagonal, None)), None),
+            Self::Schwarz(schwarz) => (Some((RungConfig::Schwarz(schwarz), None)), None),
             Self::Adaptive { stall, schwarz } => (
-                Some((Rung::Diagonal, Some(stall))),
-                Some((Rung::Schwarz(schwarz), None)),
+                Some((RungConfig::Diagonal, Some(stall))),
+                Some((RungConfig::Schwarz(schwarz), None)),
             ),
         };
         first.into_iter().chain(second)
@@ -233,12 +233,12 @@ impl PreconditionerConfig {
 
 /// The map one rung of a ladder builds.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Rung<'c> {
+pub(crate) enum RungConfig<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
 }
 
-impl Rung<'_> {
+impl RungConfig<'_> {
     /// Separate from any build so a deferred rung can reject its config at construction.
     fn validate(&self) -> Result<(), BuildError> {
         match self {

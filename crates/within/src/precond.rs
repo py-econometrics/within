@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::config::{PreconditionerConfig, Rung};
+use crate::config::{PreconditionerConfig, RungConfig};
 use crate::system::Gramian;
 use crate::{BuildError, BuildWarning};
 use schwarz::FeSchwarz;
@@ -14,7 +14,7 @@ use schwarz::FeSchwarz;
 mod ladder;
 mod schwarz;
 
-pub(crate) use ladder::{Current, Ladder};
+pub(crate) use ladder::{Current, Ladder, RungInput};
 
 /// Jacobi preconditioner on `diag(S)`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,12 +85,12 @@ enum Map {
     Schwarz(FeSchwarz),
 }
 
-impl Rung<'_> {
+impl RungConfig<'_> {
     /// Whether this rung can act on the system: Schwarz needs a pair block.
-    fn offers(&self, gramian: Gramian<'_>) -> bool {
+    fn offers(&self, input: RungInput<'_>) -> bool {
         match self {
             Self::Diagonal => true,
-            Self::Schwarz(_) => gramian.has_pair_blocks(),
+            Self::Schwarz(_) => input.gramian().has_pair_blocks(),
         }
     }
 
@@ -102,7 +102,8 @@ impl Rung<'_> {
     }
 
     /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on).
-    fn build(&self, gramian: Gramian<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+    fn build(&self, input: RungInput<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+        let gramian = input.gramian();
         Ok(match self {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
