@@ -107,8 +107,7 @@ disguise.
 With the largest term $e$ eliminated (chapter 2), the pairs come in two kinds: pairs with $e$,
 and pairs of two kept terms.
 
-<!-- Figure to draw: the reduced graph of the example (F1, F2, Y1, Y2), with the three
-     subdomains drawn around it: {F1, F2} with the mover edge, {Y1, Y2}, and all four. -->
+![The example's three subdomains on the kept DOFs](../images/subdomains.svg)
 
 ## 3.4 Pairs with the eliminated term
 

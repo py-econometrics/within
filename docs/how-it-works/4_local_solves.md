@@ -177,8 +177,7 @@ For one pair, in order:
 
 Pairs are built in parallel, and within a pair, blocks share the thread budget by size.
 
-<!-- Figure to redraw: local_solve_pipeline.svg with this chapter's steps and terms (switching,
-     not "flip signs"; complement and kept pairs). -->
+![The local solve of one pair, step by step](../images/local_solve_pipeline.svg)
 
 ---
 
