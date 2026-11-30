@@ -14,7 +14,7 @@ mathematics). Notation follows the [glossary](../../GLOSSARY.md).
 Per response $y$ (FWL: $y$ and each column of $X$):
 
 $$
-\hat\beta \in \operatorname{argmin}_\beta \lVert W^{1/2}(y - D\beta) \rVert ,\qquad
+\hat\beta \in \mathrm{argmin}_\beta \lVert W^{1/2}(y - D\beta) \rVert ,\qquad
 \tilde y = y - D\hat\beta .
 $$
 
@@ -50,7 +50,7 @@ After both, two lanes:
 | **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$; surplus as edges or on a ground vertex (`Auto`) |
 | **LDLᵀ** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
 | **B** | the local solve, block diagonal over components: inverse on grounded, kernel-matched pseudo-inverse in the orthogonal gauge on floating |
-| **M⁻¹** | Schwarz: $\sum_{(q,r)} R_{qr}^\top\Omega_{qr}B_{qr}\Omega_{qr}R_{qr}$, symmetric PSD (A.6); diagonal: $\operatorname{diag}(S)^{+}$; identity |
+| **M⁻¹** | Schwarz: $\sum_{(q,r)} R_{qr}^\top\Omega_{qr}B_{qr}\Omega_{qr}R_{qr}$, symmetric PSD (A.6); diagonal: $\mathrm{diag}(S)^{+}$; identity |
 
 ## Edges in the preconditioner lane
 
@@ -131,15 +131,15 @@ sampler.
 1. **Inside elimination**, bookkeeping only: zero pivots occur exactly at each floating
    component's last vertex; the solve pins it and restores the orthogonal gauge.
 2. **Outside**, in LSMR (A.9): from a cold start the iterates lie in
-   $\operatorname{range} M^{-1}$, and at the best point there the $M$-metric gradient is 0.
+   $\mathrm{range}\, M^{-1}$, and at the best point there the $M$-metric gradient is 0.
 
-**Rule: correct (mod identification) for every $b$ $\iff \ker M^{-1} \cap \operatorname{range} A_r^\top = \{0\}$.**
+**Rule: correct (mod identification) for every $b$ $\iff \ker M^{-1} \cap \mathrm{range}\, A_r^\top = \{0\}$.**
 
 | $\ker M^{-1}$ | outcome |
 |---|---|
 | $= \{0\}$ | benign |
 | $\subseteq \ker A_r$ (absorbed columns on the diagonal rung; directions every floating local solve ignores, as in the example) | benign |
-| meets $\operatorname{range} A_r^\top$ | the metric gradient vanishes, the true one does not: the audit refutes the stop, restarts, and ends in `FalseConvergence`. Fatal for that solve, but no longer silent (chapter 5) |
+| meets $\mathrm{range}\, A_r^\top$ | the metric gradient vanishes, the true one does not: the audit refutes the stop, restarts, and ends in `FalseConvergence`. Fatal for that solve, but no longer silent (chapter 5) |
 
 $\ker M^{-1}$ is the intersection of the kernels of the subdomain terms: a direction survives iff
 every subdomain it touches sees it in its local solve's kernel, which only floating components

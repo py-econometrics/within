@@ -55,7 +55,7 @@ A preconditioner has a **build** cost, paid once, and an **apply** cost, paid ev
 Many problems are easy and converge with almost no preconditioning; building a strong one for
 them is waste. So the default (`Adaptive`) is a **ladder** of two **rungs**:
 
-1. **Diagonal**: $M = \operatorname{diag}(S)$. Free to build, read off the columns of $A_r$. It
+1. **Diagonal**: $M = \mathrm{diag}(S)$. Free to build, read off the columns of $A_r$. It
    corrects for levels of very different weight, and nothing more. (A zero diagonal entry is an
    absorbed column, chapter 2, and its coordinate stays 0.)
 2. **Additive Schwarz** over pairs of terms (the rest of this chapter). It captures the coupling
@@ -71,7 +71,7 @@ over both rungs.
 
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 
-In the example, the diagonal rung is $\operatorname{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
+In the example, the diagonal rung is $\mathrm{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
 Y1, Y2.
 
 ## 3.3 Subdomains are pairs of terms
@@ -231,7 +231,7 @@ of rows, quickly. That is chapter 4.
 | Modified LSMR, its bidiagonalization | `crates/schwarz-precond/src/lsmr.rs` (`mlsmr`), `lsmr/bidiag.rs` |
 | The stall rule (`Staleness`, window 4, threshold 0.7) | `crates/schwarz-precond/src/lsmr.rs` |
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
-| $\operatorname{diag}(S)$ and the pair blocks (`PairBlock`: kept or complement) | `crates/within/src/system/gramian.rs` |
+| $\mathrm{diag}(S)$ and the pair blocks (`PairBlock`: kept or complement) | `crates/within/src/system/gramian.rs` |
 | Subdomains, partition-of-unity weights | `crates/within/src/precond/schwarz.rs` |
 | Applying $M^{-1}$: restriction, weights, prolongation | `crates/schwarz-precond/src/domain.rs`, `prolongation.rs` |
 

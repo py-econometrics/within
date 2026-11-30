@@ -20,7 +20,7 @@ This chapter, like chapters 2–5, is intercept-only: every term is a plain fixe
 | $\ell_t(i)$, $L_t$ | level of observation $i$ in term $t$, number of levels of term $t$ |
 | $m = \sum_t L_t$ | number of DOFs (coefficients) |
 | $D$, $\beta$ | design ($n \times m$), coefficients |
-| $w_i$, $W$ | weight of observation $i$, $W = \operatorname{diag}(w)$ |
+| $w_i$, $W$ | weight of observation $i$, $W = \mathrm{diag}(w)$ |
 | $A = W^{1/2}D$, $G = A^\top A$ | weighted design, full Gramian |
 | $\Delta_q$, $C_{qr}$ | diagonal block of term $q$, cross block of terms $q, r$ |
 

@@ -171,7 +171,7 @@ $$
 
 The first is a Laplacian, rows summing to 0, like chapter 4's. The second has **positive**
 off-diagonal entries and rows with room to spare. Each subtracts its channel's share from
-$\Delta_W = \operatorname{diag}(3, 3, 3)$; $S$'s worker block subtracts both (its W1 entry is
+$\Delta_W = \mathrm{diag}(3, 3, 3)$; $S$'s worker block subtracts both (its W1 entry is
 $3 - 1.05 - 0.333 = 1.617$).
 
 ## 6.5 Width 2 means a dominance scaling exists

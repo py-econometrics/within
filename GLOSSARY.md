@@ -11,14 +11,14 @@ take. "(not: …)" lists synonyms we don't use.
 | $t$, $T$ | a term, the number of terms |
 | $\ell_t(i)$, $L_t$ | level of observation $i$ in term $t$, number of levels of term $t$ |
 | $z_{t,j}$ | slope covariate $j$ of term $t$ |
-| $w_i$, $W = \operatorname{diag}(w)$, $w_\ell$ | weight, weight matrix, level weight |
+| $w_i$, $W = \mathrm{diag}(w)$, $w_\ell$ | weight, weight matrix, level weight |
 | $D$, $D_t$, $E_t$ | design, term block, incidence |
 | $m$ | number of DOFs (columns of $D$) |
 | $y$, $\beta$, $\tilde y$ | response, coefficients, demeaned response |
 | $R_t$, $\tilde D = DR$, $\hat x$ | orthogonalizing change of basis, orthogonal design, solve coordinates |
 | $u_q(i)$ | orthogonalized loading of channel $q$ at observation $i$ |
 | $A = W^{1/2} \tilde D$, $G = A^\top A$ | weighted design, full Gramian |
-| $e$, $A_e$, $A_k$, $P_e$ | eliminated term, its block of $A$, the kept terms' block, projection onto $\operatorname{range} A_e$ |
+| $e$, $A_e$, $A_k$, $P_e$ | eliminated term, its block of $A$, the kept terms' block, projection onto $\mathrm{range}\, A_e$ |
 | $A_r = (I - P_e) A_k$, $b = (I - P_e) W^{1/2} y$ | system matrix, right-hand side |
 | $S = A_r^\top A_r$ | Gramian |
 | $\Delta_q$, $C_{qr}$, $G_{qr}$ | diagonal block of channel $q$, cross block and pair block of channels $q, r$ |
@@ -54,7 +54,7 @@ take. "(not: …)" lists synonyms we don't use.
   fill it. The design carries no weights.
 - **Incidence** $E_t$: the $n \times L_t$ 0/1 matrix with $E_t[i, \ell_t(i)] = 1$.
 - **Segment** $R_\ell$: the rows of level $\ell$ of the term the rows are sorted by, which are
-  contiguous, so its incidence is $\operatorname{blockdiag}(\mathbb{1}_{R_0}, \dots)$. A
+  contiguous, so its incidence is $\mathrm{blockdiag}(\mathbb{1}_{R_0}, \dots)$. A
   **segmented** pass works on each segment alone, or sums over them.
 - **Channel:** one coefficient column of a term, the intercept or one slope, addressed
   (term, column) with the intercept first. It spans $L_t$ DOFs, one per level.
@@ -134,7 +134,7 @@ take. "(not: …)" lists synonyms we don't use.
 - **Preconditioner** $M \approx S$: a symmetric PSD $m_k \times m_k$ operator; LSMR applies
   $M^{-1}$ once per iteration.
 - **Identity** (API: `Off`): $M = I$, unpreconditioned.
-- **Diagonal** (not: Jacobi in prose): $M = \operatorname{diag}(S)$; a zero diagonal entry is
+- **Diagonal** (not: Jacobi in prose): $M = \mathrm{diag}(S)$; a zero diagonal entry is
   inverted to $0$.
 - **Channel pair** (not: factor pair): two channels of different terms; $T$ terms with $c_t$
   channels give $\sum_{t < u} c_t c_u$ pairs. A **factor pair** is the channel pair of two
@@ -219,7 +219,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   in $M$'s metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
   to `tol`.
 - **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M$
-  meets $\operatorname{range} A_r^\top$, where the $M$-metric gradient vanishes but the true one
+  meets $\mathrm{range}\, A_r^\top$, where the $M$-metric gradient vanishes but the true one
   does not.
 - **Reorthogonalization window** (API: `local_size`): the number of recent basis vectors each
   new one is reorthogonalized against.

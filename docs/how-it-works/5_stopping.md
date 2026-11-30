@@ -64,8 +64,8 @@ Two matrix products, about one iteration's work, and the decision rests on them 
 
 The audit **certifies** the stop when either leg holds on the measured values:
 
-- **residual:** $\lVert r \rVert \le \texttt{tol}\cdot\lVert b \rVert$; or
-- **backward error:** $\lVert A_r^\top r \rVert / (L\, \lVert r \rVert) \le \texttt{tol}$, with
+- **residual:** $\lVert r \rVert \le \mathtt{tol}\cdot\lVert b \rVert$; or
+- **backward error:** $\lVert A_r^\top r \rVert / (L\, \lVert r \rVert) \le \mathtt{tol}$, with
   $L \le \lVert A_r \rVert_2$.
 
 Either one means $x_k$ is the **exact** least-squares solution of a nearby problem: of $b$ moved by
@@ -74,7 +74,7 @@ at most `tol` relative to its norm, or of $A_r$ moved by at most `tol` relative 
 the classical stopping rule of LSQR and LSMR, made safe by a floor: dividing by a lower bound
 $L$ instead of the true norm can only overstate the backward error, so a certified stop never
 claims more than it has. `within` takes $L$ as the largest column norm of $A_r$,
-$\sqrt{\max_j S_{jj}}$ less its rounding, already known from building $\operatorname{diag}(S)$:
+$\sqrt{\max_j S_{jj}}$ less its rounding, already known from building $\mathrm{diag}(S)$:
 within 1.07× of $\lVert A_r \rVert_2$ on the benchmark designs. There is no slack: the tolerance
 asked is the tolerance certified.
 
@@ -86,7 +86,7 @@ audit made mid-pass that, when it does not certify, moves the trigger rather tha
 pass:
 
 $$
-\text{trigger} \leftarrow \texttt{tol}\cdot\frac{\text{metric estimate}}{\text{measured backward error}} ,
+\text{trigger} \leftarrow \mathtt{tol}\cdot\frac{\text{metric estimate}}{\text{measured backward error}} ,
 $$
 
 the metric level at which the true backward error should meet `tol`. The first pass makes an
@@ -106,13 +106,13 @@ restarts at most twice. If its last audit still refutes, it ends in **false conv
 `converged = false`, with the measured residual reported.
 
 Why can the estimate be small while the truth is not, beyond bias and drift? Because $M^{-1}$ can
-have a kernel. Modified LSMR's iterates lie in $\operatorname{range} M^{-1}$, and at the best
+have a kernel. Modified LSMR's iterates lie in $\mathrm{range}\, M^{-1}$, and at the best
 point of that subspace the $M$-metric gradient is exactly zero
 ([A.9](../appendix_proofs.md#a9-the-kernel-rule)). That point solves the normal equations for
 every right-hand side if and only if
 
 $$
-\ker M^{-1} \cap \operatorname{range} A_r^\top = \{0\}.
+\ker M^{-1} \cap \mathrm{range}\, A_r^\top = \{0\}.
 $$
 
 When this fails, the metric gradient vanishes but the true one does not, and only the audit's
@@ -123,7 +123,7 @@ harmless: it changes nothing the fit can see. Two kinds of kernel occur in pract
   $\ker M^{-1}$; the column is zero, so it is also in $\ker A_r$. Harmless.
 - **Schwarz rung:** floating local solves (chapter 4, 4.2) give $M^{-1}$ the directions that every
   subdomain's local solve ignores. In the example, with exact local solves,
-  $\ker M^{-1} = \operatorname{span}(1, 1, -1, -1)$ on F1, F2, Y1, Y2: raising both firms and
+  $\ker M^{-1} = \mathrm{span}(1, 1, -1, -1)$ on F1, F2, Y1, Y2: raising both firms and
   lowering both years. That lies in $\ker S$ (chapter 2, 2.4), so it is harmless here.
 
 ## 5.6 What a solve reports

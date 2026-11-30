@@ -20,7 +20,7 @@ are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
    dimensions, and can contribute more.
 
 **Proof.**
-1. $A^\top W^{1/2} y \in \operatorname{range} A^\top = \operatorname{range} A^\top A$.
+1. $A^\top W^{1/2} y \in \mathrm{range}\, A^\top = \mathrm{range}\, A^\top A$.
 2. Two solutions differ by some $z$ with $Gz = 0$, so $\lVert Az \rVert^2 = z^\top G z = 0$:
    $W^{1/2} D z = 0$, i.e. $(Dz)_i = 0$ wherever $w_i > 0$.
 3. The description of $\ker G$ is step 2 read backwards. $(Dz)_i = \sum_t z_{t,\ell_t(i)}$, so
@@ -49,7 +49,7 @@ its intercept and earlier slopes becomes a zero column. $R$ is block diagonal ov
 and $\tilde D = DR$.
 
 **Proposition.**
-1. $\operatorname{range} \tilde D = \operatorname{range} D$, so both designs give the same fit and the
+1. $\mathrm{range}\, \tilde D = \mathrm{range}\, D$, so both designs give the same fit and the
    same demeaned response.
 2. If $\hat x$ is a least-squares solution for $\tilde D$, then $\beta = R\hat x$ is one for $D$,
    with $D\beta = \tilde D\hat x$.
@@ -60,7 +60,7 @@ and $\tilde D = DR$.
 **Proof.**
 1. Centering subtracts a multiple of the intercept column from a slope column, and
    orthonormalization (a QR factorization, with the rank-deficient directions zeroed) replaces the
-   centered slopes by a basis of their span. So $\operatorname{span} \tilde X_\ell = \operatorname{span} X_\ell$
+   centered slopes by a basis of their span. So $\mathrm{span}\, \tilde X_\ell = \mathrm{span}\, X_\ell$
    for every level. $D$'s range is the sum, over terms and levels, of these spans placed on the
    level's rows; the same holds for $\tilde D$.
 2. $\tilde D \hat x = D R \hat x = D\beta$, and by 1 the least-squares fit onto the common range is
@@ -92,7 +92,7 @@ $$
 W^{1/2}y - A_e\, x_e(x) - A_k x = b - A_r x .
 $$
 
-**Proof.** $P_e = A_e A_e^{+}$ is the orthogonal projection onto $\operatorname{range} A_e$:
+**Proof.** $P_e = A_e A_e^{+}$ is the orthogonal projection onto $\mathrm{range}\, A_e$:
 symmetric, idempotent, and $A_e^\top P_e = A_e^\top$. Write $v = W^{1/2}y - A_k x$.
 
 *Residual identity.* $A_e x_e(x) = P_e v$, so the full residual is
@@ -103,7 +103,7 @@ $A_e^\top r = (A_e^\top - A_e^\top P_e)v = 0$, and, $I - P_e$ being a symmetric 
 $A_k^\top r = A_k^\top (I - P_e)(I - P_e) v = A_r^\top (b - A_r x) = 0$. So $A^\top r = 0$.
 
 *Full ⇒ reduced.* Let $(x_e, x)$ solve the full equations, with residual
-$r = v - A_e x_e$. From $A_e^\top r = 0$, $r \perp \operatorname{range} A_e$, so
+$r = v - A_e x_e$. From $A_e^\top r = 0$, $r \perp \mathrm{range}\, A_e$, so
 $r = (I - P_e) r = (I - P_e) v = b - A_r x$, since $(I - P_e)A_e = 0$. Then
 $A_r^\top(b - A_r x) = A_k^\top (I - P_e) r = A_k^\top r = 0$. ∎
 
@@ -132,7 +132,7 @@ $S_{jj} = \lVert (I - P_e) a_j \rVert^2$ is zero exactly when column $a_j$ of $A
 of $A_e$: the **absorbed** columns. Since $G_{ee}$ is diagonal, $S$'s entries are read from $G$
 without forming $S$, which is how the preconditioners of chapter 3 build on it.
 
-**Relied on by.** `crates/within/src/system/gramian.rs` (`Gramian`, $\operatorname{diag}(S)$ and
+**Relied on by.** `crates/within/src/system/gramian.rs` (`Gramian`, $\mathrm{diag}(S)$ and
 the pair blocks) and `crates/within/src/system/operator.rs` (the absorbed columns).
 
 ---
@@ -198,8 +198,8 @@ Schur term on the pair; and, by A.4, $S$'s block on the pair $S_{pp} = G_{pp} - 
    kernel of dimension at most 1. $S_{pp}$ can break this, so in general $S_{pp}$ does not have
    factor width 2.
 3. $\ker G_{pp} \subseteq \ker H$, and with $K = G_{pp}^{+1/2}\,H\,G_{pp}^{+1/2}$,
-   $$S_{pp} = G_{pp}^{1/2}\,(I - K)\,G_{pp}^{1/2}, \qquad 0 \preceq K \preceq I \text{ on } \operatorname{range} G_{pp}.$$
-   On the subspace $U$ of $\operatorname{range} G_{pp}$ where $K$'s eigenvalues are below 1,
+   $$S_{pp} = G_{pp}^{1/2}\,(I - K)\,G_{pp}^{1/2}, \qquad 0 \preceq K \preceq I \text{ on } \mathrm{range}\, G_{pp}.$$
+   On the subspace $U$ of $\mathrm{range}\, G_{pp}$ where $K$'s eigenvalues are below 1,
    $(I - K)^{-1} = \sum_{j \ge 0} K^j$, and the zeroth term of
    $G_{pp}^{+1/2}\bigl(\sum_j K^j\bigr)G_{pp}^{+1/2}$ is $G_{pp}^{+}$.
 
@@ -214,16 +214,16 @@ Schur term on the pair; and, by A.4, $S$'s block on the pair $S_{pp} = G_{pp} - 
    In chapter 2's example, $S_{pp}$ for $(F, Y)$ is all of $S$: every off-diagonal entry is
    nonzero, and its kernel has dimension 2.
 3. If $G_{pp} x = 0$ then $0 \le x^\top H x = -x^\top S_{pp} x \le 0$, so $x^\top H x = 0$ and,
-   $H$ being PSD, $Hx = 0$. Hence $H$ acts on $\operatorname{range} G_{pp}$ and
+   $H$ being PSD, $Hx = 0$. Hence $H$ acts on $\mathrm{range}\, G_{pp}$ and
    $G_{pp}^{1/2} K G_{pp}^{1/2} = H$, giving the factorization. $K \succeq 0$ as a congruence of
-   $H$. For $y \in \operatorname{range} G_{pp}$ and $x = G_{pp}^{+1/2} y$:
+   $H$. For $y \in \mathrm{range}\, G_{pp}$ and $x = G_{pp}^{+1/2} y$:
    $y^\top K y = x^\top H x \le x^\top G_{pp} x = y^\top y$, so $K \preceq I$ there. On $U$ the
    eigenvalues of $K$ lie in $[0, 1)$, so the series converges to $(I - K)^{-1}$. ∎
 
 **Remark.** $K$'s eigenvalue-1 directions are the images under $G_{pp}^{1/2}$ of the kernel
 $S_{pp}$ has beyond $G_{pp}$'s: directions $e$ absorbs completely. There $S_{pp}$ has nothing to
 invert, while $G_{pp}^{+}$ still acts. In the example $K$ has eigenvalues $0$, $0.75$ and $1$ on
-$\operatorname{range} G_{FY}$; the 1 is raising all firms and all years together.
+$\mathrm{range}\, G_{FY}$; the 1 is raising all firms and all years together.
 
 **Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Kept`, factored by
 `approx_chol::factorize_with`.
@@ -268,7 +268,7 @@ Spielman, 2023). Chapter 6 extends part 1 to blocks that are only scaled to domi
 ## A.9 The kernel rule
 
 **Setting.** $A$ an $n \times m$ matrix (here $A_r$), $N$ a symmetric PSD $m \times m$ matrix (here
-the applied preconditioner $M^{-1}$), $\mathcal R = \operatorname{range} N$. Modified LSMR builds its
+the applied preconditioner $M^{-1}$), $\mathcal R = \mathrm{range}\, N$. Modified LSMR builds its
 basis vectors as $N$ applied to a vector (Arridge, Betcke and Harhanen 2014, algorithm 2), so from
 a cold start its iterates lie in $\mathcal R$.
 
@@ -276,24 +276,24 @@ a cold start its iterates lie in $\mathcal R$.
 1. At a minimizer $x^\ast$ of $\lVert b - Ax \rVert$ over $x \in \mathcal R$, the gradient in $N$'s
    metric vanishes: $N A^\top (b - A x^\ast) = 0$.
 2. Every such minimizer solves the normal equations $A^\top(b - Ax^\ast) = 0$, for every $b$, if and
-   only if $\ker N \cap \operatorname{range} A^\top = \{0\}$.
+   only if $\ker N \cap \mathrm{range}\, A^\top = \{0\}$.
 
 **Proof.**
 1. Optimality over the subspace $\mathcal R$ means $A^\top(b - Ax^\ast) \perp \mathcal R$. As $N$ is
    symmetric, $\mathcal R^\perp = \ker N$.
-2. The fits reachable from $\mathcal R$ are $A\mathcal R$; from all $x$, $\operatorname{range} A$.
-   If $A\mathcal R = \operatorname{range} A$, the restricted minimum equals the unrestricted one,
-   so $x^\ast$ is a least-squares solution. If $A\mathcal R \subsetneq \operatorname{range} A$,
-   take $b \in \operatorname{range} A \setminus A\mathcal R$: the unrestricted minimum is 0, the
+2. The fits reachable from $\mathcal R$ are $A\mathcal R$; from all $x$, $\mathrm{range}\, A$.
+   If $A\mathcal R = \mathrm{range}\, A$, the restricted minimum equals the unrestricted one,
+   so $x^\ast$ is a least-squares solution. If $A\mathcal R \subsetneq \mathrm{range}\, A$,
+   take $b \in \mathrm{range}\, A \setminus A\mathcal R$: the unrestricted minimum is 0, the
    restricted one is not (a subspace is closed), and a least-squares solution would have residual
-   0, so $x^\ast$ is none. Finally, $A\mathcal R = \operatorname{range} A$ iff
+   0, so $x^\ast$ is none. Finally, $A\mathcal R = \mathrm{range}\, A$ iff
    $\mathcal R + \ker A = \mathbb R^m$ iff its orthogonal complement
-   $\ker N \cap \operatorname{range} A^\top$ is $\{0\}$. ∎
+   $\ker N \cap \mathrm{range}\, A^\top$ is $\{0\}$. ∎
 
 **Consequence.** Part 1 holds whether or not the condition of part 2 does: a stopping test in
 $N$'s metric cannot tell the two cases apart; a measured $A^\top r$ can. Directions of $\ker N$
-inside $\ker A$ are harmless, since they are orthogonal to $\operatorname{range} A^\top$. In
-chapter 2's example with exact local solves, $\ker M^{-1} = \operatorname{span}(1,1,-1,-1)$, which
+inside $\ker A$ are harmless, since they are orthogonal to $\mathrm{range}\, A^\top$. In
+chapter 2's example with exact local solves, $\ker M^{-1} = \mathrm{span}(1,1,-1,-1)$, which
 lies in $\ker S = \ker A_r$.
 
 **Relied on by.** The audits of `crates/schwarz-precond/src/lsmr.rs`, which measure the
