@@ -186,8 +186,7 @@ their diagonals $\Omega_i$ on each subdomain, and local solves $B_i$.
    matrices is symmetric PSD. ∎
 
 **Relied on by.** `crates/within/src/precond/schwarz.rs` (`compute_partition_weights`) and the
-apply in `crates/schwarz-precond/src/schwarz/preconditioner.rs` and `local_solve.rs`. Part 2 holds
-for any positive weights, including the uniform weight 1 `within` uses when a term has slopes.
+apply in `crates/schwarz-precond/src/schwarz/preconditioner.rs` and `local_solve.rs`.
 
 ---
 

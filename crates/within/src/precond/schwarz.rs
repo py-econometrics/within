@@ -91,11 +91,7 @@ fn build_local_domains(
         warnings.extend(pair_warnings);
     }
 
-    // A slope channel breaks `1/√c`'s equal-informativeness assumption (#94), so stay uniform;
-    // the complement pairs read `e`'s channels too.
-    if !gramian.has_slopes() {
-        compute_partition_weights(&mut domain_pairs, gramian.n());
-    }
+    compute_partition_weights(&mut domain_pairs, gramian.n());
 
     Ok((domain_pairs, warnings))
 }
@@ -247,19 +243,19 @@ mod tests {
         assert!(domain_pairs.len() >= 3);
     }
 
-    #[test]
-    fn test_partition_of_unity() {
-        let design = make_test_design();
+    /// Two-sided PoU: squared weights sum to 1 at every covered DOF. Returns the overlap counts.
+    fn assert_partition_of_unity(design: &ReducedDesign<'_>) -> Vec<u32> {
         let (domain_pairs, _) =
-            build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-                .expect("plain domains build");
+            build_local_domains(Gramian::new(design), &LocalSolverConfig::default())
+                .expect("domains build");
         let n_dofs = design.unknowns().len();
-        // Two-sided PoU: squared weights must sum to 1 at every DOF.
         let mut weight_sq_sum = vec![0.0; n_dofs];
+        let mut counts = vec![0u32; n_dofs];
         for ld in &domain_pairs {
             for (i, &idx) in ld.core.global_indices().iter().enumerate() {
                 let w = ld.core.partition_weights().get(i);
                 weight_sq_sum[idx as usize] += w * w;
+                counts[idx as usize] += 1;
             }
         }
         for &ws in &weight_sq_sum {
@@ -267,48 +263,36 @@ mod tests {
                 assert!((ws - 1.0).abs() < 1e-12, "Weight² sum {ws} != 1.0");
             }
         }
+        counts
     }
 
     #[test]
-    fn slope_design_keeps_uniform_partition_weights() {
-        // Slope designs keep uniform weights; 1/√c reweighting collapses their convergence (#94).
-        let levels_a = [0u32, 1, 2, 0, 1, 2];
-        let levels_b = [0u32, 1, 0, 1, 0, 1];
-        let levels_c = [0u32, 0, 1, 1, 0, 1];
-        let z = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5];
+    fn test_partition_of_unity() {
+        assert_partition_of_unity(&make_test_design());
+    }
+
+    #[test]
+    fn slope_design_gets_a_partition_of_unity() {
+        // `a` is eliminated; the slope on kept `b` gives its channels and `c` different counts.
+        let levels_a = [0u32, 1, 2, 3, 4, 0, 1, 2, 3, 4];
+        let levels_b = [0u32, 1, 0, 1, 0, 1, 0, 1, 1, 0];
+        let levels_c = [0u32, 0, 1, 1, 0, 1, 1, 0, 1, 0];
+        let z = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.7, -0.3, 1.9, -1.1];
         let design = Design::new(vec![
-            Effect::new(&levels_a, true, [&z[..]]).expect("slope effect"),
-            Effect::new(&levels_b, true, []).expect("effect b"),
+            Effect::new(&levels_a, true, []).expect("effect a"),
+            Effect::new(&levels_b, true, [&z[..]]).expect("slope effect"),
             Effect::new(&levels_c, true, []).expect("effect c"),
         ])
         .expect("valid slope design");
         let design = design.reduce(None).unwrap();
 
-        let (domain_pairs, _) =
-            build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-                .expect("slope domains build");
-
-        for ld in &domain_pairs {
-            for i in 0..ld.core.global_indices().len() {
-                assert_eq!(
-                    ld.core.partition_weights().get(i),
-                    1.0,
-                    "slope design must keep uniform partition weights"
-                );
-            }
-        }
-
-        // Non-vacuity: without a shared DOF, uniform vs 1/√c weights are indistinguishable.
-        let mut counts = vec![0u32; design.unknowns().len()];
-        for ld in &domain_pairs {
-            for &idx in ld.core.global_indices() {
-                counts[idx as usize] += 1;
-            }
-        }
-        assert!(
-            counts.iter().any(|&c| c > 1),
-            "test is vacuous: build a design whose subdomains share a DOF"
-        );
+        let mut counts = assert_partition_of_unity(&design);
+        // Non-vacuity: `1/√c` differs from a uniform scaling only where covered counts differ, and
+        // two distinct nonzero counts put one above 1, where uniform weights fail the sum.
+        counts.retain(|&c| c > 0);
+        counts.sort_unstable();
+        counts.dedup();
+        assert!(counts.len() > 1, "test is vacuous: counts {counts:?}");
     }
 
     #[test]

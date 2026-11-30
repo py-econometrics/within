@@ -18,6 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Slope designs get the partition-of-unity weights `1/√c` too, in place of uniform weights. On the reduced system, slopes only on the eliminated term give every kept channel the same overlap, so iterations are unchanged; slopes on a kept term converge in the same or fewer iterations: 0.75–0.88× with firm slopes on fixest-style panels, 0.80–1.01× on AKM panels with worker and firm slopes (seeds 1–5, up to 1M rows). The uniform weights were set for the full system (#94).
 - **BREAKING:** Rust `ApproxSchurConfig::split` is now `NonZeroU32`, so a zero split factor cannot be constructed or deserialized. Python keeps its integer API and `ValueError` for zero; positive serialized values are unchanged (#426).
 - **BREAKING:** Python 3.9 is no longer supported; wheels are `cp310-abi3`.
 - **BREAKING:** schwarz-precond's `parallel` module is removed; its primitives come from inflight's `parallel` (its `rayon` feature) under new names: `fold(input, len, leaf, combine)` is `Threads::fold_tree(Blocks::new(input, len), leaf, combine)`, `for_each_piece` and `try_for_each_piece` are `Threads::for_each_item` and `try_for_each_item`, `Split` also needs `type Item` and `into_item`, and `Pieces`, generic over what it cuts, ends in `into_inner` in place of `into_items`. `schwarz_precond::Threads` is inflight's `Threads`. Its `testing` feature is gone: inflight's `testing` feature holds the pool helpers.
