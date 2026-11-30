@@ -1,7 +1,6 @@
 use std::ops::Range;
 
-use inflight::parallel::{Blocks, Pieces, Threads};
-use rayon::prelude::*;
+use inflight::parallel::{Blocks, Count, Permutation, Pieces, Threads};
 
 /// Rows per task of a gather, or per chunk of a grouping's count, at least. On the 3-FE panel
 /// shuffled at 12 threads, a gather's time is flat from 2^12 to 2^18 (0.165–0.167 s at 40M rows,
@@ -11,7 +10,18 @@ const ROW_GRAIN: usize = 1 << 14;
 /// Keys up to which rows are placed by key in one pass. On 40M rows at 12 threads, one pass beats
 /// two up to 2^16 keys, uniform or with 90% of rows on 2^14 keys (at 2^16: 0.043 s against 0.063,
 /// and 0.026 against 0.063); at 2^17 uniform keys two passes win, 0.046 s against 0.061.
+#[cfg_attr(not(test), allow(dead_code))] // Prototype #54: superseded by the spread rule; tests still cut at it.
 const ONE_PASS_KEYS: usize = 1 << 16;
+/// Keys up to which rows are placed in one pass at any spread, and up to which keys packed into
+/// one range still are (prototype aai-institute/inflight#54, from its key-band micro at 40M rows,
+/// 12 threads: two passes win at 2^16 uniform keys, 0.042 s against 0.049; one wins up to 2^18
+/// with 90% of rows in one range, up to 2x).
+const SPREAD_ONE_PASS_KEYS: usize = 1 << 15;
+const PACKED_ONE_PASS_KEYS: usize = 1 << 18;
+/// Every how many keys the spread is sampled, and the share of the sample in one range that counts
+/// as packed.
+const SPREAD_SAMPLE: usize = 64;
+const PACKED_SHARE: f64 = 0.9;
 /// Keys per range of a grouping in two passes: the first places rows by range, the second sorts
 /// each range by key, its counts in cache. On the 3-FE panel shuffled, 2^14 groups 160M rows in
 /// 0.21 s, against 0.23–0.27 s from 2^12 to 2^16 and 0.39 s at 2^18; at 40M rows, 2^12 to 2^16 take
@@ -37,6 +47,81 @@ impl RowIndex {
         (offsets, rows)
     }
 
+    /// [`argsort`](Self::argsort) of `key`, with each of `carried`'s columns in the grouped order:
+    /// they ride with the rows through the first pass instead of being gathered after. Rows that
+    /// fit `u32` past [`ONE_PASS_KEYS`] keys only; `None` otherwise. Each range is sorted by one
+    /// task (prototype aai-institute/inflight#54: a range holding more than a thread's share does
+    /// not split).
+    pub(crate) fn argsort_carrying(
+        key: &[u32],
+        n_keys: usize,
+        carried: [&[u32]; 2],
+    ) -> Option<(Vec<usize>, Self, [Vec<u32>; 2])> {
+        let n = key.len();
+        if one_pass(key, n_keys) || u32::try_from(n).is_err() {
+            return None;
+        }
+        let n_ranges = n_keys.div_ceil(1 << RANGE_BITS);
+        let mut range_starts = vec![n; n_ranges + 1];
+        let mut quads = vec![[0u32; 4]; n];
+        let by_range = |&k: &u32| (k >> RANGE_BITS) as usize;
+        let quad = |i: usize, &k: &u32| [k, i as u32, carried[0][i], carried[1][i]];
+        let starts = &mut range_starts[..n_ranges];
+        place_by_key::<u32, _, _>(ROW_GRAIN, key, by_range, quad, &mut quads, starts, 0);
+        probe_mark!("grouping_pass1");
+        let mut offsets = vec![0; n_keys + 1];
+        offsets[n_keys] = n;
+        let (mut rows, mut first, mut second) = (vec![0u32; n], vec![0u32; n], vec![0u32; n]);
+        let ranges = (
+            Pieces::new(&quads[..], &range_starts),
+            Pieces::new(&mut rows[..], &range_starts),
+            (
+                Pieces::new(&mut first[..], &range_starts),
+                Pieces::new(&mut second[..], &range_starts),
+            ),
+            Blocks::new(&mut offsets[..n_keys], 1 << RANGE_BITS),
+        );
+        Threads::All.for_each_item(
+            ranges,
+            |r, (quads, rows, (first, second), (lo, offsets))| {
+                let mut next = vec![0u32; offsets.len() + 1];
+                quads.iter().for_each(|q| next[q[0] as usize - lo + 1] += 1);
+                for k in 0..offsets.len() {
+                    next[k + 1] += next[k];
+                    offsets[k] = range_starts[r] + next[k] as usize;
+                }
+                for q in quads {
+                    let at = &mut next[q[0] as usize - lo];
+                    let p = *at as usize;
+                    (rows[p], first[p], second[p]) = (q[1], q[2], q[3]);
+                    *at += 1;
+                }
+            },
+        );
+        probe_mark!("grouping_pass2");
+        Some((
+            offsets,
+            Self::Narrow(rows.into_boxed_slice()),
+            [first, second],
+        ))
+    }
+
+    /// The key of each position of rows grouped by key: `k` across `offsets[k]..offsets[k + 1]`.
+    pub(crate) fn keys_in_order(offsets: &[usize]) -> Vec<u32> {
+        let mut keys = vec![0u32; offsets.last().copied().unwrap_or(0)];
+        Threads::All.for_each_chunk(&mut keys[..], ROW_GRAIN, |start, chunk| {
+            // The key holding `start`: the last whose segment starts at or before it.
+            let mut k = offsets.partition_point(|&o| o <= start) - 1;
+            for (i, key) in (start..).zip(chunk) {
+                while offsets[k + 1] <= i {
+                    k += 1;
+                }
+                *key = k as u32;
+            }
+        });
+        keys
+    }
+
     #[inline(always)]
     pub(crate) fn for_each(&self, positions: Range<usize>, f: impl FnMut(usize)) {
         match self {
@@ -46,7 +131,7 @@ impl RowIndex {
     }
 
     /// `out[k] = col[self[k]]`.
-    pub(crate) fn gather<T: Copy + Send + Sync>(&self, col: &[T]) -> Vec<T> {
+    pub(crate) fn gather<T: Copy + Default + Send + Sync>(&self, col: &[T]) -> Vec<T> {
         match self {
             Self::Narrow(rows) => gather(col, rows, |k| k as usize),
             Self::Wide(rows) => gather(col, rows, |k| k),
@@ -54,6 +139,7 @@ impl RowIndex {
     }
 
     /// `out[self[k]] = v[k]`, the inverse of [`gather`](Self::gather).
+    #[cfg_attr(not(test), allow(dead_code))] // Prototype #54: the c6 two-pass scatter, kept to compare.
     pub(crate) fn scatter(&self, v: &[f64]) -> Vec<f64> {
         match self {
             Self::Narrow(rows) => scatter(v, rows, |k| k as usize),
@@ -62,10 +148,54 @@ impl RowIndex {
     }
 }
 
+/// The internal row order as a permutation checked once, so solves scatter through it in parallel
+/// (prototype aai-institute/inflight#54).
+#[derive(Clone, Debug)]
+pub(crate) enum Permuted {
+    Narrow(Permutation<u32>),
+    Wide(Permutation<usize>),
+}
+
+impl RowIndex {
+    /// The rows as a permutation: grouped rows hold each row once.
+    pub(crate) fn into_permutation(self) -> Permuted {
+        let checked = "grouped rows hold each row once";
+        match self {
+            Self::Narrow(rows) => {
+                Permuted::Narrow(Permutation::new(rows, Threads::All).expect(checked))
+            }
+            Self::Wide(rows) => {
+                Permuted::Wide(Permutation::new(rows, Threads::All).expect(checked))
+            }
+        }
+    }
+}
+
+impl Permuted {
+    /// `out[k] = col[self[k]]`.
+    pub(crate) fn gather<T: Copy + Default + Send + Sync>(&self, col: &[T]) -> Vec<T> {
+        match self {
+            Self::Narrow(p) => gather(col, p.image(), |k| k as usize),
+            Self::Wide(p) => gather(col, p.image(), |k| k),
+        }
+    }
+
+    /// `out[self[k]] = v[k]`, the inverse of [`gather`](Self::gather).
+    pub(crate) fn scatter(&self, v: &[f64]) -> Vec<f64> {
+        let mut out = vec![0.0; v.len()];
+        match self {
+            Self::Narrow(p) => p.scatter(Threads::All, v, &mut out),
+            Self::Wide(p) => p.scatter(Threads::All, v, &mut out),
+        }
+        out
+    }
+}
+
 /// Each row's index grouped by key, stable, and `offsets[k]` where key `k`'s rows start. Up to
 /// [`ONE_PASS_KEYS`], rows are placed by key at once; past it, first by range of keys, with their
 /// keys, then each range by key on its own.
-fn grouped<I: Copy + Default + Send + Sync>(
+/// Rows indexed by `I` are counted in `I` too: `u32` while every row fits it.
+fn grouped<I: Count>(
     key: &[u32],
     offsets: &mut [usize],
     index: impl Fn(usize) -> I + Sync,
@@ -73,11 +203,11 @@ fn grouped<I: Copy + Default + Send + Sync>(
     let (n, n_keys) = (key.len(), offsets.len() - 1);
     let mut rows = vec![I::default(); n];
     offsets[n_keys] = n;
-    if n_keys <= ONE_PASS_KEYS {
+    if one_pass(key, n_keys) {
         let by_key = |&k: &u32| k as usize;
         let (offsets, entry) = (&mut offsets[..n_keys], |i, _: &u32| index(i));
         // A chunk of at least as many rows as keys holds its row of counts in 8 B/obs at most.
-        place_by_key(
+        place_by_key::<I, _, _>(
             ROW_GRAIN.max(n_keys),
             key,
             by_key,
@@ -94,7 +224,7 @@ fn grouped<I: Copy + Default + Send + Sync>(
     let by_range = |&k: &u32| (k >> RANGE_BITS) as usize;
     let pair = |i, &k: &u32| (k, index(i));
     let starts = &mut range_starts[..n_ranges];
-    place_by_key(ROW_GRAIN, key, by_range, pair, &mut pairs, starts, 0);
+    place_by_key::<I, _, _>(ROW_GRAIN, key, by_range, pair, &mut pairs, starts, 0);
     probe_mark!("grouping_pass1");
     let ranges = (
         Pieces::new(&pairs[..], &range_starts),
@@ -106,16 +236,35 @@ fn grouped<I: Copy + Default + Send + Sync>(
     Threads::All.for_each_item(ranges, |r, (pairs, rows, (first, offsets))| {
         let by_key = |&(k, _): &(u32, I)| k as usize - first;
         let row = |_, &(_, i): &(u32, I)| i;
-        place_by_key(share, pairs, by_key, row, rows, offsets, range_starts[r]);
+        place_by_key::<I, _, _>(share, pairs, by_key, row, rows, offsets, range_starts[r]);
     });
     probe_mark!("grouping_pass2");
     rows.into_boxed_slice()
 }
 
+/// Whether rows are placed by key at once: few keys, or keys mostly in one range.
+fn one_pass(key: &[u32], n_keys: usize) -> bool {
+    if n_keys <= SPREAD_ONE_PASS_KEYS {
+        return true;
+    }
+    if n_keys > PACKED_ONE_PASS_KEYS {
+        return false;
+    }
+    let mut ranges = vec![0usize; n_keys.div_ceil(1 << RANGE_BITS)];
+    key.iter()
+        .step_by(SPREAD_SAMPLE)
+        .for_each(|&k| ranges[(k >> RANGE_BITS) as usize] += 1);
+    let sampled = key.len().div_ceil(SPREAD_SAMPLE);
+    ranges
+        .iter()
+        .max()
+        .is_some_and(|&m| m as f64 >= PACKED_SHARE * sampled as f64)
+}
+
 /// `out` holds `entry(i, item)` of each item, grouped by `key(item)` in input order, and
 /// `offsets[k]` is where key `k`'s entries start, after `base`, one offset a key; in chunks of at
 /// least `grain` items.
-fn place_by_key<T: Sync, O: Send>(
+fn place_by_key<C: Count, T: Sync, O: Send>(
     grain: usize,
     items: &[T],
     key: impl Fn(&T) -> usize + Sync,
@@ -124,8 +273,8 @@ fn place_by_key<T: Sync, O: Send>(
     offsets: &mut [usize],
     base: usize,
 ) {
-    let places = Threads::All.places(items, grain, offsets.len(), |_, items, counts| {
-        items.iter().for_each(|item| counts[key(item)] += 1);
+    let places = Threads::All.places(items, grain, offsets.len(), |_, items, counts: &mut [C]| {
+        items.iter().for_each(|item| counts[key(item)] += C::ONE);
     });
     for (o, p) in offsets.iter_mut().zip(places.offsets()) {
         *o = base + p;
@@ -137,21 +286,47 @@ fn place_by_key<T: Sync, O: Send>(
     });
 }
 
-fn gather<T: Copy + Send + Sync, I: Copy + Sync>(
+fn gather<T: Copy + Default + Send + Sync, I: Copy + Sync>(
     col: &[T],
     rows: &[I],
     row: impl Fn(I) -> usize + Sync,
 ) -> Vec<T> {
-    (rows.par_iter().with_min_len(ROW_GRAIN))
-        .map(|&k| col[row(k)])
-        .collect()
+    // Zeroed by calloc, so the fill touches each page first.
+    let mut out = vec![T::default(); rows.len()];
+    Threads::All.for_each_chunk((&mut out[..], rows), ROW_GRAIN, |_, (out, rows)| {
+        for (o, &k) in out.iter_mut().zip(rows) {
+            *o = col[row(k)];
+        }
+    });
+    out
 }
 
-fn scatter<I: Copy>(v: &[f64], rows: &[I], row: impl Fn(I) -> usize) -> Vec<f64> {
-    let mut out = vec![0.0; v.len()];
-    for (&k, &x) in rows.iter().zip(v) {
-        out[row(k)] = x;
-    }
+/// Output slots per range of a scatter: each range is one task's to write.
+#[cfg_attr(not(test), allow(dead_code))]
+const SCATTER_RANGE_BITS: u32 = 16;
+
+/// `out[row(rows[k])] = v[k]` in two passes: each value placed with its row by the range its row
+/// falls in, then each range of the output written by its own task from its values.
+#[cfg_attr(not(test), allow(dead_code))]
+fn scatter<I: Count>(v: &[f64], rows: &[I], row: impl Fn(I) -> usize + Sync) -> Vec<f64> {
+    let n = v.len();
+    let n_ranges = n.div_ceil(1 << SCATTER_RANGE_BITS).max(1);
+    let mut starts = vec![n; n_ranges + 1];
+    let mut pairs = vec![(I::default(), 0.0); n];
+    let by_range = |&k: &I| row(k) >> SCATTER_RANGE_BITS;
+    let pair = |i: usize, &k: &I| (k, v[i]);
+    let ranges = &mut starts[..n_ranges];
+    place_by_key::<I, _, _>(ROW_GRAIN, rows, by_range, pair, &mut pairs, ranges, 0);
+    let mut out = vec![0.0; n];
+    let ranges = (
+        Pieces::new(&pairs[..], &starts),
+        Blocks::new(&mut out[..], 1 << SCATTER_RANGE_BITS),
+    );
+    Threads::All.for_each_item(ranges, |_, (pairs, (first, out))| {
+        for &(k, x) in pairs {
+            out[row(k) - first] = x;
+        }
+    });
     out
 }
 
@@ -222,6 +397,42 @@ mod tests {
             assert_eq!(offsets[n_keys], n);
         }
     }
+    /// Columns carried through the grouping are the gathered ones, rows and offsets as
+    /// [`RowIndex::argsort`]'s, on pools of each size.
+    #[test]
+    fn carried_columns_are_the_gathered_ones_on_any_pool() {
+        let (n, n_keys) = (300_000, ONE_PASS_KEYS + 1);
+        let key: Vec<u32> = (0..n)
+            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
+            .collect();
+        let a: Vec<u32> = (0..n).map(|i| ((i * 31) % 97) as u32).collect();
+        let b: Vec<u32> = (0..n).map(|i| ((i * 17) % 1_000) as u32).collect();
+        let (offsets, index) = RowIndex::argsort(&key, n_keys);
+        let want = (offsets, rows(&index, n), index.gather(&a), index.gather(&b));
+        for pool in [1, 2, 3, 8] {
+            let (offsets, index, [ca, cb]) = in_pool(pool, || {
+                RowIndex::argsort_carrying(&key, n_keys, [&a, &b]).expect("past one pass")
+            });
+            assert_eq!((offsets, rows(&index, n), ca, cb), want, "{pool} threads");
+        }
+    }
+
+    /// A scatter over many ranges inverts the gather, on pools of each size.
+    #[test]
+    fn a_scatter_over_many_ranges_inverts_the_gather_on_any_pool() {
+        let (n, n_keys) = (300_000, ONE_PASS_KEYS + 1);
+        let key: Vec<u32> = (0..n)
+            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
+            .collect();
+        let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
+        let (_, index) = RowIndex::argsort(&key, n_keys);
+        let gathered = index.gather(&col);
+        for pool in [1, 2, 3, 8] {
+            let back = in_pool(pool, || index.scatter(&gathered));
+            assert_eq!(back, col, "{pool} threads");
+        }
+    }
+
     /// Key-band micro for the factory prototype (aai-institute/inflight#54): grouping 40M rows by
     /// 2^15–2^20 keys, uniform, 90% on one range, or all in one range; the median of 5 runs of the
     /// path the code picks, one JSON line each to `$PROBE_OUT` labelled `$PROBE_LABEL`.

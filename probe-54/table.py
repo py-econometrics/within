@@ -21,6 +21,7 @@ DESIGN = (
     "grouping",
     "gathers",
     "term_reductions",
+    "design",
 )
 
 

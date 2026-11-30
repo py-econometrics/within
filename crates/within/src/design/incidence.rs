@@ -15,7 +15,7 @@ use level_reduction::LevelReduction;
 #[cfg(test)]
 pub(crate) use level_segments::LEVEL_LEAF;
 pub(crate) use level_segments::{FittedMap, FittedSum, LevelSegments};
-use row_index::RowIndex;
+use row_index::{Permuted, RowIndex};
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -83,7 +83,7 @@ impl<'p> TermIncidence<'p> {
 pub(crate) struct RowOrder {
     /// `perm[k]` = caller's index of the row at internal position `k`; `None` when the caller's
     /// rows were already sorted.
-    perm: Option<RowIndex>,
+    perm: Option<Permuted>,
 }
 
 impl RowOrder {
@@ -131,10 +131,45 @@ impl<'a> Incidence<'a> {
             Some(segments) => (Arc::new(segments), None),
             None => {
                 probe_mark!("pre_grouping");
-                let (offsets, perm) = RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
+                // Three terms: the other two ride through the grouping (prototype
+                // aai-institute/inflight#54).
+                let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
+                let carrying = match others[..] {
+                    [a, b] => RowIndex::argsort_carrying(
+                        &levels[sort_term],
+                        n_levels(sort_term),
+                        [&levels[a], &levels[b]],
+                    )
+                    .map(|(offsets, perm, [la, lb])| (offsets, perm, [(a, la), (b, lb)])),
+                    _ => None,
+                };
+                let (offsets, perm, carried) = match carrying {
+                    Some((offsets, perm, carried)) => (offsets, perm, Some(carried)),
+                    None => {
+                        let (offsets, perm) =
+                            RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
+                        (offsets, perm, None)
+                    }
+                };
                 probe_mark!("grouping");
-                for (_t, levels) in levels.iter_mut().enumerate() {
-                    *levels = probe_timed!("gather", _t, Cow::Owned(perm.gather(levels)));
+                let carried_any = carried.is_some();
+                if let Some(carried) = carried {
+                    for (t, column) in carried {
+                        levels[t] = Cow::Owned(column);
+                    }
+                }
+                for (t, levels) in levels.iter_mut().enumerate() {
+                    // The sort term's levels in row order are each level's segment, its own key.
+                    *levels = probe_timed!(
+                        "gather",
+                        t,
+                        match (t == sort_term, carried_any) {
+                            (true, _) => Cow::Owned(RowIndex::keys_in_order(&offsets)),
+                            // Carried through the grouping, already in row order.
+                            (false, true) => std::mem::take(levels),
+                            (false, false) => Cow::Owned(perm.gather(levels)),
+                        }
+                    );
                 }
                 probe_mark!("gathers");
                 (Arc::new(LevelSegments::new(offsets)), Some(perm))
@@ -156,7 +191,9 @@ impl<'a> Incidence<'a> {
         probe_mark!("term_reductions");
         Self {
             layout,
-            order: RowOrder { perm },
+            order: RowOrder {
+                perm: perm.map(RowIndex::into_permutation),
+            },
             terms,
             sort_term,
             segments,
