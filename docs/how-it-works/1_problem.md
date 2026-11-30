@@ -69,8 +69,8 @@ $$
 G\beta = A^\top W^{1/2} y, \qquad G = A^\top A = D^\top W D .
 $$
 
-They always have a solution, but never just one: a constant can move between terms (add $c$ to
-every worker, subtract it from every firm) without changing $D\beta$. What *is* unique is the fit
+They always have a solution, and with two or more terms never just one: a constant can move
+between terms (add $c$ to every worker, subtract it from every firm) without changing $D\beta$. What *is* unique is the fit
 $D\beta$ on every observation with $w_i > 0$, and so the demeaned response
 $\tilde y = y - D\beta$ ([A.1](../appendix_proofs.md#a1-the-normal-equations-and-their-solutions)).
 `within` therefore counts a solve as correct when $\beta$ solves the normal equations, whichever
@@ -86,7 +86,8 @@ G = \sum_{i=1}^{n} w_i\, d_i d_i^\top = V V^\top, \qquad V = D^\top W^{1/2} .
 $$
 
 Each column of $V$ is one observation, with $T$ nonzeros, one per term. A matrix written this way,
-with at most $k$ nonzeros per column of $V$, has **factor width** $k$: $G$ has factor width $T$.
+with at most $k$ nonzeros per column of $V$, has **factor width at most** $k$: $G$ has factor width
+at most $T$ (exactly $T = 3$ in the example).
 This view carries through the whole documentation. An observation's **stamp**
 $w_i d_i d_i^\top$ adds $w_i$ to the diagonal entry of each of its $T$ levels, and $w_i$ to the
 entry of each pair of them.
@@ -103,8 +104,8 @@ C_{1T}^\top & C_{2T}^\top & \cdots & \Delta_T
 $$
 
 - **Diagonal blocks** $\Delta_q$ are **diagonal**: an observation has one level per term, so no
-  stamp touches two levels of the same term. The entry of level $j$ is its **level weight**
-  $w_j$, the sum of its observations' weights.
+  stamp touches two levels of the same term. The entry of level $\ell$ is its **level weight**
+  $w_\ell$, the sum of its observations' weights.
 - **Cross blocks** $C_{qr}$ count co-occurrences: $C_{qr}[j,k]$ is the summed weight of the
   observations at level $j$ of term $q$ and level $k$ of term $r$, the weighted
   **cross-tabulation**. It is sparse: most pairs of levels never meet.
@@ -161,14 +162,15 @@ which is unique either way.
 
 ## 1.5 The classical algorithm: MAP
 
-The classical solver goes back to Guimarães and Portugal (2010) and Gaure (2013). The **method of
+The classical solver goes back to Guimarães and Portugal (2010) and Gaure (2013), and Correia
+(2016) made it the workhorse of applied work (Stata's `reghdfe`). The **method of
 alternating projections** (MAP) updates one term at a time, holding the others fixed. For term
 $q$, each level's coefficient becomes the weighted mean of what the other terms leave unexplained
 at that level:
 
 $$
-\beta_{q,j} \leftarrow
-\frac{\sum_{i:\,\ell_q(i) = j} w_i \bigl(y_i - \sum_{r \ne q} \beta_{r,\ell_r(i)}\bigr)}{w_j} .
+\beta_{q,\ell} \leftarrow
+\frac{\sum_{i:\,\ell_q(i) = \ell} w_i \bigl(y_i - \sum_{r \ne q} \beta_{r,\ell_r(i)}\bigr)}{w_\ell} .
 $$
 
 One **sweep** updates all $T$ terms in turn; sweeps repeat until $\beta$ stops changing. Each
@@ -182,10 +184,14 @@ update partly undoes the previous one.
 
 ### Why MAP is slow where the data is interesting
 
-For two terms, the error shrinks each sweep by a factor $\cos^2\theta_F$, where $\theta_F$ is the
-**Friedrichs angle** between the spaces spanned by the two terms' columns (after removing what
-they share). The angle is set by the cross block $C_{qr}$ relative to the level weights, and
-$C_{qr}$ is the one part of $G$ that MAP never looks at.
+For two terms, MAP is von Neumann's alternating projections, and the error shrinks by a factor
+$\cos^2\theta_F$ per sweep in the long run (Deutsch, 2001, ch. 9: after $k$ sweeps the error
+operator has norm exactly $\cos^{2k-1}\theta_F$). Here $\theta_F$ is the **Friedrichs angle**
+between the spaces spanned by the two terms' columns, after removing what they share. In
+regression terms, $\cos\theta_F$ is the largest (weighted) canonical correlation between the
+worker dummies and the firm dummies, beyond the constant they share. It is set by the cross block
+$C_{qr}$ relative to the level weights, and $C_{qr}$ is the one part of $G$ that MAP never looks
+at.
 
 ![MAP convergence: high vs low mobility](../images/convergence_zigzag.svg)
 
@@ -241,3 +247,6 @@ Statistics & Data Analysis, 66, 8–18.
 
 **Correia, S.** (2016). *A Feasible Estimator for Linear Models with Multi-Way Fixed Effects*.
 Working paper.
+
+**Deutsch, F.** (2001). *Best Approximation in Inner Product Spaces*. Springer. Chapter 9, the
+rate of alternating projections.

@@ -63,7 +63,7 @@ After both, two lanes:
 | scale | C → GDD | $\Lambda = \mu/\sqrt{a_{ii}}$, $\mu$ a Perron vector of the comparison matrix (Daitch–Spielman scales; inexact inverse iteration with CG); **certified** by rows within `tolerance`, a null vector closing within $\sqrt\varepsilon$, or the Perron vector within `tolerance` | exact | $x = \Lambda\tilde x$ |
 | clamp | uncertified C → WDD | lift each violating diagonal to dominance under the computed $\Lambda$; warning or error (`on_failure`) | quality | — |
 | switch | balanced GDD → SDDM | signature $\sigma$; plain pairs $\sigma = (+\mathbf 1_q, -\mathbf 1_r)$; floating iff every scaled row is within the rounding band | exact | $x = \sigma\tilde x$ |
-| cover | frustrated GDD → Cover | Gremban cover (default route); alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
+| cover | frustrated GDD → Cover | Gremban cover (default route) above `dense_threshold`; at or below it, dense factorization of the signed block as it is; alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
 | eliminate | bipartite SDDM → SDDM on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8) | exact, or sampled clique trees (unbiased, kernel kept surely) | back-substitution |
 | factor | SDDM → LDLᵀ | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
 | pseudo-solve | LDLᵀ → B | pullbacks in reverse; floating: project $b$ off $z$, regauge the solution orthogonal to $z$ | — | is the pullback |
@@ -133,13 +133,13 @@ sampler.
 2. **Outside**, in LSMR (A.9): from a cold start the iterates lie in
    $\mathrm{range}\, M^{-1}$, and at the best point there the $M$-metric gradient is 0.
 
-**Rule: correct (mod identification) for every $b$ $\iff \ker M^{-1} \cap \mathrm{range}\, A_r^\top = \{0\}$.**
+**Rule: correct (mod identification) for every $b$ $\iff \ker M^{-1} \cap \mathrm{range}\, A_r^\top = \lbrace 0 \rbrace$.**
 
 | $\ker M^{-1}$ | outcome |
 |---|---|
-| $= \{0\}$ | benign |
-| $\subseteq \ker A_r$ (absorbed columns on the diagonal rung; directions every floating local solve ignores, as in the example) | benign |
-| meets $\mathrm{range}\, A_r^\top$ | the metric gradient vanishes, the true one does not: the audit refutes the stop, restarts, and ends in `FalseConvergence`. Fatal for that solve, but no longer silent (chapter 5) |
+| $= \lbrace 0 \rbrace$ | benign |
+| $\subseteq \ker A_r$ (absorbed columns on the diagonal rung; on the Schwarz rung whenever no local solve has a kernel its operator lacks, A.9 part 3) | benign |
+| meets $\mathrm{range}\, A_r^\top$ (a local solve with a kernel its operator lacks, e.g. a grounded component inside the floating band) | the metric gradient vanishes, the true one does not: the audit refutes the stop, restarts, and ends in `FalseConvergence`. Fatal for that solve, but no longer silent (chapter 5) |
 
 $\ker M^{-1}$ is the intersection of the kernels of the subdomain terms: a direction survives iff
 every subdomain it touches sees it in its local solve's kernel, which only floating components
@@ -150,7 +150,7 @@ have. Grounded components (most slope pairs) only shrink it.
 - **Re-checked 2026-11-30**, against `within` at `afff2667` and approx-chol 0.8.2, while
   writing chapters 1–6: orthogonalization (CholeskyQR2), the elimination of $e$ and recovery, the
   two kinds of pair operator, partition-of-unity weights, switching, the cover route
-  (`FrustratedRoute::Cover(Auto)` by default), elimination of one side, minimum-degree AC2,
+  (`FrustratedRoute::Cover(Auto)` by default, above the dense threshold), elimination of one side, minimum-degree AC2,
   dense GTH up to 24, floating projection and gauge, the audits and the kernel rule. Numbers in
   the chapters were checked numerically on the running examples.
 - **Not re-checked since 2026-07-11** (then against the full system): the scaling iteration's

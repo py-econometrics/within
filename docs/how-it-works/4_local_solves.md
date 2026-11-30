@@ -20,9 +20,10 @@ of the local solver are approx-chol's ([its glossary](https://github.com/aai-ins
 |---|---|
 | $V_{qr}$ | the pair's factor: $G_{qr} = V_{qr}V_{qr}^\top$, one column per observation |
 | $\sigma$ | signature, a sign $\pm 1$ per DOF |
-| $\chi = e_j - e_k$ | incidence vector of an edge $\{j, k\}$ |
+| $\chi = e_j - e_k$ | incidence vector of an edge $\lbrace j, k \rbrace$ |
 | $L$ | Laplacian, $L = \sum_{\text{edges}} w\,\chi\chi^\top$ |
-| $H$ | Schur complement on the kept side of a pair |
+| $H$ | Schur complement of a pair block onto the side it keeps |
+| $\Pi$ | a permutation: the elimination order |
 | $B_{qr}$ | local solve, approximate inverse of the subdomain's operator |
 
 ---
@@ -47,8 +48,10 @@ $G_{qr}$ means switching the right-hand side, solving with $L_{qr}$, and switchi
 back.
 
 The other kind of local operator, the complement of a pair with $e$ onto its kept term
-(chapter 3, 3.4), is a Laplacian already, with no switching needed
-([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block)).
+(chapter 3, 3.4), is a Laplacian already
+([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block)):
+switched or not, eliminating $e$'s side gives the same complement, because $e$'s signs appear
+twice in $C_{qe}\,\Delta_e^{+}\,C_{eq}$ and cancel.
 
 Laplacians matter because they are the class with fast, robust solvers: Gaussian elimination on
 them can be sparsified by random sampling without losing the structure (Kyng and Sachdeva, 2016;
@@ -111,6 +114,8 @@ instead: a **clique tree**, a random tree on the neighbors whose expected Laplac
 
 ![Schur complement: clique vs. tree](../images/schur_clique_vs_tree.svg)
 
+*A generic example, not the running one.*
+
 ### In the example
 
 The $(W, F)$ complement eliminates the workers. W1's star has two edges of weight 1 (to F1 and F2),
@@ -130,19 +135,27 @@ fill that the next one sees.
 
 ![Sequential elimination](../images/ac_sequential.svg)
 
+*A generic example, not the running one.*
+
 **Approximate Cholesky** eliminates them one at a time anyway, and replaces each clique by a
 sampled clique tree, so the fill stays near-linear in the number of edges:
 
 ![Approximate Cholesky: clique vs. tree](../images/ac_clique_vs_tree.svg)
 
+*A generic example, not the running one.*
+
 - **Order.** Vertices go in minimum-degree order, kept in a bucket queue of degree estimates (as in
-  Laplacians.jl, GKS 2023 Algorithm 8). Very large blocks may first eliminate their local minima.
+  Laplacians.jl, GKS 2023 Algorithm 8). Blocks above 1024 vertices may first pivot their
+  local minima, vertices whose degree is below their neighbors'.
 - **Samples.** Each star becomes a clique tree (GKS Algorithm 6). AC($k$) first splits every edge
-  into $k$ copies: denser and more accurate. `within`'s default is $k = 2$ (`split_merge`).
+  into $k$ copies: denser and more accurate. `within`'s default is $k = 2$ (`split_merge`, a
+  configurable default).
 - **Result.** A unit lower-triangular $\mathcal L$ and a diagonal $\mathcal D$ with
-  $\mathbb E[\Pi^\top \mathcal L \mathcal D \mathcal L^\top \Pi] = H$: unbiased, with connectivity
-  and the kernel kept surely. A floating component has exactly one zero pivot, its last vertex,
-  which the solve pins before restoring the orthogonal gauge (4.2).
+  $\mathbb E[\Pi^\top \mathcal L \mathcal D \mathcal L^\top \Pi] = H$, $\Pi$ the elimination
+  order: unbiased, with connectivity and the kernel kept surely. A floating component has exactly
+  one zero pivot, its last vertex. The solve pins that vertex at 0, then subtracts the null
+  vector's component from the result, which returns the solution orthogonal to the null vector
+  (the **orthogonal gauge**, 4.2).
 - **No guarantee of quality.** AC($k$) proves unbiasedness, not a bound on how well
   $\mathcal L\mathcal D\mathcal L^\top$ approximates $H$. How good the factor is shows up only in
   LSMR's iteration count, which is what chapter 3's outer iteration is there to absorb.
@@ -154,7 +167,8 @@ diagonal: work proportional to the factor's nonzeros.
 
 ## 4.5 Small blocks are factored exactly
 
-A block whose kept side has at most `dense_threshold` levels (default 24) skips sampling: its
+A block whose kept side has at most `dense_threshold` levels (default 24, configurable) skips
+sampling: its
 Schur complement is formed exactly and factored by dense Cholesky, by GTH elimination (Grassmann,
 Taksar and Heyman, 1985), whose pivots are sums of nonnegative terms, so none cancels. At this size
 the exact factor costs at most $O(24^3)$ per block. `dense_threshold = 0` samples every block.
@@ -175,7 +189,8 @@ For one pair, in order:
    kept pair), switch back, and keep each floating component's solution orthogonal to its null
    vector.
 
-Pairs are built in parallel, and within a pair, blocks share the thread budget by size.
+Pairs are built in parallel. Within a pair, components share the build's threads equally, and
+the solve's threads by size.
 
 ![The local solve of one pair, step by step](../images/local_solve_pipeline.svg)
 

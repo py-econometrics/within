@@ -22,14 +22,16 @@ take. "(not: …)" lists synonyms we don't use.
 | $A_r = (I - P_e) A_k$, $b = (I - P_e) W^{1/2} y$ | system matrix, right-hand side |
 | $S = A_r^\top A_r$ | Gramian |
 | $\Delta_q$, $C_{qr}$, $G_{qr}$ | diagonal block of channel $q$, cross block and pair block of channels $q, r$ |
-| $V$ | Gram factor of a pair block, $G_{qr} = VV^\top$ |
+| $V$, $V_{qr}$ | Gram factor, $G = VV^\top$, and of a pair block, $G_{qr} = V_{qr}V_{qr}^\top$ |
+| $Q_{qr}$, $H$ | $e$'s Schur term on a kept pair; a pair block's complement onto the side it keeps |
 | $M$ | preconditioner, $M \approx S$ |
 | $R_{qr}$, $\Omega_{qr}$ | restriction and partition-of-unity weights of the subdomain of channels $q, r$ |
 | $c_j$, $\omega_j$ | overlap count and partition-of-unity weight of DOF $j$ |
-| $B_{qr}$ | local solve, the approximate inverse of $G_{qr}$ |
+| $B_{qr}$ | local solve, the approximate inverse of the subdomain's local operator |
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
+| $\hat A = A_r M^{-1/2}$, $\nu$ | the operator modified LSMR effectively sees, the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
 | $\rho_k$ | contraction ratio |
 
 ## Panel and design
@@ -53,8 +55,8 @@ take. "(not: …)" lists synonyms we don't use.
   zeros elsewhere. Written $D = E \bullet X$: the incidence picks the level, the loadings $X$
   fill it. The design carries no weights.
 - **Incidence** $E_t$: the $n \times L_t$ 0/1 matrix with $E_t[i, \ell_t(i)] = 1$.
-- **Segment** $R_\ell$: the rows of level $\ell$ of the term the rows are sorted by, which are
-  contiguous, so its incidence is $\mathrm{blockdiag}(\mathbb{1}_{R_0}, \dots)$. A
+- **Segment** $\mathcal I_\ell$: the rows of level $\ell$ of the term the rows are sorted by, which are
+  contiguous, so its incidence is $\mathrm{blockdiag}(\mathbf 1_{\mathcal I_0}, \dots)$. A
   **segmented** pass works on each segment alone, or sums over them.
 - **Channel:** one coefficient column of a term, the intercept or one slope, addressed
   (term, column) with the intercept first. It spans $L_t$ DOFs, one per level.
@@ -93,10 +95,11 @@ take. "(not: …)" lists synonyms we don't use.
   connected component leaves at least (participating terms $-1$) unidentified shifts of a
   constant between terms, exactly one with two terms; with three or more, connectivity alone
   does not settle it. Slopes add more through collinear loadings within a level.
-- **Unidentified direction:** a per-level DOF the data cannot identify, reported to the caller:
-  the intercept of a weightless level, or a **dropped slope**, one whose loadings within its
-  level are collinear with the intercept and the earlier slopes. Its coefficient is $0$, never
-  NaN.
+- **Unidentified direction:** a direction of $\beta$ that does not change the fit, a vector of
+  $\ker G$. Shifts of a constant between terms are one kind (see *Identified*). The per-level
+  kind is reported to the caller: the intercept of a weightless level, or a **dropped slope**,
+  one whose loadings within its level are collinear with the intercept and the earlier slopes.
+  Its coefficient is $0$, never NaN.
 - **Correct mod identification:** $\hat\beta$ solves the normal equations. Solutions differ only
   by unidentified directions, so this is the correctness criterion; $\hat\beta$ itself can
   differ from tools that drop a reference level.
@@ -146,17 +149,17 @@ take. "(not: …)" lists synonyms we don't use.
   $\sqrt{w_i}\,(u_q(i)\, e_{\ell_q(i)} + u_r(i)\, e_{L_q + \ell_r(i)})$: two nonzeros per
   column (**bipartite factor-width-2 form**).
 - **Subdomain:** the unknowns of one channel pair; its **local operator** approximates $S$ there.
-  Two kept channels get $G_{qr}$, which is $S$'s block without $e$'s Schur term
-  $G_{qe} G_{ee}^{+} G_{er}$. A kept channel $q$ with one of $e$'s, $c$, gets $G_{qc}$'s Schur
-  complement onto $q$: $\Delta_q$ less $c$'s share of that term.
+  Two kept channels get $G_{qr}$, which is $S$'s block without $e$'s Schur term $Q_{qr}$. A kept
+  channel $q$ with one of $e$'s, $c$, gets the **complement** onto $q$,
+  $H = \Delta_q - C_{qc}\Delta_c^{+}C_{cq}$: $\Delta_q$ less $c$'s share of $e$'s Schur term.
 - **Restriction** $R_{qr}$: picks the subdomain's DOFs from a global vector; its transpose, the
   **prolongation**, adds them back.
 - **Overlap count** $c_j$: the number of subdomains containing DOF $j$.
 - **Partition-of-unity weights** $\omega_j = 1/\sqrt{c_j}$, $\Omega_{qr}$ their diagonal on the
   subdomain, so that $\sum R_{qr}^\top \Omega_{qr}^2 R_{qr} = I$ on covered DOFs. Used in intercept-only
   designs; with any slope channel every weight is $1$.
-- **Local solve** $B_{qr}$: the approximate inverse of the pair block, block diagonal over the
-  pair's components.
+- **Local solve** $B_{qr}$: the approximate inverse of the local operator (the pair block, or
+  for a pair with $e$ its complement), block diagonal over the pair's components.
 - **Additive Schwarz:** $M^{-1} = \sum_{(q,r)} R_{qr}^\top \Omega_{qr} B_{qr} \Omega_{qr} R_{qr}$; one-level (no
   coarse space), local solves independent and in parallel.
 - **MAP** (method of alternating projections; not: zig-zag, demeaning algorithm): updates each
@@ -170,10 +173,10 @@ approx-chol computes each local solve; these are the terms its configuration nam
 
 - **Component:** a connected component of the pair block's graph. A level with no cross entry is
   a one-level component; with a zero diagonal it solves to $0$.
-- **Balanced / frustrated:** whether some signature $\sigma \in \{\pm 1\}^n$ makes every
+- **Balanced / frustrated:** whether some signature $\sigma \in \lbrace \pm 1 \rbrace^n$ makes every
   off-diagonal entry of $\sigma G_{qr} \sigma$ nonpositive. Plain pairs are always balanced; slope
-  pairs generically are not, and a frustrated component is factored through its Gremban cover,
-  a system of twice the size.
+  pairs generically are not. A frustrated component above the dense threshold is factored through
+  its Gremban cover, a system of twice the size; one at or below it is factored densely as it is.
 - **Dominance scaling:** a positive diagonal $\Lambda$ with $\Lambda G_{qr} \Lambda$ weakly diagonally
   dominant (each diagonal entry at least the sum of its row's off-diagonal magnitudes). It is
   computed per component within `max_iterations` and **certified** if it meets dominance within
@@ -183,15 +186,17 @@ approx-chol computes each local solve; these are the terms its configuration nam
   error.
 - **Floating:** a balanced component whose scaled block has every row sum $0$. It is singular,
   and its local solve has the same kernel.
-- **Schur reduction:** eliminates the pair's larger channel, whose block is diagonal, and solves
-  on the other. **Exact** keeps each eliminated level's clique of fill edges; **approximate**
+- **Schur reduction:** eliminates one channel of the pair, whose block is diagonal, and solves
+  on the other: $e$'s channel for a complement, whatever its size; for a kept pair the larger
+  side, chosen per component (on a tie, the second channel is kept). **Exact** keeps each eliminated level's clique of fill edges; **approximate**
   replaces it by a random spanning tree of the clique (a **clique tree**), $d - 1$ edges instead
   of $d(d-1)/2$, with the clique as expectation. The **split** $k$ divides each edge into $k$
   copies before sampling: denser, more accurate.
-- **Approximate Cholesky** (AC($k$)): factors the reduced system by elimination in random order,
-  each clique replaced by a clique tree; `split_merge` is its $k$.
-- **Dense threshold:** the largest block factored exactly by dense Cholesky instead, a Gremban
-  cover counting both halves; $0$ disables it.
+- **Approximate Cholesky** (AC($k$)): factors the reduced system by elimination in
+  minimum-degree order, each clique replaced by a clique tree; `split_merge` is its $k$.
+- **Dense threshold:** the largest block, counted by the vertices of the side it keeps, factored
+  exactly by dense Cholesky instead; such a block is neither sampled nor covered. $0$ disables
+  it.
 - **Seed:** initializes the random choices of both samplers.
 
 ## Iteration
@@ -207,8 +212,8 @@ approx-chol computes each local solve; these are the terms its configuration nam
   \lVert A_r^\top b \rVert$, in $M$'s metric when preconditioned.
 - **Trigger:** the level at which the recurrence's estimate asks for an audit: `tol` relative to
   $\lVert b \rVert$ (to the start's residual where $b = 0$) for the least-squares residual, and
-  `tol` for the backward error $\lVert A_r^\top r_k \rVert / (\lVert A_r \rVert \lVert r_k \rVert)$,
-  the one calibration audits and restarts move.
+  `tol` for the backward-error estimate $\lVert \hat A^\top r_k \rVert / (\lVert \hat A \rVert \lVert r_k \rVert)$,
+  in $M$'s metric, the one calibration audits and restarts move.
 - **Tolerance stop:** the estimate meeting its trigger; the audit it asks for ends the pass unless
   it moves the trigger.
 - **Audit:** the residual and the unpreconditioned gradient $A_r^\top r_k$ measured at $x_k$;
@@ -218,7 +223,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   exit audit does or moves the backward-error trigger by the measured ratio of the backward error
   in $M$'s metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
   to `tol`.
-- **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M$
+- **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M^{-1}$
   meets $\mathrm{range}\, A_r^\top$, where the $M$-metric gradient vanishes but the true one
   does not.
 - **Reorthogonalization window** (API: `local_size`): the number of recent basis vectors each

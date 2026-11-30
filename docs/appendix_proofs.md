@@ -14,7 +14,7 @@ are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
 1. The normal equations $G\beta = A^\top W^{1/2}y$ always have a solution.
 2. All solutions give the same fit $(D\beta)_i$ on every observation with $w_i > 0$, hence the
    same demeaned response there.
-3. Their differences form $\ker G = \{z : (Dz)_i = 0 \text{ for every } i \text{ with } w_i > 0\}$.
+3. Their differences form $\ker G = \lbrace z : (Dz)_i = 0 \text{ for every } i \text{ with } w_i > 0 \rbrace$.
    With two terms, $\dim \ker G$ is the number of connected components of the interaction graph.
    With $T \ge 3$, a component in which $p$ terms take part contributes at least $p - 1$
    dimensions, and can contribute more.
@@ -28,9 +28,9 @@ are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
    with no such observation is a component of its own, and its entry is free.
    *Two terms:* each edge $(j, k)$ forces $z_{1,j} = -z_{2,k}$; along a path, term 1's entries on
    the component are one constant $c$ and term 2's are $-c$: one dimension per component.
-   *$T \ge 3$:* on a component, let $\mathbb 1_t$ be the indicator of term $t$'s levels in it,
+   *$T \ge 3$:* on a component, let $\mathbf 1_t$ be the indicator of term $t$'s levels in it,
    and fix a term $t_0$ that takes part. Every observation of the component has exactly one level
-   of each participating term, so $\mathbb 1_t - \mathbb 1_{t_0} \in \ker G$ for each other
+   of each participating term, so $\mathbf 1_t - \mathbf 1_{t_0} \in \ker G$ for each other
    participating $t$: $p - 1$ independent vectors. Chapter 1's example with W1 staying at F1 is
    connected, has $p = 3$, and has a kernel of dimension 3. ∎
 
@@ -49,22 +49,24 @@ its intercept and earlier slopes becomes a zero column. $R$ is block diagonal ov
 and $\tilde D = DR$.
 
 **Proposition.**
-1. $\mathrm{range}\, \tilde D = \mathrm{range}\, D$, so both designs give the same fit and the
-   same demeaned response.
-2. If $\hat x$ is a least-squares solution for $\tilde D$, then $\beta = R\hat x$ is one for $D$,
-   with $D\beta = \tilde D\hat x$.
+1. $\mathrm{range}\, W^{1/2}\tilde D = \mathrm{range}\, W^{1/2}D$, so both designs give the same
+   fit on every observation with $w_i > 0$, and the same demeaned response there. (Without the
+   weights this can fail: a slope that is collinear only on the weighted rows is dropped.)
+2. If $\hat x$ is a weighted least-squares solution for $\tilde D$, then $\beta = R\hat x$ is one
+   for $D$, with $D\beta = \tilde D\hat x$.
 3. Within each level, $\tilde X_\ell^\top W \tilde X_\ell$ is diagonal: $w_\ell$ on the intercept, 1
    on each kept slope, 0 on each dropped one. Hence each term's block of
    $\tilde D^\top W \tilde D$ is diagonal.
 
 **Proof.**
 1. Centering subtracts a multiple of the intercept column from a slope column, and
-   orthonormalization (a QR factorization, with the rank-deficient directions zeroed) replaces the
-   centered slopes by a basis of their span. So $\mathrm{span}\, \tilde X_\ell = \mathrm{span}\, X_\ell$
-   for every level. $D$'s range is the sum, over terms and levels, of these spans placed on the
-   level's rows; the same holds for $\tilde D$.
-2. $\tilde D \hat x = D R \hat x = D\beta$, and by 1 the least-squares fit onto the common range is
-   the same.
+   orthonormalization in the $W$ inner product is a QR factorization of $W^{1/2}$ times the
+   centered columns, with the rank-deficient directions zeroed: it replaces them by a basis of the
+   span of $W^{1/2}$ times them. So $\mathrm{span}\, W^{1/2}\tilde X_\ell = \mathrm{span}\, W^{1/2}X_\ell$
+   for every level. $W^{1/2}D$'s range is the sum, over terms and levels, of these spans placed on
+   the level's rows; the same holds for $W^{1/2}\tilde D$.
+2. $\tilde D \hat x = D R \hat x = D\beta$, and by 1 the weighted least-squares fit onto the
+   common range of $W^{1/2}\tilde D$ and $W^{1/2}D$ is the same.
 3. The centered slopes are $W$-orthogonal to the intercept (their weighted mean is 0), and
    orthonormal to each other by construction; the intercept's own entry is
    $\sum_{i \in \ell} w_i = w_\ell$. Two levels of a term share no row, so cross-level entries are
@@ -145,14 +147,16 @@ complement onto $q$ is $\Delta_q - C_{qe}\,\Delta_e^{+}\,C_{eq}$.
 
 **Proposition.** The complement onto $q$ equals $S_{qq}$, the diagonal block of
 $S = A_r^\top A_r$ on $q$'s DOFs. It is a graph Laplacian on $q$'s levels: its off-diagonal
-entries are $\le 0$ and, where every level of $e$ has positive weight, its rows sum to 0.
+entries are $\le 0$ and its rows sum to 0.
 
-**Proof.** By A.4, $S = G_{kk} - G_{ke}\,G_{ee}^{+}\,G_{ek}$. Its block on $q$ is
-$G_{qq} - G_{qe}\,G_{ee}^{+}\,G_{eq}$, and in an intercept-only design $G_{qq} = \Delta_q$,
-$G_{qe} = C_{qe}$, $G_{ee} = \Delta_e$. Off the diagonal, the entries are
-$-\sum_l C_{qe}[j,l]\,C_{qe}[k,l] / \Delta_e[l] \le 0$. Row $j$ sums to
-$\Delta_q[j] - \sum_l C_{qe}[j,l] \sum_k C_{qe}[k,l] / \Delta_e[l]$; each observation at level
-$l$ of $e$ has exactly one level of $q$, so $\sum_k C_{qe}[k,l] = \Delta_e[l]$, and the sum is
+**Proof.** By A.4, $S = G_{kk} - G_{ke}\,G_{ee}^{+}\,G_{ek}$. In an intercept-only design $G$'s
+blocks on $(q, q)$, $(q, e)$ and $(e, e)$ are $\Delta_q$, $C_{qe}$ and $\Delta_e$, so $S$'s block on
+$q$ is $\Delta_q - C_{qe}\,\Delta_e^{+}\,C_{eq}$. Off the diagonal, the entries are
+$-\sum_l C_{qe}[j,l]\,C_{qe}[k,l]\,\Delta_e^{+}[l] \le 0$. Every observation has exactly one level
+of each term, so summing the cross-tabulation over one term's levels gives the other's level
+weights: $\sum_k C_{qe}[k,l] = \Delta_e[l]$ and $\sum_l C_{qe}[j,l] = \Delta_q[j]$. A weightless
+level $l$ of $e$ has $\Delta_e^{+}[l] = 0$ and a zero column $C_{qe}[\cdot, l]$, so in every case
+$C_{qe}[j,l] \sum_k C_{qe}[k,l]\,\Delta_e^{+}[l] = C_{qe}[j,l]$, and row $j$ sums to
 $\Delta_q[j] - \sum_l C_{qe}[j,l] = 0$. ∎
 
 With slopes, $e$ has several channels and a pair sees only one of them: the complement is then
@@ -182,29 +186,32 @@ their diagonals $\Omega_i$ on each subdomain, and local solves $B_i$.
    matrices is symmetric PSD. ∎
 
 **Relied on by.** `crates/within/src/precond/schwarz.rs` (`compute_partition_weights`) and the
-apply in `crates/schwarz-precond/src/domain.rs`.
+apply in `crates/schwarz-precond/src/schwarz/preconditioner.rs` and `local_solve.rs`. Part 2 holds
+for any positive weights, including the uniform weight 1 `within` uses when a term has slopes.
 
 ---
 
 ## A.7 A kept pair's block of S, and the block within uses
 
 **Setting.** An intercept-only design; $p = (q, r)$ a pair of kept terms; $G_{pp}$ its pair block
-of $G$ (written $G_{qr}$ in chapter 3), of factor width 2; $H = G_{pe}\,G_{ee}^{+}\,G_{ep}$, $e$'s
-Schur term on the pair; and, by A.4, $S$'s block on the pair $S_{pp} = G_{pp} - H$.
+of $G$ (written $G_{qr}$ in chapter 3), of factor width 2; $Q = G_{pe}\,G_{ee}^{+}\,G_{ep}$, $e$'s
+Schur term on the pair (written $Q_{qr}$ in chapter 3); and, by A.4, $S$'s block on the pair
+$S_{pp} = G_{pp} - Q$.
 
 **Proposition.**
-1. $H \succeq 0$, so $G_{pp} \succeq S_{pp}$.
+1. $Q \succeq 0$, so $G_{pp} \succeq S_{pp}$.
 2. A matrix of factor width at most 2 whose off-diagonal pattern is connected (irreducible) has a
    kernel of dimension at most 1. $S_{pp}$ can break this, so in general $S_{pp}$ does not have
    factor width 2.
-3. $\ker G_{pp} \subseteq \ker H$, and with $K = G_{pp}^{+1/2}\,H\,G_{pp}^{+1/2}$,
-   $$S_{pp} = G_{pp}^{1/2}\,(I - K)\,G_{pp}^{1/2}, \qquad 0 \preceq K \preceq I \text{ on } \mathrm{range}\, G_{pp}.$$
-   On the subspace $U$ of $\mathrm{range}\, G_{pp}$ where $K$'s eigenvalues are below 1,
-   $(I - K)^{-1} = \sum_{j \ge 0} K^j$, and the zeroth term of
-   $G_{pp}^{+1/2}\bigl(\sum_j K^j\bigr)G_{pp}^{+1/2}$ is $G_{pp}^{+}$.
+3. $\ker G_{pp} \subseteq \ker Q$, and with $K = G_{pp}^{+1/2}\,Q\,G_{pp}^{+1/2}$, the matrix
+   $S_{pp}$ factors as $G_{pp}^{1/2}\,(I - K)\,G_{pp}^{1/2}$, with $0 \preceq K \preceq I$ on
+   $\mathrm{range}\, G_{pp}$. Let $U$ be the span of $K$'s eigenvectors in $\mathrm{range}\, G_{pp}$
+   with eigenvalue below 1. On $U$, $(I - K)^{-1} = \sum_{j \ge 0} K^j$; for every
+   $v = G_{pp}^{1/2}u$ with $u \in U$, $x = G_{pp}^{+1/2}\bigl(\sum_j K^j\bigr)G_{pp}^{+1/2}v$
+   solves $S_{pp}x = v$; and the zeroth term of that series is $G_{pp}^{+}v$.
 
 **Proof.**
-1. $H = (G_{ee}^{+1/2} G_{ep})^\top (G_{ee}^{+1/2} G_{ep}) \succeq 0$.
+1. $Q = (G_{ee}^{+1/2} G_{ep})^\top (G_{ee}^{+1/2} G_{ep}) \succeq 0$.
 2. Let $A = VV^\top$ with at most two nonzeros per column $v_k$, on rows $i_k, j_k$. Since
    $x^\top A x = \lVert V^\top x \rVert^2$, $x \in \ker A$ iff $v_k^\top x = 0$ for every $k$. Join
    $i_k$ and $j_k$ by an edge whenever both entries of $v_k$ are nonzero. A nonzero $A_{ij}$,
@@ -213,16 +220,23 @@ Schur term on the pair; and, by A.4, $S$'s block on the pair $S_{pp} = G_{pp} - 
    spanning tree, one entry fixes all of $x$. So $\dim\ker A \le 1$.
    In chapter 2's example, $S_{pp}$ for $(F, Y)$ is all of $S$: every off-diagonal entry is
    nonzero, and its kernel has dimension 2.
-3. If $G_{pp} x = 0$ then $0 \le x^\top H x = -x^\top S_{pp} x \le 0$, so $x^\top H x = 0$ and,
-   $H$ being PSD, $Hx = 0$. Hence $H$ acts on $\mathrm{range}\, G_{pp}$ and
-   $G_{pp}^{1/2} K G_{pp}^{1/2} = H$, giving the factorization. $K \succeq 0$ as a congruence of
-   $H$. For $y \in \mathrm{range}\, G_{pp}$ and $x = G_{pp}^{+1/2} y$:
-   $y^\top K y = x^\top H x \le x^\top G_{pp} x = y^\top y$, so $K \preceq I$ there. On $U$ the
-   eigenvalues of $K$ lie in $[0, 1)$, so the series converges to $(I - K)^{-1}$. ∎
+3. If $G_{pp} x = 0$ then $0 \le x^\top Q x = -x^\top S_{pp} x \le 0$, so $x^\top Q x = 0$ and,
+   $Q$ being PSD, $Qx = 0$. Hence $Q$ acts on $\mathrm{range}\, G_{pp}$ and
+   $G_{pp}^{1/2} K G_{pp}^{1/2} = Q$, giving the factorization. $K \succeq 0$ as a congruence of
+   $Q$. For $y \in \mathrm{range}\, G_{pp}$ and $x = G_{pp}^{+1/2} y$:
+   $y^\top K y = x^\top Q x \le x^\top G_{pp} x = y^\top y$, so $K \preceq I$ there. $K$ is
+   symmetric and maps $\mathrm{range}\, G_{pp}$ to itself, so $U$ is invariant, and on it the
+   eigenvalues of $K$ lie in $[0, 1)$: the series converges to $(I - K)^{-1}$, which maps $U$ to
+   $U$. For $v = G_{pp}^{1/2}u$: $G_{pp}^{+1/2}v = u$, as $u \in \mathrm{range}\, G_{pp}$; then
+   $w = (I - K)^{-1}u \in U$, and with $P = G_{pp}^{1/2}G_{pp}^{+1/2}$ the projection onto
+   $\mathrm{range}\, G_{pp}$, $S_{pp}\,G_{pp}^{+1/2}w = G_{pp}^{1/2}(I - K)\,Pw
+   = G_{pp}^{1/2}(I - K)w = G_{pp}^{1/2}u = v$. ∎
 
 **Remark.** $K$'s eigenvalue-1 directions are the images under $G_{pp}^{1/2}$ of the kernel
-$S_{pp}$ has beyond $G_{pp}$'s: directions $e$ absorbs completely. There $S_{pp}$ has nothing to
-invert, while $G_{pp}^{+}$ still acts. In the example $K$ has eigenvalues $0$, $0.75$ and $1$ on
+$S_{pp}$ has beyond $G_{pp}$'s: directions $e$ absorbs completely. There the series diverges and
+$S_{pp}$ has nothing to invert, while $G_{pp}^{+}$ still acts. $S_{pp}$ being singular, the
+proposition gives a solution, not an inverse: $G_{pp}^{+1/2}(I - K)^{+}G_{pp}^{+1/2}$ is in general
+not $S_{pp}^{+}$. In the example $K$ has eigenvalues $0$, $0.75$ and $1$ on
 $\mathrm{range}\, G_{FY}$; the 1 is raising all firms and all years together.
 
 **Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Kept`, factored by
@@ -276,7 +290,12 @@ a cold start its iterates lie in $\mathcal R$.
 1. At a minimizer $x^\ast$ of $\lVert b - Ax \rVert$ over $x \in \mathcal R$, the gradient in $N$'s
    metric vanishes: $N A^\top (b - A x^\ast) = 0$.
 2. Every such minimizer solves the normal equations $A^\top(b - Ax^\ast) = 0$, for every $b$, if and
-   only if $\ker N \cap \mathrm{range}\, A^\top = \{0\}$.
+   only if $\ker N \cap \mathrm{range}\, A^\top = \lbrace 0 \rbrace$.
+3. *(Schwarz.)* Let $A = A_r$, $N = M^{-1} = \sum_i X_i^\top B_i X_i$ as in A.6, with
+   $X_i = \Omega_i R_i$, and suppose that every kept channel $q$ has a subdomain with a channel
+   $c$ of $e$ (a complement, operator $H = \Delta_q - C_{qc}\Delta_c^{+}C_{cq}$), on which
+   $\Omega_i$ is a positive multiple of the identity and $\ker B_i \subseteq \ker H$. Then
+   $\ker M^{-1} \subseteq \ker A_r$, so the condition of part 2 holds.
 
 **Proof.**
 1. Optimality over the subspace $\mathcal R$ means $A^\top(b - Ax^\ast) \perp \mathcal R$. As $N$ is
@@ -288,13 +307,26 @@ a cold start its iterates lie in $\mathcal R$.
    restricted one is not (a subspace is closed), and a least-squares solution would have residual
    0, so $x^\ast$ is none. Finally, $A\mathcal R = \mathrm{range}\, A$ iff
    $\mathcal R + \ker A = \mathbb R^m$ iff its orthogonal complement
-   $\ker N \cap \mathrm{range}\, A^\top$ is $\{0\}$. ∎
+   $\ker N \cap \mathrm{range}\, A^\top$ is $\lbrace 0 \rbrace$.
+3. $v^\top M^{-1} v = \sum_i (X_i v)^\top B_i (X_i v)$ is a sum of nonnegative terms, so
+   $M^{-1}v = 0$ forces each to vanish and, $B_i$ being PSD, $B_i X_i v = 0$ for every $i$. Take a
+   kept channel $q$ and its complement subdomain: $X_i v$ is a positive multiple of $v_q$ and lies
+   in $\ker B_i \subseteq \ker H$, so $H v_q = 0$. Write $A_q$, $A_c$ for the columns of $q$ and $c$ in $A$ and $P_c$ for the
+   projection onto $\mathrm{range}\, A_c$; then $H = A_q^\top (I - P_c) A_q$, and
+   $\lVert (I - P_c)A_q v_q \rVert^2 = v_q^\top H v_q = 0$ gives
+   $A_q v_q \in \mathrm{range}\, A_c \subseteq \mathrm{range}\, A_e$. Summing over the kept
+   channels, $A_k v \in \mathrm{range}\, A_e$, so $A_r v = (I - P_e)A_k v = 0$. ∎
 
 **Consequence.** Part 1 holds whether or not the condition of part 2 does: a stopping test in
 $N$'s metric cannot tell the two cases apart; a measured $A^\top r$ can. Directions of $\ker N$
-inside $\ker A$ are harmless, since they are orthogonal to $\mathrm{range}\, A^\top$. In
-chapter 2's example with exact local solves, $\ker M^{-1} = \mathrm{span}(1,1,-1,-1)$, which
-lies in $\ker S = \ker A_r$.
+inside $\ker A$ are harmless, since they are orthogonal to $\mathrm{range}\, A^\top$. `within`'s
+Schwarz meets part 3's hypotheses: every kept channel pairs with each of $e$'s channels, every
+subdomain holds all DOFs of its two channels, so the overlap count, and with it the weight, is
+the same across a channel, and a local solve keeps its operator's kernel or, clamped or
+grounded, less. Part 3 can fail
+only through a local solve with a kernel its operator lacks, such as a grounded component inside
+the floating band. In chapter 2's example with exact local solves,
+$\ker M^{-1} = \mathrm{span}(1,1,-1,-1)$, which lies in $\ker S = \ker A_r$.
 
 **Relied on by.** The audits of `crates/schwarz-precond/src/lsmr.rs`, which measure the
 unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag.rs`.
@@ -303,12 +335,12 @@ unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag
 
 ## A.10 The certified stop bounds the backward error
 
-**Setting.** $r = b - Ax$, $\tau \ge 0$, and $L$ with $0 < L \le \lVert A \rVert_2$.
+**Setting.** $r = b - Ax$, $\tau \ge 0$, and $\nu$ with $0 < \nu \le \lVert A \rVert_2$.
 
 **Proposition.**
 1. If $\lVert r \rVert \le \tau \lVert b \rVert$, then $x$ solves $\min_x \lVert (b - \delta b) - Ax \rVert$
    exactly, with $\lVert \delta b \rVert \le \tau \lVert b \rVert$.
-2. If $\lVert A^\top r \rVert / (L \lVert r \rVert) \le \tau$, then $x$ solves
+2. If $\lVert A^\top r \rVert / (\nu \lVert r \rVert) \le \tau$, then $x$ solves
    $\min_x \lVert b - (A + E)x \rVert$ exactly, with $\lVert E \rVert_2 \le \tau \lVert A \rVert_2$.
 
 **Proof.**
@@ -319,10 +351,10 @@ unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag
    $(A + E)^\top \tilde r = A^\top P \tilde r = 0$: $x$ satisfies the normal equations of
    $A + E$. And $\lVert E \rVert_2 = \lVert A^\top r \rVert / \lVert r \rVert$ (a rank-one matrix),
    so $\lVert E \rVert_2 / \lVert A \rVert_2 = \lVert A^\top r \rVert / (\lVert A \rVert_2 \lVert r \rVert)
-   \le \lVert A^\top r \rVert / (L \lVert r \rVert) \le \tau$. ∎
+   \le \lVert A^\top r \rVert / (\nu \lVert r \rVert) \le \tau$. ∎
 
 **Relied on by.** `ConvergenceCriteria::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
-with $L$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
+with $\nu$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
 
 ---
 

@@ -27,11 +27,15 @@ Intercept-only, as in chapters 1–2; symbols follow the [glossary](../../GLOSSA
 ## 3.1 LSMR, and what a preconditioner does
 
 **LSMR** (Fong and Saunders, 2011) solves $\min_x \lVert b - A_r x \rVert$ using only products
-with $A_r$ and $A_r^\top$: each iteration extends a Krylov subspace by one Golub–Kahan
-bidiagonalization step and takes the best $x$ in it. Its normal-equation residual
+with $A_r$ and $A_r^\top$. After $k$ iterations it has the best $x$ in a **Krylov subspace**,
+everything reachable from $A_r^\top b$ by $k - 1$ products with $S = A_r^\top A_r$, and each
+iteration extends that subspace by one step of **Golub–Kahan bidiagonalization**, the short
+recurrence that builds an orthonormal basis for it. Mathematically this is conjugate gradients on
+the normal equations $Sx = A_r^\top b$, in a numerically safer form. Its normal-equation residual
 $\lVert A_r^\top (b - A_r x_k) \rVert$ decreases monotonically. How fast depends on the spread of
-$A_r$'s singular values, roughly in proportion to $\kappa(A_r) = \sqrt{\kappa(S)}$: an $S$ with a
-tiny nonzero eigenvalue needs many iterations. Low mobility produces exactly that. In chapter 2's
+$A_r$'s singular values, roughly in proportion to the **condition number**
+$\kappa(A_r) = \sqrt{\kappa(S)}$, the ratio of the largest to the smallest nonzero singular value:
+an $S$ with a tiny nonzero eigenvalue needs many iterations. Low mobility produces exactly that. In chapter 2's
 example the two firms are held together by one weak edge, and a real panel has thousands of
 such weakly joined groups.
 
@@ -63,7 +67,8 @@ them is waste. So the default (`Adaptive`) is a **ladder** of two **rungs**:
 
 The solve starts on the diagonal and watches the **contraction ratio** $\rho_k$, the
 normal-equation residual at iteration $k$ over the one at $k - 1$. A **stall** is 4 consecutive
-ratios above 0.7 (the residual shrinking by less than 30% per iteration, 4 times running). On the
+ratios above 0.7 (the residual shrinking by less than 30% per iteration, 4 times running; both are
+configurable defaults of `Staleness`). On the
 first stall, Schwarz is built, once for the solver, and the stalled response **resumes from its
 current iterate** on it: nothing done on the diagonal is thrown away. The ladder is then
 **settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
@@ -76,8 +81,9 @@ Y1, Y2.
 
 ## 3.3 Subdomains are pairs of terms
 
-Schwarz methods split the unknowns into overlapping **subdomains**, solve a small problem on each,
-and combine the results. MAP is one already (chapter 1): one subdomain per term, solved
+Schwarz methods (Toselli and Widlund, 2005; Xu, 1992, frames them as subspace correction) split
+the unknowns into overlapping **subdomains**, solve a small problem on each, and combine the
+results. MAP is one already (chapter 1): one subdomain per term, solved
 exactly, one after another. Its subdomains see only the diagonal blocks, which is why it is slow.
 
 `within` takes **one subdomain per pair of terms**. Recall the factor view of chapter 1:
@@ -93,8 +99,8 @@ That is **factor width 2**, and it is the reason for pairs. One term is too litt
 diagonal, no coupling (MAP). All $T$ terms are too much: width $T$, the original problem. Two
 terms are the largest piece that keeps the cross block $C_{qr}$ (the coupling MAP ignores) and
 still has width 2, the class with fast near-linear-time solvers. Chapter 4 shows why: a width-2
-factor with entries $\pm 1$ is a graph's incidence matrix, and $G_{qr}$ is a graph Laplacian in
-disguise.
+factor with entries $\pm 1$ is a graph's incidence matrix, and $G_{qr}$ is a graph Laplacian
+(chapter 2, 2.4) in disguise.
 
 | | Term subdomains (MAP) | Pair subdomains (`within`) |
 |---|---|---|
@@ -137,21 +143,24 @@ then $S$ itself, up to the approximation of the local solve.
 ## 3.5 Pairs of kept terms
 
 For a pair $p = (q, r)$ of two kept terms, the operator that matches $S$ would be $S$'s own block
-on the pair's DOFs. By chapter 2 it is $G$'s pair block less $e$'s Schur term:
+on the pair's DOFs. By chapter 2 it is $G$'s pair block less $e$'s Schur term $Q_{qr}$:
 
 $$
-S_{pp} = G_{qr} - H_{qr}, \qquad H_{qr} = G_{pe}\, G_{ee}^{+}\, G_{ep} .
+S_{pp} = G_{qr} - Q_{qr}, \qquad
+Q_{qr} = \begin{pmatrix} C_{qe} \\ C_{re} \end{pmatrix} \Delta_e^{+}
+\begin{pmatrix} C_{eq} & C_{er} \end{pmatrix} .
 $$
 
-`within` does not use it. Subtracting $H_{qr}$ ties together every pair of levels that share a
+`within` does not use it. Subtracting $Q_{qr}$ ties together every pair of levels that share a
 level of $e$ (two firms that share a worker, a firm and a year that share one), and the result is
 in general **no longer of factor width 2**
 ([A.7](../appendix_proofs.md#a7-a-kept-pairs-block-of-s-and-the-block-within-uses)): the local
 solvers of chapter 4 would not apply. The local operator is $G_{qr}$ instead, the width-2 block of
-3.3, formed from its factor $V_{qr}$. It is the **zeroth-order term** of a Neumann series for
-$S_{pp}$'s inverse, and it is the larger of the two: $G_{qr} - S_{pp} = H_{qr}$ is positive
-semidefinite, so the local solve sees the pair as more strongly held together than it is once $e$
-is eliminated.
+3.3, formed from its factor $V_{qr}$. Its inverse is the **zeroth-order term** of a Neumann
+series for solving with $S_{pp}$, and it is the larger of the two: $G_{qr} - S_{pp} = Q_{qr}$ is
+positive semidefinite, so the local solve sees the pair as more strongly held together than it is
+once $e$ is eliminated. That costs iterations, not correctness: $M$ only steers LSMR, and the stop
+is certified on the true residual (chapter 5).
 
 <details>
 <summary>The Neumann series, and the example</summary>
@@ -160,19 +169,26 @@ Factor $G_{qr}$ out of $S_{pp}$ on both sides:
 
 $$
 S_{pp} = G_{qr}^{1/2}\,(I - K)\,G_{qr}^{1/2},
-\qquad K = G_{qr}^{+1/2}\, H_{qr}\, G_{qr}^{+1/2},
-\qquad 0 \preceq K \preceq I .
+\qquad K = G_{qr}^{+1/2}\, Q_{qr}\, G_{qr}^{+1/2},
+\qquad 0 \preceq K \preceq I \text{ on } \mathrm{range}\, G_{qr} .
 $$
 
-Where $K$'s eigenvalues are below 1, $(I - K)^{-1} = I + K + K^2 + \cdots$, so
+$S_{pp}$ is often singular, so there is no inverse to expand; what the series gives is a
+solution. On the directions $U$ where $K$'s eigenvalues are below 1,
+$(I - K)^{-1} = I + K + K^2 + \cdots$, and for every right-hand side $v = G_{qr}^{1/2}u$ with
+$u \in U$,
 
 $$
-S_{pp}^{-1} = G_{qr}^{+1/2}\,\bigl(I + K + K^2 + \cdots\bigr)\,G_{qr}^{+1/2},
+x = G_{qr}^{+1/2}\,\bigl(I + K + K^2 + \cdots\bigr)\,G_{qr}^{+1/2}\, v
+\quad\text{solves}\quad S_{pp}\, x = v
 $$
 
-and keeping only the first term leaves $G_{qr}^{+}$, the inverse of the block `within` uses. $K$
-measures how much of the pair's coupling $e$ already explains: near 0, the zeroth-order term is
-nearly exact; near 1, it misses most of $S_{pp}$.
+([A.7](../appendix_proofs.md#a7-a-kept-pairs-block-of-s-and-the-block-within-uses)). Keeping only
+the first term leaves $G_{qr}^{+}v$: the block `within` uses. $K$ measures how much of the pair's
+coupling $e$ already explains: near 0, the zeroth-order term is nearly exact; near 1, it misses
+most of $S_{pp}$. Where $K$ has eigenvalue exactly 1 the series diverges: $S_{pp}$ has a kernel
+direction there that $G_{qr}$ lacks, a direction $e$ absorbs completely, and $G_{qr}^{+}$ still
+acts on it.
 
 In the example, $(F, Y)$ gets
 
@@ -184,9 +200,9 @@ $$
 while $S_{pp}$ is all of $S$ (chapter 2), with diagonal $(0.5,\ 0.5,\ 1.5,\ 1.5)$. Every
 off-diagonal entry of $S$ is nonzero, yet $S$ has two kernel directions; a connected matrix of
 factor width 2 can have at most one, so $S$'s block is not width 2. On $G_{FY}$'s range, $K$ has
-eigenvalues $0$, $0.75$ and $1$. The eigenvalue 1 belongs to raising all firms and all years
-together: free in $S$, since the workers absorb it, but not in $G_{FY}$, which knows nothing of
-workers.
+eigenvalues $0$, $0.75$ and $1$, so the series converges on two of the three directions. The
+eigenvalue 1 belongs to raising all firms and all years together: free in $S$, since the workers
+absorb it, but not in $G_{FY}$, which knows nothing of workers.
 
 </details>
 
@@ -233,7 +249,7 @@ of rows, quickly. That is chapter 4.
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
 | $\mathrm{diag}(S)$ and the pair blocks (`PairBlock`: kept or complement) | `crates/within/src/system/gramian.rs` |
 | Subdomains, partition-of-unity weights | `crates/within/src/precond/schwarz.rs` |
-| Applying $M^{-1}$: restriction, weights, prolongation | `crates/schwarz-precond/src/domain.rs`, `prolongation.rs` |
+| Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, `local_solve.rs`, on the primitives of `domain.rs` and `prolongation.rs` |
 
 ## References
 

@@ -48,7 +48,7 @@ its own return to tenure: `worker + year + firm[tenure]`.
 | 9 | W3 | F2 | Y3 | 2 | 5.2 |
 
 Worker and year have 3 DOFs each; firm has 2 levels × 2 channels = 4. $m = 10$, and the design has
-rank 7: three unidentified directions, and 2 degrees of freedom left after the fit.
+rank 7: three unidentified directions, and $9 - 7 = 2$ residual degrees of freedom.
 
 Two of the three are chapter 1's shifts between intercepts. The third is new, and it is the
 classic difficulty with returns to tenure: in this panel tenure is the year index (0, 1, 2) up to
@@ -72,7 +72,8 @@ each slope. That restores both facts chapter 1 built on: a term's own block is f
 and all coupling sits between channels of *different* terms. It is why the subdomains of chapter
 3 can be **channel pairs**: two channels of the same term never need to be solved together.
 
-The fit is unchanged, since $\tilde D$ spans the same space as $D$, and the coefficients are mapped
+The fit is unchanged, since $W^{1/2}\tilde D$ spans the same space as $W^{1/2}D$, and the
+coefficients are mapped
 back once, at the end: $\beta = R\hat x$
 ([A.2](../appendix_proofs.md#a2-orthogonalization-changes-the-basis-not-the-fit)). If a level's slopes
 are collinear with its intercept and each other (say every F1 observation had the same tenure),
@@ -158,6 +159,11 @@ sees only its own: $\Delta_q$ less **$c$'s share** of $e$'s Schur term. $S$'s di
 subtracts all the shares together, so a complement is no longer $S$'s block exactly
 ([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block), remark).
 
+One setting of chapter 3 changes too: when any term has a slope, `within` sets every
+partition-of-unity weight to 1 instead of $1/\sqrt{c_j}$ (3.6). $M^{-1}$ stays symmetric positive
+semidefinite with any positive weights
+([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator), part 2).
+
 ### In the example
 
 Five channel pairs: (F, W), (F[z], W), (F, Y), (F[z], Y) are complements onto W or Y; (W, Y) is a
@@ -180,9 +186,11 @@ Chapter 4's solvers need a diagonally dominant matrix with nonpositive off-diago
 signed pair block is neither, but it is close: a symmetric matrix has factor width at most 2 if
 and only if some positive diagonal $\Lambda$ makes $\Lambda G_{qr} \Lambda$ weakly **diagonally
 dominant**, every diagonal entry at least the sum of its row's off-diagonal magnitudes (Boman,
-Chen, Parekh and Toledo, 2005). Every pair block and every complement has factor width 2
+Chen, Parekh and Toledo, 2005). Every pair block and every complement has factor width at most 2
 ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)), so a
-**dominance scaling** always exists.
+**dominance scaling** always exists. Solving with the scaled block is as good as solving with the
+original: $G_{qr}x = v$ exactly when $(\Lambda G_{qr} \Lambda)\,\tilde x = \Lambda v$ and
+$x = \Lambda \tilde x$.
 
 approx-chol computes one per component, iteratively, and **certifies** it when dominance holds
 within a relative slack (`tolerance`, default $10^{-9}$, within `max_iterations`, default 2048).
@@ -204,17 +212,26 @@ $\sigma = (+1, -1)$); slope pairs generically are not.
 
 - **Balanced:** switch, and the component is an SDDM matrix (a Laplacian plus a nonnegative
   diagonal): chapter 4 applies unchanged.
-- **Frustrated** (not balanced): no switching works. `within` factors it through its **Gremban
-  cover**, a Laplacian-type system of twice the size whose solution gives the component's exactly
-  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). This is
-  approx-chol's default route; it also offers signed elimination on the block itself.
+- **Frustrated** (not balanced): no switching works. A component with at most `dense_threshold`
+  levels on its kept side (24) is factored as it is, signed, by dense elimination. A larger one
+  goes through its **Gremban cover**, a Laplacian-type system of twice the size whose solution
+  gives the component's exactly
+  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). The
+  cover is approx-chol's default route (`FrustratedRoute::Cover`); it also offers signed
+  elimination on the block itself.
 
 ### In the example
 
 $(F[z], W)$'s graph is a path (W2–W1–W3: W2 and W3 share no firm), so it has no cycle and is
-balanced: $\sigma = (+1, -1, -1)$ on W1, W2, W3 makes both positive entries negative. $(F[z], Y)$
-is a triangle on Y1, Y2, Y3 with entries $-0.035$, $+1.082$ and $+0.186$: two positive, an even
-number, so it is balanced too. Had the tenures made one or three of them positive, it would be
+balanced: $\sigma = (+1, -1, -1)$ on W1, W2, W3 makes both positive entries negative. $(F[z], Y)$,
+
+$$
+\begin{pmatrix} 1.953 & -0.035 & 1.082 \\ -0.035 & 2.849 & 0.186 \\ 1.082 & 0.186 & 1.732 \end{pmatrix}
+\quad (\text{Y1, Y2, Y3}),
+$$
+
+is a triangle with entries $-0.035$, $+1.082$ and $+0.186$: two positive, an even number, so it is
+balanced too. Had the tenures made one or three of them positive, it would be
 frustrated and go through the cover.
 
 ## 6.7 Floating or grounded
@@ -223,11 +240,15 @@ Chapter 4's components were all **floating**: rows summing to exactly 0, a null 
 local solve that keeps it. A component whose scaled rows have room to spare (a positive surplus
 somewhere) is **grounded**: nonsingular, with no kernel. Slope pairs are usually grounded; in the
 example, $(F[z], W)$ and $(F[z], Y)$ are, while $(F, W)$, $(F, Y)$ and $(W, Y)$ float. A
-frustrated component is always nonsingular.
+frustrated component is always nonsingular, even with no surplus: a connected signed graph has a
+singular Laplacian only when it is balanced (Zaslavsky, 1982;
+[A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly), remark).
 
-This matters for chapter 5's kernel rule: grounded local solves add nothing to $\ker M^{-1}$, so
-the kernel can only shrink when slopes enter. Whether a component floats is decided from its scaled
-rows, within a rounding band.
+This matters for chapter 5's kernel rule: grounded local solves add nothing to $\ker M^{-1}$, and
+with slopes, as without, the kernel the floating ones add stays inside $\ker A_r$
+([A.9](../appendix_proofs.md#a9-the-kernel-rule), part 3). Whether a component floats is decided
+from its scaled rows, within a rounding band; a grounded component inside that band, treated as
+floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 5.5).
 
 ---
 

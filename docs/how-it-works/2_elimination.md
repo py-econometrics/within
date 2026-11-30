@@ -16,7 +16,7 @@ This chapter is intercept-only, so the orthogonal design is the design itself: $
 |---|---|
 | $A = W^{1/2} D$ | weighted design, $n \times m$ |
 | $e$ | the eliminated term; $A_e$ its columns of $A$, $A_k$ the kept terms' columns |
-| $G = A^\top A$ | full Gramian, with blocks $G_{ee}$, $G_{ek}$, $G_{kk}$ |
+| $G = A^\top A$ | full Gramian, with blocks $G_{ee}$, $G_{ek}$, $G_{kk}$ by term set (eliminated, kept); not the pair blocks $G_{qr}$ of chapter 3 |
 | $P_e$ | orthogonal projection onto the span of $A_e$ |
 | $A_r = (I - P_e) A_k$, $b = (I - P_e) W^{1/2} y$ | system matrix and right-hand side |
 | $S = A_r^\top A_r$ | the Gramian of the reduced system |
@@ -49,8 +49,8 @@ so that the iteration never carries $x_e$ at all.
 
 ## 2.2 Which term
 
-`within` eliminates the term with the most coefficients (ties go to the last such term), because
-it removes the most unknowns. In a worker–firm panel this is the worker term, often millions of
+`within` eliminates the term with the most coefficients, because it removes the most unknowns
+(on a tie, the last such term; which of two equal terms goes makes no difference to the cost). In a worker–firm panel this is the worker term, often millions of
 levels against thousands of firms: the iteration then runs over firms and years only.
 
 When building the design, `within` sorts the rows by $e$'s level, so each level's rows form one
@@ -58,7 +58,7 @@ contiguous **segment**. $A_e$ is then block diagonal, one segment per level, and
 onto its span acts on each segment alone:
 
 $$
-(P_e v)_i = \sqrt{w_i}\; \frac{\sum_{j \in \text{segment}(i)} \sqrt{w_j}\, v_j}{w_{\ell(i)}}.
+(P_e v)_i = \sqrt{w_i}\; \frac{\sum_{i' \in \text{segment}(i)} \sqrt{w_{i'}}\, v_{i'}}{w_{\ell(i)}}.
 $$
 
 For $v = W^{1/2}y$ this is $\sqrt{w_i}$ times the weighted mean of $y$ over $i$'s level. So
@@ -129,7 +129,10 @@ $$
 \begin{pmatrix} 0.5 & -0.5 \\ -0.5 & 0.5 \end{pmatrix},
 $$
 
-is a single edge between F1 and F2 of weight 0.5, and it is W1's move. This is the low-mobility
+is a single edge between F1 and F2 of weight 0.5, and it is W1's move. A matrix of this shape is a
+**graph Laplacian**: one vertex per level, each off-diagonal entry minus the weight of the edge
+between its two vertices, each diagonal entry the total weight of its vertex's edges, so every row
+sums to 0. Laplacians come back in every later chapter. This is the low-mobility
 problem of chapter 1, now visible as one matrix entry: with few movers, the firm block of $S$ is
 nearly disconnected, and that is what makes the reduced system hard.
 
@@ -158,8 +161,10 @@ $$
 W^{1/2}\bigl(y - D\beta\bigr) = b - A_r x,
 $$
 
-so $\tilde y$ is $b - A_r x$ with $W^{1/2}$ undone. (Where a weight is zero it cannot be undone, and
-`within` computes $y - D\beta$ row by row instead.)
+so $\tilde y$ is $b - A_r x$ with $W^{1/2}$ undone. `within` reads it off the $b - A_r x$ that the
+final audit measured (chapter 5) when the solve ended in a certified stop and no weight is zero.
+Otherwise (no certified stop, or a zero weight, which cannot be undone) it computes
+$y - D\beta$ row by row.
 
 ### In the example
 
@@ -203,7 +208,8 @@ $S$, is solved iteratively, and chapter 3 is about making that iteration converg
 | Step | Where |
 |---|---|
 | Choosing $e$ and sorting rows into segments | `crates/within/src/design/incidence.rs`, `Incidence::new` |
-| $P_e$ per segment, $G_{ee}^{+}$ | `crates/within/src/system/blocks.rs` |
+| $G_{ee}^{+}$ | `crates/within/src/system.rs` (`eliminated_inverse`) |
+| $P_e$ per segment | `crates/within/src/system/blocks.rs` |
 | $A_r$ and $A_r^\top$, absorbed columns | `crates/within/src/system/operator.rs` |
 | $b$, recovery of $x_e$, $\tilde y$ | `crates/within/src/system/response.rs` |
 
