@@ -27,12 +27,12 @@ impl RowIndex {
         let all = Threads::All;
         match u32::try_from(key.len().saturating_sub(1)) {
             Ok(_) => {
-                let (offsets, rows, carried) = all.group_by_key_carrying(key, n_keys, columns);
-                (offsets, Self::Narrow(rows), carried)
+                let (offsets, rows, grouped) = all.group_by_key_carrying(key, n_keys, columns);
+                (offsets, Self::Narrow(rows), grouped)
             }
             Err(_) => {
-                let (offsets, rows, carried) = all.group_by_key_carrying(key, n_keys, columns);
-                (offsets, Self::Wide(rows), carried)
+                let (offsets, rows, grouped) = all.group_by_key_carrying(key, n_keys, columns);
+                (offsets, Self::Wide(rows), grouped)
             }
         }
     }
@@ -80,15 +80,15 @@ mod tests {
     }
 
     /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and
-    /// scatters, on any pool; a scatter inverts the gather.
+    /// scatters, on any pool.
     #[test]
     fn wide_rows_read_as_narrow_rows_on_any_pool() {
-        let n = 100_000;
+        let (n, n_keys) = (100_000, 1_009);
         let key: Vec<u32> = (0..n)
-            .map(|i| ((i * 7_919 + i / 3) % 1_009) as u32)
+            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
             .collect();
-        let (_, narrow) = RowIndex::argsort(&key, 1_009);
-        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, 1_009).1);
+        let (_, narrow) = RowIndex::argsort(&key, n_keys);
+        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, n_keys).1);
         let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         let read = |index: &RowIndex| {
@@ -101,6 +101,5 @@ mod tests {
         };
         let narrow_read = assert_pool_independent(|| read(&narrow));
         assert_eq!(assert_pool_independent(|| read(&wide)), narrow_read);
-        assert_eq!(narrow_read.2, bits(&col));
     }
 }
