@@ -159,11 +159,6 @@ sees only its own: $\Delta_q$ less **$c$'s share** of $e$'s Schur term. $S$'s di
 subtracts all the shares together, so a complement is no longer $S$'s block exactly
 ([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block), remark).
 
-One setting of chapter 3 changes too: when any term has a slope, `within` sets every
-partition-of-unity weight to 1 instead of $1/\sqrt{c_j}$ (3.6). $M^{-1}$ stays symmetric positive
-semidefinite with any positive weights
-([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator), part 2).
-
 ### In the example
 
 Five channel pairs: (F, W), (F[z], W), (F, Y), (F[z], Y) are complements onto W or Y; (W, Y) is a

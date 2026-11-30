@@ -88,11 +88,6 @@ impl<'p> Gramian<'p> {
         self.design.layout().n_terms() >= 2
     }
 
-    /// Whether a channel of `G`'s pair blocks is a slope, `e`'s included.
-    pub(crate) fn has_slopes(&self) -> bool {
-        (self.design.layout().terms().iter()).any(|term| term.n_slopes() > 0)
-    }
-
     /// `diag(S)` over the unknowns: each kept column's norm less its projection onto `e`'s span;
     /// 0 on a column the elimination absorbs.
     pub(crate) fn diagonal(&self) -> Vec<f64> {

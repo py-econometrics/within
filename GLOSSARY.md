@@ -156,8 +156,7 @@ take. "(not: …)" lists synonyms we don't use.
   **prolongation**, adds them back.
 - **Overlap count** $c_j$: the number of subdomains containing DOF $j$.
 - **Partition-of-unity weights** $\omega_j = 1/\sqrt{c_j}$, $\Omega_{qr}$ their diagonal on the
-  subdomain, so that $\sum R_{qr}^\top \Omega_{qr}^2 R_{qr} = I$ on covered DOFs. Used in intercept-only
-  designs; with any slope channel every weight is $1$.
+  subdomain, so that $\sum R_{qr}^\top \Omega_{qr}^2 R_{qr} = I$ on covered DOFs.
 - **Local solve** $B_{qr}$: the approximate inverse of the local operator (the pair block, or
   for a pair with $e$ its complement), block diagonal over the pair's components.
 - **Additive Schwarz:** $M^{-1} = \sum_{(q,r)} R_{qr}^\top \Omega_{qr} B_{qr} \Omega_{qr} R_{qr}$; one-level (no
