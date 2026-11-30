@@ -283,6 +283,11 @@ impl SolutionState {
         });
     }
 
+    /// The correction so far, the pass going on.
+    pub(super) fn x(&self) -> &[f64] {
+        &self.x
+    }
+
     pub(super) fn into_x(self) -> Vec<f64> {
         self.x
     }
@@ -295,6 +300,12 @@ pub(super) enum Audit {
     /// Neither leg holds; `backward_error` is the measured `‖Aᵀr‖ / (L‖r‖)`.
     Refuted { backward_error: f64 },
 }
+
+/// How far above its trigger a first pass's metric estimate is measured once. On #606's 19 panels
+/// under the ladder and fixed Schwarz (tol 1e-8): without it, 73,264 iterations in all, as with no
+/// calibration (a trigger's audit comes after the over-solve); at 10, 100, 1000: 47,200, 21,776,
+/// 31,071, 1000 losing mobility 0.001 under the ladder (4,364 → 15,105).
+const CALIBRATION_LEVEL: f64 = 100.0;
 
 /// Stopping criteria for one LSMR run: the certificate's tolerances, and the backward-error
 /// trigger that asks for an audit.
@@ -322,6 +333,12 @@ impl ConvergenceCriteria {
             trigger_rel: self.rel_tol / gap.clamp(1.0, f64::MAX),
             ..self
         }
+    }
+
+    /// The metric estimate at which a first pass measures once, before its trigger: a
+    /// preconditioner whose metric reads far above the plain error loosens the trigger early.
+    pub(super) fn calibration_level(&self) -> f64 {
+        CALIBRATION_LEVEL * self.trigger_rel
     }
 
     pub(super) fn start(self, alpha1: f64) -> ConvergenceState {
@@ -352,6 +369,14 @@ impl ConvergenceCriteria {
     }
 }
 
+/// The leg of a trigger: a measurement refuting the residual leg finds the stream's residual drifted,
+/// which no trigger level corrects.
+#[derive(Clone, Copy)]
+pub(super) enum Trigger {
+    Residual,
+    BackwardError,
+}
+
 /// Mutable convergence observations for one LSMR run.
 pub(super) struct ConvergenceState {
     criteria: ConvergenceCriteria,
@@ -376,10 +401,22 @@ impl ConvergenceState {
         backward_error(normar, self.a_norm, r.unit_residual())
     }
 
-    /// Whether the stream's own `‖r_k‖` or its backward error `estimate` meets its trigger; only
-    /// measuring `x` can certify a stop.
-    pub(super) fn triggers_audit(&self, r: &LsmrRecurrenceState, estimate: f64) -> bool {
-        r.residual_estimate() <= self.criteria.abs_tol || estimate <= self.criteria.trigger_rel
+    /// Which of the stream's own `‖r_k‖` or its backward error `estimate` meets the trigger, the
+    /// residual first; only measuring `x` can certify a stop.
+    pub(super) fn trigger(&self, r: &LsmrRecurrenceState, estimate: f64) -> Option<Trigger> {
+        if r.residual_estimate() <= self.criteria.abs_tol {
+            Some(Trigger::Residual)
+        } else if estimate <= self.criteria.trigger_rel {
+            Some(Trigger::BackwardError)
+        } else {
+            None
+        }
+    }
+
+    /// The trigger a measured ratio of the metric backward error to the plain one calls for: the
+    /// metric estimate at which the plain error meets the tolerance, looser or tighter than it.
+    pub(super) fn recalibrate(&mut self, metric_over_plain: f64) {
+        self.criteria.trigger_rel = self.criteria.rel_tol * metric_over_plain;
     }
 
     /// The floor under `‖Â‖₂` this pass has seen.

@@ -12,30 +12,32 @@ use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, Overdetermin
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, SolveError};
 
-/// Triggers an audit at every pass's first step; `true_residuals` scripts each check, and
-/// every audit that reaches for it measures `‖Aᵀr‖ = gradient` against `‖A‖₂ ≥ 1`.
+/// Takes `step` every iteration and answers each audit from `audits`, `(‖r‖, ‖Aᵀr‖)` against
+/// `‖A‖₂ ≥ 1`, logging the iteration it came at. Step `(0, 0)` zeroes `φ̄`, so the
+/// recurrence claims a converged residual at once; `(0.5, 1)` halves the backward-error estimate
+/// each iteration and holds the residual's; `(1, 0.5)` does the reverse.
 struct ScriptedStream<'a> {
     v: Vec<f64>,
-    true_residuals: std::iter::Copied<std::slice::Iter<'a, f64>>,
+    step: BidiagStep,
+    audits: std::slice::Iter<'a, (f64, f64)>,
     gradient: f64,
+    steps: usize,
+    audited: &'a std::cell::RefCell<Vec<usize>>,
 }
 
 impl Bidiagonalization for ScriptedStream<'_> {
     fn step(&mut self) -> Result<BidiagStep, SolveError> {
-        // β = 0 zeroes φ̄, so the recurrence claims a converged residual immediately.
-        Ok(BidiagStep {
-            alpha: 0.0,
-            beta: 0.0,
-        })
+        self.steps += 1;
+        Ok(self.step)
     }
     fn v(&self) -> &[f64] {
         &self.v
     }
     fn residual_norm(&mut self, _x: &[f64], _rhs: &[f64]) -> Result<f64, SolveError> {
-        Ok(self
-            .true_residuals
-            .next()
-            .expect("a scripted residual per pass"))
+        self.audited.borrow_mut().push(self.steps);
+        let &(residual, gradient) = self.audits.next().expect("a scripted audit");
+        self.gradient = gradient;
+        Ok(residual)
     }
     fn plain_gradient(&mut self, _residual_norm: f64) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
@@ -65,24 +67,31 @@ impl EscalationPolicy for CountingPolicy {
     }
 }
 
-/// `tol = 1e-10` against `‖b‖ = 1`; an audit's gradient leg sees `‖Aᵀr‖ = gradient`.
-fn scripted_run(
-    true_residuals: &[f64],
-    gradient: f64,
+/// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
+fn run_script(
+    step: (f64, f64),
+    audits: &[(f64, f64)],
+    tol: f64,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
-) -> LsmrResult {
+) -> (LsmrResult, Vec<usize>) {
+    let audited = std::cell::RefCell::new(Vec::new());
     let stream = ScriptedStream {
         v: vec![1.0, 2.0],
-        true_residuals: true_residuals.iter().copied(),
-        gradient,
+        step: BidiagStep {
+            alpha: step.0,
+            beta: step.1,
+        },
+        audits: audits.iter(),
+        gradient: 0.0,
+        steps: 0,
+        audited: &audited,
     };
     let step1 = BidiagStep {
         alpha: 1.0,
         beta: 1.0,
     };
-    let criteria = ConvergenceCriteria::new(1.0, 1e-10);
-    lsmr_from_bidiag(
+    let r = lsmr_from_bidiag(
         stream,
         step1,
         &[1.0, 1.0],
@@ -90,11 +99,29 @@ fn scripted_run(
             x0: None,
             reference: NormalEqReference::new(None, step1),
         },
-        criteria,
+        ConvergenceCriteria::new(1.0, tol),
         maxiter,
         escalation,
     )
-    .expect("scripted run")
+    .expect("scripted run");
+    (r, audited.into_inner())
+}
+
+/// Triggers an audit at every pass's first step, `tol = 1e-10`: `true_residuals` scripts each
+/// audit, and every audit that reaches for it measures `‖Aᵀr‖ = gradient`.
+fn scripted_run(
+    true_residuals: &[f64],
+    gradient: f64,
+    maxiter: usize,
+    escalation: Option<&dyn EscalationPolicy>,
+) -> LsmrResult {
+    let audits: Vec<_> = true_residuals.iter().map(|&r| (r, gradient)).collect();
+    run_script((0.0, 0.0), &audits, 1e-10, maxiter, escalation).0
+}
+
+/// `tol = 1e-4`; returns the run and the iterations its audits came at.
+fn calibration_run(step: (f64, f64), audits: &[(f64, f64)]) -> (LsmrResult, Vec<usize>) {
+    run_script(step, audits, 1e-4, 100, None)
 }
 
 #[test]
@@ -383,4 +410,55 @@ fn the_default_floor_approaches_the_norm_from_below(#[case] d: &[f64], #[case] n
     let floor = DiagOp(d.to_vec()).norm_floor().expect("floor");
     assert!(floor <= norm * (1.0 + 1e-15), "{floor:e} above {norm:e}");
     assert!(floor >= 0.99 * norm, "{floor:e} far below {norm:e}");
+}
+
+/// An early audit that certifies ends the run there, six iterations before the estimate meets `tol`.
+#[test]
+fn an_early_audit_that_certifies_ends_the_run() {
+    let (r, audited_at) = calibration_run((0.5, 1.0), &[(1.0, 1e-6)]);
+    assert!(r.converged());
+    assert_eq!(audited_at, [6]);
+    assert_eq!(r.iterations, 6);
+}
+
+/// The residual estimate meets `tol` at 14 while the backward error's stays ~0.6. A refuted
+/// residual leg is drift no trigger level corrects: the pass ends and restarts, whatever the ratio.
+#[test]
+fn a_refuted_residual_trigger_ends_the_pass() {
+    let (r, audited_at) = calibration_run((1.0, 0.5), &[(1.0, 1e-3), (1e-5, 0.0)]);
+    assert!(r.converged());
+    assert_eq!(audited_at, [14, 28]);
+}
+
+/// Measuring 1e-2 at iteration 6, the metric reads low (ratio ~0.63): the trigger tightens below
+/// `tol`, and the estimate meets it a step after it would have met `tol`.
+#[test]
+fn an_early_audit_tightens_a_trigger_the_metric_reads_low() {
+    let (r, audited_at) = calibration_run((0.5, 1.0), &[(1.0, 1e-2), (1.0, 1e-6)]);
+    assert!(r.converged());
+    assert_eq!(audited_at, [6, 13]);
+}
+
+/// A trigger whose audit finds the metric reading low ends the pass: the restart measures that gap
+/// and tightens the next pass's trigger, which makes no early audit of its own: it meets it 12
+/// iterations into the pass, as the first pass met `tol`.
+#[test]
+fn a_trigger_the_metric_reads_low_ends_the_pass() {
+    let (r, audited_at) = calibration_run((0.5, 1.0), &[(1.0, 1.25e-4), (1.0, 1e-2), (1.0, 1e-6)]);
+    assert!(r.converged());
+    assert_eq!(audited_at, [6, 7, 19]);
+}
+
+/// Three refuted audits at 6, 7 and 8 each find the metric high, the first moving the trigger from
+/// 12 to 7; the third sets it back to `tol`. Past the cap, a refuted exit audit at 12 restarts as
+/// main's does, the next pass meeting its trigger 12 iterations in.
+#[test]
+fn a_refuted_exit_audit_past_the_cap_restarts() {
+    let refuted = (1.0, 1.5e-4);
+    let (r, audited_at) = calibration_run(
+        (0.5, 1.0),
+        &[(1.0, 1.25e-4), refuted, refuted, (1.0, 1e-3), (1.0, 1e-6)],
+    );
+    assert!(r.converged());
+    assert_eq!(audited_at, [6, 7, 8, 12, 24]);
 }
