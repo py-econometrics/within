@@ -809,8 +809,7 @@ dependencies = [
 [[package]]
 name = "inflight"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7777a85cdee3e6c4314185bb8ee9614252fa6b105f2602d7464038848f5f18de"
+source = "git+https://github.com/aai-institute/inflight.git?branch=land%2F56-4-carried-columns#6b14cf26a2b78b406d89ad1aa3d5a98238d6193d"
 dependencies = [
  "dyn-stack",
  "rayon",

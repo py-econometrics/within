@@ -120,7 +120,7 @@ fn a_solve_returns_the_same_bits_at_any_thread_count(
     let solver = in_pool(1, || panel.solver(&precond, weighted));
     match adaptive {
         true => drop(in_pool(1, || panel.fingerprint(&solver))),
-        false => assert_pool_independent(|| panel.fingerprint(&solver)),
+        false => drop(assert_pool_independent(|| panel.fingerprint(&solver))),
     }
     assert_eq!(
         solver.has_escalated(),

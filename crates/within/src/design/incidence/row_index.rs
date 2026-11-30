@@ -1,161 +1,95 @@
 use std::ops::Range;
 
-use inflight::parallel::{Blocks, Pieces, Threads};
-use rayon::prelude::*;
+use inflight::parallel::{ListedIndex, Permutation, Threads};
 
-/// Rows per task of a gather, or per chunk of a grouping's count, at least. On the 3-FE panel
-/// shuffled at 12 threads, a gather's time is flat from 2^12 to 2^18 (0.165–0.167 s at 40M rows,
-/// 0.64–0.70 s at 160M). A grouping's chunks are a thread's share of the rows above 2^14 rows a
-/// thread, so there it does not move the cut.
-const ROW_GRAIN: usize = 1 << 14;
-/// Keys up to which rows are placed by key in one pass. On 40M rows at 12 threads, one pass beats
-/// two up to 2^16 keys, uniform or with 90% of rows on 2^14 keys (at 2^16: 0.043 s against 0.063,
-/// and 0.026 against 0.063); at 2^17 uniform keys two passes win, 0.046 s against 0.061.
-const ONE_PASS_KEYS: usize = 1 << 16;
-/// Keys per range of a grouping in two passes: the first places rows by range, the second sorts
-/// each range by key, its counts in cache. On the 3-FE panel shuffled, 2^14 groups 160M rows in
-/// 0.21 s, against 0.23–0.27 s from 2^12 to 2^16 and 0.39 s at 2^18; at 40M rows, 2^12 to 2^16 take
-/// 0.056–0.063 s.
-const RANGE_BITS: u32 = 14;
-
-/// Observation indices, 4 bytes each while every row fits `u32`.
+/// Rows grouped by key, as inflight's grouping orders them: each position's observation index, 4
+/// bytes each while every row fits `u32`.
 #[derive(Clone, Debug)]
 pub(crate) enum RowIndex {
-    Narrow(Box<[u32]>),
-    Wide(Box<[usize]>),
+    Narrow(Permutation<u32>),
+    Wide(Permutation<usize>),
 }
 
 impl RowIndex {
     /// Rows grouped by key, ascending within each, and where each key's rows start.
     pub(crate) fn argsort(key: &[u32], n_keys: usize) -> (Vec<usize>, Self) {
-        let mut offsets = vec![0; n_keys + 1];
-        let rows = if u32::try_from(key.len().saturating_sub(1)).is_ok() {
-            Self::Narrow(grouped(key, &mut offsets, |i| i as u32))
-        } else {
-            Self::Wide(grouped(key, &mut offsets, |i| i))
-        };
+        let (offsets, rows, _) = Self::argsort_carrying(key, n_keys, &[]);
         (offsets, rows)
+    }
+
+    /// [`argsort`](Self::argsort), with each of `columns` in the grouped order: up to three ride
+    /// through the grouping's passes, the rest are gathered after.
+    pub(crate) fn argsort_carrying(
+        key: &[u32],
+        n_keys: usize,
+        columns: &[&[u32]],
+    ) -> (Vec<usize>, Self, Vec<Vec<u32>>) {
+        match u32::try_from(key.len().saturating_sub(1)) {
+            Ok(_) => carrying(key, n_keys, columns, Self::Narrow),
+            Err(_) => carrying(key, n_keys, columns, Self::Wide),
+        }
     }
 
     #[inline(always)]
     pub(crate) fn for_each(&self, positions: Range<usize>, f: impl FnMut(usize)) {
         match self {
-            Self::Narrow(rows) => rows[positions].iter().map(|&r| r as usize).for_each(f),
-            Self::Wide(rows) => rows[positions].iter().copied().for_each(f),
+            Self::Narrow(rows) => rows.image()[positions]
+                .iter()
+                .map(|&r| r as usize)
+                .for_each(f),
+            Self::Wide(rows) => rows.image()[positions].iter().copied().for_each(f),
         }
     }
 
     /// `out[k] = col[self[k]]`.
     pub(crate) fn gather<T: Copy + Send + Sync>(&self, col: &[T]) -> Vec<T> {
         match self {
-            Self::Narrow(rows) => gather(col, rows, |k| k as usize),
-            Self::Wide(rows) => gather(col, rows, |k| k),
+            Self::Narrow(rows) => rows.gather(Threads::All, col),
+            Self::Wide(rows) => rows.gather(Threads::All, col),
         }
     }
 
     /// `out[self[k]] = v[k]`, the inverse of [`gather`](Self::gather).
     pub(crate) fn scatter(&self, v: &[f64]) -> Vec<f64> {
+        let mut out = vec![0.0; v.len()];
         match self {
-            Self::Narrow(rows) => scatter(v, rows, |k| k as usize),
-            Self::Wide(rows) => scatter(v, rows, |k| k),
+            Self::Narrow(rows) => rows.scatter(Threads::All, v, &mut out),
+            Self::Wide(rows) => rows.scatter(Threads::All, v, &mut out),
         }
+        out
     }
 }
 
-/// Each row's index grouped by key, stable, and `offsets[k]` where key `k`'s rows start. Up to
-/// [`ONE_PASS_KEYS`], rows are placed by key at once; past it, first by range of keys, with their
-/// keys, then each range by key on its own.
-fn grouped<I: Copy + Default + Send + Sync>(
+/// The grouping of `key` carrying as many of `columns` as fit its entries, the rest gathered.
+fn carrying<I: ListedIndex>(
     key: &[u32],
-    offsets: &mut [usize],
-    index: impl Fn(usize) -> I + Sync,
-) -> Box<[I]> {
-    let (n, n_keys) = (key.len(), offsets.len() - 1);
-    let mut rows = vec![I::default(); n];
-    offsets[n_keys] = n;
-    if n_keys <= ONE_PASS_KEYS {
-        let by_key = |&k: &u32| k as usize;
-        let (offsets, entry) = (&mut offsets[..n_keys], |i, _: &u32| index(i));
-        // A chunk of at least as many rows as keys holds its row of counts in 8 B/obs at most.
-        place_by_key(
-            ROW_GRAIN.max(n_keys),
-            key,
-            by_key,
-            entry,
-            &mut rows,
-            offsets,
-            0,
-        );
-        return rows.into_boxed_slice();
-    }
-    let n_ranges = n_keys.div_ceil(1 << RANGE_BITS);
-    let mut range_starts = vec![n; n_ranges + 1];
-    let mut pairs = vec![(0u32, I::default()); n];
-    let by_range = |&k: &u32| (k >> RANGE_BITS) as usize;
-    let pair = |i, &k: &u32| (k, index(i));
-    let starts = &mut range_starts[..n_ranges];
-    place_by_key(ROW_GRAIN, key, by_range, pair, &mut pairs, starts, 0);
-    let ranges = (
-        Pieces::new(&pairs[..], &range_starts),
-        Pieces::new(&mut rows[..], &range_starts),
-        Blocks::new(&mut offsets[..n_keys], 1 << RANGE_BITS),
-    );
-    // A range of more than a thread's share of the rows, as many keys hold, splits across threads.
-    let share = n.div_ceil(Threads::All.tasks());
-    Threads::All.for_each_item(ranges, |r, (pairs, rows, (first, offsets))| {
-        let by_key = |&(k, _): &(u32, I)| k as usize - first;
-        let row = |_, &(_, i): &(u32, I)| i;
-        place_by_key(share, pairs, by_key, row, rows, offsets, range_starts[r]);
-    });
-    rows.into_boxed_slice()
+    n_keys: usize,
+    columns: &[&[u32]],
+    rows: impl Fn(Permutation<I>) -> RowIndex,
+) -> (Vec<usize>, RowIndex, Vec<Vec<u32>>) {
+    let (offsets, order, mut carried) = match columns {
+        [] => carry::<I, 0>(key, n_keys, []),
+        [a] => carry(key, n_keys, [a]),
+        [a, b] => carry(key, n_keys, [a, b]),
+        [a, b, c, ..] => carry(key, n_keys, [a, b, c]),
+    };
+    let rest = columns.iter().skip(carried.len());
+    carried.extend(rest.map(|column| order.gather(Threads::All, column)));
+    (offsets, rows(order), carried)
 }
 
-/// `out` holds `entry(i, item)` of each item, grouped by `key(item)` in input order, and
-/// `offsets[k]` is where key `k`'s entries start, after `base`, one offset a key; in chunks of at
-/// least `grain` items.
-fn place_by_key<T: Sync, O: Send>(
-    grain: usize,
-    items: &[T],
-    key: impl Fn(&T) -> usize + Sync,
-    entry: impl Fn(usize, &T) -> O + Sync,
-    out: &mut [O],
-    offsets: &mut [usize],
-    base: usize,
-) {
-    let places = Threads::All.places(items, grain, offsets.len(), |_, items, counts| {
-        items.iter().for_each(|item| counts[key(item)] += 1);
-    });
-    for (o, p) in offsets.iter_mut().zip(places.offsets()) {
-        *o = base + p;
-    }
-    places.place(items, out, |start, items, slots| {
-        for (i, item) in (start..).zip(items) {
-            slots.push(key(item), entry(i, item));
-        }
-    });
-}
-
-fn gather<T: Copy + Send + Sync, I: Copy + Sync>(
-    col: &[T],
-    rows: &[I],
-    row: impl Fn(I) -> usize + Sync,
-) -> Vec<T> {
-    (rows.par_iter().with_min_len(ROW_GRAIN))
-        .map(|&k| col[row(k)])
-        .collect()
-}
-
-fn scatter<I: Copy>(v: &[f64], rows: &[I], row: impl Fn(I) -> usize) -> Vec<f64> {
-    let mut out = vec![0.0; v.len()];
-    for (&k, &x) in rows.iter().zip(v) {
-        out[row(k)] = x;
-    }
-    out
+fn carry<I: ListedIndex, const N: usize>(
+    key: &[u32],
+    n_keys: usize,
+    columns: [&[u32]; N],
+) -> (Vec<usize>, Permutation<I>, Vec<Vec<u32>>) {
+    let (offsets, order, carried) = Threads::All.group_by_key_carrying(key, n_keys, columns);
+    (offsets, order, carried.into())
 }
 
 #[cfg(test)]
 mod tests {
-    use inflight::parallel::testing::in_pool;
+    use inflight::parallel::testing::assert_pool_independent;
 
     use super::*;
 
@@ -165,59 +99,39 @@ mod tests {
         rows
     }
 
-    #[test]
-    fn wide_rows_read_as_narrow_rows() {
-        let key = [2u32, 0, 1, 0, 2, 1, 1];
-        let mut offsets = vec![0; 4];
-        let narrow = RowIndex::Narrow(grouped(&key, &mut offsets, |i| i as u32));
-        let wide = RowIndex::Wide(grouped(&key, &mut offsets, |i| i));
-        let col = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0];
-        let read = |index: &RowIndex| {
-            let mut some = Vec::new();
-            index.for_each(2..6, |r| some.push(r));
-            let gathered = index.gather(&col);
-            (
-                some,
-                rows(index, key.len()),
-                index.scatter(&gathered),
-                gathered,
-            )
-        };
-        assert_eq!(read(&wide), read(&narrow));
-        assert_eq!(read(&narrow).2, col);
-    }
-
-    /// A stable sort by key on pools of each size: placed by key at once up to
-    /// [`ONE_PASS_KEYS`] and past it by range then key, keys spread or packed into one range, rows
-    /// indexed by `u32` or `usize`.
+    /// Rows grouped by key are a stable sort, and every column, carried or gathered, comes out in
+    /// their order; a scatter inverts the gather; the same on any pool.
     #[rstest::rstest]
-    fn rows_grouped_by_key_are_a_stable_sort_on_any_pool(
-        #[values(ONE_PASS_KEYS, ONE_PASS_KEYS + 1)] n_keys: usize,
-        #[values(false, true)] packed: bool,
+    fn columns_come_out_in_the_grouped_order_on_any_pool(
+        #[values(1_000, 70_001)] n_keys: usize,
+        #[values(0, 2, 4)] n_columns: usize,
     ) {
-        let n = 300_000;
+        let n = 100_000;
         let key: Vec<u32> = (0..n)
-            .map(|i| match packed && i % 10 != 0 {
-                true => (i * 7_919) % n_keys.min(1 << RANGE_BITS),
-                false => (i * 7_919 + i / 3) % n_keys,
-            } as u32)
+            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
             .collect();
+        let columns: Vec<Vec<u32>> = (0..n_columns)
+            .map(|c| (0..n).map(|i| ((i * (31 + c)) % 97) as u32).collect())
+            .collect();
+        let columns: Vec<&[u32]> = columns.iter().map(Vec::as_slice).collect();
         let mut sorted: Vec<usize> = (0..n).collect();
         sorted.sort_by_key(|&i| key[i]);
-        let mut offsets = vec![0; n_keys + 1];
-        let wide = grouped(&key, &mut offsets, |i| i);
-        assert_eq!(*wide, *sorted);
-        let mut counted = vec![0; n_keys + 1];
-        key.iter().for_each(|&k| counted[k as usize + 1] += 1);
-        (1..=n_keys).for_each(|k| counted[k] += counted[k - 1]);
-        assert_eq!(offsets, counted);
-        for pool in [1, 2, 3, 8] {
-            let (offsets, index) = in_pool(pool, || RowIndex::argsort(&key, n_keys));
-            assert_eq!(rows(&index, n), sorted, "{pool} threads");
-            for (k, w) in offsets.windows(2).enumerate() {
-                assert!(sorted[w[0]..w[1]].iter().all(|&i| key[i] as usize == k));
-            }
-            assert_eq!(offsets[n_keys], n);
+        let (_, index, carried) = assert_pool_independent(|| {
+            let (offsets, index, carried) = RowIndex::argsort_carrying(&key, n_keys, &columns);
+            (offsets, rows(&index, n), carried)
+        });
+        assert_eq!(index, sorted);
+        for (column, carried) in columns.iter().zip(&carried) {
+            let gathered: Vec<u32> = sorted.iter().map(|&i| column[i]).collect();
+            assert_eq!(*carried, gathered);
         }
+        assert_eq!(carried.len(), n_columns);
+        let (_, index) = RowIndex::argsort(&key, n_keys);
+        let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
+        let back = assert_pool_independent(|| {
+            let back = index.scatter(&index.gather(&col));
+            back.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+        });
+        assert_eq!(back, col.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
     }
 }
