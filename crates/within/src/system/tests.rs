@@ -110,15 +110,39 @@ fn merging_partial_means_across_the_float_range_stays_finite() {
 }
 
 /// Per level, `z_j − c_j = a_j + Σ_k γ_jk·u_k` on every row, the levels' second slope a shifted
-/// copy of the first (a stayer's tenure), a constant, a free slope, and a multiple of the first.
+/// copy of the first (a stayer's tenure), a constant, a free slope, a multiple of the first, and a
+/// shifted copy off by `δ = 1e-6`, which the rank tolerance drops though it is not exact.
 #[rstest]
 fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] intercept: bool) {
-    let level = [0u32, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3];
+    let d = 1e-6;
+    let level = [
+        0u32, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4,
+    ];
     let experience = [
-        1.0, 2.0, 3.0, 4.0, 2.0, 5.0, 3.0, 7.0, 1.0, 3.0, 2.0, 6.0, 1.0, 2.0, 3.0, 5.0,
+        1.0, 2.0, 3.0, 4.0, 2.0, 5.0, 3.0, 7.0, 1.0, 3.0, 2.0, 6.0, 1.0, 2.0, 3.0, 5.0, 1.0, 2.0,
+        3.0, 4.0,
     ];
     let tenure = [
-        0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 4.0, 2.0, 1.0, 5.0, 3.0, 2.0, 4.0, 6.0, 10.0,
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        4.0,
+        4.0,
+        4.0,
+        2.0,
+        1.0,
+        5.0,
+        3.0,
+        2.0,
+        4.0,
+        6.0,
+        10.0,
+        0.0 + d,
+        1.0 - d,
+        2.0 - d,
+        3.0 + d,
     ];
     let weights: Vec<f64> = (0..level.len()).map(|i| 0.5 + (i % 3) as f64).collect();
     let effects = vec![Effect::new(&level, intercept, [&experience[..], &tenure[..]]).unwrap()];
@@ -127,26 +151,30 @@ fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] interc
         .reduce(Some(&weights))
         .unwrap();
     let slopes = &design.split.slopes[0];
-    let dropped = (0..4)
+    let dropped = (0..5)
         .filter(|&l| slopes.dropped(l).next().is_some())
         .count();
-    assert_eq!(dropped, if intercept { 3 } else { 1 });
+    assert_eq!(dropped, if intercept { 4 } else { 1 });
 
     let origin = [2.5, -1.0];
     let mut map = vec![0.0; 2 * 3];
+    let mut worst = 0.0f64;
     for (i, &l) in level.iter().enumerate() {
         slopes.caller_slopes(l as usize, &origin, &mut map);
         let u = [slopes.columns()[0][i], slopes.columns()[1][i]];
         for (j, z) in [experience[i], tenure[i]].into_iter().enumerate() {
             let row = &map[j * 3..][..3];
-            let mapped = row[0] + row[1] * u[0] + row[2] * u[1];
-            assert!(
-                (mapped - (z - origin[j])).abs() <= 1e-12 * 10.0,
-                "level {l} row {i} slope {j}: {mapped} for {}",
-                z - origin[j]
-            );
+            let error = (row[0] + row[1] * u[0] + row[2] * u[1] - (z - origin[j])).abs();
+            if l == 4 && slopes.dropped(4).any(|k| k == j) {
+                // Dropped below the rank tolerance, the slope misses its residual, `±δ`.
+                assert!(error <= 1.5 * d, "level {l} row {i}: off by {error:e}");
+            } else {
+                worst = worst.max(error);
+            }
         }
     }
+    // Rounding of values up to 10: measured 8.9e-16, here bounded by 16 ulps of 10.
+    assert!(worst <= 16.0 * f64::EPSILON * 10.0, "off by {worst:e}");
 }
 
 /// Slopes spread over ~1e-9 of their size; a running mean's rounding would show in the Gram.

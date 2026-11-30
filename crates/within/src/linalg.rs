@@ -117,6 +117,37 @@ impl GramBasisWorkspace {
     }
 }
 
+/// `x ← m⁻¹·x` for an invertible row-major `r × r` `m` and row-major `r × w` `x`, by Gaussian
+/// elimination with partial pivoting, which overwrites `m`.
+pub(crate) fn solve_in_place(m: &mut [f64], r: usize, x: &mut [f64], w: usize) {
+    for c in 0..r {
+        let pivot = (c..r)
+            .max_by(|&a, &b| m[a * r + c].abs().total_cmp(&m[b * r + c].abs()))
+            .expect("c < r");
+        for k in 0..r {
+            m.swap(c * r + k, pivot * r + k);
+        }
+        for k in 0..w {
+            x.swap(c * w + k, pivot * w + k);
+        }
+        for i in c + 1..r {
+            let f = m[i * r + c] / m[c * r + c];
+            for k in c..r {
+                m[i * r + k] -= f * m[c * r + k];
+            }
+            for k in 0..w {
+                x[i * w + k] -= f * x[c * w + k];
+            }
+        }
+    }
+    for c in (0..r).rev() {
+        for k in 0..w {
+            let s: f64 = (c + 1..r).map(|j| m[c * r + j] * x[j * w + k]).sum();
+            x[c * w + k] = (x[c * w + k] - s) / m[c * r + c];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
