@@ -809,7 +809,7 @@ dependencies = [
 [[package]]
 name = "inflight"
 version = "0.4.0"
-source = "git+https://github.com/aai-institute/inflight.git?branch=land%2F56-4-carried-columns#235544d7a74c5635b55af6b0324aad132793775d"
+source = "git+https://github.com/aai-institute/inflight.git?branch=land%2F56-4-carried-columns#bccc05c243dae5d2809533c8c1cc09c4a58d0101"
 dependencies = [
  "dyn-stack",
  "rayon",
