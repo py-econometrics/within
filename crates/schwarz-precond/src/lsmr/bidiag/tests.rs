@@ -3,7 +3,8 @@
 use rstest::rstest;
 
 use super::{
-    alpha_from_vp, dot, par_dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan, StagedStart,
+    adjoint_image, alpha_from_vp, dot, par_dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
+    StagedStart,
 };
 use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp};
 use crate::lsmr::IdentityOp;
@@ -190,4 +191,52 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
         drift_yes < 1e-10,
         "last {local_size} v's not mutually orthogonal: {drift_yes:e}"
     );
+}
+
+/// A measurement mid-pass leaves every later step as it was, bit for bit.
+#[rstest]
+#[case::plain(0)]
+#[case::reorthogonalized(3)]
+fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
+    let op = DenseOp::vandermonde(30, 12);
+    let identity = IdentityOp { n: op.cols };
+    let b: Vec<f64> = (0..op.rows).map(|i| (1.0 + i as f64).ln()).collect();
+    let x: Vec<f64> = (0..op.cols).map(|j| 0.1 * j as f64).collect();
+    let run = |measure_at: Option<usize>| {
+        let (mut bidiag, _) = cold_stream(&op, &identity, &b, local_size).expect("init");
+        let mut trace = Vec::new();
+        for k in 0..10 {
+            if measure_at == Some(k) {
+                let r = bidiag.residual_norm(&x, &b).expect("residual");
+                bidiag.plain_gradient(r).expect("gradient");
+            }
+            let step = bidiag.step().expect("step");
+            trace.push((step.alpha.to_bits(), step.beta.to_bits()));
+            trace.extend(bidiag.v().iter().map(|v| (v.to_bits(), 0)));
+        }
+        trace
+    };
+    assert_eq!(run(Some(5)), run(None));
+}
+
+/// A residual whose `Aᵀr` leaves the range is scaled for its gradient on a buffer of its own: the
+/// staged residual stays exact, and the gradient is the one a caller's buffer measures.
+#[rstest]
+#[case::scaled_up(vec![1e-300, 2e-300, 3e-300], [3e-20, -1e-20, 7e-21])]
+#[case::scaled_down(vec![1e308; 3], [4.0, 3.000000000000001e-308, 1e-300])]
+fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [f64; 3]) {
+    let op = DiagOp(d);
+    let identity = IdentityOp { n: 3 };
+    let (mut bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
+    let r = bidiag.residual_norm(&[0.0; 3], &b).expect("residual");
+    let measured = bidiag.plain_gradient(r).expect("gradient");
+
+    let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let image = adjoint_image(&op, &b, r, Some(&mut unit), &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert!(image.k != 0, "the fixture reaches the scaled apply");
+    assert_eq!((measured / image.norm()).to_f64(), 1.0);
+    let staged: Vec<u64> = bidiag.into_residual().iter().map(|v| v.to_bits()).collect();
+    assert_eq!(staged, b.map(f64::to_bits));
 }

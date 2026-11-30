@@ -369,14 +369,17 @@ impl ConvergenceState {
         self.alpha = s.alpha;
     }
 
-    /// Whether the stream's own `‖r_k‖` or backward error meets its trigger; only measuring `x` can
-    /// certify a stop.
-    pub(super) fn triggers_audit(&self, r: &LsmrRecurrenceState) -> bool {
-        let unit_residual = r.unit_residual();
+    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the floor under `‖Â‖`.
+    pub(super) fn backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
         // `β₁` cancels from the backward error, so the `u₁` form stays in range.
         let normar = Magnitude::from(r.normal_eq_qr.normar());
-        r.rhs_norm * unit_residual <= self.criteria.abs_tol
-            || backward_error(normar, self.a_norm, unit_residual) <= self.criteria.trigger_rel
+        backward_error(normar, self.a_norm, r.unit_residual())
+    }
+
+    /// Whether the stream's own `‖r_k‖` or its backward error `estimate` meets its trigger; only
+    /// measuring `x` can certify a stop.
+    pub(super) fn triggers_audit(&self, r: &LsmrRecurrenceState, estimate: f64) -> bool {
+        r.residual_estimate() <= self.criteria.abs_tol || estimate <= self.criteria.trigger_rel
     }
 
     /// The floor under `‖Â‖₂` this pass has seen.

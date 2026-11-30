@@ -322,12 +322,13 @@ impl AdjointImage {
     }
 }
 
-/// `Aᵀ` of `rhs`, or of `rhs·2⁻ᵏ` in `unit` where `‖rhs‖` or the raw image is not normal.
+/// `Aᵀ` of `rhs`, or of `rhs·2⁻ᵏ` in `unit` where `‖rhs‖` or the raw image is not normal. Without
+/// a `unit`, that rare scaled apply takes a buffer of its own, so `rhs` stays as it was.
 fn adjoint_image<A: Operator + ?Sized>(
     operator: &A,
     rhs: &[f64],
     rhs_norm: f64,
-    unit: &mut [f64],
+    unit: Option<&mut [f64]>,
     g: &mut [f64],
     stack: &mut MemStack,
 ) -> Result<AdjointImage, SolveError> {
@@ -340,6 +341,11 @@ fn adjoint_image<A: Operator + ?Sized>(
             return Ok(AdjointImage { k: 0, g_norm });
         }
     }
+    let mut owned = Vec::new();
+    let unit = unit.unwrap_or_else(|| {
+        owned.resize(rhs.len(), 0.0);
+        &mut owned
+    });
     // A power of two scales exactly.
     unit.iter_mut()
         .zip(rhs)
@@ -357,9 +363,11 @@ pub(super) trait Bidiagonalization {
     fn step(&mut self) -> Result<BidiagStep, SolveError>;
     /// Most recent normalized basis vector.
     fn v(&self) -> &[f64];
-    /// `‖rhs − A x‖`, staging `rhs − A x` for [`restart`](Self::restart); clobbers the stream.
+    /// `‖rhs − A x‖`, staging `rhs − A x` on scratch the next [`step`](Self::step) overwrites, so
+    /// the stream can go on; [`restart`](Self::restart) and [`into_residual`](Self::into_residual)
+    /// read it instead.
     fn residual_norm(&mut self, x: &[f64], rhs: &[f64]) -> Result<f64, SolveError>;
-    /// `‖Aᵀr‖` for the residual staged by [`residual_norm`](Self::residual_norm).
+    /// `‖Aᵀr‖` for the residual staged by [`residual_norm`](Self::residual_norm), on scratch too.
     fn plain_gradient(&mut self, residual_norm: f64) -> Result<Magnitude, SolveError>;
     /// The operator's [`norm_floor`](crate::Operator::norm_floor), `L ≤ ‖A‖₂`, asked for once.
     fn norm_floor(&mut self) -> Result<f64, SolveError>;
@@ -422,18 +430,19 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
             self.operator,
             x,
             rhs,
-            &mut bufs.u,
+            &mut bufs.av,
             MemStack::new(&mut bufs.stack),
         )
     }
 
     fn plain_gradient(&mut self, residual_norm: f64) -> Result<Magnitude, SolveError> {
         let bufs = &mut self.bufs;
+        // The stream needs `u`, and the staged `r` must stay exact for `restart` and `into_residual`.
         let image = adjoint_image(
             self.operator,
-            &bufs.u,
+            &bufs.av,
             residual_norm,
-            &mut bufs.av,
+            None,
             &mut bufs.atu,
             MemStack::new(&mut bufs.stack),
         )?;
@@ -448,10 +457,11 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
     }
 
     fn into_residual(self) -> Vec<f64> {
-        self.bufs.u
+        self.bufs.av
     }
 
     fn restart(&mut self, beta: f64) -> Result<BidiagStep, SolveError> {
+        std::mem::swap(&mut self.bufs.u, &mut self.bufs.av);
         normalize(&mut self.bufs.u, beta);
         let bufs = &mut self.bufs;
         self.operator.apply_adjoint_with(
@@ -487,7 +497,14 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         }
         let bufs = &mut self.bufs;
         let stack = MemStack::new(&mut bufs.stack);
-        let b_image = adjoint_image(self.operator, b, b_norm, &mut bufs.u, &mut bufs.atu, stack)?;
+        let b_image = adjoint_image(
+            self.operator,
+            b,
+            b_norm,
+            Some(&mut bufs.u),
+            &mut bufs.atu,
+            stack,
+        )?;
         Ok(Some((plain, b_image.norm())))
     }
 }
@@ -500,7 +517,8 @@ struct ModifiedGolubKahanBuffers {
     v: Vec<f64>,
     /// `p̃` recurrence vector (length n); `p_tilde_stored ≈ α · M · v_normalized`.
     p_tilde: Vec<f64>,
-    /// Scratch for `A · v` (length m).
+    /// Scratch for `A · v` (length m); between a measurement and the next step, the staged
+    /// `rhs − A x`.
     av: Vec<f64>,
     /// Scratch for `Aᵀ · u` (length n).
     atu: Vec<f64>,
@@ -540,13 +558,14 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     floor: Option<f64>,
 }
 
-/// A start vector `rhs − A x₀` staged in a [`ModifiedGolubKahan`]'s `u`, before its first `restart`.
+/// A start vector `rhs − A x₀` staged in a [`ModifiedGolubKahan`] as a measurement is, before its
+/// first `restart`.
 pub(super) struct StagedStart<'a, A: Operator + ?Sized, M: Operator + ?Sized>(
     ModifiedGolubKahan<'a, A, M>,
 );
 
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
-    /// `x₀ = 0`: `u = b`.
+    /// `x₀ = 0`: `b` staged.
     pub(super) fn cold(
         operator: &'a A,
         preconditioner: &'a M,
@@ -554,11 +573,11 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         local_size: usize,
     ) -> Self {
         let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
-        stream.bufs.u.copy_from_slice(b);
+        stream.bufs.av.copy_from_slice(b);
         Self(stream)
     }
 
-    /// `u = b − A x₀`, the way a refuted stop restarts; also returns `‖b − A x₀‖`.
+    /// `b − A x₀` staged, the way a refuted stop restarts; also returns `‖b − A x₀‖`.
     pub(super) fn warm(
         operator: &'a A,
         preconditioner: &'a M,
@@ -571,7 +590,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         Ok((Self(stream), norm))
     }
 
-    /// `‖Âᵀ rhs‖ = ‖Aᵀ rhs‖·√(ĝᵀM⁻¹ĝ)` for unit `ĝ ∥ Aᵀ rhs`, on scratch that spares the staged `u`.
+    /// `‖Âᵀ rhs‖ = ‖Aᵀ rhs‖·√(ĝᵀM⁻¹ĝ)` for unit `ĝ ∥ Aᵀ rhs`, on scratch that spares the staged start.
     pub(super) fn metric_reference(
         &mut self,
         rhs: &[f64],
@@ -581,7 +600,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         let bufs = &mut stream.bufs;
         let (g, mv) = (&mut bufs.atu, &mut bufs.v);
         let stack = MemStack::new(&mut bufs.stack);
-        let image = adjoint_image(stream.operator, rhs, rhs_norm, &mut bufs.av, g, stack)?;
+        let image = adjoint_image(stream.operator, rhs, rhs_norm, Some(&mut bufs.u), g, stack)?;
         if !image.g_norm.is_finite() {
             return Ok(Magnitude::from(image.g_norm));
         }
@@ -599,7 +618,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         Ok(Magnitude::product(ldexp(1.0, image.k), scale) * Magnitude::from(alpha))
     }
 
-    /// Seed the sequence from the staged `u` with `β₁ = ‖u‖`, yielding the stream and `(α₁, β₁)`.
+    /// Seed the sequence from the staged start with `β₁` its norm, yielding the stream and `(α₁, β₁)`.
     pub(super) fn restart(
         self,
         beta: f64,
