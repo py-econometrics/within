@@ -218,6 +218,9 @@ approx-chol computes each local solve; these are the terms its configuration nam
   generalized inverse, $X S_0 X = X$.
 - **Wide level:** a level of $e$ touching so many components that bordering $S_0$ with its rows
   costs less than its dense block; the bordered matrix's Schur complement is $S_0$.
+- **Coarse rung** (API: `Coarse`): additive Schwarz $B$ with the coarse correction,
+  $M = Q + (I - QS) B (I - SQ)$, $Q = Z X Z^\top$ with $X$ the coarse factor's generalized inverse
+  of $S_0$; one-level Schwarz where the space is declined.
 
 ## Iteration
 

@@ -14,6 +14,10 @@ mod term;
 mod tests;
 mod weights;
 
+#[cfg(test)]
+pub(crate) use coarse::tests::panel;
+pub use coarse::CoarseDecline;
+pub(crate) use coarse::CoarseSpace;
 use gramian::SchurDiagonal;
 pub(crate) use gramian::{FormedPair, Gramian};
 use operator::Absorbed;
