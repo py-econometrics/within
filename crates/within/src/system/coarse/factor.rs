@@ -1,16 +1,18 @@
-//! The sparse LDLᵀ of `S₀` at unit diagonal.
+//! The sparse LDLᵀ of `S₀`, bordered by the wide levels' rows, at unit diagonal.
 
 use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
 use faer::linalg::cholesky::ldlt::factor::LdltRegularization;
+use faer::perm::PermRef;
+use faer::sparse::linalg::amd;
 use faer::sparse::linalg::cholesky::{
     factorize_symbolic_cholesky, CholeskySymbolicParams, LdltRef, SymbolicCholesky,
     SymmetricOrdering,
 };
-use faer::sparse::{SparseColMat, SymbolicSparseColMat};
+use faer::sparse::{SparseColMat, SymbolicSparseColMat, SymbolicSparseColMatRef};
 use faer::{Conj, MatMut, Par, Side};
 use rayon::prelude::*;
 
-use super::{offsets, CoarseDecline};
+use super::{offsets, CoarseDecline, WideRows};
 
 /// A pivot of `S₀` at unit diagonal at most this is null and is dropped: it factors as `1/ε`, so its
 /// inverse and its column of `L` sit at rounding and the solve is a reflexive generalized inverse
@@ -19,6 +21,8 @@ use super::{offsets, CoarseDecline};
 /// pivot would amplify them. No per-level rule decides it: these
 /// combinations span components. #607's value. Measured on the tests' 1500-component ring: at unit
 /// diagonal its 1500 null eigenvalues are at most 5.3e-15, its smallest live one 5.1e-2.
+/// With a wide level (the tests' 12- and 150-component panels), as many pivots drop as `S₀`
+/// has null eigenvalues (at most 7e-15), and the live pivots stay at least 1.3e-3.
 const NULL_PIVOT: f64 = 1e-10;
 
 /// The LDLᵀ of `D S₀ D`, `D` scaling `S₀` to a unit diagonal.
@@ -41,13 +45,16 @@ fn merged(mut triplets: Vec<(u32, u32, f64)>) -> Vec<(u32, u32, f64)> {
 }
 
 impl CoarseFactor {
-    /// The LDLᵀ of the lower triplets `lower` over `dim` columns at unit diagonal; declines past
-    /// `budget` factor values.
+    /// The LDLᵀ of the lower triplets `lower` over `coarse` columns, bordered by `border`'s rows,
+    /// at unit diagonal, the border eliminated last; declines past `budget` factor values.
     pub(super) fn new(
-        dim: usize,
-        lower: Vec<(u32, u32, f64)>,
+        coarse: usize,
+        mut lower: Vec<(u32, u32, f64)>,
+        border: Option<&WideRows>,
         budget: usize,
     ) -> Result<Self, CoarseDecline> {
+        let dim = coarse + border.map_or(0, WideRows::rank);
+        lower.extend(border.into_iter().flat_map(|h| h.lower(coarse)));
         let lower = merged(lower);
         let mut diagonal = vec![0.0; dim];
         for &(c, r, v) in &lower {
@@ -76,10 +83,11 @@ impl CoarseFactor {
         // `NULL_PIVOT` until the factor overflows (a 1500-component ring with a wide level, one
         // labeling of it, in the tests): the solve's probe then declines `NotFinite` and the
         // one-level map stands. #607's panels and #614's factored so without a decline.
+        let (fwd, inv) = elimination_order(matrix.symbolic(), coarse)?;
         let symbolic = factorize_symbolic_cholesky(
             matrix.symbolic(),
             Side::Lower,
-            SymmetricOrdering::Amd,
+            SymmetricOrdering::Custom(PermRef::new_checked(&fwd, &inv, dim)),
             CholeskySymbolicParams::default(),
         )
         .map_err(|_| CoarseDecline::OverBudget)?;
@@ -123,17 +131,19 @@ impl CoarseFactor {
         StackReq::new::<f64>(self.scale.len()).and(solve)
     }
 
-    /// `v ← X v`, `X` a reflexive generalized inverse of `S₀`: `S₀ X b = b` on its range.
+    /// `v ← X v`, `X` a reflexive generalized inverse of `S₀`: `S₀ X b = b` on its range; the
+    /// border's rows ride along with a zero right-hand side.
     pub(super) fn solve(&self, v: &mut [f64], stack: &mut MemStack) {
-        let dim = self.scale.len();
-        let (mut x, stack) = stack.make_with(dim, |k| v[k] * self.scale[k]);
+        let (dim, m) = (self.scale.len(), v.len());
+        let at = |k: usize| v.get(k).copied().unwrap_or(0.0) * self.scale[k];
+        let (mut x, stack) = stack.make_with(dim, at);
         LdltRef::new(&self.symbolic, &self.l_values).solve_in_place_with_conj(
             Conj::No,
             MatMut::from_column_major_slice_mut(&mut x, dim, 1),
             Par::Seq,
             stack,
         );
-        for ((v, x), s) in v.iter_mut().zip(x.iter()).zip(&self.scale) {
+        for ((v, x), s) in v.iter_mut().zip(&x[..m]).zip(&self.scale) {
             *v = x * s;
         }
     }
@@ -142,4 +152,35 @@ impl CoarseFactor {
     pub(super) fn values(&self) -> &[f64] {
         &self.l_values
     }
+}
+
+/// AMD over the first `coarse` rows, the border after them. Eliminated last, a wide level's rows
+/// take its cancellation into their own pivots, where null modes surface at rounding (Björck 1996,
+/// ch. 6, block angular problems).
+fn elimination_order(
+    pattern: SymbolicSparseColMatRef<'_, u32>,
+    coarse: usize,
+) -> Result<(Vec<u32>, Vec<u32>), CoarseDecline> {
+    let dim = pattern.nrows();
+    let (mut block_ptr, mut block_rows) = (vec![0u32], Vec::new());
+    for c in 0..coarse {
+        let rows = pattern.row_idx_of_col_raw(c).iter();
+        block_rows.extend(rows.take_while(|&&r| (r as usize) < coarse));
+        block_ptr.push(block_rows.len() as u32);
+    }
+    // AMD orders the pattern of `A + Aᵀ`: the lower block serves as is.
+    let block = SymbolicSparseColMat::new_checked(coarse, coarse, block_ptr, None, block_rows);
+    let (mut fwd, mut inv) = (vec![0u32; coarse], vec![0u32; coarse]);
+    let mut mem = MemBuffer::new(amd::order_scratch::<u32>(coarse, block.compute_nnz()));
+    amd::order(
+        &mut fwd,
+        &mut inv,
+        block.as_ref(),
+        amd::Control::default(),
+        MemStack::new(&mut mem),
+    )
+    .map_err(|_| CoarseDecline::OverBudget)?;
+    fwd.extend(coarse as u32..dim as u32);
+    inv.extend(coarse as u32..dim as u32);
+    Ok((fwd, inv))
 }

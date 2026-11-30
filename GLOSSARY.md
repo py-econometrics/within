@@ -217,7 +217,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
   generalized inverse, $X S_0 X = X$.
 - **Wide level:** a level of $e$ touching so many components that bordering $S_0$ with its rows
-  would cost less than its dense block.
+  costs less than its dense block; the bordered matrix's Schur complement is $S_0$.
 
 ## Iteration
 

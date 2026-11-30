@@ -71,9 +71,6 @@ pub(crate) enum CoarseDecline {
     NoLiveColumn,
     /// The levels' blocks of `S₀`, or its factor, would outgrow the observations.
     OverBudget,
-    /// A level of `e` is wide: its dense block of `S₀` would outweigh bordering `S₀` with its
-    /// rows, which this space does not do.
-    WideLevel,
     /// `S₀`'s factor or its solve is not finite: a gauge's energy overflowed, or a pivot grew.
     NotFinite,
 }
@@ -81,7 +78,10 @@ pub(crate) enum CoarseDecline {
 /// The coarse space `Z`, `SZ`, and the factor of `S₀ = ZᵀSZ`.
 pub(crate) struct CoarseSpace {
     z: GaugeBasis,
+    /// `SZ`, less `wide`'s correction where there are wide levels.
     sz: TwoWay,
+    /// Wide levels' rows `s`: `S₀` is the factored block less `sᵀG⁻¹s`, bordered by them.
+    wide: Option<WideCorrection>,
     factor: CoarseFactor,
 }
 
@@ -97,9 +97,11 @@ impl CoarseSpace {
         self.z.n_columns()
     }
 
-    /// What [`solve`](Self::solve) takes from a stack.
+    /// What [`solve`](Self::solve), [`sub_sz`](Self::sub_sz) and [`sz_t_mul`](Self::sz_t_mul)
+    /// take from a stack.
     pub(crate) fn scratch(&self) -> StackReq {
-        self.factor.scratch()
+        let wide = self.wide.as_ref().map_or(0, |w| w.rows.rank());
+        self.factor.scratch().or(StackReq::new::<f64>(wide))
     }
 
     /// `out = Zᵀx`.
@@ -118,13 +120,19 @@ impl CoarseSpace {
     }
 
     /// `out −= SZ c`.
-    pub(crate) fn sub_sz(&self, c: &[f64], out: &mut [f64]) {
+    pub(crate) fn sub_sz(&self, c: &[f64], out: &mut [f64], stack: &mut MemStack) {
         self.sz.mul_add(c, -1.0, out);
+        if let Some(wide) = &self.wide {
+            wide.add(c, out, stack);
+        }
     }
 
     /// `out = SZᵀ y`.
-    pub(crate) fn sz_t_mul(&self, y: &[f64], out: &mut [f64]) {
+    pub(crate) fn sz_t_mul(&self, y: &[f64], out: &mut [f64], stack: &mut MemStack) {
         self.sz.t_mul(y, out);
+        if let Some(wide) = &self.wide {
+            wide.sub_transpose(y, out, stack);
+        }
     }
 }
 
@@ -255,5 +263,70 @@ impl TwoWay {
                     block[self.rows[i] as usize - base] += alpha * row(i);
                 }
             });
+    }
+}
+
+/// The wide levels' rows `s = A_eᵀ A_k Z` and `F = A_kᵀ A_e` on them, so `SZ = SZ₀ − F G⁻¹ s`.
+struct WideCorrection {
+    rows: WideRows,
+    f: TwoWay,
+}
+
+/// The wide levels' rows `s` over the live coarse columns, one per column of `e` with a nonzero
+/// diagonal block `g`, with `g` and its inverse.
+struct WideRows {
+    ptr: Vec<usize>,
+    cols: Vec<u32>,
+    vals: Vec<f64>,
+    /// Per row, `e`'s diagonal block entry `g` and `G_ee⁻¹`'s.
+    gram: Vec<f64>,
+    inverse: Vec<f64>,
+    /// Per row, `e`'s level and column.
+    at: Vec<(u32, u32)>,
+}
+
+impl WideRows {
+    fn rank(&self) -> usize {
+        self.gram.len()
+    }
+
+    /// `S₀`'s border `[s g]` past its `coarse` columns, as lower triplets.
+    fn lower(&self, coarse: usize) -> impl Iterator<Item = (u32, u32, f64)> + '_ {
+        (0..self.rank()).flat_map(move |h| {
+            let row = (coarse + h) as u32;
+            let span = self.ptr[h]..self.ptr[h + 1];
+            let s = (self.cols[span.clone()].iter().zip(&self.vals[span]))
+                .map(move |(&c, &v)| (c, row, v));
+            std::iter::once((row, row, self.gram[h])).chain(s)
+        })
+    }
+
+    /// Row `h` of `s c`.
+    fn row_times(&self, h: usize, c: &[f64]) -> f64 {
+        (self.ptr[h]..self.ptr[h + 1])
+            .map(|k| self.vals[k] * c[self.cols[k] as usize])
+            .sum()
+    }
+}
+
+impl WideCorrection {
+    /// `out += F G⁻¹ s c`.
+    fn add(&self, c: &[f64], out: &mut [f64], stack: &mut MemStack) {
+        let rows = &self.rows;
+        let (solved, _) = stack.make_with(rows.rank(), |h| rows.row_times(h, c) * rows.inverse[h]);
+        self.f.mul_add(&solved, 1.0, out);
+    }
+
+    /// `out −= (F G⁻¹ s)ᵀ y`.
+    fn sub_transpose(&self, y: &[f64], out: &mut [f64], stack: &mut MemStack) {
+        let rows = &self.rows;
+        let (mut fy, _) = stack.make_with(rows.rank(), |_| 0.0);
+        self.f.t_mul(y, &mut fy);
+        for (h, f) in fy.iter().enumerate() {
+            let q = f * rows.inverse[h];
+            for k in rows.ptr[h]..rows.ptr[h + 1] {
+                out[rows.cols[k] as usize] -= rows.vals[k] * q;
+            }
+        }
     }
 }
