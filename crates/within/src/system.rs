@@ -66,7 +66,7 @@ impl<'a> Design<'a> {
             .collect();
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
-        let eliminated_inverse = eliminated_inverse(&incidence, &slopes[e], &weights);
+        let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
         let split = SplitDesign {
             incidence,
             slopes,
@@ -83,15 +83,17 @@ impl<'a> Design<'a> {
     }
 }
 
-/// `D̃_tᵀ W D̃_t` per level of `term`, level-major, which `R` makes diagonal: `w_l` on the
-/// intercept, 1 on each identified slope, 0 where `W` erases the level or the slope is dropped.
-fn level_gram(
+/// `term`'s diagonal blocks `Δ_q = D̃_qᵀ W D̃_q`, level-major, diagonal per level as `R` makes
+/// them: `w_l` on the intercept, 1 on each identified slope, 0 where `W` erases the level (an exact
+/// zero weight sum) or the rank tolerance drops the slope. Only `e`'s `w_l` are kept normal
+/// ([`RowWeights`]), so another term's may be subnormal and overflow a reciprocal.
+fn diagonal_blocks(
     incidence: &Incidence<'_>,
-    slopes: &OrthogonalSlopes,
+    slopes: &[OrthogonalSlopes],
     weights: &RowWeights,
     term: usize,
 ) -> Vec<f64> {
-    let t = incidence.term(term);
+    let (t, slopes) = (incidence.term(term), &slopes[term]);
     let (layout, width) = (t.layout(), t.layout().n_columns());
     let mut gram = vec![0.0; layout.n_levels() * width];
     if let Some(column) = layout.intercept_column() {
@@ -107,14 +109,13 @@ fn level_gram(
     gram
 }
 
-/// `G_ee⁻¹`, level-major: [`level_gram`]'s reciprocal, 0 where it is 0.
+/// `G_ee⁻¹`, level-major: `e`'s [`diagonal_blocks`]' reciprocal, 0 where they are 0.
 fn eliminated_inverse(
     incidence: &Incidence<'_>,
-    slopes: &OrthogonalSlopes,
+    slopes: &[OrthogonalSlopes],
     weights: &RowWeights,
 ) -> Vec<f64> {
-    let e = incidence.sort_term();
-    let mut inverse = level_gram(incidence, slopes, weights, e);
+    let mut inverse = diagonal_blocks(incidence, slopes, weights, incidence.sort_term());
     for g in &mut inverse {
         *g = if *g > 0.0 { 1.0 / *g } else { 0.0 };
     }

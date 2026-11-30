@@ -211,21 +211,21 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `f(c, a)` for each `a = A_e[i, c]` of row `i`.
     #[inline(always)]
-    fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    pub(super) fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
 
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
-    pub(super) fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
+    fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
         let weight = |i: usize| self.scale(i) * scale;
         self.eliminated.moments(start, v, weight, m);
     }
 
     /// `fit = G_l⁻¹ fit`.
     #[inline(always)]
-    fn solve(&self, level: usize, fit: &mut [f64]) {
+    pub(super) fn solve(&self, level: usize, fit: &mut [f64]) {
         for (f, &g) in fit.iter_mut().zip(self.inverse(level)) {
             *f *= g;
         }
@@ -234,7 +234,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `fit = G_l⁻¹ m`, `m = A_{e,l}ᵀ v` in `fit`, refolded from `v`, level `level`'s segment
     /// from row `start`, if a moment overflowed.
     #[inline(always)]
-    pub(super) fn join(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
+    fn join(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
         self.solve(level, fit);
         if fit.iter().any(|f| !f.is_finite()) {
             self.refold(level, start, v, fit);
@@ -243,7 +243,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `v_i − A_e[i, :] · fit`.
     #[inline(always)]
-    fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
+    pub(super) fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
         let mut f = 0.0;
         self.eliminated.row(i, |c, r| f += r * fit[c]);
         v_i - self.scale(i) * f
@@ -251,7 +251,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `segment ← segment − A_e fit` over the rows of `segment` from row `start`.
     #[inline(always)]
-    pub(super) fn remove_fit(&self, start: usize, segment: &mut [f64], fit: &[f64]) {
+    fn remove_fit(&self, start: usize, segment: &mut [f64], fit: &[f64]) {
         for (k, v) in segment.iter_mut().enumerate() {
             *v = self.remove(start + k, *v, fit);
         }
