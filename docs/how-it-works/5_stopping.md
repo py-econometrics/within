@@ -1,6 +1,6 @@
 # 5. Stopping
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · **5 Stopping** · [Slopes](../slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · **5 Stopping** · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
 
 An iterative solver has to decide when to stop, and the cheap way to decide can be wrong. LSMR
 tracks estimates of its own progress at no cost, but with a preconditioner those estimates live

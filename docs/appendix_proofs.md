@@ -4,8 +4,6 @@ Each proposition here is stated in a chapter and proved once, here. Each names t
 on it: when that code changes, recheck the proof. Results from the literature are cited where they
 are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
 
-*Draft: A.1 and A.3–A.10 are written; A.2 and A.11 follow with the slopes chapter.*
-
 ---
 
 ## A.1 The normal equations and their solutions
@@ -38,6 +36,42 @@ are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
 
 **Relied on by.** No code computes the kernel; the correctness criterion "correct mod
 identification" (chapter 1, chapter 5) rests on 1 and 2.
+
+---
+
+## A.2 Orthogonalization changes the basis, not the fit
+
+**Setting.** For each level $\ell$ of a term with slopes, $X_\ell$ holds the level's rows of that
+term's channels (intercept first). Orthogonalization centers the slopes on their weighted level
+mean and orthonormalizes them in the $W$-weighted inner product, giving $\tilde X_\ell = X_\ell R_\ell$
+with $R_\ell$ upper triangular; a direction in which the level's slopes are linearly dependent on
+its intercept and earlier slopes becomes a zero column. $R$ is block diagonal over (term, level),
+and $\tilde D = DR$.
+
+**Proposition.**
+1. $\operatorname{range} \tilde D = \operatorname{range} D$, so both designs give the same fit and the
+   same demeaned response.
+2. If $\hat x$ is a least-squares solution for $\tilde D$, then $\beta = R\hat x$ is one for $D$,
+   with $D\beta = \tilde D\hat x$.
+3. Within each level, $\tilde X_\ell^\top W \tilde X_\ell$ is diagonal: $w_\ell$ on the intercept, 1
+   on each kept slope, 0 on each dropped one. Hence each term's block of
+   $\tilde D^\top W \tilde D$ is diagonal.
+
+**Proof.**
+1. Centering subtracts a multiple of the intercept column from a slope column, and
+   orthonormalization (a QR factorization, with the rank-deficient directions zeroed) replaces the
+   centered slopes by a basis of their span. So $\operatorname{span} \tilde X_\ell = \operatorname{span} X_\ell$
+   for every level. $D$'s range is the sum, over terms and levels, of these spans placed on the
+   level's rows; the same holds for $\tilde D$.
+2. $\tilde D \hat x = D R \hat x = D\beta$, and by 1 the least-squares fit onto the common range is
+   the same.
+3. The centered slopes are $W$-orthogonal to the intercept (their weighted mean is 0), and
+   orthonormal to each other by construction; the intercept's own entry is
+   $\sum_{i \in \ell} w_i = w_\ell$. Two levels of a term share no row, so cross-level entries are
+   0. ∎
+
+**Relied on by.** `crates/within/src/system/basis.rs` (`OrthogonalSlopes`, its back-transform) and
+`system/basis/level_moments.rs`.
 
 ---
 
@@ -122,7 +156,7 @@ $l$ of $e$ has exactly one level of $q$, so $\sum_k C_{qe}[k,l] = \Delta_e[l]$, 
 $\Delta_q[j] - \sum_l C_{qe}[j,l] = 0$. ∎
 
 With slopes, $e$ has several channels and a pair sees only one of them: the complement is then
-$\Delta_q$ less that channel's share, not all of $S_{qq}$ (slopes chapter).
+$\Delta_q$ less that channel's share, not all of $S_{qq}$ (chapter 6).
 
 **Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Complement`, factored by
 `approx_chol::factorize_complement`.
@@ -224,7 +258,7 @@ $L'_{ij} = L_{ij} - L_{iv} L_{vj} / L_{vv}$.
 
 The sampled variant replaces each clique by a clique tree whose expected Laplacian is the clique,
 and a tree's Laplacian is a Laplacian too, so every sample stays in the class (Gao, Kyng and
-Spielman, 2023). The slopes chapter extends part 1 to blocks that are only scaled to dominance.
+Spielman, 2023). Chapter 6 extends part 1 to blocks that are only scaled to dominance.
 
 **Relied on by.** approx-chol 0.8.2, `src/factor/schur.rs` and `src/factor/block_elimination.rs`
 (the eliminated side's stars), `src/factor/cholesky/approximate.rs` (the elimination of what is left).
@@ -289,3 +323,55 @@ unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag
 
 **Relied on by.** `ConvergenceCriteria::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
 with $L$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
+
+---
+
+## A.11 Signed pair blocks: scale, switch, or cover, exactly
+
+**Setting.** A **dominance scaling** of a symmetric $A$ is a positive diagonal $\Lambda$ with
+$\Lambda A \Lambda$ weakly diagonally dominant (WDD): each diagonal entry at least the sum of its
+row's off-diagonal magnitudes. For symmetric $A$, having one is equivalent to factor width at most
+2 (Boman, Chen, Parekh and Toledo, 2005), which is cited here, not proved.
+
+**Proposition.**
+1. Every channel pair block $G_{qr}$ has factor width at most 2, and so has a dominance scaling.
+2. The complement of a pair of $e$'s channel $c$ with a kept channel $q$ onto $q$ has factor width at
+   most 2, and so has a dominance scaling.
+3. If $\Lambda A \Lambda$ is balanced, with $\sigma$ switching it to a Z-matrix, then
+   $\tilde A = \sigma \Lambda A \Lambda \sigma$ is SDDM, and $Ax = b$ iff
+   $\tilde A \tilde x = \sigma \Lambda b$ with $x = \Lambda \sigma \tilde x$.
+4. Write a WDD $A = \Delta + N + P$ (diagonal, negative and positive off-diagonal parts) and
+   $\hat A = \begin{pmatrix} \Delta + N & -P \\ -P & \Delta + N \end{pmatrix}$, its **Gremban
+   cover**. $\hat A$ is a WDD Z-matrix, i.e. SDDM, and if
+   $\hat A \begin{pmatrix} p \\ q \end{pmatrix} = \begin{pmatrix} b \\ -b \end{pmatrix}$, then
+   $x = (p - q)/2$ solves $Ax = b$.
+
+**Lemma.** Eliminating a vertex of a WDD matrix (taking the Schur complement onto the others)
+leaves a WDD matrix.
+
+*Proof of the lemma.* Eliminate $v$ with $a_{vv} > 0$ (if $a_{vv} = 0$, WDD forces row $v$ to be 0 and
+nothing changes). For $i \ne v$, the new diagonal is $a_{ii} - a_{iv}^2 / a_{vv}$ and the new
+off-diagonal row sum is at most
+$\sum_{j \ne i, v} |a_{ij}| + \frac{|a_{iv}|}{a_{vv}} \sum_{j \ne i, v} |a_{vj}|
+\le \sum_{j \ne i, v} |a_{ij}| + \frac{|a_{iv}|}{a_{vv}} (a_{vv} - |a_{vi}|)$.
+The new surplus is therefore at least $a_{ii} - \sum_{j \ne i} |a_{ij}| \ge 0$. ∎
+
+**Proof.**
+1. $G_{qr} = V_{qr}V_{qr}^\top$ with two nonzeros per column of $V_{qr}$.
+2. Let $A$ be the pair block and $\Lambda$ a dominance scaling of it (by 1). The Schur complement
+   commutes with the scaling: the complement of $\Lambda A \Lambda$ onto $q$'s side is
+   $\Lambda_q H \Lambda_q$, where $H$ is $A$'s complement. By the lemma, applied one vertex at a
+   time, it is WDD, so $\Lambda_q$ is a dominance scaling of $H$.
+3. Switching and positive scaling are congruences by invertible diagonals; switching preserves the
+   magnitudes, hence dominance, and makes the off-diagonal entries nonpositive.
+4. The off-diagonal entries of $\hat A$ are those of $N$ and $-P$, all $\le 0$, and row $i$ of each
+   half has $A$'s surplus. The two block rows read $(\Delta + N)p - Pq = b$ and
+   $-Pp + (\Delta + N)q = -b$; subtracting, $(\Delta + N + P)(p - q) = 2b$. ∎
+
+**Remark.** A WDD component that is balanced and has zero surplus everywhere after scaling is
+**floating**: switched, it is a Laplacian with null vector 1. Any positive surplus, or any
+frustration, makes it nonsingular (approx-chol's glossary, *Singularity and gauges*).
+
+**Relied on by.** approx-chol 0.8.2: `src/sgdd/scaling.rs` (the scaling and its certificate),
+`src/sgdd/reduction.rs` (switching), `src/factor/sdd.rs` (the cover); `within`'s
+`crates/within/src/config.rs` (`ScalingConfig`) and `precond/schwarz.rs` (the warning on a clamp).

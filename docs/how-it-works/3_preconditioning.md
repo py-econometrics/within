@@ -1,6 +1,6 @@
 # 3. Preconditioning
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · **3 Preconditioning** · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [Slopes](../slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · **3 Preconditioning** · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
 
 Chapter 2 left a reduced least-squares problem, $\min_x \lVert b - A_r x \rVert$, whose Gramian
 $S$ carries all the coupling between the kept terms. `within` solves it with LSMR, an iterative

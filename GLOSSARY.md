@@ -104,8 +104,8 @@ take. "(not: …)" lists synonyms we don't use.
 ## Solve coordinates
 
 - **Orthogonalization:** per level of each slope-bearing term, the slopes are centered on their
-  weighted level mean (when the term has an intercept) and made $W$-orthonormal by pivoted
-  Gram–Schmidt. $R_t$ is the change of basis, the **orthogonal design** $\tilde D = DR$, and
+  weighted level mean (when the term has an intercept) and made $W$-orthonormal by two
+  passes of Cholesky QR (CholeskyQR2). $R_t$ is the change of basis, the **orthogonal design** $\tilde D = DR$, and
   $\tilde D_t^\top W \tilde D_t$ is diagonal: $w_\ell$ on the intercept, $1$ on kept slopes,
   $0$ on dropped ones.
 - **Solve coordinates** $\hat x$: coefficients of $\tilde D$. The **back-transform**

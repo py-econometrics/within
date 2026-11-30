@@ -1,0 +1,252 @@
+# 6. What changes with varying slopes
+
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · **6 Slopes** · [Proofs](../appendix_proofs.md)
+
+Chapters 1–5 treat every term as a plain fixed effect: one coefficient per level. A **varying
+slope** gives each level its own coefficient on a covariate as well: fixest's `firm[tenure]`, a
+return to tenure that differs by firm. This chapter walks through what that changes, in the
+order of chapters 1–5. The short version: one extra step at the start makes slopes look like
+intercepts to everything after it, and the pair blocks keep factor width 2, with entries that are
+no longer $\pm 1$. Everything new follows from that last fact.
+
+Symbols follow the [glossary](../../GLOSSARY.md).
+
+| Symbol | Meaning |
+|---|---|
+| $z$ | a slope covariate |
+| channel | one coefficient column of a term: its intercept, or one slope |
+| $u_q(i)$ | the orthogonalized loading of channel $q$ at observation $i$ |
+| $R_t$, $\tilde D = DR$ | the orthogonalizing change of basis, the orthogonal design |
+| $\Lambda$ | a dominance scaling |
+| $\sigma$ | a signature |
+
+---
+
+## 6.1 Varying slopes
+
+A term with slopes has several **channels**: its intercept and one per slope covariate. Row $i$
+of its block of $D$ holds $1, z_1(i), z_2(i), \dots$ in the columns of its level $\ell_t(i)$. A
+**DOF** is now a channel at a level, so a term with $L_t$ levels and $c_t$ channels has
+$c_t L_t$ DOFs, and a DOF is no longer the same thing as a level.
+
+### The extended example
+
+The six observations of chapters 1–5, plus a third year for every worker (W1 stays at F2), with
+**tenure at the current firm** as a covariate. The model gives each firm its own intercept and
+its own return to tenure: `worker + year + firm[tenure]`.
+
+| Obs | Worker | Firm | Year | Tenure $z$ | $y$ |
+|---|---|---|---|---:|---:|
+| 1 | W1 | F1 | Y1 | 0 | 3.2 |
+| 2 | W1 | F2 | Y2 | 0 | 4.1 |
+| 3 | W2 | F1 | Y1 | 0 | 2.8 |
+| 4 | W2 | F1 | Y2 | 1 | 3.9 |
+| 5 | W3 | F2 | Y1 | 0 | 5.0 |
+| 6 | W3 | F2 | Y2 | 1 | 4.5 |
+| 7 | W1 | F2 | Y3 | 1 | 4.4 |
+| 8 | W2 | F1 | Y3 | 2 | 3.6 |
+| 9 | W3 | F2 | Y3 | 2 | 5.2 |
+
+Worker and year have 3 DOFs each; firm has 2 levels × 2 channels = 4. $m = 10$, and the design has
+rank 7: three unidentified directions, and 2 degrees of freedom left after the fit.
+
+Two of the three are chapter 1's shifts between intercepts. The third is new, and it is the
+classic difficulty with returns to tenure: in this panel tenure is the year index (0, 1, 2) up to
+one shift for F2 and one for W3, $z = \text{year} - [\text{F2}] + [\text{W3}]$. Raising both
+firms' tenure slopes by $c$ can be undone by a linear year trend and those two shifts. The data
+identify how the firms' returns to tenure **differ**, not their common level.
+
+## 6.2 Orthogonalization: making slopes look like intercepts
+
+Before anything else, `within` changes basis within every level of every term with slopes:
+
+1. **Center** each slope on its weighted mean over the level's observations (when the term has an
+   intercept).
+2. **Orthonormalize** the centered slopes in the $W$-weighted inner product over the level's
+   observations, by two passes of Cholesky QR.
+
+The new loadings $u$ form the **orthogonal design** $\tilde D = DR$, with $R$ the change of basis
+per level. Within each level, every channel is now orthogonal to every other, so a term's own
+block of $G = \tilde D^\top W \tilde D$ is **diagonal** again: $w_\ell$ on the intercept, 1 on
+each slope. That restores both facts chapter 1 built on: a term's own block is free to invert,
+and all coupling sits between channels of *different* terms. It is why the subdomains of chapter
+3 can be **channel pairs**: two channels of the same term never need to be solved together.
+
+The fit is unchanged, since $\tilde D$ spans the same space as $D$, and the coefficients are mapped
+back once, at the end: $\beta = R\hat x$
+([A.2](../appendix_proofs.md#a2-orthogonalization-changes-the-basis-not-the-fit)). If a level's slopes
+are collinear with its intercept and each other (say every F1 observation had the same tenure),
+the collinear direction becomes a zero column: a **dropped slope**, reported to the caller, with
+coefficient 0.
+
+### What it costs
+
+Orthogonalization solves something exactly, but something small. It removes only the coupling
+*inside* a level: between the level's intercept and its own slopes, a $c \times c$ matrix for a
+term with $c$ channels (2 for `firm[tenure]`). Two levels of a term share no observation, so the
+term's own block of $G$ is block diagonal, one such matrix per level, with nothing linking them.
+"Exactly" means many independent $2 \times 2$ or $3 \times 3$ problems, not one large system.
+
+The work is a few passes over the term's rows, each $O(n c^2)$: accumulating every level's
+weighted slope means and its $c \times c$ Gram, and rewriting each row's loadings. On top of that
+comes a $c \times c$ Cholesky per level, $O(L_t c^3)$ in all, a handful of operations per level
+for $c = 2$. CholeskyQR2 does this twice, for accuracy. The total is comparable to a few LSMR
+iterations, each of which also passes over every row.
+
+What stays expensive is everything orthogonalization leaves alone: the coupling *between* terms,
+a firm's tenure slope against the worker and year effects. Those are the cross blocks, and they
+are what LSMR and the preconditioner of chapter 3 are for. Eliminating $e$ in chapter 2 is cheap
+for the same reason: work confined to one term costs a pass over its rows plus independent work
+per level.
+
+### In the example
+
+F1's tenures (observations 1, 3, 4, 8) are (0, 0, 1, 2), mean 0.75. Picture F1's intercept and
+slope as a line over those four tenures. With raw tenure, changing the slope pivots the line at
+tenure 0, so its average height over F1's observations moves too, and the intercept has to move
+back: the two coefficients pull on the same thing. With centered tenure the line pivots at the
+mean, and changing the slope leaves the average where it was.
+
+That is all orthogonality means here: the centered tenures sum to zero over the level, so the
+slope's column has no component along the intercept's. Scaling then gives the slope's column
+length 1, which only sets its diagonal entry. F2's tenures (observations 2, 5, 6, 7, 9) are
+(0, 0, 1, 1, 2), mean 0.8, and go the same way. All nine loadings:
+
+| Obs | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| $u$ | −0.452 | −0.478 | −0.452 | 0.151 | −0.478 | 0.120 | 0.120 | 0.754 | 0.717 |
+
+In the firm term's own block of $G$, that interaction is the entry between a firm's intercept
+and its own slope: $\sum z$ over the firm's observations, 3 for F1 and 4 for F2. After
+orthogonalization it is 0, and the block looks like a plain term's:
+
+![The firm term's block of G before and after orthogonalization](../images/orthogonalization_gram.svg)
+
+## 6.3 Eliminating a term with slopes
+
+The eliminated term $e$ is still the one with the most coefficients, channels counted: in the
+example the **firm**, with 4 DOFs, not the worker. $P_e$ now projects onto all of $e$'s channels
+in each segment, so $(I - P_e)$ **demeans and de-trends** within each firm: it removes each firm's
+mean and its own tenure trend. Chapter 2 carries over unchanged; $G_{ee}$ is diagonal thanks to
+6.2, and A.3–A.4 never assumed intercepts.
+
+### In the example
+
+The kept unknowns are W1, W2, W3, Y1, Y2, Y3 ($m_k = 6$); $S$ has rank 3, its kernel the three
+unidentified directions of 6.1. The demeaned response, the same however it is computed, is
+
+| Obs | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| $\tilde y$ | 0 | −0.077 | −0.236 | 0.472 | 0.236 | −0.395 | 0.077 | −0.236 | 0.159 |
+
+## 6.4 Pair blocks: still width 2, no longer $\pm 1$
+
+A channel pair's factor still has one column per observation and two nonzeros per column, but the
+nonzeros are the loadings:
+
+$$
+\text{column } i = \sqrt{w_i}\,\bigl(u_q(i)\, e_{\ell_q(i)} + u_r(i)\, e_{\ell_r(i)}\bigr).
+$$
+
+For two intercepts both loadings are 1 and chapter 4 applies as it stands. With a slope, a
+loading can have either sign, so a cross block can hold entries of both signs, and a pair block
+is no longer a Laplacian after one fixed switching.
+
+The two kinds of local operator from chapter 3 remain. A pair of $e$'s channel $c$ with a kept
+channel $q$ becomes the complement onto $q$; with slopes, $e$ has several channels and each pair
+sees only its own: $\Delta_q$ less **$c$'s share** of $e$'s Schur term. $S$'s diagonal block
+subtracts all the shares together, so a complement is no longer $S$'s block exactly
+([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block), remark).
+
+### In the example
+
+Five channel pairs: (F, W), (F[z], W), (F, Y), (F[z], Y) are complements onto W or Y; (W, Y) is a
+kept pair of two intercepts. Onto the workers:
+
+$$
+\underbrace{\begin{pmatrix} 1.95 & -0.75 & -1.2 \\ -0.75 & 0.75 & 0 \\ -1.2 & 0 & 1.2 \end{pmatrix}}_{(F,\,W)}
+\qquad
+\underbrace{\begin{pmatrix} 2.667 & 0.205 & 0.129 \\ 0.205 & 2.795 & 0 \\ 0.129 & 0 & 2.871 \end{pmatrix}}_{(F[z],\,W)}
+$$
+
+The first is a Laplacian, rows summing to 0, like chapter 4's. The second has **positive**
+off-diagonal entries and rows with room to spare. Each subtracts its channel's share from
+$\Delta_W = \operatorname{diag}(3, 3, 3)$; $S$'s worker block subtracts both (its W1 entry is
+$3 - 1.05 - 0.333 = 1.617$).
+
+## 6.5 Width 2 means a dominance scaling exists
+
+Chapter 4's solvers need a diagonally dominant matrix with nonpositive off-diagonal entries. A
+signed pair block is neither, but it is close: a symmetric matrix has factor width at most 2 if
+and only if some positive diagonal $\Lambda$ makes $\Lambda G_{qr} \Lambda$ weakly **diagonally
+dominant**, every diagonal entry at least the sum of its row's off-diagonal magnitudes (Boman,
+Chen, Parekh and Toledo, 2005). Every pair block and every complement has factor width 2
+([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)), so a
+**dominance scaling** always exists.
+
+approx-chol computes one per component, iteratively, and **certifies** it when dominance holds
+within a relative slack (`tolerance`, default $10^{-9}$, within `max_iterations`, default 2048).
+A component whose scaling is not certified in that budget is **unscalable**: its diagonal is
+lifted just enough to make it dominant (a **clamp**), which changes the local operator and costs
+iterations, never correctness, and the build records a warning (`on_failure = Warn`, the default)
+or fails (`Error`). Unscalable means the iteration did not get there, not that no scaling exists.
+
+In the example both slope complements are dominant as they stand: their surplus rows need no
+scaling.
+
+## 6.6 Signs: switching, or the Gremban cover
+
+A dominant component with mixed signs can still be turned into chapter 4's form if it is
+**balanced**: some signature $\sigma$ (a sign per DOF) makes every off-diagonal entry of
+$\sigma \Lambda G \Lambda \sigma$ nonpositive. Equivalently, every cycle of its graph has an even
+number of positive entries. Plain pairs are always balanced (chapter 4's switching is
+$\sigma = (+1, -1)$); slope pairs generically are not.
+
+- **Balanced:** switch, and the component is an SDDM matrix (a Laplacian plus a nonnegative
+  diagonal): chapter 4 applies unchanged.
+- **Frustrated** (not balanced): no switching works. `within` factors it through its **Gremban
+  cover**, a Laplacian-type system of twice the size whose solution gives the component's exactly
+  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). This is
+  approx-chol's default route; it also offers signed elimination on the block itself.
+
+### In the example
+
+$(F[z], W)$'s graph is a path (W2–W1–W3: W2 and W3 share no firm), so it has no cycle and is
+balanced: $\sigma = (+1, -1, -1)$ on W1, W2, W3 makes both positive entries negative. $(F[z], Y)$
+is a triangle on Y1, Y2, Y3 with entries $-0.035$, $+1.082$ and $+0.186$: two positive, an even
+number, so it is balanced too. Had the tenures made one or three of them positive, it would be
+frustrated and go through the cover.
+
+## 6.7 Floating or grounded
+
+Chapter 4's components were all **floating**: rows summing to exactly 0, a null vector, and a
+local solve that keeps it. A component whose scaled rows have room to spare (a positive surplus
+somewhere) is **grounded**: nonsingular, with no kernel. Slope pairs are usually grounded; in the
+example, $(F[z], W)$ and $(F[z], Y)$ are, while $(F, W)$, $(F, Y)$ and $(W, Y)$ float. A
+frustrated component is always nonsingular.
+
+This matters for chapter 5's kernel rule: grounded local solves add nothing to $\ker M^{-1}$, so
+the kernel can only shrink when slopes enter. Whether a component floats is decided from its scaled
+rows, within a rounding band.
+
+---
+
+## In the code
+
+| Step | Where |
+|---|---|
+| Channels, slopes per term | `crates/within/src/design/channel.rs`, `design/effect.rs` |
+| Orthogonalization: level moments, CholeskyQR2, dropped slopes, back-transform | `crates/within/src/system/basis.rs`, `system/basis/level_moments.rs` |
+| Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
+| Dominance scaling, balance, clamp | approx-chol 0.8.2 `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
+| Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
+
+## References
+
+**Boman, E. G., Chen, D., Parekh, O. & Toledo, S.** (2005). *On factor width and symmetric
+H-matrices*. Linear Algebra and its Applications, 405, 239–248. doi:10.1016/j.laa.2005.03.029.
+
+**Gremban, K. D.** (1996). *Combinatorial Preconditioners for Sparse, Symmetric, Diagonally
+Dominant Linear Systems*. PhD thesis, Carnegie Mellon University.
+
+**Zaslavsky, T.** (1982). *Signed graphs*. Discrete Applied Mathematics, 4(1), 47–74.

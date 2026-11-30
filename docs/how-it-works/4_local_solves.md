@@ -1,6 +1,6 @@
 # 4. Local solves
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · **4 Local solves** · [5 Stopping](5_stopping.md) · [Slopes](../slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · **4 Local solves** · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
 
 Chapter 3 gave every pair of terms a subdomain and a local operator, and left one question: how
 to apply an approximate inverse $B_{qr}$ of that operator, for a pair with millions of levels,
