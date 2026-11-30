@@ -287,14 +287,12 @@ mod tests {
         let design = design.reduce(None).unwrap();
 
         let mut counts = assert_partition_of_unity(&design);
-        // Non-vacuity: uniform weights fail the sum only where counts exceed 1, and `1/√c` differs
-        // from a uniform scaling only where counts differ.
+        // Non-vacuity: `1/√c` differs from a uniform scaling only where covered counts differ, and
+        // two distinct nonzero counts put one above 1, where uniform weights fail the sum.
+        counts.retain(|&c| c > 0);
         counts.sort_unstable();
         counts.dedup();
-        assert!(
-            counts.len() > 1 && counts[0] > 1,
-            "test is vacuous: counts {counts:?}"
-        );
+        assert!(counts.len() > 1, "test is vacuous: counts {counts:?}");
     }
 
     #[test]
