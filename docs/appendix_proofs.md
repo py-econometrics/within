@@ -4,7 +4,7 @@ Each proposition here is stated in a chapter and proved once, here. Each names t
 on it: when that code changes, recheck the proof. Results from the literature are cited where they
 are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
 
-*Draft: A.1 and A.3–A.7 are written; A.2 and A.8–A.11 follow with their chapters.*
+*Draft: A.1 and A.3–A.8 are written; A.2 and A.9–A.11 follow with their chapters.*
 
 ---
 
@@ -193,3 +193,38 @@ $\operatorname{range} G_{FY}$; the 1 is raising all firms and all years together
 
 **Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Kept`, factored by
 `approx_chol::factorize_with`.
+
+---
+
+## A.8 Eliminating vertices of a Laplacian leaves a Laplacian
+
+**Setting.** $L$ the Laplacian of a graph with edge weights $w_{ij} \ge 0$: symmetric, off-diagonal
+entries $-w_{ij} \le 0$, every row summing to 0. Eliminating a vertex $v$ with $L_{vv} > 0$ replaces
+$L$ by its Schur complement onto the other vertices,
+$L'_{ij} = L_{ij} - L_{iv} L_{vj} / L_{vv}$.
+
+**Proposition.**
+1. $L'$ is a Laplacian: eliminating $v$ removes its star and adds the clique on its neighbors with
+   weights $w_{vi} w_{vj} / L_{vv}$. So the Schur complement of $L$ onto any vertex set is a
+   Laplacian, and in particular keeps factor width 2.
+2. If the vertices of a set $F$ share no edges (an independent set, such as one side of a
+   bipartite graph), eliminating them one after another uses each one's original diagonal as its
+   pivot, and the result is $L$ with every star of $F$ replaced by its clique, in any order.
+
+**Proof.**
+1. Symmetry is clear. For $i \ne j$, $L'_{ij} = -w_{ij} - w_{iv} w_{vj} / L_{vv} \le 0$: the old
+   edge plus the clique edge. Row $i$ of $L'$ sums to
+   $\sum_{j \ne v} L_{ij} - \frac{L_{iv}}{L_{vv}} \sum_{j \ne v} L_{vj}
+   = (0 - L_{iv}) - \frac{L_{iv}}{L_{vv}}(0 - L_{vv}) = 0$. A vertex with $L_{vv} = 0$ has no
+   edges, and eliminating it changes nothing. Eliminating a set is a sequence of single
+   eliminations (Schur complements compose), each leaving a Laplacian. A Laplacian is
+   $\sum w_{ij}\chi_{ij}\chi_{ij}^\top$, with two nonzeros per $\chi$: factor width 2.
+2. Eliminating $v$ changes only entries among $v$'s neighbors. None of them is in $F$, so the
+   rows of the other vertices of $F$ are untouched when their turn comes: same pivot, same star. ∎
+
+The sampled variant replaces each clique by a clique tree whose expected Laplacian is the clique,
+and a tree's Laplacian is a Laplacian too, so every sample stays in the class (Gao, Kyng and
+Spielman, 2023). The slopes chapter extends part 1 to blocks that are only scaled to dominance.
+
+**Relied on by.** approx-chol 0.8.2, `src/factor/schur.rs` and `src/factor/block_elimination.rs`
+(the eliminated side's stars), `src/factor/cholesky/approximate.rs` (the elimination of what is left).
