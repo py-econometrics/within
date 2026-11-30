@@ -143,7 +143,7 @@ impl LevelSegments {
         let runs = Pieces::new(&mut out[..], &self.runs.rows);
         Threads::All.for_each_item(runs, |run, mut values| {
             let (mut level, mut at) = (self.runs.levels[run], self.runs.rows[run]);
-            debug_assert!(
+            assert!(
                 self.offsets[level] <= at,
                 "a run starts inside its first level"
             );
