@@ -83,25 +83,40 @@ impl<'a> Design<'a> {
     }
 }
 
-/// `G_ee⁻¹`, level-major. `D̃_eᵀ W D̃_e` is diagonal per level: `w_l` on the intercept, 1 on each
-/// identified slope; the inverse is 0 where `W` erases the level or the slope is dropped.
+/// `D̃_tᵀ W D̃_t` per level of `term`, level-major, which `R` makes diagonal: `w_l` on the
+/// intercept, 1 on each identified slope, 0 where `W` erases the level or the slope is dropped.
+fn level_gram(
+    incidence: &Incidence<'_>,
+    slopes: &OrthogonalSlopes,
+    weights: &RowWeights,
+    term: usize,
+) -> Vec<f64> {
+    let t = incidence.term(term);
+    let (layout, width) = (t.layout(), t.layout().n_columns());
+    let mut gram = vec![0.0; layout.n_levels() * width];
+    if let Some(column) = layout.intercept_column() {
+        for (level, w) in weights.level_weights(t).into_iter().enumerate() {
+            gram[level * width + column] = w;
+        }
+    }
+    for level in 0..layout.n_levels() {
+        for j in 0..slopes.rank(level) {
+            gram[level * width + layout.slope_column(j)] = 1.0;
+        }
+    }
+    gram
+}
+
+/// `G_ee⁻¹`, level-major: [`level_gram`]'s reciprocal, 0 where it is 0.
 fn eliminated_inverse(
     incidence: &Incidence<'_>,
     slopes: &OrthogonalSlopes,
     weights: &RowWeights,
 ) -> Vec<f64> {
-    let e = incidence.term(incidence.sort_term());
-    let (layout, width) = (e.layout(), e.layout().n_columns());
-    let mut inverse = vec![0.0; layout.n_levels() * width];
-    if let Some(column) = layout.intercept_column() {
-        for (level, w) in weights.level_weights(e).into_iter().enumerate() {
-            inverse[level * width + column] = if w > 0.0 { 1.0 / w } else { 0.0 };
-        }
-    }
-    for level in 0..layout.n_levels() {
-        for j in 0..slopes.rank(level) {
-            inverse[level * width + layout.slope_column(j)] = 1.0;
-        }
+    let e = incidence.sort_term();
+    let mut inverse = level_gram(incidence, slopes, weights, e);
+    for g in &mut inverse {
+        *g = if *g > 0.0 { 1.0 / *g } else { 0.0 };
     }
     inverse
 }

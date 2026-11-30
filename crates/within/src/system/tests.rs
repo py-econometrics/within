@@ -189,6 +189,56 @@ fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] interc
     assert!(worst <= 16.0 * f64::EPSILON * 10.0, "off by {worst:e}");
 }
 
+/// `level_gram` is `D̃_tᵀ W D̃_t`'s diagonal as the rows give it, for each term, through an erased
+/// level (rows 4–5 weigh 0) and a dropped slope (a constant on level 3 of term 0); `G_ee⁻¹` is
+/// its reciprocal on `e`, 0 where it is 0.
+#[test]
+fn level_grams_are_the_rows_diagonal_and_invert_to_the_eliminated_inverse() {
+    let f0 = [0u32, 0, 1, 1, 2, 2, 3, 3];
+    let z0 = [1.0, 3.0, 2.0, 5.0, 4.0, 4.0, 6.0, 6.0];
+    let f1 = [0u32, 1, 0, 1, 0, 1, 0, 1];
+    let z1 = [2.0, 7.0, 1.0, 8.0, 3.0, 9.0, 5.0, 4.0];
+    let weights = [1.0, 2.0, 0.5, 1.5, 0.0, 0.0, 3.0, 1.0];
+    let effects = vec![
+        Effect::new(&f0, true, [&z0[..]]).unwrap(),
+        Effect::new(&f1, true, [&z1[..]]).unwrap(),
+    ];
+    let design = Design::new(effects)
+        .unwrap()
+        .reduce(Some(&weights))
+        .unwrap();
+    let split = &design.split;
+    for term in 0..2 {
+        let gram = level_gram(&split.incidence, &split.slopes[term], &split.weights, term);
+        let t = split.term(term);
+        let width = t.layout().n_columns();
+        let mut rows = vec![0.0; gram.len()];
+        for (i, &level) in t.levels().iter().enumerate() {
+            for c in 0..width {
+                let d = t.loading(c).map_or(1.0, |z| z[i]);
+                rows[level as usize * width + c] += split.weights.weight(i) * d * d;
+            }
+        }
+        for (k, (&g, &r)) in gram.iter().zip(&rows).enumerate() {
+            assert!(
+                (g - r).abs() <= 1e-12 * r.max(1.0),
+                "term {term} entry {k}: {g} vs {r}"
+            );
+        }
+    }
+    let e = split.incidence.sort_term();
+    let gram = level_gram(&split.incidence, &split.slopes[e], &split.weights, e);
+    let inverse: Vec<f64> = gram
+        .iter()
+        .map(|&g| if g > 0.0 { 1.0 / g } else { 0.0 })
+        .collect();
+    assert_eq!(split.eliminated_inverse, inverse);
+    assert!(
+        gram.contains(&0.0),
+        "the fixture needs an erased level or a dropped slope on e"
+    );
+}
+
 /// Slopes spread over ~1e-9 of their size; a running mean's rounding would show in the Gram.
 #[test]
 fn a_large_offset_still_orthogonalizes_to_the_identity() {
