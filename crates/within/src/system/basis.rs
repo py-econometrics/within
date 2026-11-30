@@ -27,6 +27,8 @@ pub(super) struct OrthogonalSlopes {
     shift: Vec<f64>,
     /// Per level × slope, whether the data identify the caller's slope `j`.
     kept: Vec<bool>,
+    /// The slopes `kept` drops, each through the ones its level keeps.
+    combinations: DroppedSlopes,
 }
 
 impl Slopes<'_> {
@@ -54,10 +56,12 @@ impl Slopes<'_> {
                 factor: Vec::new(),
                 shift: Vec::new(),
                 kept: Vec::new(),
+                combinations: DroppedSlopes::default(),
             };
         }
         let moments = LevelMoments::build(term, &views(&columns), weights);
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let combinations = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
         first.apply(term.levels(), &mut columns);
 
@@ -73,6 +77,7 @@ impl Slopes<'_> {
             factor,
             shift,
             kept,
+            combinations,
         }
     }
 }
@@ -95,6 +100,58 @@ impl OrthogonalSlopes {
         self.kept[level * v..][..v].iter().filter(|&&k| k).count()
     }
 
+    /// Level `level`'s solve slopes in the caller's: `u = factor·z − shift`, `factor` row-major
+    /// `V×V` with its rows past the rank zero.
+    fn level(&self, level: usize) -> (&[f64], &[f64]) {
+        let v = self.columns.len();
+        (
+            &self.factor[level * v * v..][..v * v],
+            &self.shift[level * v..][..v],
+        )
+    }
+
+    /// Level `level`'s caller slopes in its solve slopes about `origin`: row `j` of `map`
+    /// (row-major `V × (1 + V)`) holds `a_j`, then `γ_j`, so `z_j − origin_j = a_j + Σ_k γ_jk·u_k`
+    /// on the level's rows. A kept slope inverts `u = factor·z − shift`; a dropped one reads
+    /// through the kept slopes it combines.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the rigid coarse space (#625) reads it")
+    )]
+    pub(super) fn caller_slopes(&self, level: usize, origin: &[f64], map: &mut [f64]) {
+        let v = self.columns.len();
+        let width = 1 + v;
+        let (factor, shift) = self.level(level);
+        let kept: Vec<usize> = (0..v).filter(|&j| self.kept[level * v + j]).collect();
+        let r = kept.len();
+        // The first `r` rows of `factor·z = u + shift`, over the kept columns, solved for `z_K`.
+        let mut m: Vec<f64> = (0..r)
+            .flat_map(|k| kept.iter().map(move |&j| factor[k * v + j]))
+            .collect();
+        let mut z = vec![0.0; r * width];
+        for (k, row) in z.chunks_exact_mut(width).enumerate() {
+            row[0] = shift[k];
+            row[1 + k] = 1.0;
+        }
+        solve_in_place(&mut m, r, &mut z, width);
+        map.fill(0.0);
+        for (&j, row) in kept.iter().zip(z.chunks_exact(width)) {
+            map[j * width..][..width].copy_from_slice(row);
+        }
+        for (j, combination) in self.combinations.at(level, v) {
+            let row = &mut map[j * width..][..width];
+            row[0] = combination[0];
+            for (&i, z_i) in kept.iter().zip(z.chunks_exact(width)) {
+                for (x, zi) in row.iter_mut().zip(z_i) {
+                    *x += combination[1 + i] * zi;
+                }
+            }
+        }
+        for (row, c) in map.chunks_exact_mut(width).zip(origin) {
+            row[0] -= c;
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
@@ -104,12 +161,8 @@ impl OrthogonalSlopes {
             return;
         }
         let mut b = vec![0.0; v];
-        for (l, (w, shift)) in self
-            .factor
-            .chunks_exact(v * v)
-            .zip(self.shift.chunks_exact(v))
-            .enumerate()
-        {
+        for l in 0..layout.n_levels() {
+            let (w, shift) = self.level(l);
             b.fill(0.0);
             let mut offset = 0.0;
             for ((k, w_row), s) in w.chunks_exact(v).enumerate().zip(shift) {
@@ -125,6 +178,103 @@ impl OrthogonalSlopes {
             if let Some(intercept) = layout.intercept_column() {
                 block[layout.block_column(intercept)][l] -= offset;
             }
+        }
+    }
+}
+
+/// Each slope a level drops as `α + Σᵢ βᵢ·zᵢ` over the slopes it keeps, which holds on the
+/// level's rows to the rank tolerance: the dropped slope's regression on the kept ones.
+#[derive(Default)]
+struct DroppedSlopes {
+    /// `(level, slope)`, ascending.
+    at: Vec<(u32, u32)>,
+    /// Per entry of `at`, `α` and then `β` (`V` values, zero off the kept slopes).
+    combinations: Vec<f64>,
+}
+
+impl DroppedSlopes {
+    /// From the first sweep `u = W·(z − c)`: `β = WᵀW·G·e_j`, as `WᵀW` inverts `G` on the kept
+    /// slopes and is zero off them, and `α = c_j − β·c`.
+    fn build(moments: &LevelMoments, sweep: &Sweeps, kept: &[bool]) -> Self {
+        let v = sweep.v;
+        let found: Vec<(u32, u32, Vec<f64>)> = kept
+            .par_chunks_exact(v)
+            .enumerate()
+            .with_min_len(LEVEL_GROUP)
+            .filter(|(_, kept)| kept.contains(&false))
+            .flat_map_iter(|(level, kept)| {
+                let mut gram = vec![0.0; v * v];
+                moments.fill_gram(level, &mut gram);
+                let (w, center) = sweep.level(level);
+                let dropped = (0..v).filter(|&j| !kept[j]);
+                let combinations: Vec<_> = dropped
+                    .map(|j| {
+                        let mut combination = vec![0.0; 1 + v];
+                        for w_row in w.chunks_exact(v) {
+                            // `z_j`'s coordinate along this orthonormal slope.
+                            let y = dot(w_row, &gram[j * v..][..v]);
+                            for (b, wi) in combination[1..].iter_mut().zip(w_row) {
+                                *b += wi * y;
+                            }
+                        }
+                        let beta_c: f64 = (combination[1..].iter().zip(center))
+                            .map(|(b, c)| b * c.value())
+                            .sum();
+                        combination[0] = center[j].value() - beta_c;
+                        (level as u32, j as u32, combination)
+                    })
+                    .collect();
+                combinations
+            })
+            .collect();
+        let mut dropped = Self::default();
+        for (level, j, combination) in found {
+            dropped.at.push((level, j));
+            dropped.combinations.extend(combination);
+        }
+        dropped
+    }
+
+    /// Level `level`'s dropped slopes, each with its `α` and `β`.
+    fn at(&self, level: usize, v: usize) -> impl Iterator<Item = (usize, &[f64])> {
+        let start = self.at.partition_point(|&(l, _)| (l as usize) < level);
+        let entries = self.at[start..].iter().enumerate();
+        entries
+            .take_while(move |(_, &(l, _))| l as usize == level)
+            .map(move |(i, &(_, j))| {
+                let combination = &self.combinations[(start + i) * (1 + v)..][..1 + v];
+                (j as usize, combination)
+            })
+    }
+}
+
+/// `x ← m⁻¹·x` for an invertible row-major `r × r` `m` and row-major `r × w` `x`, by Gaussian
+/// elimination with partial pivoting, which overwrites `m`.
+fn solve_in_place(m: &mut [f64], r: usize, x: &mut [f64], w: usize) {
+    for c in 0..r {
+        let pivot = (c..r)
+            .max_by(|&a, &b| m[a * r + c].abs().total_cmp(&m[b * r + c].abs()))
+            .expect("c < r");
+        for k in 0..r {
+            m.swap(c * r + k, pivot * r + k);
+        }
+        for k in 0..w {
+            x.swap(c * w + k, pivot * w + k);
+        }
+        for i in c + 1..r {
+            let f = m[i * r + c] / m[c * r + c];
+            for k in c..r {
+                m[i * r + k] -= f * m[c * r + k];
+            }
+            for k in 0..w {
+                x[i * w + k] -= f * x[c * w + k];
+            }
+        }
+    }
+    for c in (0..r).rev() {
+        for k in 0..w {
+            let s: f64 = (c + 1..r).map(|j| m[c * r + j] * x[j * w + k]).sum();
+            x[c * w + k] = (x[c * w + k] - s) / m[c * r + c];
         }
     }
 }
