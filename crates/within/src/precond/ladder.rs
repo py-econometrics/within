@@ -8,9 +8,9 @@ use schwarz_precond::{
     mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, SolveError,
 };
 
-use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
+use crate::config::{LsmrOptions, PreconditionerConfig, RungConfig, Staleness};
 use crate::precond::Preconditioner;
-use crate::system::{Gramian, SystemMatrix};
+use crate::system::{Gramian, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning};
 
 /// A rung's settled build: its map, or `None` where it has nothing to act on.
@@ -27,6 +27,24 @@ pub(crate) struct Ladder {
     /// One cell per rung; a rung the system does not offer settles without a map at construction,
     /// a design's own build failure settles too, a failed isolation pool retries.
     built: Vec<OnceCell<Built>>,
+}
+
+/// What a rung's build reads of the system, handed to it by the ladder: `S` through its
+/// [`Gramian`].
+#[derive(Clone, Copy)]
+pub(crate) struct RungInput<'p> {
+    design: &'p ReducedDesign<'p>,
+}
+
+impl<'p> RungInput<'p> {
+    pub(crate) fn new(design: &'p ReducedDesign<'p>) -> Self {
+        Self { design }
+    }
+
+    /// `S` as the one-level rungs read it.
+    pub(crate) fn gramian(self) -> Gramian<'p> {
+        Gramian::new(self.design)
+    }
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
@@ -63,7 +81,7 @@ impl Current<'_> {
 impl Ladder {
     /// Build the first rung now; the rest wait for a stall.
     pub(crate) fn new(
-        gramian: Gramian<'_>,
+        input: RungInput<'_>,
         config: PreconditionerConfig,
     ) -> Result<Self, BuildError> {
         // Fail before the first build, so a deferred rung never meets an invalid config.
@@ -73,18 +91,18 @@ impl Ladder {
             .config
             .rungs()
             .next()
-            .filter(|(r, _)| r.offers(gramian))
+            .filter(|(r, _)| r.offers(input))
         {
-            let first = ladder.build(gramian, 0, rung)?;
+            let first = ladder.build(input, 0, rung)?;
             let _ = ladder.built[0].set(Ok(first));
         }
-        ladder.decline_unoffered(gramian);
+        ladder.decline_unoffered(input);
         Ok(ladder)
     }
 
     /// Resume the ladder of a map built elsewhere at the rung it was built on.
-    pub(crate) fn resume(gramian: Gramian<'_>, map: Preconditioner) -> Result<Self, BuildError> {
-        let n = gramian.n();
+    pub(crate) fn resume(input: RungInput<'_>, map: Preconditioner) -> Result<Self, BuildError> {
+        let n = input.gramian().n();
         if map.nrows() != n || map.ncols() != n {
             return Err(BuildError::PreconditionerDimensionMismatch {
                 expected: n,
@@ -100,7 +118,7 @@ impl Ladder {
             map: Some(map),
             warnings: Vec::new(),
         }));
-        ladder.decline_unoffered(gramian);
+        ladder.decline_unoffered(input);
         Ok(ladder)
     }
 
@@ -111,9 +129,9 @@ impl Ladder {
 
     /// Settle each rung the system does not offer, without a map; run after the base rung, so each
     /// carries the warnings below it.
-    fn decline_unoffered(&self, gramian: Gramian<'_>) {
+    fn decline_unoffered(&self, input: RungInput<'_>) {
         for (cell, (rung, _)) in self.built.iter().zip(self.config.rungs()) {
-            if !rung.offers(gramian) {
+            if !rung.offers(input) {
                 let _ = cell.set(Ok(RungBuild {
                     map: None,
                     warnings: self.warnings().to_vec(),
@@ -122,9 +140,9 @@ impl Ladder {
         }
     }
 
-    fn build(&self, gramian: Gramian<'_>, at: usize, rung: Rung<'_>) -> Built {
+    fn build(&self, input: RungInput<'_>, at: usize, rung: RungConfig<'_>) -> Built {
         let started = Instant::now();
-        let (map, own) = rung.build(gramian)?;
+        let (map, own) = rung.build(input)?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
         warnings.extend(own);
@@ -152,7 +170,7 @@ impl Ladder {
     }
 
     /// The first rung above `at` that has not settled without a map.
-    fn next(&self, at: Option<usize>) -> Option<(usize, Rung<'_>)> {
+    fn next(&self, at: Option<usize>) -> Option<(usize, RungConfig<'_>)> {
         self.config
             .rungs()
             .map(|(rung, _)| rung)
@@ -189,7 +207,7 @@ impl Ladder {
     /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
     pub(crate) fn above<'l>(
         &'l self,
-        gramian: Gramian<'_>,
+        input: RungInput<'_>,
         stalled: &Current<'l>,
     ) -> Result<(Current<'l>, Duration), BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
@@ -199,7 +217,7 @@ impl Ladder {
         let built = self.built[next].get_or_try_init(|| {
             let started = Instant::now();
             // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(gramian, next, rung))
+            let built = inflight::parallel::isolated(|| self.build(input, next, rung))
                 .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
             spent = started.elapsed();
             Ok::<_, BuildError>(built)
