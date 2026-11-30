@@ -11,7 +11,8 @@ use crate::PAR_THRESHOLD;
 
 /// Rows of whole segments per task, at least; rows per piece of a long level, about.
 const TASK_ROWS: usize = 16_384;
-/// Rows past which a level is long: a fitted pass runs it in pieces, not as one task.
+/// Rows past which a level is long: a fitted pass, or the fill of its levels, runs it in pieces,
+/// not as one task.
 const LONG_ROWS: usize = 4 * TASK_ROWS;
 /// Rows per leaf of one level's fold; above `PAR_THRESHOLD`, so a sequential fold never joins.
 pub(crate) const LEVEL_LEAF: usize = PAR_THRESHOLD.next_power_of_two();
@@ -20,14 +21,15 @@ const LEAF_ROWS: usize = 65_536;
 
 /// Level `l` owns the positions `offsets[l]..offsets[l + 1]`: rows, for rows sorted by level, or
 /// positions of a [`RowIndex`]. Its passes cut the segments into tasks of whole segments, a fitted
-/// pass's long levels into pieces, and a sum's tasks into leaves, by the offsets and the sum's
+/// pass's and the levels' fill's long levels into pieces, and a sum's tasks into leaves, by the offsets and the sum's
 /// length alone: every pass is independent of the thread count.
 #[derive(Clone, Debug)]
 pub(crate) struct LevelSegments {
     offsets: Vec<usize>,
     /// The tasks: whole levels, a long level alone.
     tasks: Cuts,
-    /// A fitted pass's runs: the tasks, with each long level's cut into pieces.
+    /// A fitted pass's and the levels' fill's runs: the tasks, with each long level's cut into
+    /// pieces.
     runs: Cuts,
 }
 
@@ -142,7 +144,7 @@ impl LevelSegments {
             let (mut level, mut at) = (self.runs.levels[run], self.runs.rows[run]);
             while !values.is_empty() {
                 // The segment's end, or the run's in a long level's piece.
-                let end = self.offsets[level + 1].clamp(at, at + values.len());
+                let end = self.offsets[level + 1].min(at + values.len());
                 let (segment, tail) = mem::take(&mut values).split_at_mut(end - at);
                 segment.fill(level as u32);
                 (values, at, level) = (tail, end, level + 1);
