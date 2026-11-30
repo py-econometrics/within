@@ -130,7 +130,7 @@ impl<'a> Incidence<'a> {
         let (segments, perm) = match LevelSegments::of(&levels[sort_term], n_levels(sort_term)) {
             Some(segments) => (Arc::new(segments), None),
             None => {
-                // The other terms' levels ride through the grouping into the new row order.
+                // The other terms' levels come out of the grouping in the new row order.
                 let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
                 let columns: Vec<&[u32]> = others.iter().map(|&t| &*levels[t]).collect();
                 let (offsets, perm, carried) =
