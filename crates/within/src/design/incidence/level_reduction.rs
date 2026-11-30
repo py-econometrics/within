@@ -28,7 +28,7 @@ impl LevelReduction {
         if levels.len() >= FOLD_ROWS_PER_LEVEL * n_levels {
             return Self::ByRow;
         }
-        let (offsets, rows) = RowIndex::argsort(levels, n_levels);
+        let (offsets, rows, _) = RowIndex::argsort(levels, n_levels, &[]);
         Self::Segments(Arc::new(LevelSegments::new(offsets)), Some(rows))
     }
 

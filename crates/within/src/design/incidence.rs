@@ -134,7 +134,7 @@ impl<'a> Incidence<'a> {
                 let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
                 let columns: Vec<&[u32]> = others.iter().map(|&t| &*levels[t]).collect();
                 let (offsets, perm, grouped) =
-                    RowIndex::argsort_carrying(&levels[sort_term], n_levels(sort_term), &columns);
+                    RowIndex::argsort(&levels[sort_term], n_levels(sort_term), &columns);
                 let segments = LevelSegments::new(offsets);
                 for (t, column) in others.into_iter().zip(grouped) {
                     levels[t] = Cow::Owned(column);

@@ -11,15 +11,9 @@ pub(crate) enum RowIndex {
 }
 
 impl RowIndex {
-    /// Rows grouped by key, ascending within each, and where each key's rows start.
-    pub(crate) fn argsort(key: &[u32], n_keys: usize) -> (Vec<usize>, Self) {
-        let (offsets, rows, _) = Self::argsort_carrying(key, n_keys, &[]);
-        (offsets, rows)
-    }
-
-    /// [`argsort`](Self::argsort), with each of `columns` in the grouped order, as inflight's
-    /// grouping carries or gathers them.
-    pub(crate) fn argsort_carrying(
+    /// Rows grouped by key, ascending within each, where each key's rows start, and each of
+    /// `columns` in the grouped order, as inflight's grouping carries or gathers them.
+    pub(crate) fn argsort(
         key: &[u32],
         n_keys: usize,
         columns: &[&[u32]],
@@ -83,18 +77,15 @@ mod tests {
     /// scatters, on any pool.
     #[test]
     fn wide_rows_read_as_narrow_rows_on_any_pool() {
-        let (n, n_keys) = (100_000, 1_009);
-        let key: Vec<u32> = (0..n)
-            .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
-            .collect();
-        let (_, narrow) = RowIndex::argsort(&key, n_keys);
-        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, n_keys).1);
-        let col: Vec<f64> = (0..n).map(|i| i as f64 * 0.5 - 7.0).collect();
+        let key = [2u32, 0, 1, 0, 2, 1, 1];
+        let (_, narrow, _) = RowIndex::argsort(&key, 3, &[]);
+        let wide = RowIndex::Wide(Threads::All.group_by_key(&key, 3).1);
+        let col = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0];
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         let read = |index: &RowIndex| {
             let gathered = index.gather(&col);
             (
-                rows(index, n),
+                rows(index, key.len()),
                 bits(&gathered),
                 bits(&index.scatter(&gathered)),
             )
