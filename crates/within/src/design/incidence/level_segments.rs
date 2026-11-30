@@ -132,6 +132,22 @@ impl LevelSegments {
         self.offsets.len() - 1
     }
 
+    /// The level of each position, `l` across level `l`'s segment: the levels of rows sorted by
+    /// level, read off the offsets instead of gathered.
+    pub(super) fn levels(&self) -> Vec<u32> {
+        let mut out = vec![0; self.n_rows()];
+        let segments = Pieces::new(Pieces::new(&mut out[..], &self.offsets), &self.tasks.levels);
+        self.for_each_task(segments, |levels, segments| {
+            let mut rows = segments.into_inner();
+            for level in levels {
+                let (segment, tail) = mem::take(&mut rows).split_at_mut(self.rows(level).len());
+                segment.fill(level as u32);
+                rows = tail;
+            }
+        });
+        out
+    }
+
     /// Level `level`'s segment.
     pub(crate) fn rows(&self, level: usize) -> Range<usize> {
         self.offsets[level]..self.offsets[level + 1]
@@ -434,6 +450,19 @@ mod tests {
         let segments = LevelSegments::of(&[0, 0, 1, 3, 3], 4).unwrap();
         assert_eq!(segments.offsets, [0, 2, 3, 3, 5]);
         assert!(LevelSegments::of(&[1, 1, 0], 2).is_none());
+    }
+
+    /// The levels read off the offsets are the sorted levels, a long level's task and empty levels
+    /// included.
+    #[test]
+    fn levels_from_the_offsets_are_the_sorted_levels() {
+        let sorted: Vec<u32> = [(0, 3), (2, 70_000), (3, 1), (5, 20_000)]
+            .iter()
+            .flat_map(|&(level, rows)| std::iter::repeat_n(level, rows))
+            .collect();
+        let segments = LevelSegments::of(&sorted, 7).unwrap();
+        assert!(segments.n_tasks() > 1);
+        assert_eq!(segments.levels(), sorted);
     }
 
     /// A long level is a task alone, and a fitted pass's runs cut it into pieces.
