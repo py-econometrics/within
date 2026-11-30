@@ -4,7 +4,7 @@ Each proposition here is stated in a chapter and proved once, here. Each names t
 on it: when that code changes, recheck the proof. Results from the literature are cited where they
 are used, not proved again. Symbols follow the [glossary](../GLOSSARY.md).
 
-*Draft: A.1 and A.3–A.8 are written; A.2 and A.9–A.11 follow with their chapters.*
+*Draft: A.1 and A.3–A.10 are written; A.2 and A.11 follow with the slopes chapter.*
 
 ---
 
@@ -228,3 +228,64 @@ Spielman, 2023). The slopes chapter extends part 1 to blocks that are only scale
 
 **Relied on by.** approx-chol 0.8.2, `src/factor/schur.rs` and `src/factor/block_elimination.rs`
 (the eliminated side's stars), `src/factor/cholesky/approximate.rs` (the elimination of what is left).
+
+---
+
+## A.9 The kernel rule
+
+**Setting.** $A$ an $n \times m$ matrix (here $A_r$), $N$ a symmetric PSD $m \times m$ matrix (here
+the applied preconditioner $M^{-1}$), $\mathcal R = \operatorname{range} N$. Modified LSMR builds its
+basis vectors as $N$ applied to a vector (Arridge, Betcke and Harhanen 2014, algorithm 2), so from
+a cold start its iterates lie in $\mathcal R$.
+
+**Proposition.**
+1. At a minimizer $x^\ast$ of $\lVert b - Ax \rVert$ over $x \in \mathcal R$, the gradient in $N$'s
+   metric vanishes: $N A^\top (b - A x^\ast) = 0$.
+2. Every such minimizer solves the normal equations $A^\top(b - Ax^\ast) = 0$, for every $b$, if and
+   only if $\ker N \cap \operatorname{range} A^\top = \{0\}$.
+
+**Proof.**
+1. Optimality over the subspace $\mathcal R$ means $A^\top(b - Ax^\ast) \perp \mathcal R$. As $N$ is
+   symmetric, $\mathcal R^\perp = \ker N$.
+2. The fits reachable from $\mathcal R$ are $A\mathcal R$; from all $x$, $\operatorname{range} A$.
+   If $A\mathcal R = \operatorname{range} A$, the restricted minimum equals the unrestricted one,
+   so $x^\ast$ is a least-squares solution. If $A\mathcal R \subsetneq \operatorname{range} A$,
+   take $b \in \operatorname{range} A \setminus A\mathcal R$: the unrestricted minimum is 0, the
+   restricted one is not (a subspace is closed), and a least-squares solution would have residual
+   0, so $x^\ast$ is none. Finally, $A\mathcal R = \operatorname{range} A$ iff
+   $\mathcal R + \ker A = \mathbb R^m$ iff its orthogonal complement
+   $\ker N \cap \operatorname{range} A^\top$ is $\{0\}$. ∎
+
+**Consequence.** Part 1 holds whether or not the condition of part 2 does: a stopping test in
+$N$'s metric cannot tell the two cases apart; a measured $A^\top r$ can. Directions of $\ker N$
+inside $\ker A$ are harmless, since they are orthogonal to $\operatorname{range} A^\top$. In
+chapter 2's example with exact local solves, $\ker M^{-1} = \operatorname{span}(1,1,-1,-1)$, which
+lies in $\ker S = \ker A_r$.
+
+**Relied on by.** The audits of `crates/schwarz-precond/src/lsmr.rs`, which measure the
+unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag.rs`.
+
+---
+
+## A.10 The certified stop bounds the backward error
+
+**Setting.** $r = b - Ax$, $\tau \ge 0$, and $L$ with $0 < L \le \lVert A \rVert_2$.
+
+**Proposition.**
+1. If $\lVert r \rVert \le \tau \lVert b \rVert$, then $x$ solves $\min_x \lVert (b - \delta b) - Ax \rVert$
+   exactly, with $\lVert \delta b \rVert \le \tau \lVert b \rVert$.
+2. If $\lVert A^\top r \rVert / (L \lVert r \rVert) \le \tau$, then $x$ solves
+   $\min_x \lVert b - (A + E)x \rVert$ exactly, with $\lVert E \rVert_2 \le \tau \lVert A \rVert_2$.
+
+**Proof.**
+1. Take $\delta b = r$: then $(b - \delta b) - Ax = 0$.
+2. Take $E = -\,r\,r^\top A / \lVert r \rVert^2$, so $A + E = (I - rr^\top/\lVert r \rVert^2)A$, the
+   projection $P$ onto $r^\perp$ applied to $A$. The new residual is
+   $\tilde r = b - PAx = r + r\,(r^\top A x)/\lVert r \rVert^2$, a multiple of $r$, so
+   $(A + E)^\top \tilde r = A^\top P \tilde r = 0$: $x$ satisfies the normal equations of
+   $A + E$. And $\lVert E \rVert_2 = \lVert A^\top r \rVert / \lVert r \rVert$ (a rank-one matrix),
+   so $\lVert E \rVert_2 / \lVert A \rVert_2 = \lVert A^\top r \rVert / (\lVert A \rVert_2 \lVert r \rVert)
+   \le \lVert A^\top r \rVert / (L \lVert r \rVert) \le \tau$. ∎
+
+**Relied on by.** `ConvergenceCriteria::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
+with $L$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
