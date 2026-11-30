@@ -201,6 +201,15 @@ approx-chol computes each local solve; these are the terms its configuration nam
 
 ## Coarse space
 
+- **Anchor term:** the kept term with $e$'s columns (intercept and slope count) and the most
+  levels, the first of equals; its gauges span the coarse space.
+- **Spell:** the rows one of $e$'s levels shares with one anchor level. It **glues** the two levels
+  when its Gram holds each level's directions: on the support of each level's diagonal block, the
+  pencil's condition is at most 20.
+- **Rigid component:** levels of $e$ and of the anchor term joined by glued spells. A level of $e$
+  **touches** the components its weighted rows reach.
+- **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a component's anchor levels in solve
+  coordinates, scaled to unit norm over the component.
 - **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
   diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
   generalized inverse, $X S_0 X = X$.

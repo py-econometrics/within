@@ -16,7 +16,7 @@ use level_moments::{LevelMean, LevelMoments};
 const ROW_CHUNK: usize = 1 << 14;
 
 /// Levels per parallel task of a per-level pass.
-const LEVEL_GROUP: usize = 1024;
+pub(super) const LEVEL_GROUP: usize = 1024;
 
 /// `X_t = X̃_t·R_t⁻¹`: the term's slopes `W`-orthogonal within each level, with `R_t`.
 pub(super) struct OrthogonalSlopes {
@@ -113,10 +113,6 @@ impl OrthogonalSlopes {
     /// on the level's rows that carry weight, the Gram's rows; a row `W` erases is outside it. A
     /// kept slope inverts `u = factor·z − shift`; a dropped one reads through the kept slopes it
     /// combines. Once per level: it solves a `rank × rank` system on fresh buffers.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the rigid coarse space (#625) reads it")
-    )]
     pub(super) fn caller_slopes(&self, level: usize, origin: &[f64], map: &mut [f64]) {
         let v = self.columns.len();
         let width = 1 + v;

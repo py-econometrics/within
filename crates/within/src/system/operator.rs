@@ -26,21 +26,31 @@ impl<'p> SystemMatrix<'p> {
 
 /// The kept columns `e`'s span absorbs, where `diag(S)` is 0: `A_r`'s column there is rounding, so
 /// `x_j` stays 0 and LSMR stays off it.
-pub(super) struct Absorbed(Vec<usize>);
+pub(super) struct Absorbed {
+    /// The absorbed columns, ascending: the adjoint walks them.
+    columns: Vec<usize>,
+    /// Per column, whether it is absorbed: a read per entry.
+    flags: Vec<bool>,
+}
 
 impl Absorbed {
     /// The columns where `diag_s` is 0.
     pub(super) fn of(diag_s: &[f64]) -> Self {
-        Self(
-            (diag_s.iter().enumerate())
-                .filter_map(|(j, &d)| (d == 0.0).then_some(j))
-                .collect(),
-        )
+        let flags: Vec<bool> = diag_s.iter().map(|&d| d == 0.0).collect();
+        let columns = (flags.iter().enumerate())
+            .filter_map(|(j, &absorbed)| absorbed.then_some(j))
+            .collect();
+        Self { columns, flags }
+    }
+
+    /// Whether the elimination absorbs column `j`.
+    pub(super) fn contains(&self, j: usize) -> bool {
+        self.flags[j]
     }
 
     /// `x_j = 0` on each absorbed column.
     fn mask(&self, x: &mut [f64]) {
-        for &j in &self.0 {
+        for &j in &self.columns {
             x[j] = 0.0;
         }
     }
