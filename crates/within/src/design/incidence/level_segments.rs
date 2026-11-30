@@ -133,16 +133,19 @@ impl LevelSegments {
     }
 
     /// The level of each position, `l` across level `l`'s segment: the levels of rows sorted by
-    /// level, read off the offsets instead of gathered.
+    /// level, read off the offsets instead of gathered. A run at a time, so a long level fills in
+    /// pieces.
     pub(super) fn levels(&self) -> Vec<u32> {
         let mut out = vec![0; self.n_rows()];
-        let segments = Pieces::new(Pieces::new(&mut out[..], &self.offsets), &self.tasks.levels);
-        self.for_each_task(segments, |levels, segments| {
-            let mut rows = segments.into_inner();
-            for level in levels {
-                let (segment, tail) = mem::take(&mut rows).split_at_mut(self.rows(level).len());
+        let runs = Pieces::new(&mut out[..], &self.runs.rows);
+        Threads::All.for_each_item(runs, |run, mut values| {
+            let (mut level, mut at) = (self.runs.levels[run], self.runs.rows[run]);
+            while !values.is_empty() {
+                // The segment's end, or the run's in a long level's piece.
+                let end = self.offsets[level + 1].clamp(at, at + values.len());
+                let (segment, tail) = mem::take(&mut values).split_at_mut(end - at);
                 segment.fill(level as u32);
-                rows = tail;
+                (values, at, level) = (tail, end, level + 1);
             }
         });
         out
@@ -443,7 +446,9 @@ impl LevelSegments {
 
 #[cfg(test)]
 mod tests {
-    use super::LevelSegments;
+    use inflight::parallel::testing::assert_pool_independent;
+
+    use super::{LevelSegments, LONG_ROWS, TASK_ROWS};
 
     #[test]
     fn sorted_levels_count_their_segments_and_a_descent_has_none() {
@@ -452,16 +457,17 @@ mod tests {
         assert!(LevelSegments::of(&[1, 1, 0], 2).is_none());
     }
 
-    /// The levels read off the offsets are the sorted levels, a long level's task and empty levels
-    /// included.
+    /// The levels read off the offsets are the sorted levels on any pool: a long level filled in
+    /// pieces, short and empty levels around it.
     #[test]
-    fn levels_from_the_offsets_are_the_sorted_levels() {
-        let sorted: Vec<u32> = [(0, 3), (2, 70_000), (3, 1), (5, 20_000)]
-            .iter()
+    fn levels_from_the_offsets_are_the_sorted_levels_on_any_pool() {
+        let sizes = [(0, 3), (2, LONG_ROWS + 1), (3, 1), (5, TASK_ROWS + 1)];
+        let sorted: Vec<u32> = (sizes.iter())
             .flat_map(|&(level, rows)| std::iter::repeat_n(level, rows))
             .collect();
         let segments = LevelSegments::of(&sorted, 7).unwrap();
-        assert!(segments.n_tasks() > 1);
+        assert!(segments.long(2) && segments.n_runs() > segments.n_tasks());
+        assert_pool_independent(|| segments.levels());
         assert_eq!(segments.levels(), sorted);
     }
 
