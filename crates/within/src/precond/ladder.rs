@@ -9,8 +9,8 @@ use schwarz_precond::{
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, RungConfig, Staleness};
-use crate::precond::Preconditioner;
-use crate::system::{Gramian, ReducedDesign, SystemMatrix};
+use crate::precond::{Preconditioner, Rung};
+use crate::system::{CoarseDecline, CoarseSpace, Gramian, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning};
 
 /// A rung's settled build: its map, or `None` where it has nothing to act on.
@@ -30,7 +30,7 @@ pub(crate) struct Ladder {
 }
 
 /// What a rung's build reads of the system, handed to it by the ladder: `S` through its
-/// [`Gramian`].
+/// [`Gramian`], and `A_r`'s rows through the coarse space.
 #[derive(Clone, Copy)]
 pub(crate) struct RungInput<'p> {
     design: &'p ReducedDesign<'p>,
@@ -44,6 +44,10 @@ impl<'p> RungInput<'p> {
     /// `S` as the one-level rungs read it.
     pub(crate) fn gramian(self) -> Gramian<'p> {
         Gramian::new(self.design)
+    }
+    /// The rigid coarse space the `Coarse` rung glues from `A_r`'s rows, or why there is none.
+    pub(crate) fn coarse_space(self) -> Result<CoarseSpace, CoarseDecline> {
+        CoarseSpace::rigid(self.design)
     }
 }
 
@@ -233,6 +237,11 @@ impl Ladder {
     /// The map a solve starts on: the highest rung built so far.
     pub(crate) fn preconditioner(&self) -> Option<&Preconditioner> {
         self.top().map(|(_, map)| map)
+    }
+
+    /// What that map is.
+    pub(crate) fn rung(&self) -> Option<Rung> {
+        self.preconditioner().map(|p| p.map.rung())
     }
 
     /// Whether this solver has built a rung above the one it started on.

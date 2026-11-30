@@ -11,7 +11,7 @@ use schwarz_precond::{LsmrResult, LsmrStopReason};
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
-use crate::precond::Preconditioner;
+use crate::precond::{Preconditioner, Rung};
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
@@ -351,6 +351,12 @@ impl<'a> Solver<'a> {
     /// Whether an [`Adaptive`](crate::PreconditionerConfig::Adaptive) solve has built Schwarz.
     pub fn has_escalated(&self) -> bool {
         self.ladder.has_escalated()
+    }
+
+    /// The map a solve starts on, the highest built so far: `None` under
+    /// [`Off`](crate::PreconditionerConfig::Off); `Schwarz` where `Coarse` declined its space.
+    pub fn rung(&self) -> Option<Rung> {
+        self.ladder.rung()
     }
 
     /// Per-level directions the data cannot identify, shared across all RHS:

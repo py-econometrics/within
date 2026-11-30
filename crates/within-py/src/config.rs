@@ -223,6 +223,10 @@ pub enum PyPreconditionerConfig {
         local_solver: PyLocalSolverConfig,
         stall: PyStaleness,
     },
+    #[pyo3(constructor = (local_solver=PyLocalSolverConfig::default()))]
+    Coarse {
+        local_solver: PyLocalSolverConfig,
+    },
 }
 
 impl PyPreconditionerConfig {
@@ -242,6 +246,9 @@ impl PyPreconditionerConfig {
                     local_solver: local_solver.to_native(),
                 },
             },
+            Self::Coarse { local_solver } => PreconditionerConfig::Coarse {
+                local_solver: local_solver.to_native(),
+            },
         }
     }
 
@@ -255,6 +262,9 @@ impl PyPreconditionerConfig {
             PreconditionerConfig::Adaptive { stall, schwarz } => Self::Adaptive {
                 local_solver: PyLocalSolverConfig::from_native(&schwarz.local_solver),
                 stall: PyStaleness { inner: *stall },
+            },
+            PreconditionerConfig::Coarse { local_solver } => Self::Coarse {
+                local_solver: PyLocalSolverConfig::from_native(local_solver),
             },
             _ => {
                 return Err(pyo3::exceptions::PyRuntimeError::new_err(
@@ -548,8 +558,8 @@ fn extract_preconditioner_config(
 
     Err(PyErr::new::<pyo3::exceptions::PyTypeError, _>(
         "preconditioner must be PreconditionerConfig.Off(), PreconditionerConfig.Diagonal(), \
-         PreconditionerConfig.Additive(...), PreconditionerConfig.Adaptive(...), a pre-built \
-         Preconditioner, or None",
+         PreconditionerConfig.Additive(...), PreconditionerConfig.Adaptive(...), \
+         PreconditionerConfig.Coarse(...), a pre-built Preconditioner, or None",
     ))
 }
 

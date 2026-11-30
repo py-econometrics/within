@@ -192,6 +192,14 @@ pub enum PreconditionerConfig {
         /// The Schwarz the solve moves to.
         schwarz: Schwarz,
     },
+    /// Schwarz with the rigid coarse correction, from construction on: exact on the space of
+    /// rigid components' gauges. Where the system has none, one-level Schwarz and a
+    /// [`BuildWarning::CoarseDeclined`](crate::BuildWarning::CoarseDeclined). Its built map does
+    /// not serialize yet (#574).
+    Coarse {
+        /// Local solver configuration of the Schwarz it corrects.
+        local_solver: LocalSolverConfig,
+    },
 }
 
 /// One-level additive Schwarz over channel-pair subdomains.
@@ -222,6 +230,7 @@ impl PreconditionerConfig {
                 Some((RungConfig::Diagonal, Some(stall))),
                 Some((RungConfig::Schwarz(schwarz), None)),
             ),
+            Self::Coarse { local_solver } => (Some((RungConfig::Coarse(local_solver), None)), None),
         };
         first.into_iter().chain(second)
     }
@@ -236,14 +245,17 @@ impl PreconditionerConfig {
 pub(crate) enum RungConfig<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
+    Coarse(&'c LocalSolverConfig),
 }
 
 impl RungConfig<'_> {
     /// Separate from any build so a deferred rung can reject its config at construction.
     fn validate(&self) -> Result<(), BuildError> {
-        match self {
+        match *self {
             Self::Diagonal => Ok(()),
-            Self::Schwarz(schwarz) => schwarz.local_solver.validate(),
+            Self::Schwarz(Schwarz { local_solver }) | Self::Coarse(local_solver) => {
+                local_solver.validate()
+            }
         }
     }
 }

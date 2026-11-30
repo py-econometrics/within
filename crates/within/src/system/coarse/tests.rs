@@ -20,7 +20,7 @@ use crate::system::{ReducedDesign, SystemMatrix};
 /// wide worker with one row at each of `wide` firms; and a closed pair of firms, three workers with
 /// six rows at each, a component whose gauges `e` absorbs. The second slope is noise but `exp − 4`
 /// on firm 0's rows, so it drops on firm 0.
-struct Panel {
+pub(crate) struct Panel {
     worker: Vec<u32>,
     firm: Vec<u32>,
     year: Vec<u32>,
@@ -29,7 +29,7 @@ struct Panel {
     weights: Vec<f64>,
 }
 
-fn panel(firms: u32, per_firm: u32, wide: u32, seed: u64) -> Panel {
+pub(crate) fn panel(firms: u32, per_firm: u32, wide: u32, seed: u64) -> Panel {
     panel_with(firms, per_firm, wide, 6, seed)
 }
 
@@ -89,7 +89,7 @@ fn panel_with(firms: u32, per_firm: u32, wide: u32, spell: u32, seed: u64) -> Pa
 }
 
 impl Panel {
-    fn design(&self, slopes: usize, year: bool, weighted: bool) -> ReducedDesign<'_> {
+    pub(crate) fn design(&self, slopes: usize, year: bool, weighted: bool) -> ReducedDesign<'_> {
         let z = [&self.experience[..], &self.second[..]];
         let mut effects = vec![
             Effect::new(&self.worker, true, z[..slopes].iter().copied()).unwrap(),
