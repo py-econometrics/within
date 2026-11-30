@@ -9,7 +9,7 @@
   <line x1="50" y1="60" x2="50" y2="240" stroke="#999" stroke-width="1.5"/>
   <line x1="50" y1="240" x2="290" y2="240" stroke="#999" stroke-width="1.5"/>
   <text x="30" y="152" text-anchor="middle" font-size="10" fill="#888" transform="rotate(-90,30,152)">residual</text>
-  <text x="170" y="260" text-anchor="middle" font-size="10" fill="#888">iterations</text>
+  <text x="170" y="260" text-anchor="middle" font-size="10" fill="#888">sweeps</text>
 
   <!-- Fast convergence curve -->
   <polyline fill="none" stroke="#4a9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
@@ -34,7 +34,7 @@
   <line x1="390" y1="60" x2="390" y2="240" stroke="#999" stroke-width="1.5"/>
   <line x1="390" y1="240" x2="630" y2="240" stroke="#999" stroke-width="1.5"/>
   <text x="370" y="152" text-anchor="middle" font-size="10" fill="#888" transform="rotate(-90,370,152)">residual</text>
-  <text x="510" y="260" text-anchor="middle" font-size="10" fill="#888">iterations</text>
+  <text x="510" y="260" text-anchor="middle" font-size="10" fill="#888">sweeps</text>
 
   <!-- Slow zigzag convergence curve -->
   <polyline fill="none" stroke="#c55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
