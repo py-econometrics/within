@@ -25,11 +25,10 @@ checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
 
 [[package]]
 name = "approx-chol"
-version = "0.8.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d3d661d458c965133e57b6364ba9f378316bbce4e418496cb116a6195c4ae7c"
+version = "0.9.0"
 dependencies = [
  "dyn-stack",
+ "inflight 0.3.1",
  "num-traits",
  "rand 0.10.3",
  "rayon",
@@ -808,9 +807,17 @@ dependencies = [
 
 [[package]]
 name = "inflight"
-version = "0.4.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7777a85cdee3e6c4314185bb8ee9614252fa6b105f2602d7464038848f5f18de"
+checksum = "2bb6da09b25616321fdf08954780e03f13d7a5f4a1b2fe83245616e89646f25b"
+dependencies = [
+ "dyn-stack",
+ "rayon",
+]
+
+[[package]]
+name = "inflight"
+version = "0.4.0"
 dependencies = [
  "dyn-stack",
  "rayon",
@@ -1260,6 +1267,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "probe-alloc"
+version = "0.0.0"
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1681,7 +1692,7 @@ version = "0.5.0"
 dependencies = [
  "dyn-stack",
  "faer",
- "inflight",
+ "inflight 0.4.0",
  "postcard",
  "rayon",
  "rstest",
@@ -2252,10 +2263,11 @@ version = "0.5.0"
 dependencies = [
  "approx-chol",
  "criterion",
- "inflight",
+ "inflight 0.4.0",
  "ndarray",
  "once_cell",
  "postcard",
+ "probe-alloc",
  "proptest",
  "rand 0.10.3",
  "rayon",

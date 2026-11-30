@@ -95,6 +95,7 @@ fn grouped<I: Copy + Default + Send + Sync>(
     let pair = |i, &k: &u32| (k, index(i));
     let starts = &mut range_starts[..n_ranges];
     place_by_key(ROW_GRAIN, key, by_range, pair, &mut pairs, starts, 0);
+    probe_mark!("grouping_pass1");
     let ranges = (
         Pieces::new(&pairs[..], &range_starts),
         Pieces::new(&mut rows[..], &range_starts),
@@ -107,6 +108,7 @@ fn grouped<I: Copy + Default + Send + Sync>(
         let row = |_, &(_, i): &(u32, I)| i;
         place_by_key(share, pairs, by_key, row, rows, offsets, range_starts[r]);
     });
+    probe_mark!("grouping_pass2");
     rows.into_boxed_slice()
 }
 
@@ -218,6 +220,58 @@ mod tests {
                 assert!(sorted[w[0]..w[1]].iter().all(|&i| key[i] as usize == k));
             }
             assert_eq!(offsets[n_keys], n);
+        }
+    }
+    /// Key-band micro for the factory prototype (aai-institute/inflight#54): grouping 40M rows by
+    /// 2^15–2^20 keys, uniform, 90% on one range, or all in one range; the median of 5 runs of the
+    /// path the code picks, one JSON line each to `$PROBE_OUT` labelled `$PROBE_LABEL`.
+    #[cfg(feature = "probe")]
+    #[test]
+    #[ignore]
+    fn probe_54_key_band() {
+        use std::io::Write as _;
+        let n = 40_000_000usize;
+        let label = std::env::var("PROBE_LABEL").unwrap_or_else(|_| "run".into());
+        let mix = |i: usize| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20;
+        let range = 1usize << RANGE_BITS;
+        for bits in [15u32, 16, 17, 18, 20] {
+            let n_keys = 1usize << bits;
+            for spread in ["uniform", "packed90", "one_range"] {
+                let key: Vec<u32> = (0..n)
+                    .map(|i| {
+                        let h = mix(i) as usize;
+                        (match spread {
+                            "uniform" => h % n_keys,
+                            "packed90" if i % 10 != 0 => h % range,
+                            "packed90" => h % n_keys,
+                            _ => n_keys - range + h % range,
+                        }) as u32
+                    })
+                    .collect();
+                let mut secs = Vec::new();
+                let mut sum = 0u64;
+                for _ in 0..5 {
+                    let t0 = std::time::Instant::now();
+                    let (offsets, index) = RowIndex::argsort(&key, n_keys);
+                    secs.push(t0.elapsed().as_secs_f64());
+                    sum = offsets[n_keys / 2] as u64;
+                    index.for_each(0..n, |r| sum = sum.wrapping_mul(31).wrapping_add(r as u64));
+                }
+                secs.sort_by(f64::total_cmp);
+                let line = format!(
+                    "{{\"label\":\"{label}\",\"keys_log2\":{bits},\"spread\":\"{spread}\",\"secs\":[{:.5},{:.5},{:.5}],\"checksum\":\"{sum:016x}\"}}",
+                    secs[2], secs[0], secs[4]
+                );
+                eprintln!("{line}");
+                if let Ok(out) = std::env::var("PROBE_OUT") {
+                    let mut f = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(out)
+                        .unwrap();
+                    writeln!(f, "{line}").unwrap();
+                }
+            }
         }
     }
 }

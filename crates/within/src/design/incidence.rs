@@ -92,7 +92,7 @@ impl RowOrder {
         let v = v.into();
         match &self.perm {
             None => v,
-            Some(perm) => Cow::Owned(perm.gather(&v)),
+            Some(perm) => Cow::Owned(probe_timed!("permute_in", 0, perm.gather(&v))),
         }
     }
 
@@ -100,7 +100,7 @@ impl RowOrder {
     pub(crate) fn permute_out(&self, v: Vec<f64>) -> Vec<f64> {
         match &self.perm {
             None => v,
-            Some(perm) => perm.scatter(&v),
+            Some(perm) => probe_timed!("permute_out", 0, perm.scatter(&v)),
         }
     }
 }
@@ -130,10 +130,13 @@ impl<'a> Incidence<'a> {
         let (segments, perm) = match LevelSegments::of(&levels[sort_term], n_levels(sort_term)) {
             Some(segments) => (Arc::new(segments), None),
             None => {
+                probe_mark!("pre_grouping");
                 let (offsets, perm) = RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
-                for levels in levels.iter_mut() {
-                    *levels = Cow::Owned(perm.gather(levels));
+                probe_mark!("grouping");
+                for (_t, levels) in levels.iter_mut().enumerate() {
+                    *levels = probe_timed!("gather", _t, Cow::Owned(perm.gather(levels)));
                 }
+                probe_mark!("gathers");
                 (Arc::new(LevelSegments::new(offsets)), Some(perm))
             }
         };
@@ -150,6 +153,7 @@ impl<'a> Incidence<'a> {
                 levels,
             })
             .collect();
+        probe_mark!("term_reductions");
         Self {
             layout,
             order: RowOrder { perm },

@@ -23,6 +23,62 @@
 //! [`PreconditionerConfig::Adaptive`] reproduces raw coefficients per solve, not
 //! across solves; fitted values agree.
 
+/// Screening hooks for the factory prototype (aai-institute/inflight#54), behind the `probe`
+/// feature: a probe binary registers them to read phase times. Never in a default build.
+#[cfg(feature = "probe")]
+#[doc(hidden)]
+pub mod probe {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+
+    /// What a probe binary does at each mark and with each timed step.
+    pub struct Hooks {
+        /// A phase boundary.
+        pub mark: fn(&'static str),
+        /// A step's name, a size or index tag, and its seconds.
+        pub note: fn(&'static str, usize, f64),
+    }
+
+    /// Set once by the probe binary.
+    pub static HOOKS: OnceLock<Hooks> = OnceLock::new();
+
+    /// A phase boundary.
+    pub fn mark(name: &'static str) {
+        if let Some(h) = HOOKS.get() {
+            (h.mark)(name);
+        }
+    }
+
+    /// `f`, timed under `name` and `tag`.
+    pub fn timed<R>(name: &'static str, tag: usize, f: impl FnOnce() -> R) -> R {
+        let t0 = Instant::now();
+        let r = f();
+        if let Some(h) = HOOKS.get() {
+            (h.note)(name, tag, t0.elapsed().as_secs_f64());
+        }
+        r
+    }
+}
+
+/// A phase boundary for the `probe` feature; nothing without it.
+macro_rules! probe_mark {
+    ($name:literal) => {
+        #[cfg(feature = "probe")]
+        crate::probe::mark($name);
+    };
+}
+
+/// `$e`, timed for the `probe` feature; `$e` alone without it.
+macro_rules! probe_timed {
+    ($name:literal, $tag:expr, $e:expr) => {{
+        #[cfg(feature = "probe")]
+        let r = crate::probe::timed($name, $tag, || $e);
+        #[cfg(not(feature = "probe"))]
+        let r = $e;
+        r
+    }};
+}
+
 pub mod config;
 pub mod error;
 

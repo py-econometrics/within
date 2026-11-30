@@ -1,0 +1,12 @@
+[package]
+name = "probe-alloc"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Counting allocator for the factory prototype's probe (aai-institute/inflight#54)."
+
+[dependencies]
+
+# The allocator is unsafe by nature; within itself keeps the workspace's forbid.
+[lints.rust]
+unsafe_code = "allow"

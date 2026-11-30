@@ -12,7 +12,7 @@ categories.workspace = true
 
 [dependencies]
 schwarz-precond = { workspace = true, features = ["serde"] }
-approx-chol = { version = "0.8.2", features = ["serde"] }
+approx-chol = { version = "0.9.0", path = "../../../approx-chol/crates/approx-chol", features = ["serde"] }
 inflight.workspace = true
 serde = { workspace = true, features = ["rc"] }
 postcard.workspace = true
@@ -22,12 +22,21 @@ rayon.workspace = true
 thiserror.workspace = true
 rustc-hash = "2"
 
+[features]
+# Phase hooks for the factory prototype's probe (aai-institute/inflight#54).
+probe = ["approx-chol/probe"]
+
 [dev-dependencies]
+probe-alloc = { path = "../../probe-54/alloc" }
 inflight = { workspace = true, features = ["testing"] }
 criterion = { version = "0.7", features = ["html_reports"] }
 rand = "0.10"
 proptest = "1"
 rstest.workspace = true
+
+[[example]]
+name = "probe_54"
+required-features = ["probe"]
 
 [[bench]]
 name = "fixest"
