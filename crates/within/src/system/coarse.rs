@@ -1,16 +1,63 @@
-//! The rigid coarse space of `S`. So far the factor of its coarse matrix `S₀`, a sparse PSD matrix
-//! with null modes, and its gluing: `e`'s levels and an anchor term's levels joined into rigid
-//! components, each component's gauges one coarse column per channel.
+//! The rigid coarse space of `S`: `e`'s levels and an anchor term's levels glued into rigid
+//! components, each component's gauges one coarse column per channel. It holds `Z`, `SZ` and the
+//! factor of the coarse matrix `S₀ = ZᵀSZ`, what a two-level map applies.
 
 #![cfg_attr(
     not(test),
-    expect(dead_code, reason = "the rigid coarse space (6c) reads it")
+    expect(dead_code, reason = "the Coarse preconditioner (#626) builds it")
 )]
 
 mod factor;
 mod glue;
+mod lift;
 #[cfg(test)]
 mod tests;
+
+use rayon::prelude::*;
+use schwarz_precond::{MemStack, StackReq};
+
+use super::ReducedDesign;
+use factor::CoarseFactor;
+use glue::{GaugeBasis, Gauges};
+use inflight::parallel::Threads;
+
+/// Items per chunk of a placement by key, at least: the row grain the design's grouping used
+/// before it moved to inflight's, where a gather's time was flat from 2^12 to 2^18 rows a task on
+/// the 3-FE panel shuffled at 12 threads.
+const ROW_GRAIN: usize = 1 << 14;
+
+/// `out` holds `entry(i, item)` of each item, grouped by `key(item)` in input order, and
+/// `offsets[k]` is where key `k`'s entries start, after `base`, one offset a key; in chunks of at
+/// least `grain` items.
+fn place_by_key<T: Sync, O: Send>(
+    grain: usize,
+    items: &[T],
+    key: impl Fn(&T) -> usize + Sync,
+    entry: impl Fn(usize, &T) -> O + Sync,
+    out: &mut [O],
+    offsets: &mut [usize],
+    base: usize,
+) {
+    let places = Threads::All.places(items, grain, offsets.len(), |_, items, counts| {
+        items.iter().for_each(|item| counts[key(item)] += 1);
+    });
+    for (o, p) in offsets.iter_mut().zip(places.offsets()) {
+        *o = base + p;
+    }
+    places.place(items, out, |start, items, slots| {
+        for (i, item) in (start..).zip(items) {
+            slots.push(key(item), entry(i, item));
+        }
+    });
+}
+
+/// Nonzeros from which rayon beats one thread: the gather `Mᵀx` pays later than the row-blocked
+/// `M c`. #607's values, unswept.
+const PARALLEL_T_MUL: usize = 1 << 18;
+const PARALLEL_MUL_ADD: usize = 1 << 16;
+
+/// Rows of `M c` per parallel task, for `Z` and `SZ` alike. #607's value, unswept.
+const MUL_ADD_BLOCK: usize = 4096;
 
 /// Why the coarse build declines, leaving the map one-level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,12 +66,66 @@ pub(crate) enum CoarseDecline {
     NoAnchorTerm,
     /// The components cover more than half the levels: gluing found nothing rigid.
     NoRigidComponent,
-    /// `e` absorbs every gauge: no level touches two components.
+    /// `e` absorbs every gauge: no level touches two components, or no column keeps energy past
+    /// its levels' rounding slack.
     NoLiveColumn,
     /// The levels' blocks of `S₀`, or its factor, would outgrow the observations.
     OverBudget,
-    /// `S₀`'s factor is not finite.
+    /// A level of `e` is wide: its dense block of `S₀` would outweigh bordering `S₀` with its
+    /// rows, which this space does not do.
+    WideLevel,
+    /// `S₀`'s factor or its solve is not finite: a gauge's energy overflowed, or a pivot grew.
     NotFinite,
+}
+
+/// The coarse space `Z`, `SZ`, and the factor of `S₀ = ZᵀSZ`.
+pub(crate) struct CoarseSpace {
+    z: GaugeBasis,
+    sz: TwoWay,
+    factor: CoarseFactor,
+}
+
+impl CoarseSpace {
+    /// The rigid coarse space over `design`'s unknowns, or why there is none.
+    pub(crate) fn rigid(design: &ReducedDesign<'_>) -> Result<Self, CoarseDecline> {
+        let gauges = Gauges::glue(design)?;
+        lift::coarse_space(design, gauges)
+    }
+
+    /// Number of coarse columns.
+    pub(crate) fn n_columns(&self) -> usize {
+        self.z.n_columns()
+    }
+
+    /// What [`solve`](Self::solve) takes from a stack.
+    pub(crate) fn scratch(&self) -> StackReq {
+        self.factor.scratch()
+    }
+
+    /// `out = Zᵀx`.
+    pub(crate) fn z_t_mul(&self, x: &[f64], out: &mut [f64]) {
+        self.z.t_mul(x, out);
+    }
+
+    /// `out += Z c`.
+    pub(crate) fn add_z(&self, c: &[f64], out: &mut [f64]) {
+        self.z.mul_add(c, out);
+    }
+
+    /// `v ← S₀⁻¹v`, a generalized inverse where `e` absorbs a combination of the gauges.
+    pub(crate) fn solve(&self, v: &mut [f64], stack: &mut MemStack) {
+        self.factor.solve(v, stack);
+    }
+
+    /// `out −= SZ c`.
+    pub(crate) fn sub_sz(&self, c: &[f64], out: &mut [f64]) {
+        self.sz.mul_add(c, -1.0, out);
+    }
+
+    /// `out = SZᵀ y`.
+    pub(crate) fn sz_t_mul(&self, y: &[f64], out: &mut [f64]) {
+        self.sz.t_mul(y, out);
+    }
 }
 
 /// Start offsets of `n_keys` runs of keys that arrive grouped, from the key of each item.
@@ -37,4 +138,122 @@ fn offsets(n_keys: usize, keys: impl IntoIterator<Item = usize>) -> Vec<usize> {
         offsets[i] += offsets[i - 1];
     }
     offsets
+}
+
+/// Sparse `n × m` held both ways, by column for `Mᵀx` and by nonempty row for `M c`: about 24 B a
+/// nonzero against 12 for one layout, so that each product runs in parallel without a scatter.
+/// Built by joining per-task pieces into one copy (the wiki's owner-computes, join over count-first:
+/// the pieces' values are known only once the tasks ran); the join peaks at 32 B a nonzero, the
+/// pieces' 16 beside the column view's 16.
+struct TwoWay {
+    col_ptr: Vec<usize>,
+    col_idx: Vec<u32>,
+    col_val: Vec<f64>,
+    rows: Vec<u32>,
+    row_ptr: Vec<usize>,
+    row_idx: Vec<u32>,
+    row_val: Vec<f64>,
+}
+
+impl TwoWay {
+    /// From `(column, row, value)` parts in column order, each dropped once read.
+    fn from_parts(n: usize, m: usize, parts: Vec<Vec<(u32, u32, f64)>>) -> Self {
+        let nnz = parts.iter().map(Vec::len).sum();
+        let mut cols = Vec::with_capacity(nnz);
+        let (mut col_idx, mut col_val) = (Vec::with_capacity(nnz), Vec::with_capacity(nnz));
+        for part in parts {
+            for (c, r, v) in part {
+                cols.push(c);
+                col_idx.push(r);
+                col_val.push(v);
+            }
+        }
+        let col_ptr = offsets(m, cols.iter().map(|&c| c as usize));
+        // Each row view places an entry by its row, in column order: the same places twice.
+        let (mut row_ptr, by_row) = (vec![0; n + 1], |&r: &u32| r as usize);
+        let mut row_idx = vec![0u32; nnz];
+        let column = |k, _: &u32| cols[k];
+        place_by_key(
+            ROW_GRAIN,
+            &col_idx,
+            by_row,
+            column,
+            &mut row_idx,
+            &mut row_ptr[..n],
+            0,
+        );
+        drop(cols);
+        let mut row_val = vec![0.0; nnz];
+        let value = |k, _: &u32| col_val[k];
+        place_by_key(
+            ROW_GRAIN,
+            &col_idx,
+            by_row,
+            value,
+            &mut row_val,
+            &mut row_ptr[..n],
+            0,
+        );
+        row_ptr[n] = nnz;
+        let rows: Vec<u32> = (0..n as u32)
+            .filter(|&r| row_ptr[r as usize + 1] > row_ptr[r as usize])
+            .collect();
+        let row_ptr = (rows.iter().map(|&r| row_ptr[r as usize]))
+            .chain([nnz])
+            .collect();
+        Self {
+            col_ptr,
+            col_idx,
+            col_val,
+            rows,
+            row_ptr,
+            row_idx,
+            row_val,
+        }
+    }
+
+    fn nnz(&self) -> usize {
+        self.col_idx.len()
+    }
+
+    /// `out = Mᵀx`.
+    fn t_mul(&self, x: &[f64], out: &mut [f64]) {
+        let column = |(c, o): (usize, &mut f64)| {
+            let span = self.col_ptr[c]..self.col_ptr[c + 1];
+            *o = (self.col_idx[span.clone()].iter().zip(&self.col_val[span]))
+                .map(|(&r, &v)| v * x[r as usize])
+                .sum();
+        };
+        if self.nnz() >= PARALLEL_T_MUL {
+            out.par_iter_mut().enumerate().for_each(column);
+        } else {
+            out.iter_mut().enumerate().for_each(column);
+        }
+    }
+
+    /// `out += alpha M c`.
+    fn mul_add(&self, c: &[f64], alpha: f64, out: &mut [f64]) {
+        let row = |i: usize| -> f64 {
+            let span = self.row_ptr[i]..self.row_ptr[i + 1];
+            (self.row_idx[span.clone()].iter().zip(&self.row_val[span]))
+                .map(|(&k, &v)| v * c[k as usize])
+                .sum()
+        };
+        if self.nnz() < PARALLEL_MUL_ADD {
+            for (i, &r) in self.rows.iter().enumerate() {
+                out[r as usize] += alpha * row(i);
+            }
+            return;
+        }
+        out.par_chunks_mut(MUL_ADD_BLOCK)
+            .enumerate()
+            .for_each(|(j, block)| {
+                let base = j * MUL_ADD_BLOCK;
+                let lo = self.rows.partition_point(|&r| (r as usize) < base);
+                let hi = (self.rows).partition_point(|&r| (r as usize) < base + block.len());
+                for i in lo..hi {
+                    block[self.rows[i] as usize - base] += alpha * row(i);
+                }
+            });
+    }
 }

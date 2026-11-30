@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use faer::{Mat, Side};
 use rayon::prelude::*;
 
-use super::CoarseDecline;
+use super::{
+    place_by_key, CoarseDecline, MUL_ADD_BLOCK, PARALLEL_MUL_ADD, PARALLEL_T_MUL, ROW_GRAIN,
+};
 use crate::design::Column;
 use crate::system::basis::LEVEL_GROUP;
 use crate::system::blocks::{row_dot, KeptTerms, RowScale};
@@ -18,6 +20,12 @@ use crate::system::{diagonal_blocks, ReducedDesign, SplitDesign};
 /// A spell glues its two levels when the pencil of its Gram with each level's diagonal block has
 /// condition at most this: #607's value, from `feature/reduced-solve`.
 const GLUE_RATIO: f64 = 20.0;
+
+/// Whether a level touching `comps` of `n_comps` components is wide: its dense block of `S₀`
+/// would outweigh bordering `S₀` with its `p` rows.
+fn is_wide(comps: usize, p: usize, n_comps: usize) -> bool {
+    (comps * p).pow(2) > 2 * p * (n_comps * p)
+}
 
 /// Whether a spell's Gram `s` holds each direction of its level's diagonal block `g`: on `g`'s
 /// support, every eigenvalue of `g^{-1/2} s g^{-1/2}` is positive and within [`GLUE_RATIO`] of the
@@ -300,6 +308,11 @@ impl<'p> Gauges<'p> {
         self.of_anchor[self.anchor.level(i)]
     }
 
+    /// Whether level `level` of `e` is wide; see [`is_wide`].
+    pub(super) fn is_wide(&self, level: usize) -> bool {
+        is_wide(self.touched[level].len(), self.width(), self.count)
+    }
+
     /// `(A_k Z)_{i,c}` for channel `j` of row `i`'s component, `c = k p + j`, `scale` row `i`'s
     /// `√w`: through [`row_dot`], as LSMR's `A_k x` rounds it, over the anchor's row slots in
     /// channel coordinates.
@@ -320,6 +333,130 @@ impl<'p> Gauges<'p> {
             }
         }
         z
+    }
+
+    /// `Z` over the columns `live` numbers (`u32::MAX`: not live), from the gauges.
+    pub(super) fn into_basis(self, live: &[u32]) -> GaugeBasis {
+        let (p, n_levels) = (self.width(), self.anchor.n_levels());
+        let mut gauge = self.gauge;
+        for (g, &comp) in gauge.chunks_exact_mut(p * p).zip(&self.of_anchor) {
+            for (j, g) in g.chunks_exact_mut(p).enumerate() {
+                if comp == u32::MAX || live[comp as usize * p + j] == u32::MAX {
+                    g.fill(0.0);
+                }
+            }
+        }
+        let levels: Vec<(u32, u32)> = (self.of_anchor.iter().enumerate())
+            .filter(|&(_, &comp)| comp != u32::MAX)
+            .map(|(l, &comp)| (comp, l as u32))
+            .collect();
+        let (mut by_comp, mut ptr) = (vec![0u32; levels.len()], vec![0; self.count + 1]);
+        let (key, entry) = (|e: &(u32, u32)| e.0 as usize, |_, e: &(u32, u32)| e.1);
+        place_by_key(
+            ROW_GRAIN,
+            &levels,
+            key,
+            entry,
+            &mut by_comp,
+            &mut ptr[..self.count],
+            0,
+        );
+        ptr[self.count] = levels.len();
+        let columns: Vec<u32> = (live.iter().enumerate())
+            .filter(|&(_, &k)| k != u32::MAX)
+            .map(|(c, _)| c as u32)
+            .collect();
+        let nnz = (columns.iter())
+            .map(|&c| p * (ptr[c as usize / p + 1] - ptr[c as usize / p]))
+            .sum();
+        GaugeBasis {
+            start: self.anchor.start,
+            n_levels,
+            p,
+            of_level: self.of_anchor,
+            gauge,
+            live: live.to_vec(),
+            columns,
+            ptr,
+            by_comp,
+            nnz,
+        }
+    }
+}
+
+/// `Z` in the gauges' own layout: per anchor level its component and `p × p` gauge, grouped by
+/// component, one layout serving both products (about 8 B a nonzero, against 24 held both ways).
+pub(super) struct GaugeBasis {
+    /// The anchor's block start among the unknowns, and its level count.
+    start: usize,
+    n_levels: usize,
+    p: usize,
+    of_level: Vec<u32>,
+    /// Per anchor level and channel `j`, its `p` solve coefficients; zero off the live columns.
+    gauge: Vec<f64>,
+    /// Per component and channel, its live column; `u32::MAX` where none.
+    live: Vec<u32>,
+    /// Per live column, its component and channel, `k p + j`.
+    columns: Vec<u32>,
+    /// Each component's anchor levels at `by_comp[ptr[k]..ptr[k + 1]]`, ascending.
+    ptr: Vec<usize>,
+    by_comp: Vec<u32>,
+    /// `Z`'s entries on its live columns, `p` per anchor level of each: what its products read.
+    nnz: usize,
+}
+
+impl GaugeBasis {
+    pub(super) fn n_columns(&self) -> usize {
+        self.columns.len()
+    }
+
+    /// `out = Zᵀx`, one live column a task.
+    pub(super) fn t_mul(&self, x: &[f64], out: &mut [f64]) {
+        let p = self.p;
+        let column = |(k, o): (usize, &mut f64)| {
+            let (comp, j) = (self.columns[k] as usize / p, self.columns[k] as usize % p);
+            let mut sum = 0.0;
+            for &l in &self.by_comp[self.ptr[comp]..self.ptr[comp + 1]] {
+                let (l, g) = (l as usize, &self.gauge[(l as usize * p + j) * p..][..p]);
+                for (q, g) in g.iter().enumerate() {
+                    sum += g * x[self.start + q * self.n_levels + l];
+                }
+            }
+            *o = sum;
+        };
+        if self.nnz >= PARALLEL_T_MUL {
+            out.par_iter_mut().enumerate().for_each(column);
+        } else {
+            out.iter_mut().enumerate().for_each(column);
+        }
+    }
+
+    /// `out += Z c`, a channel's block of the anchor's unknowns at a time.
+    pub(super) fn mul_add(&self, c: &[f64], out: &mut [f64]) {
+        let p = self.p;
+        let anchor = &mut out[self.start..][..p * self.n_levels];
+        for (q, out) in anchor.chunks_exact_mut(self.n_levels).enumerate() {
+            let level = |l: usize, o: &mut f64| {
+                let comp = self.of_level[l];
+                if comp == u32::MAX {
+                    return;
+                }
+                for j in 0..p {
+                    let k = self.live[comp as usize * p + j];
+                    if k != u32::MAX {
+                        *o += self.gauge[(l * p + j) * p + q] * c[k as usize];
+                    }
+                }
+            };
+            if self.nnz >= PARALLEL_MUL_ADD {
+                (out.par_chunks_mut(MUL_ADD_BLOCK).enumerate()).for_each(|(b, block)| {
+                    let base = b * MUL_ADD_BLOCK;
+                    (block.iter_mut().enumerate()).for_each(|(l, o)| level(base + l, o));
+                });
+            } else {
+                out.iter_mut().enumerate().for_each(|(l, o)| level(l, o));
+            }
+        }
     }
 }
 

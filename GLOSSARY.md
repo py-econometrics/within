@@ -30,7 +30,7 @@ take. "(not: …)" lists synonyms we don't use.
 | $B_{qr}$ | local solve, the approximate inverse of the subdomain's local operator |
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
-| $S_0$ | coarse matrix $Z^\top S Z$ |
+| $Z$, $S_0$ | coarse space, coarse matrix $Z^\top S Z$ |
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
 | $\hat A = A_r M^{-1/2}$, $\nu$ | the operator modified LSMR effectively sees, the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
 | $\rho_k$ | contraction ratio |
@@ -210,9 +210,14 @@ approx-chol computes each local solve; these are the terms its configuration nam
   **touches** the components its weighted rows reach.
 - **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a component's anchor levels in solve
   coordinates, scaled to unit norm over the component.
+- **Coarse space** $Z$: one column per component and channel, its gauge. A column is **live** when
+  its part of $A_r Z$ keeps more than $10^{-10}$ of its energy past the fit of $e$; the rest are
+  absorbed, exactly or but for rounding.
 - **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
   diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
   generalized inverse, $X S_0 X = X$.
+- **Wide level:** a level of $e$ touching so many components that bordering $S_0$ with its rows
+  would cost less than its dense block.
 
 ## Iteration
 
