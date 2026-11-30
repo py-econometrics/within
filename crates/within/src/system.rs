@@ -5,6 +5,7 @@
 
 mod basis;
 mod blocks;
+mod coarse;
 mod gramian;
 mod operator;
 mod response;
