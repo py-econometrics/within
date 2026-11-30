@@ -43,7 +43,7 @@ impl RowIndex {
     }
 
     /// `out[k] = col[self[k]]`.
-    pub(crate) fn gather<T: Copy + Send + Sync>(&self, col: &[T]) -> Vec<T> {
+    pub(crate) fn gather<T: Copy + Default + Send + Sync>(&self, col: &[T]) -> Vec<T> {
         match self {
             Self::Narrow(rows) => rows.gather(Threads::All, col),
             Self::Wide(rows) => rows.gather(Threads::All, col),
@@ -74,10 +74,10 @@ mod tests {
     }
 
     /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and
-    /// scatters, on any pool, over enough rows that a pool splits them.
+    /// scatters, on any pool, over rows enough to split across a pool at any grain up to 2^18.
     #[test]
     fn wide_rows_read_as_narrow_rows_on_any_pool() {
-        let (n, n_keys) = (100_000, 1_009);
+        let (n, n_keys) = (300_000, 1_009);
         let key: Vec<u32> = (0..n)
             .map(|i| ((i * 7_919 + i / 3) % n_keys) as u32)
             .collect();
