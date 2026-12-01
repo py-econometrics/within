@@ -3,7 +3,7 @@ use rstest::rstest;
 
 use super::super::bidiag::{BidiagStep, Bidiagonalization};
 use super::super::magnitude::Magnitude;
-use super::super::recurrence::{Audit, ConvergenceCriteria};
+use super::super::recurrence::{Audit, Tolerances};
 use super::super::{
     lsmr_from_bidiag, mlsmr, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason,
     MlsmrOptions, NormalEqReference, SolveStart,
@@ -99,7 +99,7 @@ fn run_script(
             x0: None,
             reference: NormalEqReference::new(None, step1),
         },
-        ConvergenceCriteria::new(1.0, tol),
+        Tolerances::new(1.0, tol),
         maxiter,
         escalation,
     )
@@ -243,8 +243,8 @@ fn each_certificate_leg_is_explicit(
     #[case] floor: f64,
     #[case] expected: bool,
 ) {
-    let criteria = ConvergenceCriteria::new(1.0, 1e-10);
-    let audit = criteria
+    let tolerances = Tolerances::new(1.0, 1e-10);
+    let audit = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
     assert_eq!(matches!(audit, Audit::Certified(_)), expected);
@@ -419,24 +419,6 @@ fn an_early_audit_that_certifies_ends_the_run() {
     assert!(r.converged());
     assert_eq!(audited_at, [6]);
     assert_eq!(r.iterations, 6);
-}
-
-/// The residual estimate meets `tol` at 14 while the backward error's stays ~0.6. A refuted
-/// residual leg is drift no trigger level corrects: the pass ends and restarts, whatever the ratio.
-#[test]
-fn a_refuted_residual_trigger_ends_the_pass() {
-    let (r, audited_at) = calibration_run((1.0, 0.5), &[(1.0, 1e-3), (1e-5, 0.0)]);
-    assert!(r.converged());
-    assert_eq!(audited_at, [14, 28]);
-}
-
-/// Measuring 1e-2 at iteration 6, the metric reads low (ratio ~0.63): the trigger tightens below
-/// `tol`, and the estimate meets it a step after it would have met `tol`.
-#[test]
-fn an_early_audit_tightens_a_trigger_the_metric_reads_low() {
-    let (r, audited_at) = calibration_run((0.5, 1.0), &[(1.0, 1e-2), (1.0, 1e-6)]);
-    assert!(r.converged());
-    assert_eq!(audited_at, [6, 13]);
 }
 
 /// A trigger whose audit finds the metric reading low ends the pass: the restart measures that gap

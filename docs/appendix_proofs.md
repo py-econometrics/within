@@ -353,7 +353,7 @@ doc comment states part 2 as its contract.
    so $\lVert E \rVert_2 / \lVert A \rVert_2 = \lVert A^\top r \rVert / (\lVert A \rVert_2 \lVert r \rVert)
    \le \lVert A^\top r \rVert / (\nu \lVert r \rVert) \le \tau$. ∎
 
-**Relied on by.** `ConvergenceCriteria::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
+**Relied on by.** `Tolerances::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
 with $\nu$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
 
 ---
