@@ -4,13 +4,16 @@
 use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
-use approx_chol::{ApproxInverse, Config, ScalingPolicy};
+use approx_chol::{
+    ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
+};
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
+use crate::BuildError;
 
 /// What the preconditioners read of `S`: `diag(S)`, and local operators on its channel pairs,
-/// each formed from a pair block of `G = D̃ᵀ W D̃`.
+/// each built from a pair block of `G = D̃ᵀ W D̃`.
 #[derive(Clone, Copy)]
 pub(crate) struct Gramian<'p> {
     design: &'p ReducedDesign<'p>,
@@ -28,23 +31,67 @@ pub(crate) struct PairBlock<'p> {
 }
 
 impl PairBlock<'_> {
-    /// The local operator's approximate inverse, formed from `G`'s block as its [`BlockShape`] says.
-    pub(crate) fn factorize(
-        &self,
-        approx: Config,
-        scaling: ScalingPolicy,
-    ) -> Result<ApproxInverse, approx_chol::BuildError> {
-        match self.shape {
-            BlockShape::Kept { .. } => approx_chol::factorize_with(self.factor, approx, scaling),
-            BlockShape::Complement { side, .. } => {
-                approx_chol::factorize_complement(self.factor, side, approx, scaling)
-            }
+    /// The vertices of its operator, which the build queues it by.
+    pub(crate) fn n_vertices(&self) -> usize {
+        match &self.shape {
+            BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
+            BlockShape::Complement { kept, .. } => kept.len(),
         }
     }
 
-    /// The unknown at vertex `vertex` of the factored operator.
-    pub(crate) fn unknown(&self, vertex: usize) -> usize {
-        self.shape.unknown(vertex)
+    /// `G`'s block brought, on every thread, to where only its factor is left: reduced to
+    /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
+    /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed.
+    pub(crate) fn form(
+        self,
+        approx: Config,
+        scaling: ScalingPolicy,
+        admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<(), BuildError>,
+    ) -> Result<FormedPair, BuildError> {
+        let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
+        let stage = match &self.shape {
+            BlockShape::Kept { .. } => {
+                let reduced = Sgdd::reduce(self.factor, scaling, Threads::All).map_err(failed)?;
+                admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                Stage::Kept(reduced, approx)
+            }
+            BlockShape::Complement { side, .. } => {
+                let reduced = Complement::reduce_onto(self.factor, *side, scaling, Threads::All)
+                    .map_err(failed)?;
+                admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                Stage::Complement(reduced.form(approx, Threads::All))
+            }
+        };
+        Ok(FormedPair {
+            shape: self.shape,
+            stage,
+        })
+    }
+}
+
+/// A [`PairBlock`] formed: only its factor left to build.
+pub(crate) struct FormedPair {
+    shape: BlockShape,
+    stage: Stage,
+}
+
+/// What a formed pair has left to factor.
+enum Stage {
+    /// A kept pair's reduction, and the configuration it factors under.
+    Kept(Sgdd, Config),
+    Complement(FormedComplement),
+}
+
+impl FormedPair {
+    /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
+    /// the unknown at each of its vertices.
+    pub(crate) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
+        let inverse = match self.stage {
+            Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All),
+            Stage::Complement(formed) => formed.factor(Threads::All),
+        };
+        let shape = self.shape;
+        (inverse, move |vertex| shape.unknown(vertex))
     }
 }
 
@@ -62,7 +109,7 @@ enum BlockShape {
 }
 
 impl BlockShape {
-    /// The unknown at vertex `vertex` of the formed block.
+    /// The unknown at vertex `vertex` of the block's operator.
     fn unknown(&self, vertex: usize) -> usize {
         match self {
             Self::Kept { rows, .. } if vertex < rows.len() => rows.start + vertex,

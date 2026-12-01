@@ -14,7 +14,7 @@ mod tests;
 mod weights;
 
 use gramian::SchurDiagonal;
-pub(crate) use gramian::{Gramian, PairBlock};
+pub(crate) use gramian::{FormedPair, Gramian};
 use operator::Absorbed;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::{Fit, Response};

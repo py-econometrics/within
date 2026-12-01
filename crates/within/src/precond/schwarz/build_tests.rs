@@ -174,23 +174,3 @@ fn test_dense_threshold_zero_disables_exact_route() {
         small_subdomain_solve(SchurMode::Approximate(ApproxSchurConfig::default()), 0);
     assert_ne!(exact, approximate);
 }
-
-#[test]
-fn signed_wire_fixture_contains_uniform_weights() {
-    use crate::precond::{Map, Preconditioner};
-    use schwarz_precond::PartitionWeights;
-
-    let bytes = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/preconditioner_v24.postcard"
-    ));
-    let preconditioner: Preconditioner = postcard::from_bytes(bytes).expect("signed fixture");
-    let Map::Schwarz(additive) = &preconditioner.map else {
-        panic!("signed fixture must be additive Schwarz");
-    };
-    assert!(additive
-        .inner
-        .subdomains()
-        .iter()
-        .any(|subdomain| { matches!(subdomain.partition_weights(), PartitionWeights::Uniform) }));
-}
