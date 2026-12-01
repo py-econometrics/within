@@ -14,7 +14,9 @@ use crate::design::{FittedMap, FittedSum, LevelSegments};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
 pub(super) trait KeptTerms: Sync {
-    /// `f(j, d)` for each `d = D̃_k[i, j]` of row `i`, zero or not.
+    /// `f(j, d)` for each entry `d` of row `i`, zero or not, in the row's order; `j` indexes the
+    /// vector the row multiplies: the unknown, `d = D̃_k[i, j]`, where [`KeptRow`] places the rows
+    /// among the unknowns.
     fn slots(&self, i: usize, f: impl FnMut(usize, f64));
 }
 
@@ -111,6 +113,21 @@ impl KeptTerms for DynamicKept<'_> {
     }
 }
 
+/// `scale · Σ_j x(j) d_j` over row `i`'s slots `(j, d_j)` of `kept`: `(A_k x)_i` as
+/// [`SplitRows::dot`] rounds it, for a reader whose `x` is not a dense vector.
+#[inline(always)]
+pub(super) fn row_dot(
+    kept: &impl KeptTerms,
+    i: usize,
+    scale: f64,
+    x: impl Fn(usize) -> f64,
+) -> f64 {
+    // Fold from -0.0, the additive identity, so it folds away.
+    let mut acc = -0.0;
+    kept.slots(i, |j, d| acc += x(j) * d);
+    scale * acc
+}
+
 /// `W^{1/2}`'s diagonal, read a row at a time.
 pub(super) trait RowScale: Copy + Sync {
     /// Row `i`'s entry.
@@ -169,7 +186,7 @@ pub(super) struct SplitRows<'s, T, R, W = Option<&'s [f64]>> {
 impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `W^{1/2}`'s entry for row `i`.
     #[inline(always)]
-    fn scale(&self, i: usize) -> f64 {
+    pub(super) fn scale(&self, i: usize) -> f64 {
         self.sqrt.at(i)
     }
 
@@ -183,10 +200,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `(A_k x)_i`.
     #[inline(always)]
     fn dot(&self, i: usize, x: &[f64]) -> f64 {
-        // Fold from -0.0, the additive identity, so it folds away.
-        let mut acc = -0.0;
-        self.kept.slots(i, |j, d| acc += x[j] * d);
-        self.scale(i) * acc
+        row_dot(&self.kept, i, self.scale(i), |j| x[j])
     }
 
     /// `acc += value · A_k[i, :]ᵀ`.
