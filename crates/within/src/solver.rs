@@ -11,14 +11,14 @@ use schwarz_precond::{LsmrResult, LsmrStopReason};
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
-use crate::precond::Preconditioner;
-use crate::system::{Fit, Gramian, ReducedDesign, SystemMatrix};
+use crate::precond::{Preconditioner, Rung};
+use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
 #[cfg(test)]
 mod tests;
 
-use crate::precond::{Current, Ladder};
+use crate::precond::{Current, Ladder, RungInput};
 
 /// Fallible conversion into a [`Design`] for [`Solver::new`]: a categories
 /// matrix (`ArrayView2<u32>`), a list of [`Effect`] terms, a pass-through
@@ -248,7 +248,7 @@ impl<'a> Solver<'a> {
     /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
     fn climb<'s>(
         &'s self,
-        gramian: Gramian<'_>,
+        input: RungInput<'_>,
         mut rung: Current<'s>,
         y: &[f64],
         lsmr: &LsmrOptions,
@@ -269,7 +269,7 @@ impl<'a> Solver<'a> {
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(gramian, &rung)?;
+                let (above, built) = self.ladder.above(input, &rung)?;
                 seconds.build += built.as_secs_f64();
                 rung = above;
                 x = Some(result.x);
@@ -299,11 +299,11 @@ impl<'a> Solver<'a> {
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
-        let gramian = Gramian::new(&self.design);
+        let input = RungInput::new(&self.design);
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
         ys.par_iter()
-            .map(|&y| self.climb(gramian, start, y, lsmr))
+            .map(|&y| self.climb(input, start, y, lsmr))
             .collect()
     }
 
@@ -332,11 +332,11 @@ impl<'a> Solver<'a> {
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
         let design = design.into_design()?.reduce(weights)?;
-        let gramian = Gramian::new(&design);
+        let input = RungInput::new(&design);
         let ladder = match preconditioner.into() {
-            PreconditionerInput::Default => Ladder::new(gramian, PreconditionerConfig::default())?,
-            PreconditionerInput::Config(c) => Ladder::new(gramian, c)?,
-            PreconditionerInput::Prebuilt(p) => Ladder::resume(gramian, p)?,
+            PreconditionerInput::Default => Ladder::new(input, PreconditionerConfig::default())?,
+            PreconditionerInput::Config(c) => Ladder::new(input, c)?,
+            PreconditionerInput::Prebuilt(p) => Ladder::resume(input, p)?,
         };
         Ok(Self { design, ladder })
     }
@@ -351,6 +351,12 @@ impl<'a> Solver<'a> {
     /// Whether an [`Adaptive`](crate::PreconditionerConfig::Adaptive) solve has built Schwarz.
     pub fn has_escalated(&self) -> bool {
         self.ladder.has_escalated()
+    }
+
+    /// The map a solve starts on, the highest built so far: `None` under
+    /// [`Off`](crate::PreconditionerConfig::Off); `Schwarz` where `Coarse` declined its space.
+    pub fn rung(&self) -> Option<Rung> {
+        self.ladder.rung()
     }
 
     /// Per-level directions the data cannot identify, shared across all RHS:

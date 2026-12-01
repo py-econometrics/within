@@ -4,6 +4,7 @@ use thiserror::Error;
 
 use crate::design::ChannelPair;
 
+pub use crate::system::CoarseDecline;
 pub use schwarz_precond::SolveError;
 
 /// Errors produced while validating inputs or building solver components.
@@ -121,6 +122,11 @@ pub enum BuildWarning {
         /// Largest relative dominance violation, clamped away.
         violation: f64,
     },
+    /// The design has no rigid coarse space worth building: `Coarse` runs one-level Schwarz.
+    CoarseDeclined {
+        /// Why.
+        reason: CoarseDecline,
+    },
 }
 
 impl std::fmt::Display for BuildWarning {
@@ -131,6 +137,12 @@ impl std::fmt::Display for BuildWarning {
                 "signed component between {pair}: dominance scaling uncertified (max relative \
                  violation {violation:.2e}); deficits clamped, preconditioner quality may degrade"
             ),
+            Self::CoarseDeclined { reason } => {
+                write!(
+                    f,
+                    "coarse correction declined: {reason}; using one-level Schwarz"
+                )
+            }
         }
     }
 }

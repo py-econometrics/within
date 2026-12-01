@@ -1,20 +1,23 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
-//! factors, and the opaque public [`Preconditioner`] handle.
+//! factors, Schwarz with the rigid coarse correction, and the opaque public [`Preconditioner`]
+//! handle.
 
 use schwarz_precond::{MemStack, Operator, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::config::{PreconditionerConfig, Rung};
+use crate::config::{PreconditionerConfig, RungConfig};
 use crate::system::Gramian;
 use crate::{BuildError, BuildWarning};
+use coarse::TwoLevel;
 use schwarz::FeSchwarz;
 
+mod coarse;
 mod ladder;
 mod schwarz;
 
-pub(crate) use ladder::{Current, Ladder};
+pub(crate) use ladder::{Current, Ladder, RungInput};
 
 /// Jacobi preconditioner on `diag(S)`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -66,6 +69,18 @@ impl Operator for DiagonalPreconditioner {
     }
 }
 
+/// The map a solver's preconditioner is, as [`Solver::rung`](crate::Solver::rung) reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Rung {
+    /// Jacobi on `diag(S)`.
+    Diagonal,
+    /// One-level additive Schwarz.
+    Schwarz,
+    /// Schwarz with the rigid coarse correction.
+    Coarse,
+}
+
 /// A built map `M⁻¹` and the configuration whose ladder it is a rung of; cloning is O(1).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(try_from = "PreconditionerWire")]
@@ -83,31 +98,47 @@ enum Map {
     // Append only: postcard encodes by declaration order and the fixtures depend on it.
     Diagonal(DiagonalPreconditioner),
     Schwarz(FeSchwarz),
+    Coarse(TwoLevel),
 }
 
-impl Rung<'_> {
+impl RungConfig<'_> {
     /// Whether this rung can act on the system: Schwarz needs a pair block.
-    fn offers(&self, gramian: Gramian<'_>) -> bool {
+    fn offers(&self, input: RungInput<'_>) -> bool {
         match self {
             Self::Diagonal => true,
-            Self::Schwarz(_) => gramian.has_pair_blocks(),
+            Self::Schwarz(_) | Self::Coarse(_) => input.gramian().has_pair_blocks(),
         }
     }
 
     fn builds(&self, map: &Map) -> bool {
         matches!(
             (self, map),
-            (Self::Diagonal, Map::Diagonal(_)) | (Self::Schwarz(_), Map::Schwarz(_))
+            (Self::Diagonal, Map::Diagonal(_))
+                | (Self::Schwarz(_), Map::Schwarz(_))
+                | (Self::Coarse(_), Map::Coarse(_) | Map::Schwarz(_))
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on).
-    fn build(&self, gramian: Gramian<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+    /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on). A
+    /// declined coarse space leaves `Coarse` its one-level Schwarz.
+    fn build(&self, input: RungInput<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+        let gramian = input.gramian();
         Ok(match self {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
                 let (schwarz, warnings) = schwarz::build(gramian, &schwarz.local_solver)?;
                 (schwarz.map(Map::Schwarz), warnings)
+            }
+            Self::Coarse(local_solver) => {
+                let (schwarz, mut warnings) = schwarz::build(gramian, local_solver)?;
+                let map = schwarz.map(|schwarz| match input.coarse_space() {
+                    Ok(space) => Map::Coarse(TwoLevel::new(schwarz, space)),
+                    Err(reason) => {
+                        warnings.push(BuildWarning::CoarseDeclined { reason });
+                        Map::Schwarz(schwarz)
+                    }
+                });
+                (map, warnings)
             }
         })
     }
@@ -118,6 +149,15 @@ impl Map {
         match self {
             Self::Diagonal(p) => p,
             Self::Schwarz(p) => p.operator(),
+            Self::Coarse(p) => p,
+        }
+    }
+
+    fn rung(&self) -> Rung {
+        match self {
+            Self::Diagonal(_) => Rung::Diagonal,
+            Self::Schwarz(_) => Rung::Schwarz,
+            Self::Coarse(_) => Rung::Coarse,
         }
     }
 }
@@ -157,11 +197,12 @@ impl TryFrom<PreconditionerWire> for Preconditioner {
 }
 
 impl Preconditioner {
-    /// Stable display name of the map: `"Diagonal"` or `"Additive"`.
+    /// Stable display name of the map: `"Diagonal"`, `"Additive"` or `"Coarse"`.
     pub fn variant_name(&self) -> &'static str {
         match self.map {
             Map::Diagonal(_) => "Diagonal",
             Map::Schwarz(_) => "Additive",
+            Map::Coarse(_) => "Coarse",
         }
     }
 
