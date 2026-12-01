@@ -2,6 +2,7 @@
 
 use inflight::parallel::testing::{assert_pool_independent, in_pool};
 use rand::rngs::SmallRng;
+use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
 use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solver, Staleness};
@@ -9,7 +10,8 @@ use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solver, Stalenes
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
 
-/// Worker + firm with a slope + region: one sorted term and both unsorted level reductions.
+/// Worker + firm with a slope + region, rows in no term's order: the design sorts them by the worker,
+/// its sort term, before it solves, and both unsorted level reductions run.
 struct Panel {
     worker: Vec<u32>,
     firm: Vec<u32>,
@@ -26,6 +28,8 @@ const FIRMS: u32 = 2_000;
 const REGIONS: u32 = 30_000;
 
 /// 120k rows and 74k coefficients: both exceed the length below which a sum runs on one thread.
+/// Order matters on it: with the firm's per-level sum cut into one leaf per thread, every case fails
+/// at 2 threads.
 #[fixture]
 #[once]
 fn panel() -> Panel {
@@ -37,13 +41,18 @@ fn panel() -> Panel {
         let moves_at = rng.random_range(1..=SPELL);
         firm.extend((0..SPELL).map(|t| if t < moves_at { from } else { to }));
     }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.shuffle(&mut rng);
     let mut draw =
         |lo: f64, hi: f64| -> Vec<f64> { (0..n).map(|_| rng.random_range(lo..hi)).collect() };
     Panel {
-        worker: (0..n).map(|i| (i / SPELL) as u32).collect(),
-        firm,
+        worker: order.iter().map(|&i| (i / SPELL) as u32).collect(),
+        firm: order.iter().map(|&i| firm[i]).collect(),
         tenure: draw(-0.5, 0.5),
-        region: (0..n).map(|i| (i as u32 * 7_919) % REGIONS).collect(),
+        region: order
+            .iter()
+            .map(|&i| (i as u32 * 7_919) % REGIONS)
+            .collect(),
         ys: [draw(-1.0, 1.0), draw(-1.0, 1.0)],
         weights: draw(0.1, 2.0),
     }
