@@ -216,10 +216,10 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
 
 /// A null direction of `M⁻¹` that `A` annihilates too, on a coordinate axis (a zero column) or off
 /// one (two equal columns, kernel `(1, −1)`), is harmless: the solve certifies a least-squares
-/// solution.
+/// solution. Both cases take `M⁻¹ = (AᵀA)⁺`.
 #[rstest]
 #[case::coordinate_kernel(&[1.0, 0.0, 0.0, 0.0, 2.0, 0.0], &[0.2, 0.0, 0.0, 0.0])]
-#[case::rotated_kernel(&[1.0, 1.0, 0.0, 0.0, 2.0, 2.0], &[0.1, 0.1, 0.1, 0.1])]
+#[case::rotated_kernel(&[1.0, 1.0, 0.0, 0.0, 2.0, 2.0], &[0.05, 0.05, 0.05, 0.05])]
 fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
     #[case] a: &[f64],
     #[case] m: &[f64],
