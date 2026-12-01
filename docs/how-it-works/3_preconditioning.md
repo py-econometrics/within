@@ -241,12 +241,12 @@ of rows, quickly. That is chapter 4.
 
 ## 3.8 The coarse correction (`Coarse`)
 
-Local solves cannot see coupling that spans many subdomains. On low-mobility panels, groups of
-levels glued by long shared spells move together and one-level Schwarz stalls on them. `Coarse` adds
-one coarse direction per rigid group and intercept or slope, solves the coarse system through a
-sparse factor, and balances it with Schwarz: $M = Q + (I - QS) B (I - SQ)$, $Q = Z X Z^\top$, $X$
-the factor's generalized inverse of $S_0 = Z^\top S Z$. Where the design has no such groups, or the
-coarse matrix or its factor is too large for the observations, it declines with a
+Local solves cannot see coupling that spans many subdomains. On low-mobility panels, levels glued by
+long shared spells into rigid components move together and one-level Schwarz stalls on them.
+`Coarse` adds one coarse direction per rigid component and intercept or slope, solves the coarse
+system through a sparse factor, and balances it with Schwarz: $M = Q + (I - QS) B (I - SQ)$, $Q = Z
+X Z^\top$, $X$ the factor's generalized inverse of $S_0 = Z^\top S Z$. Where the design has no rigid
+components, or the coarse matrix or its factor is too large for the observations, it declines with a
 `BuildWarning::CoarseDeclined` and runs one-level Schwarz.
 
 ---
