@@ -5,12 +5,12 @@ use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{
-    ApproxInverse, Clamp, Clamped, Complement, Config, FormedComplement, ScalingPolicy, Sgdd,
-    Threads,
+    ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
+use crate::BuildError;
 
 /// What the preconditioners read of `S`: `diag(S)`, and local operators on its channel pairs,
 /// each built from a pair block of `G = D̃ᵀ W D̃`.
@@ -41,36 +41,31 @@ impl PairBlock<'_> {
     }
 
     /// `G`'s block brought, on every thread, to where only its factor is left: reduced to
-    /// dominance, its clamps read, and a complement formed onto its kept channel, its coupling to
-    /// `e`'s channel and its fill freed. It takes the block, so its input is not held while it
-    /// factors.
+    /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
+    /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed. It takes the
+    /// block, so its input is not held while it factors.
     pub(crate) fn form(
         self,
         approx: Config,
         scaling: ScalingPolicy,
-    ) -> Result<FormedPair, approx_chol::BuildError> {
-        fn owned<'r>(clamped: impl Iterator<Item = Clamped<'r>>) -> Vec<Clamp> {
-            clamped.map(|c| c.clamp().clone()).collect()
-        }
-        let (clamps, stage) = match &self.shape {
+        admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<(), BuildError>,
+    ) -> Result<FormedPair, BuildError> {
+        let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
+        let stage = match &self.shape {
             BlockShape::Kept { .. } => {
-                let reduced = Sgdd::reduce(self.factor, scaling, Threads::All)?;
-                let clamps = owned(reduced.clamps());
-                (clamps, Stage::Kept(reduced, approx))
+                let reduced = Sgdd::reduce(self.factor, scaling, Threads::All).map_err(failed)?;
+                admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                Stage::Kept(reduced, approx)
             }
             BlockShape::Complement { side, .. } => {
-                let reduced = Complement::reduce_onto(self.factor, *side, scaling, Threads::All)?;
-                let clamps = owned(reduced.clamps());
-                (
-                    clamps,
-                    Stage::Complement(reduced.form(approx, Threads::All)),
-                )
+                let reduced = Complement::reduce_onto(self.factor, *side, scaling, Threads::All)
+                    .map_err(failed)?;
+                admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                Stage::Complement(reduced.form(approx, Threads::All))
             }
         };
         Ok(FormedPair {
-            pair: self.pair,
             shape: self.shape,
-            clamps,
             stage,
         })
     }
@@ -78,11 +73,7 @@ impl PairBlock<'_> {
 
 /// A [`PairBlock`] formed: only its factor left to build.
 pub(crate) struct FormedPair {
-    pub(crate) pair: ChannelPair,
     shape: BlockShape,
-    /// How the reduction clamped each component short of dominance, in the order the factor will
-    /// list them.
-    clamps: Vec<Clamp>,
     stage: Stage,
 }
 
@@ -94,12 +85,6 @@ enum Stage {
 }
 
 impl FormedPair {
-    /// How the reduction clamped each component short of dominance, in the order
-    /// [`ApproxInverse::components`] will list them.
-    pub(crate) fn clamps(&self) -> &[Clamp] {
-        &self.clamps
-    }
-
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
     /// the unknown at each of its vertices.
     pub(crate) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {

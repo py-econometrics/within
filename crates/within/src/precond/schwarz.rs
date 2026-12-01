@@ -5,7 +5,7 @@
 //! Overlap is handled by partition-of-unity weights — see [`schwarz_precond::domain`] for
 //! the math.
 
-use approx_chol::{ApproxInverse, ScalingOutcome};
+use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
 use rayon::prelude::*;
 use schwarz_precond::{
     LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights, SchwarzPreconditioner,
@@ -14,6 +14,7 @@ use schwarz_precond::{
 use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
+use crate::design::ChannelPair;
 use crate::system::{FormedPair, Gramian};
 use crate::{BuildError, BuildWarning};
 
@@ -88,12 +89,14 @@ fn build_local_domains(
     queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
     // One block forms at a time, on every thread, so one block's forming transients are held at
     // once, beside the formed blocks waiting for or in their factor; each formed block factors on
-    // the side while the next forms. A block that fails stops the queue before the next forms.
+    // the side while the next forms. A block that fails stops the queue before it forms.
     rayon::scope(|scope| {
         for ((domain_slot, pair_warnings), block) in queue {
-            let formed = (block.form(approx, scaling))
-                .map_err(|e| BuildError::LocalSolverBuild(e.to_string()))?;
-            *pair_warnings = unscalable(&formed, on_failure)?;
+            let pair = block.pair;
+            let formed = block.form(approx, scaling, |clamps| {
+                *pair_warnings = unscalable(pair, clamps, on_failure)?;
+                Ok(())
+            })?;
             scope.spawn(move |_| *domain_slot = domain(formed));
         }
         Ok::<(), BuildError>(())
@@ -106,15 +109,15 @@ fn build_local_domains(
     Ok((domain_pairs, warnings))
 }
 
-/// The warnings `formed`'s unscalable components raise, or under [`ScalingFailure::Error`] the
-/// error the first one does.
+/// The warnings `pair`'s unscalable components raise, from its reduction's `clamps`, or under
+/// [`ScalingFailure::Error`] the error the first one does.
 fn unscalable(
-    formed: &FormedPair,
+    pair: ChannelPair,
+    clamps: &mut dyn Iterator<Item = &Clamp>,
     on_failure: ScalingFailure,
 ) -> Result<Vec<BuildWarning>, BuildError> {
-    let pair = formed.pair;
     let mut warnings = Vec::new();
-    for clamp in formed.clamps() {
+    for clamp in clamps {
         if clamp.scaling == ScalingOutcome::Certified {
             continue;
         }
