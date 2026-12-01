@@ -142,6 +142,15 @@ impl RowScale for Option<&[f64]> {
     }
 }
 
+/// What rounding leaves of a column's part on `rows` rows of `e`'s level, `own` its energy there:
+/// within it, the level's part is 0, so a light level that identifies the column is not lost in a
+/// heavy one's cancellation. Measured, absorbed slopes round to at most 0.04·rows·ε, to 10⁶ rows,
+/// weighted or not; the near-combination slope the solver must keep lies 11ε above its 8-row span.
+/// A worst-case bound, `(2√w + 3 + 6v)·rows·ε/2` with CholeskyQR2's orthogonality, would mask it.
+pub(super) fn rounding_slack(rows: usize, own: f64) -> f64 {
+    rows as f64 * f64::EPSILON * own
+}
+
 /// `A = W^{1/2} D̃`'s rows split around `e`: `A_k`'s rows, and `P_l` on each of `e`'s segments
 /// from `A_e`'s rows and `G_ee⁻¹`. A fit holds [`width`](Self::width) values.
 #[derive(Clone, Copy)]
@@ -207,6 +216,19 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
 
+    /// `m += A_e[i, :]ᵀ v_i`, rounded as [`moments`](Self::moments) sums a segment: a row-wise
+    /// fit adds its level's rows in order, then [`solve`](Self::solve)s, then
+    /// [`remove`](Self::remove)s per row.
+    #[inline(always)]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the rigid coarse space (#625) reads it")
+    )]
+    pub(super) fn add_moment(&self, i: usize, v_i: f64, m: &mut [f64]) {
+        let sv = self.scale(i) * v_i;
+        self.eliminated.row(i, |c, r| m[c] += r * sv);
+    }
+
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
     fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
@@ -214,9 +236,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.moments(start, v, weight, m);
     }
 
-    /// `fit = G_l⁻¹ fit`.
+    /// `fit = G_l⁻¹ fit`, unrescued as in [`sum_projected`](Self::sum_projected): an overflowed
+    /// moment stays non-finite, which only [`join`](Self::join)'s refold from the segment repairs.
     #[inline(always)]
-    fn solve(&self, level: usize, fit: &mut [f64]) {
+    pub(super) fn solve(&self, level: usize, fit: &mut [f64]) {
         for (f, &g) in fit.iter_mut().zip(self.inverse(level)) {
             *f *= g;
         }
@@ -234,7 +257,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `v_i − A_e[i, :] · fit`.
     #[inline(always)]
-    fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
+    pub(super) fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
         let mut f = 0.0;
         self.eliminated.row(i, |c, r| f += r * fit[c]);
         v_i - self.scale(i) * f
@@ -313,13 +336,9 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     }
 
     /// `out_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
-    /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where
-    /// `keep(rows, own, energy)` holds for the level's `rows` and `own = ‖a_{j,l}‖²`.
-    pub(super) fn column_energies(
-        &self,
-        out: &mut [f64],
-        slack: &(impl Fn(usize, f64) -> f64 + Sync),
-    ) {
+    /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where it
+    /// exceeds the [`rounding_slack`] of the level's rows and `own = ‖a_{j,l}‖²`.
+    pub(super) fn column_energies(&self, out: &mut [f64]) {
         let n = out.len() / 2;
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, 3 * n));
         // Per level, `own[j] = ‖a_{j,l}‖²` and `absorbed[j]` gather over its rows; per column `c`,
@@ -354,7 +373,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             }
             for i in rows.clone() {
                 self.slots(i, |j, _| {
-                    let (energy, slack) = (own[j] - absorbed[j], slack(rows.len(), own[j]));
+                    let (energy, slack) =
+                        (own[j] - absorbed[j], rounding_slack(rows.len(), own[j]));
                     if energy > slack {
                         acc[j] += energy;
                         acc[n + j] += energy - slack;
@@ -566,5 +586,39 @@ fn with_kept<R: TermRow>(
             DynamicKept::Plain(terms) => run!(&terms[..]),
             DynamicKept::Mixed(terms) => run!(&terms[..]),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::design::{Design, Effect};
+
+    /// A row-wise fit's moments are the segment's, bit for bit: same products, same order.
+    #[test]
+    fn row_moments_round_as_the_segment_sums() {
+        // 64 rows on level 0, weights and values over many magnitudes, so the two product orders
+        // `r·(s·v)` and `(s·r)·v` round apart.
+        let n = 64;
+        let level: Vec<u32> = (0..n + 3).map(|i| u32::from(i >= n)).collect();
+        let z: Vec<f64> = (0..n + 3).map(|i| (i as f64 * 0.7).sin() * 3.0).collect();
+        let weights: Vec<f64> = (0..n + 3)
+            .map(|i| 0.1 + (i as f64 * 1.3).cos().abs() * 7.0)
+            .collect();
+        let effects = vec![Effect::new(&level, true, [&z[..]]).unwrap()];
+        let design = Design::new(effects)
+            .unwrap()
+            .reduce(Some(&weights))
+            .unwrap();
+        let rows = design.split.dynamic();
+        let v: Vec<f64> = (0..n)
+            .map(|i| (i as f64 * 2.1).cos() * 10f64.powi(i % 7 - 3))
+            .collect();
+        let (mut segment, mut by_row) = (vec![0.0; rows.width()], vec![0.0; rows.width()]);
+        rows.moments(0, &v, 1.0, &mut segment);
+        for (i, &v_i) in v.iter().enumerate() {
+            rows.add_moment(i, v_i, &mut by_row);
+        }
+        let bits = |m: &[f64]| m.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&by_row), bits(&segment));
     }
 }

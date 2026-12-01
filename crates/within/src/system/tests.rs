@@ -189,6 +189,53 @@ fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] interc
     assert!(worst <= 16.0 * f64::EPSILON * 10.0, "off by {worst:e}");
 }
 
+/// `diagonal_blocks` is each term's `Δ_q` as the rows sum it, through an erased level (rows 4–5
+/// weigh 0) and a dropped slope (a constant on level 3 of term 0), and `G_ee⁻¹` inverts `e`'s:
+/// `g·g⁻¹ = 1` where `g > 0`, `g⁻¹ = 0` where `g = 0`.
+#[test]
+fn diagonal_blocks_are_the_rows_and_invert_to_the_eliminated_inverse() {
+    let f0 = [0u32, 0, 1, 1, 2, 2, 3, 3];
+    let z0 = [1.0, 3.0, 2.0, 5.0, 4.0, 4.0, 6.0, 6.0];
+    let f1 = [0u32, 1, 0, 1, 0, 1, 0, 1];
+    let z1 = [2.0, 7.0, 1.0, 8.0, 3.0, 9.0, 5.0, 4.0];
+    let weights = [1.0, 2.0, 0.5, 1.5, 0.0, 0.0, 3.0, 1.0];
+    let effects = vec![
+        Effect::new(&f0, true, [&z0[..]]).unwrap(),
+        Effect::new(&f1, true, [&z1[..]]).unwrap(),
+    ];
+    let design = Design::new(effects)
+        .unwrap()
+        .reduce(Some(&weights))
+        .unwrap();
+    let split = &design.split;
+    let blocks = |term| diagonal_blocks(&split.incidence, &split.slopes, &split.weights, term);
+    for term in 0..2 {
+        let width = split.term(term).layout().n_columns();
+        let rows = row_grams(&design, term);
+        for (k, &g) in blocks(term).iter().enumerate() {
+            let (level, c) = (k / width, k % width);
+            let r = rows[level * width * width + c * width + c];
+            // Measured: at most 2ε relative (4.4e-16), the slopes' unit norm against their sum.
+            assert!(
+                (g - r).abs() <= 4.0 * f64::EPSILON * r.max(1.0),
+                "term {term} entry {k}: {g} vs {r}"
+            );
+        }
+    }
+    let gram = blocks(split.incidence.sort_term());
+    assert!(
+        gram.contains(&0.0),
+        "the fixture needs an erased level or a dropped slope on e"
+    );
+    for (&g, &inverse) in gram.iter().zip(&split.eliminated_inverse) {
+        if g > 0.0 {
+            assert!((g * inverse - 1.0).abs() <= f64::EPSILON, "{g} · {inverse}");
+        } else {
+            assert_eq!(inverse, 0.0);
+        }
+    }
+}
+
 /// Slopes spread over ~1e-9 of their size; a running mean's rounding would show in the Gram.
 #[test]
 fn a_large_offset_still_orthogonalizes_to_the_identity() {
@@ -204,16 +251,14 @@ fn a_large_offset_still_orthogonalizes_to_the_identity() {
     assert_level_grams_orthonormal(&design, 0, 1e-12);
 }
 
-/// Per level of `term`: an identified slope has unit norm, a dropped one is zero, and columns,
-/// intercept included, are orthogonal to `tol` relative to their norms.
-fn assert_level_grams_orthonormal(design: &ReducedDesign<'_>, term: usize, tol: f64) {
+/// `D̃_tᵀ W D̃_t` per level of `term` as the rows sum it, a row-major `width × width` block each.
+fn row_grams(design: &ReducedDesign<'_>, term: usize) -> Vec<f64> {
     let t = design.split.term(term);
-    let (levels, width) = (t.levels(), t.layout().n_columns());
-    let first_slope = usize::from(t.layout().intercept());
+    let width = t.layout().n_columns();
     let w = |i: usize| design.split.weights.weight(i);
     let a = |i: usize, c: usize| t.loading(c).map_or(1.0, |z| z[i]);
     let mut grams = vec![0.0; t.layout().n_levels() * width * width];
-    for (i, &level) in levels.iter().enumerate() {
+    for (i, &level) in t.levels().iter().enumerate() {
         let g = &mut grams[level as usize * width * width..][..width * width];
         for j in 0..width {
             for k in 0..width {
@@ -221,6 +266,16 @@ fn assert_level_grams_orthonormal(design: &ReducedDesign<'_>, term: usize, tol: 
             }
         }
     }
+    grams
+}
+
+/// Per level of `term`: an identified slope has unit norm, a dropped one is zero, and columns,
+/// intercept included, are orthogonal to `tol` relative to their norms.
+fn assert_level_grams_orthonormal(design: &ReducedDesign<'_>, term: usize, tol: f64) {
+    let t = design.split.term(term);
+    let width = t.layout().n_columns();
+    let first_slope = usize::from(t.layout().intercept());
+    let grams = row_grams(design, term);
     for (level, g) in grams.chunks_exact(width * width).enumerate() {
         let dropped = design
             .unidentified()

@@ -66,7 +66,7 @@ impl<'a> Design<'a> {
             .collect();
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
-        let eliminated_inverse = eliminated_inverse(&incidence, &slopes[e], &weights);
+        let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
         let split = SplitDesign {
             incidence,
             slopes,
@@ -83,25 +83,41 @@ impl<'a> Design<'a> {
     }
 }
 
-/// `G_ee⁻¹`, level-major. `D̃_eᵀ W D̃_e` is diagonal per level: `w_l` on the intercept, 1 on each
-/// identified slope; the inverse is 0 where `W` erases the level or the slope is dropped.
-fn eliminated_inverse(
+/// `term`'s diagonal blocks `Δ_q = D̃_qᵀ W D̃_q`, level-major, diagonal per level as `R` makes
+/// them: `w_l` on the intercept, 1 on each identified slope, 0 where `W` erases the level (an exact
+/// zero weight sum) or the rank tolerance drops the slope. Only `e`'s `w_l` are kept normal
+/// ([`RowWeights`]), so another term's may be subnormal and overflow a reciprocal.
+fn diagonal_blocks(
     incidence: &Incidence<'_>,
-    slopes: &OrthogonalSlopes,
+    slopes: &[OrthogonalSlopes],
     weights: &RowWeights,
+    term: usize,
 ) -> Vec<f64> {
-    let e = incidence.term(incidence.sort_term());
-    let (layout, width) = (e.layout(), e.layout().n_columns());
-    let mut inverse = vec![0.0; layout.n_levels() * width];
+    let (t, slopes) = (incidence.term(term), &slopes[term]);
+    let (layout, width) = (t.layout(), t.layout().n_columns());
+    let mut blocks = vec![0.0; layout.n_levels() * width];
     if let Some(column) = layout.intercept_column() {
-        for (level, w) in weights.level_weights(e).into_iter().enumerate() {
-            inverse[level * width + column] = if w > 0.0 { 1.0 / w } else { 0.0 };
+        for (level, w) in weights.level_weights(t).into_iter().enumerate() {
+            blocks[level * width + column] = w;
         }
     }
     for level in 0..layout.n_levels() {
         for j in 0..slopes.rank(level) {
-            inverse[level * width + layout.slope_column(j)] = 1.0;
+            blocks[level * width + layout.slope_column(j)] = 1.0;
         }
+    }
+    blocks
+}
+
+/// `G_ee⁻¹`, level-major: `e`'s [`diagonal_blocks`]' reciprocal, 0 where they are 0.
+fn eliminated_inverse(
+    incidence: &Incidence<'_>,
+    slopes: &[OrthogonalSlopes],
+    weights: &RowWeights,
+) -> Vec<f64> {
+    let mut inverse = diagonal_blocks(incidence, slopes, weights, incidence.sort_term());
+    for g in &mut inverse {
+        *g = if *g > 0.0 { 1.0 / *g } else { 0.0 };
     }
     inverse
 }
