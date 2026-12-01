@@ -474,8 +474,7 @@ mod tests {
             .collect();
         let segments = LevelSegments::of(&sorted, 7).unwrap();
         assert!(segments.long(2) && segments.n_runs() > segments.n_tasks());
-        assert_pool_independent(|| segments.levels());
-        assert_eq!(segments.levels(), sorted);
+        assert_eq!(assert_pool_independent(|| segments.levels()), sorted);
     }
 
     /// A long level is a task alone, and the runs cut it into pieces.

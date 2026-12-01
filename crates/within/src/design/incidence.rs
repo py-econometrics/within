@@ -130,14 +130,16 @@ impl<'a> Incidence<'a> {
         let (segments, perm) = match LevelSegments::of(&levels[sort_term], n_levels(sort_term)) {
             Some(segments) => (Arc::new(segments), None),
             None => {
-                let (offsets, perm) = RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
+                // The other terms' levels come out of the grouping in the new row order.
+                let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
+                let columns: Vec<&[u32]> = others.iter().map(|&t| &*levels[t]).collect();
+                let (offsets, perm, grouped) =
+                    RowIndex::argsort(&levels[sort_term], n_levels(sort_term), &columns);
                 let segments = LevelSegments::new(offsets);
-                for (t, levels) in levels.iter_mut().enumerate() {
-                    *levels = Cow::Owned(match t == sort_term {
-                        true => segments.levels(),
-                        false => perm.gather(levels),
-                    });
+                for (t, column) in others.into_iter().zip(grouped) {
+                    levels[t] = Cow::Owned(column);
                 }
+                levels[sort_term] = Cow::Owned(segments.levels());
                 (Arc::new(segments), Some(perm))
             }
         };
