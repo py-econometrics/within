@@ -457,7 +457,6 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut iterations = 0;
     let mut restarts = 0;
     let mut x_now = Vec::new();
-    // The measured gap a restart hands its pass's trigger; none for the first pass.
     let mut gap = None;
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.

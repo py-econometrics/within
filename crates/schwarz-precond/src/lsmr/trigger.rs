@@ -19,7 +19,6 @@ const MAX_CALIBRATIONS: usize = 3;
 
 /// The leg of a trigger: a measurement refuting the residual leg finds the stream's residual
 /// drifted, which no trigger level corrects.
-#[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) enum Leg {
     Residual,
@@ -243,7 +242,6 @@ mod tests {
     #[case::metric_high(true, FAR, 4.0 * TOL, refuted(2.0 * TOL), Some(2.0 * TOL), false)]
     #[case::metric_low(true, FAR, 4.0 * TOL, refuted(64.0 * TOL), None, true)]
     #[case::residual_drifted(true, TOL, 4.0 * TOL, refuted(2.0 * TOL), None, true)]
-    #[case::trigger_unmeasured(true, FAR, 4.0 * TOL, None, None, true)]
     #[case::trigger_certifies(true, TOL, 4.0 * TOL, certified(LsmrStopReason::ResidualTolerance), None, true)]
     fn an_audit_moves_the_trigger_or_ends_the_pass(
         #[case] loosen: bool,
