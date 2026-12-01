@@ -11,7 +11,8 @@ use crate::PAR_THRESHOLD;
 
 /// Rows of whole segments per task, at least; rows per piece of a long level, about.
 const TASK_ROWS: usize = 16_384;
-/// Rows past which a level is long: a fitted pass runs it in pieces, not as one task.
+/// Rows past which a level is long: a fitted pass, or [`LevelSegments::levels`], runs it in
+/// pieces, not as one task.
 const LONG_ROWS: usize = 4 * TASK_ROWS;
 /// Rows per leaf of one level's fold; above `PAR_THRESHOLD`, so a sequential fold never joins.
 pub(crate) const LEVEL_LEAF: usize = PAR_THRESHOLD.next_power_of_two();
@@ -19,15 +20,17 @@ pub(crate) const LEVEL_LEAF: usize = PAR_THRESHOLD.next_power_of_two();
 const LEAF_ROWS: usize = 65_536;
 
 /// Level `l` owns the positions `offsets[l]..offsets[l + 1]`: rows, for rows sorted by level, or
-/// positions of a [`RowIndex`]. Its passes cut the segments into tasks of whole segments, a fitted
-/// pass's long levels into pieces, and a sum's tasks into leaves, by the offsets and the sum's
-/// length alone: every pass is independent of the thread count.
+/// positions of a [`RowIndex`]. Its passes cut the segments into tasks of whole segments, the long
+/// levels of a fitted pass and of [`levels`](Self::levels) into pieces, and a sum's tasks into
+/// leaves, by the offsets and the sum's length alone: every pass is independent of the thread
+/// count.
 #[derive(Clone, Debug)]
 pub(crate) struct LevelSegments {
     offsets: Vec<usize>,
     /// The tasks: whole levels, a long level alone.
     tasks: Cuts,
-    /// A fitted pass's runs: the tasks, with each long level's cut into pieces.
+    /// The runs of a fitted pass and of [`levels`](Self::levels): the tasks, with each long
+    /// level's cut into pieces.
     runs: Cuts,
 }
 
@@ -132,6 +135,29 @@ impl LevelSegments {
         self.offsets.len() - 1
     }
 
+    /// The level of each position, `l` across level `l`'s segment: the levels of rows sorted by
+    /// level, read off the offsets instead of gathered. A run at a time, so a long level fills in
+    /// pieces.
+    pub(super) fn levels(&self) -> Vec<u32> {
+        let mut out = vec![0; self.n_rows()];
+        let runs = Pieces::new(&mut out[..], &self.runs.rows);
+        Threads::All.for_each_item(runs, |run, mut values| {
+            let (mut level, mut at) = (self.runs.levels[run], self.runs.rows[run]);
+            assert!(
+                self.offsets[level] <= at,
+                "a run starts inside its first level"
+            );
+            while !values.is_empty() {
+                // The segment's end, or the run's in a long level's piece.
+                let end = self.offsets[level + 1].min(at + values.len());
+                let (segment, tail) = mem::take(&mut values).split_at_mut(end - at);
+                segment.fill(level as u32);
+                (values, at, level) = (tail, end, level + 1);
+            }
+        });
+        out
+    }
+
     /// Level `level`'s segment.
     pub(crate) fn rows(&self, level: usize) -> Range<usize> {
         self.offsets[level]..self.offsets[level + 1]
@@ -149,7 +175,7 @@ impl LevelSegments {
         self.runs.len()
     }
 
-    /// Whether level `level` runs in pieces in a fitted pass.
+    /// Whether level `level` runs in pieces in a fitted pass and in [`levels`](Self::levels).
     fn long(&self, level: usize) -> bool {
         self.rows(level).len() > LONG_ROWS
     }
@@ -427,7 +453,9 @@ impl LevelSegments {
 
 #[cfg(test)]
 mod tests {
-    use super::LevelSegments;
+    use inflight::parallel::testing::assert_pool_independent;
+
+    use super::{LevelSegments, LONG_ROWS, TASK_ROWS};
 
     #[test]
     fn sorted_levels_count_their_segments_and_a_descent_has_none() {
@@ -436,7 +464,21 @@ mod tests {
         assert!(LevelSegments::of(&[1, 1, 0], 2).is_none());
     }
 
-    /// A long level is a task alone, and a fitted pass's runs cut it into pieces.
+    /// The levels read off the offsets are the sorted levels on any pool: a long level filled in
+    /// pieces, short and empty levels around it.
+    #[test]
+    fn levels_from_the_offsets_are_the_sorted_levels_on_any_pool() {
+        let sizes = [(0, 3), (2, LONG_ROWS + 1), (3, 1), (5, TASK_ROWS + 1)];
+        let sorted: Vec<u32> = (sizes.iter())
+            .flat_map(|&(level, rows)| std::iter::repeat_n(level, rows))
+            .collect();
+        let segments = LevelSegments::of(&sorted, 7).unwrap();
+        assert!(segments.long(2) && segments.n_runs() > segments.n_tasks());
+        assert_pool_independent(|| segments.levels());
+        assert_eq!(segments.levels(), sorted);
+    }
+
+    /// A long level is a task alone, and the runs cut it into pieces.
     #[test]
     fn a_long_level_is_a_task_alone_in_pieces() {
         let segments = LevelSegments::new(vec![0, 10, 70_010, 70_015]);

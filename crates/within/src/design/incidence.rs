@@ -131,10 +131,14 @@ impl<'a> Incidence<'a> {
             Some(segments) => (Arc::new(segments), None),
             None => {
                 let (offsets, perm) = RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
-                for levels in levels.iter_mut() {
-                    *levels = Cow::Owned(perm.gather(levels));
+                let segments = LevelSegments::new(offsets);
+                for (t, levels) in levels.iter_mut().enumerate() {
+                    *levels = Cow::Owned(match t == sort_term {
+                        true => segments.levels(),
+                        false => perm.gather(levels),
+                    });
                 }
-                (Arc::new(LevelSegments::new(offsets)), Some(perm))
+                (Arc::new(segments), Some(perm))
             }
         };
         // Factors nested in the sorted one come out sorted and need no row index.
