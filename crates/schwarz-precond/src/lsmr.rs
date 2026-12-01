@@ -516,10 +516,10 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
                     Next::Audit(asked) => {
-                        let mut x = std::mem::take(&mut x_now);
-                        x.clear();
-                        x.extend_from_slice(solution.correction());
-                        let x = with_base(x, base.as_deref());
+                        let mut correction = std::mem::take(&mut x_now);
+                        correction.clear();
+                        correction.extend_from_slice(solution.correction());
+                        let x = with_base(correction, base.as_deref());
                         let audited = audit(bidiag, &tolerances, x, b)?;
                         if trigger.ends_pass(asked, audited.audit.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
@@ -557,6 +557,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 });
             }
             PassEnd::Audited(audited) => {
+                // The audit holds its `x`; the restart's or the residual's applies need no more.
+                drop(solution);
                 finite_entries(audited.staged.x())?;
                 audited
             }
@@ -569,7 +571,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let residual_norm = audited.staged.norm();
         let Some(audit) = audited.audit else {
             return Ok(LsmrResult {
-                x: audited.staged.into_x(),
+                x: audited.staged.resume().1,
                 iterations,
                 residual_norm,
                 normal_eq_residual: residual_norm,
@@ -646,12 +648,12 @@ fn audit<B: Bidiagonalization>(
     Ok(Audited { staged, audit })
 }
 
-/// The pass's `x` from its `correction`: plus the restart's base where there is one.
-fn with_base(mut x: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
+/// The pass's `x`: its `correction`, plus the restart's base where there is one.
+fn with_base(mut correction: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
     if let Some(base) = base {
-        axpby(&mut x, base, 1.0, 1.0);
+        axpby(&mut correction, base, 1.0, 1.0);
     }
-    x
+    correction
 }
 
 /// Only an audit measures `x`, and a non-finite entry never recovers.

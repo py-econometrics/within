@@ -365,7 +365,7 @@ pub(super) trait Bidiagonalization {
     fn v(&self) -> &[f64];
     /// `‖rhs − A x‖`, staging `rhs − A x` on scratch the next [`step`](Self::step) overwrites, so
     /// the stream can go on; [`restart`](Self::restart) and [`into_residual`](Self::into_residual)
-    /// read it instead. [`StagedResidual`] holds the stream while it is staged.
+    /// read it instead.
     fn residual_norm(&mut self, x: &[f64], rhs: &[f64]) -> Result<f64, SolveError>;
     /// `‖Aᵀr‖` for the residual staged by [`residual_norm`](Self::residual_norm), on scratch too.
     fn plain_gradient(&mut self, residual_norm: f64) -> Result<Magnitude, SolveError>;
@@ -663,7 +663,7 @@ impl<B: Bidiagonalization> StagedResidual<B> {
         ))
     }
 
-    /// The stream, to step on past the staged residual, and `x`'s buffer for the next audit.
+    /// The stream, to step on past the staged residual, and the measured `x`.
     pub(super) fn resume(self) -> (B, Vec<f64>) {
         (self.stream, self.x)
     }
@@ -677,11 +677,6 @@ impl<B: Bidiagonalization> StagedResidual<B> {
     /// `x` and its residual `rhs − A x`, spending the stream.
     pub(super) fn into_residual(self) -> (Vec<f64>, Vec<f64>) {
         (self.x, self.stream.into_residual())
-    }
-
-    /// `x`, dropping the stream.
-    pub(super) fn into_x(self) -> Vec<f64> {
-        self.x
     }
 }
 
