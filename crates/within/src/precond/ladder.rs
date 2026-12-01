@@ -342,12 +342,14 @@ impl Ladder {
         self.top().map(|(at, _)| at) > start
     }
 
-    /// Every settled rung's warnings, in rung order.
+    /// Every settled rung's warnings, in rung order. Each settled rung carries every warning
+    /// settled before it, an unoffered one those of construction, so the longest list holds them
+    /// all.
     pub(crate) fn warnings(&self) -> &[BuildWarning] {
         self.built
             .iter()
-            .rev()
-            .find_map(|cell| cell.get()?.as_ref().ok())
+            .filter_map(|cell| cell.get()?.as_ref().ok())
+            .max_by_key(|build| build.warnings.len())
             .map_or(&[], |build| &build.warnings)
     }
 }

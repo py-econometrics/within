@@ -112,8 +112,10 @@ impl RungConfig<'_> {
         }
     }
 
-    /// Whether a build in the solve can still settle without a map, which its offer at
-    /// construction cannot tell: such a rung is built inside the run of the rung below.
+    /// Whether the rung's build in the solve can decline, which its offer at construction cannot
+    /// tell: such a rung is built inside the run of the rung below, so a decline keeps that run.
+    /// Schwarz also settles without a map where no factor pair builds, an edge main shares; it is
+    /// built after the run, as there.
     fn settles_in_solve(&self) -> bool {
         matches!(self, Self::CoarseAbove)
     }
