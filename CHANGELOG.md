@@ -7,6 +7,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Schwarz forms its pair blocks one at a time, largest first, each factoring in the background while the next forms, so only one block's forming transients are held at once. Setup's peak on a 3-FE panel at 40M rows falls from 54.3 to 28.7 B/obs (approx; exact 52.7 → 28.2, 2-2 64.2 → 38.6). With approx-chol 0.9's parallel complement setup, setup at 160M rows takes 4.73 → 3.89 s (approx), 5.64 → 4.61 s (2-2) and 4.67 → 5.02 s (exact, which loses its overlap across pairs) on 4 threads, bit-identical at any thread count (#602).
 - A design whose rows are not sorted by its dominant term reads that term's levels off where each of its levels starts instead of gathering them: design 1.19 → 0.93 s at 160M rows on a shuffled 3-FE panel (4 threads), bit-identical at any thread count.
 - Such a design carries its other terms' levels through inflight's grouping instead of gathering them after, and a solve scatters its responses back in parallel: design 0.93 → 0.56 s and the solve's scatter 0.70 → 0.24 s at 160M rows on a shuffled 3-FE panel (4 threads), bit-identical at any thread count; the design's peak rises from 36.8 to 48.9 B/obs, below setup's 90.8. Requires inflight 0.5.0.
 - A design whose rows are not sorted by its dominant term gathers every other term's levels in its new row order in parallel, and so does a solve its responses: design −38% and solve −17% at 160M rows on a shuffled 3-FE panel, bit-identical at any thread count.
