@@ -457,7 +457,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut iterations = 0;
     let mut restarts = 0;
     let mut x_now = Vec::new();
-    let mut trigger = Trigger::first(&tolerances);
+    // The measured gap a restart hands its pass's trigger; none for the first pass.
+    let mut gap = None;
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
@@ -499,6 +500,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut recurrence = LsmrRecurrenceState::init(step1);
         let mut solution = SolutionState::init(bidiag.v(), step1.beta);
         let mut prev_rot = RotationStep::initial();
+        let mut trigger = Trigger::new(&tolerances, gap);
         let ended = 'pass: {
             while iterations < maxiter {
                 iterations += 1;
@@ -511,7 +513,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 let estimate = convergence.backward_error_estimate(&recurrence);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
-                    Next::EndPass => break 'pass PassEnd::Trigger,
+                    Next::ExitAudit => break 'pass PassEnd::ExitAudit,
                     Next::Audit(asked) => {
                         let x = current_x(&solution, base.as_deref(), &mut x_now);
                         let audited = audit(&mut bidiag, &tolerances, x, b)?;
@@ -558,7 +560,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 });
             }
             PassEnd::Audited(audited) => audited,
-            PassEnd::Trigger => audit(&mut bidiag, &tolerances, &x, b)?,
+            PassEnd::ExitAudit => audit(&mut bidiag, &tolerances, &x, b)?,
         };
         let residual_norm = audited.residual_norm;
         let Some(audit) = audited.audit else {
@@ -585,8 +587,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 base = Some(Cow::Owned(x));
                 // The seed measures the metric backward error `α₁ / ‖Â‖` of the same `r`: a
                 // preconditioner's steady gap to the plain one, which recurrence drift cannot fake.
-                let gap = backward_error * convergence.a_norm() / step1.alpha;
-                trigger = Trigger::restarted(&tolerances, gap);
+                gap = Some(backward_error * convergence.a_norm() / step1.alpha);
                 continue;
             }
             Audit::Refuted { .. } => {
@@ -612,7 +613,7 @@ enum PassEnd {
     /// Iterations or escalation stop the run, unmeasured.
     Stop(LsmrStopReason),
     /// A trigger with no calibration audit left: the exit audit measures `x` after the pass.
-    Trigger,
+    ExitAudit,
     /// A mid-pass audit decided; its residual is staged.
     Audited(Audited),
 }
