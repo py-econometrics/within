@@ -61,7 +61,7 @@ impl Bidiagonalization for ScriptedStream<'_> {
 struct CountingPolicy(std::sync::atomic::AtomicUsize);
 
 impl EscalationPolicy for CountingPolicy {
-    fn handler(&self) -> Box<dyn EscalationHandler> {
+    fn handler(&self) -> Box<dyn EscalationHandler + '_> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Box::new(FixedIterations(usize::MAX))
     }

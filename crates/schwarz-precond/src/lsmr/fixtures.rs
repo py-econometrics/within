@@ -222,7 +222,7 @@ pub(crate) fn vandermonde_ls() -> (DenseOp, Vec<f64>) {
 pub(crate) struct FixedIterations(pub(crate) usize);
 
 impl EscalationPolicy for FixedIterations {
-    fn handler(&self) -> Box<dyn EscalationHandler> {
+    fn handler(&self) -> Box<dyn EscalationHandler + '_> {
         Box::new(*self)
     }
 }

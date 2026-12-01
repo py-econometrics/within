@@ -108,8 +108,8 @@ pub struct Progress {
 
 /// Immutable factory for per-run escalation state.
 pub trait EscalationPolicy: Send + Sync {
-    /// A handler holding this policy's per-run state.
-    fn handler(&self) -> Box<dyn EscalationHandler>;
+    /// A handler holding this policy's per-run state; it may borrow the policy.
+    fn handler(&self) -> Box<dyn EscalationHandler + '_>;
 }
 
 /// Mutable escalation state for one solve run.
@@ -193,7 +193,7 @@ impl Default for Staleness {
 }
 
 impl EscalationPolicy for Staleness {
-    fn handler(&self) -> Box<dyn EscalationHandler> {
+    fn handler(&self) -> Box<dyn EscalationHandler + '_> {
         Box::new(StalenessRun {
             policy: *self,
             previous: f64::NAN,
@@ -527,13 +527,14 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         (bidiag, x_now) = audited.staged.resume();
                     }
                 }
-                if let Some(rule) = escalation.as_deref_mut() {
+                // The last permitted iteration leaves nothing to hand off: the rule is not asked,
+                // so one that builds before it fires builds nothing.
+                if let Some(rule) = escalation.as_deref_mut().filter(|_| iterations < maxiter) {
                     let progress = Progress {
                         iteration: iterations,
                         normal_eq_residual: recurrence.relative_normal_eq_residual(),
                     };
-                    // A rule firing on the last permitted iteration leaves nothing to hand off.
-                    if rule.should_escalate(progress) && iterations < maxiter {
+                    if rule.should_escalate(progress) {
                         break 'pass PassEnd::Stop(LsmrStopReason::Escalated);
                     }
                 }
