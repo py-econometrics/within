@@ -629,6 +629,57 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
     }
 }
 
+/// `rhs − A x` staged in a stream by measuring `x`, as [`StagedStart`] stages the start: the stream
+/// stays inside, so no step overwrites the residual before a restart, `into_residual` or `resume`
+/// spends it, and the `x` it measured comes back with it.
+pub(super) struct StagedResidual<B> {
+    stream: B,
+    x: Vec<f64>,
+    norm: f64,
+}
+
+impl<B: Bidiagonalization> StagedResidual<B> {
+    /// Stages `rhs − A x`, one `A` apply.
+    pub(super) fn measure(mut stream: B, x: Vec<f64>, rhs: &[f64]) -> Result<Self, SolveError> {
+        let norm = stream.residual_norm(&x, rhs)?;
+        Ok(Self { stream, x, norm })
+    }
+
+    /// `‖rhs − A x‖`.
+    pub(super) fn norm(&self) -> f64 {
+        self.norm
+    }
+
+    /// The measured `x`.
+    pub(super) fn x(&self) -> &[f64] {
+        &self.x
+    }
+
+    /// The measured `‖Aᵀr‖`, one `Aᵀ` apply, and the operator's norm floor `L ≤ ‖A‖₂`.
+    pub(super) fn gradient(&mut self) -> Result<(Magnitude, f64), SolveError> {
+        Ok((
+            self.stream.plain_gradient(self.norm)?,
+            self.stream.norm_floor()?,
+        ))
+    }
+
+    /// The stream, to step on past the staged residual, and the measured `x`.
+    pub(super) fn resume(self) -> (B, Vec<f64>) {
+        (self.stream, self.x)
+    }
+
+    /// A fresh sequence seeded from the staged residual: the stream, its `(α₁, β₁)`, and `x`.
+    pub(super) fn restart(mut self) -> Result<(B, BidiagStep, Vec<f64>), SolveError> {
+        let step1 = self.stream.restart(self.norm)?;
+        Ok((self.stream, step1, self.x))
+    }
+
+    /// `x` and its residual `rhs − A x`, spending the stream.
+    pub(super) fn into_residual(self) -> (Vec<f64>, Vec<f64>) {
+        (self.x, self.stream.into_residual())
+    }
+}
+
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M> {
     fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
         let (m, n) = (operator.nrows(), operator.ncols());

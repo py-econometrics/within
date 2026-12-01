@@ -284,11 +284,11 @@ impl SolutionState {
     }
 
     /// The correction so far, the pass going on.
-    pub(super) fn x(&self) -> &[f64] {
+    pub(super) fn correction(&self) -> &[f64] {
         &self.x
     }
 
-    pub(super) fn into_x(self) -> Vec<f64> {
+    pub(super) fn into_correction(self) -> Vec<f64> {
         self.x
     }
 }
