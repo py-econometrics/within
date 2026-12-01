@@ -256,7 +256,13 @@ impl Operator for IdentityOp {
     }
 }
 
-/// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration; `M⁻¹` must be nonsingular.
+/// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration.
+///
+/// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
+/// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
+/// `ker M⁻¹ ∩ range Aᵀ = {0}`: a kernel inside `ker A` is harmless. Where that fails, the gradient
+/// vanishes in `M`'s metric short of a solution; the audits, which measure the plain `Aᵀr`, refute
+/// the stop, and the run ends in [`LsmrStopReason::FalseConvergence`], never certified.
 ///
 /// The run spends at most `maxiter` iterations. With a `start` x₀ it solves for the correction
 /// to x₀; tolerances stay relative to `‖b‖` (`‖b − A x₀‖` if `b = 0`).
