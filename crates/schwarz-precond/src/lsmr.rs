@@ -261,8 +261,8 @@ impl Operator for IdentityOp {
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
 /// `ker M⁻¹ ∩ range Aᵀ = {0}`: a kernel inside `ker A` is harmless. Where that fails, some `b` lead
-/// to a point where `M⁻¹Aᵀr` vanishes but `Aᵀr` does not. There the measured `r` and `Aᵀr` (in the
-/// audits, or the `α₁ = 0` start's hidden-gradient check) miss the tolerance, and the run does not
+/// to a point where `M⁻¹Aᵀr` vanishes but `Aᵀr` does not. If the measured `r` and `Aᵀr` there (in
+/// the audits, or the `α₁ = 0` start's hidden-gradient check) miss the tolerance, the run does not
 /// report converged.
 ///
 /// The run spends at most `maxiter` iterations. With a `start` x₀ it solves for the correction
