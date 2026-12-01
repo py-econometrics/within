@@ -189,8 +189,10 @@ For one pair, in order:
    kept pair), switch back, and keep each floating component's solution orthogonal to its null
    vector.
 
-Pairs are built in parallel. Within a pair, components share the build's threads equally, and
-the solve's threads by size.
+Pairs form one at a time, the largest first, each on all of the build's threads, and each formed
+pair factors in the background while the next forms, so one pair's forming transients are held
+at a time. Within a pair, components share the build's threads equally, and the solve's threads
+by size.
 
 ![The local solve of one pair, step by step](../images/local_solve_pipeline.svg)
 
@@ -201,7 +203,7 @@ the solve's threads by size.
 | Step | Where |
 |---|---|
 | A pair's factor and which operator it forms (`PairBlock`, `BlockShape`) | `crates/within/src/system/gramian.rs` |
-| Factoring each pair, the subdomain it becomes (`factor_pair`, `BlockSolver`) | `crates/within/src/precond/schwarz.rs` |
+| Forming and factoring each pair, the subdomain it becomes (`FormedPair`, `build_local_domains`, `BlockSolver`) | `crates/within/src/precond/schwarz.rs` |
 | Defaults: seed 0, AC2, sampled Schur, `dense_threshold` 24 | `crates/within/src/config.rs` (`LocalSolverConfig`) |
 | Factor-width-2 input | approx-chol `src/input/width2.rs` |
 | Schur complement of the eliminated side, exact or sampled | approx-chol `src/factor/schur.rs`, `factor/block_elimination.rs` |

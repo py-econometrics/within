@@ -14,7 +14,7 @@ use schwarz_precond::{
 use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
-use crate::system::{Gramian, PairBlock};
+use crate::system::{FormedPair, Gramian};
 use crate::{BuildError, BuildWarning};
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains.
@@ -80,57 +80,41 @@ fn build_local_domains(
     let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
     let on_failure = config.scaling.on_failure;
     let blocks = gramian.pair_blocks();
-    let mut built: Vec<Option<Result<PairDomain, BuildError>>> =
+    let mut domains: Vec<Option<LocalDomain>> =
         std::iter::repeat_with(|| None).take(blocks.len()).collect();
-    let mut queue: Vec<_> = built.iter_mut().zip(blocks).collect();
-    // The longest factor forms first, so it factors on the side while the others form.
-    queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_factored()));
-    // One block forms at a time, on every thread, so no two blocks' complements are held at
-    // once; each formed block factors on the side while the next forms.
+    let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
+    let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
+    // The largest block forms first, so its factor, the longest, runs beside the others' forming.
+    queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
+    // One block forms at a time, on every thread, so one block's forming transients are held at
+    // once, beside the formed blocks waiting for or in their factor; each formed block factors on
+    // the side while the next forms. A block that fails stops the queue before the next forms.
     rayon::scope(|scope| {
-        for (slot, block) in queue {
-            match block.form(approx, scaling) {
-                Ok(formed) => scope.spawn(move |_| {
-                    *slot = Some(domain(block, formed.factor(), on_failure));
-                }),
-                Err(e) => {
-                    *slot = Some(Err(BuildError::LocalSolverBuild(e.to_string())));
-                    break;
-                }
-            }
+        for ((domain_slot, pair_warnings), block) in queue {
+            let formed = (block.form(approx, scaling))
+                .map_err(|e| BuildError::LocalSolverBuild(e.to_string()))?;
+            *pair_warnings = unscalable(&formed, on_failure)?;
+            scope.spawn(move |_| *domain_slot = domain(formed));
         }
-    });
-    // Blocks queued after a failed form never form; the first error in pair order among the
-    // blocks that did returns, the same on every run.
-    let per_pair: Vec<PairDomain> = built
-        .into_iter()
-        .flatten()
-        .collect::<Result<_, BuildError>>()?;
-    let mut domain_pairs = Vec::new();
-    let mut warnings = Vec::new();
-    for (domain, pair_warnings) in per_pair {
-        domain_pairs.extend(domain);
-        warnings.extend(pair_warnings);
-    }
+        Ok::<(), BuildError>(())
+    })?;
+    let mut domain_pairs: Vec<LocalDomain> = domains.into_iter().flatten().collect();
+    let warnings = warnings.into_iter().flatten().collect();
 
     compute_partition_weights(&mut domain_pairs, gramian.n());
 
     Ok((domain_pairs, warnings))
 }
 
-/// A pair's subdomain, `None` without a component to act on, and its warnings.
-type PairDomain = (Option<LocalDomain>, Vec<BuildWarning>);
-
-/// `block`'s subdomain over its vertices from its approximate inverse, and the warnings its
-/// unscalable components raise.
-fn domain(
-    block: PairBlock<'_>,
-    inverse: ApproxInverse,
+/// The warnings `formed`'s unscalable components raise, or under [`ScalingFailure::Error`] the
+/// error the first one does.
+fn unscalable(
+    formed: &FormedPair,
     on_failure: ScalingFailure,
-) -> Result<PairDomain, BuildError> {
-    let pair = block.pair;
+) -> Result<Vec<BuildWarning>, BuildError> {
+    let pair = formed.pair;
     let mut warnings = Vec::new();
-    for clamp in inverse.components().filter_map(|c| c.clamp()) {
+    for clamp in formed.clamps() {
         if clamp.scaling == ScalingOutcome::Certified {
             continue;
         }
@@ -142,17 +126,21 @@ fn domain(
             ScalingFailure::Error => return Err(BuildError::UnscalableComponent { pair }),
         }
     }
-    if inverse.components().len() == 0 {
-        return Ok((None, warnings));
-    }
+    Ok(warnings)
+}
 
-    let global = |vertex| u32::try_from(block.unknown(vertex)).expect("the DOF space fits u32");
+/// `formed`'s subdomain over its vertices, `None` without a component to act on.
+fn domain(formed: FormedPair) -> Option<LocalDomain> {
+    let (inverse, unknown) = formed.factor();
+    if inverse.components().len() == 0 {
+        return None;
+    }
+    let global = |vertex| u32::try_from(unknown(vertex)).expect("the DOF space fits u32");
     // The factor's components are disjoint blocks, so one subdomain per pair solves each alone.
-    let domain = LocalDomain {
+    Some(LocalDomain {
         core: SubdomainCore::uniform((0..inverse.n()).map(global).collect()),
         solver: BlockSolver { inverse },
-    };
-    Ok((Some(domain), warnings))
+    })
 }
 
 /// Two-sided Schwarz needs `Σ Rᵢᵀ D̃ᵢ² Rᵢ = I`, so a DOF in `c` subdomains gets `1/√c`.

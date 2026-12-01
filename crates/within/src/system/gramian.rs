@@ -4,13 +4,16 @@
 use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
-use approx_chol::{ApproxInverse, Complement, Config, FormedComplement, ScalingPolicy, Threads};
+use approx_chol::{
+    ApproxInverse, Clamp, Clamped, Complement, Config, FormedComplement, ScalingPolicy, Sgdd,
+    Threads,
+};
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
 
 /// What the preconditioners read of `S`: `diag(S)`, and local operators on its channel pairs,
-/// each formed from a pair block of `G = D̃ᵀ W D̃`.
+/// each built from a pair block of `G = D̃ᵀ W D̃`.
 #[derive(Clone, Copy)]
 pub(crate) struct Gramian<'p> {
     design: &'p ReducedDesign<'p>,
@@ -28,55 +31,84 @@ pub(crate) struct PairBlock<'p> {
 }
 
 impl PairBlock<'_> {
-    /// The vertices its factor's Cholesky eliminates: a complement's kept channel, a kept pair's
-    /// both.
-    pub(crate) fn n_factored(&self) -> usize {
+    /// The vertices of its operator, which the build queues it by: a complement's kept channel, a
+    /// kept pair's both channels, of which its factor keeps each component's smaller side.
+    pub(crate) fn n_vertices(&self) -> usize {
         match &self.shape {
             BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
             BlockShape::Complement { kept, .. } => kept.len(),
         }
     }
 
-    /// `G`'s block formed as its [`BlockShape`] says, on every thread. A complement's coupling to
-    /// `e`'s channel and its fill are freed, only its factor left to [`FormedPair::factor`], so
-    /// the next block may form while it factors without two blocks' complements held at once. A
-    /// kept pair factors whole.
+    /// `G`'s block brought, on every thread, to where only its factor is left: reduced to
+    /// dominance, its clamps read, and a complement formed onto its kept channel, its coupling to
+    /// `e`'s channel and its fill freed. It takes the block, so its input is not held while it
+    /// factors.
     pub(crate) fn form(
-        &self,
+        self,
         approx: Config,
         scaling: ScalingPolicy,
     ) -> Result<FormedPair, approx_chol::BuildError> {
-        Ok(match self.shape {
+        fn owned<'r>(clamped: impl Iterator<Item = Clamped<'r>>) -> Vec<Clamp> {
+            clamped.map(|c| c.clamp().clone()).collect()
+        }
+        let (clamps, stage) = match &self.shape {
             BlockShape::Kept { .. } => {
-                FormedPair::Factored(approx_chol::factorize_with(self.factor, approx, scaling)?)
+                let reduced = Sgdd::reduce(self.factor, scaling, Threads::All)?;
+                let clamps = owned(reduced.clamps());
+                (clamps, Stage::Kept(reduced, approx))
             }
             BlockShape::Complement { side, .. } => {
-                let complement = Complement::reduce_onto(self.factor, side, scaling, Threads::All)?;
-                FormedPair::Complement(complement.form(approx, Threads::All))
+                let reduced = Complement::reduce_onto(self.factor, *side, scaling, Threads::All)?;
+                let clamps = owned(reduced.clamps());
+                (
+                    clamps,
+                    Stage::Complement(reduced.form(approx, Threads::All)),
+                )
             }
+        };
+        Ok(FormedPair {
+            pair: self.pair,
+            shape: self.shape,
+            clamps,
+            stage,
         })
-    }
-
-    /// The unknown at vertex `vertex` of the factored operator.
-    pub(crate) fn unknown(&self, vertex: usize) -> usize {
-        self.shape.unknown(vertex)
     }
 }
 
-/// A [`PairBlock`] formed: a kept pair's whole factor, or a complement still to factor.
-pub(crate) enum FormedPair {
-    Factored(ApproxInverse),
+/// A [`PairBlock`] formed: only its factor left to build.
+pub(crate) struct FormedPair {
+    pub(crate) pair: ChannelPair,
+    shape: BlockShape,
+    /// How the reduction clamped each component short of dominance, in the order the factor will
+    /// list them.
+    clamps: Vec<Clamp>,
+    stage: Stage,
+}
+
+/// What a formed pair has left to factor.
+enum Stage {
+    /// A kept pair's reduction, and the configuration it factors under.
+    Kept(Sgdd, Config),
     Complement(FormedComplement),
 }
 
 impl FormedPair {
-    /// The block's approximate inverse, bit for bit the one forming and factoring in one call
-    /// makes.
-    pub(crate) fn factor(self) -> ApproxInverse {
-        match self {
-            Self::Factored(inverse) => inverse,
-            Self::Complement(formed) => formed.factor(Threads::All),
-        }
+    /// How the reduction clamped each component short of dominance, in the order
+    /// [`ApproxInverse::components`] will list them.
+    pub(crate) fn clamps(&self) -> &[Clamp] {
+        &self.clamps
+    }
+
+    /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
+    /// the unknown at each of its vertices.
+    pub(crate) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
+        let inverse = match self.stage {
+            Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All),
+            Stage::Complement(formed) => formed.factor(Threads::All),
+        };
+        let shape = self.shape;
+        (inverse, move |vertex| shape.unknown(vertex))
     }
 }
 
@@ -94,7 +126,7 @@ enum BlockShape {
 }
 
 impl BlockShape {
-    /// The unknown at vertex `vertex` of the formed block.
+    /// The unknown at vertex `vertex` of the block's operator.
     fn unknown(&self, vertex: usize) -> usize {
         match self {
             Self::Kept { rows, .. } if vertex < rows.len() => rows.start + vertex,
