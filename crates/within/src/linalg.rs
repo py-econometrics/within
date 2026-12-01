@@ -117,6 +117,37 @@ impl GramBasisWorkspace {
     }
 }
 
+/// `x ← m⁻¹·x` for an invertible row-major `r × r` `m` and row-major `r × w` `x`, by Gaussian
+/// elimination with partial pivoting, which overwrites `m`.
+pub(crate) fn solve_in_place(m: &mut [f64], r: usize, x: &mut [f64], w: usize) {
+    for c in 0..r {
+        let pivot = (c..r)
+            .max_by(|&a, &b| m[a * r + c].abs().total_cmp(&m[b * r + c].abs()))
+            .expect("c < r");
+        for k in 0..r {
+            m.swap(c * r + k, pivot * r + k);
+        }
+        for k in 0..w {
+            x.swap(c * w + k, pivot * w + k);
+        }
+        for i in c + 1..r {
+            let f = m[i * r + c] / m[c * r + c];
+            for k in c..r {
+                m[i * r + k] -= f * m[c * r + k];
+            }
+            for k in 0..w {
+                x[i * w + k] -= f * x[c * w + k];
+            }
+        }
+    }
+    for c in (0..r).rev() {
+        for k in 0..w {
+            let s: f64 = (c + 1..r).map(|j| m[c * r + j] * x[j * w + k]).sum();
+            x[c * w + k] = (x[c * w + k] - s) / m[c * r + c];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +173,28 @@ mod tests {
                     "(W·G·Wᵀ)[{r}][{s}] = {wgw}, expected {expected}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn solve_in_place_pivots_past_a_zero_leading_entry() {
+        // `m[0][0] = 0` needs the row swap; two right-hand sides solve together.
+        let m = [0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0];
+        let x_true = [1.0, -2.0, 0.5, 4.0, 3.0, -1.0];
+        let mut x = [0.0; 6];
+        for i in 0..3 {
+            for k in 0..2 {
+                x[i * 2 + k] = (0..3).map(|j| m[i * 3 + j] * x_true[j * 2 + k]).sum();
+            }
+        }
+        let mut lu = m;
+        solve_in_place(&mut lu, 3, &mut x, 2);
+        // Measured: at most 4.4e-16 off; bounded by 8 ulps of the largest entry, 4.
+        for (got, want) in x.iter().zip(&x_true) {
+            assert!(
+                (got - want).abs() <= 8.0 * f64::EPSILON * 4.0,
+                "{got} vs {want}"
+            );
         }
     }
 

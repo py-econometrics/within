@@ -109,6 +109,86 @@ fn merging_partial_means_across_the_float_range_stays_finite() {
     assert!(columns[0].iter().all(|u| u.is_finite()));
 }
 
+/// Per level, `z_j − c_j = a_j + Σ_k γ_jk·u_k` on every row, the levels' second slope a shifted
+/// copy of the first (a stayer's tenure), a constant, a free slope, a multiple of the first, and a
+/// shifted copy off by `δ = 1e-6`, which the rank tolerance drops though it is not exact.
+#[rstest]
+fn caller_slopes_reproduce_each_slope_on_its_level(#[values(true, false)] intercept: bool) {
+    let d = 1e-6;
+    let level = [
+        0u32, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4,
+    ];
+    let experience = [
+        1.0, 2.0, 3.0, 4.0, 2.0, 5.0, 3.0, 7.0, 1.0, 3.0, 2.0, 6.0, 1.0, 2.0, 3.0, 5.0, 1.0, 2.0,
+        3.0, 4.0,
+    ];
+    let tenure = [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        4.0,
+        4.0,
+        4.0,
+        2.0,
+        1.0,
+        5.0,
+        3.0,
+        2.0,
+        4.0,
+        6.0,
+        10.0,
+        0.0 + d,
+        1.0 - d,
+        2.0 - d,
+        3.0 + d,
+    ];
+    let weights: Vec<f64> = (0..level.len()).map(|i| 0.5 + (i % 3) as f64).collect();
+    let effects = vec![Effect::new(&level, intercept, [&experience[..], &tenure[..]]).unwrap()];
+    let design = Design::new(effects)
+        .unwrap()
+        .reduce(Some(&weights))
+        .unwrap();
+    let slopes = &design.split.slopes[0];
+    let dropped = (0..5)
+        .filter(|&l| slopes.dropped(l).next().is_some())
+        .count();
+    assert_eq!(dropped, if intercept { 4 } else { 1 });
+
+    let origin = [2.5, -1.0];
+    let mut map = vec![0.0; 2 * 3];
+    let (mut worst, mut near) = (0.0f64, 0.0f64);
+    for l in 0..5 {
+        slopes.caller_slopes(l, &origin, &mut map);
+        for i in (0..level.len()).filter(|&i| level[i] as usize == l) {
+            let u = [slopes.columns()[0][i], slopes.columns()[1][i]];
+            for (j, z) in [experience[i], tenure[i]].into_iter().enumerate() {
+                let row = &map[j * 3..][..3];
+                let error = (row[0] + row[1] * u[0] + row[2] * u[1] - (z - origin[j])).abs();
+                if l == 4 && slopes.dropped(4).any(|k| k == j) {
+                    near = near.max(error);
+                } else {
+                    worst = worst.max(error);
+                }
+            }
+        }
+    }
+    // Dropped below the rank tolerance, the slope misses its weighted residual, which spreads the
+    // ±δ unevenly: measured 1.18δ.
+    assert!(
+        near <= 1.25 * d,
+        "off by {near:e} on the near-collinear level"
+    );
+    assert_eq!(
+        near > 0.0,
+        intercept,
+        "only with an intercept does level 4 drop a slope"
+    );
+    // Rounding of values up to 10: measured 8.9e-16, here bounded by 16 ulps of 10.
+    assert!(worst <= 16.0 * f64::EPSILON * 10.0, "off by {worst:e}");
+}
+
 /// Slopes spread over ~1e-9 of their size; a running mean's rounding would show in the Gram.
 #[test]
 fn a_large_offset_still_orthogonalizes_to_the_identity() {

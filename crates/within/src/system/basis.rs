@@ -9,7 +9,7 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::{dot, solve_in_place, GramBasisWorkspace};
 use level_moments::{LevelMean, LevelMoments};
 
 /// Rows per parallel task of a sweep's row pass.
@@ -25,8 +25,8 @@ pub(super) struct OrthogonalSlopes {
     /// Per level `u = factor·z − shift`, a row-major `V×V` block whose rows past the rank are zero.
     factor: Vec<f64>,
     shift: Vec<f64>,
-    /// Per level × slope, whether the data identify the caller's slope `j`.
-    kept: Vec<bool>,
+    /// The caller's slopes the data cannot identify, per level, each through the ones it keeps.
+    unidentified: DroppedSlopes,
 }
 
 impl Slopes<'_> {
@@ -53,18 +53,24 @@ impl Slopes<'_> {
                 columns,
                 factor: Vec::new(),
                 shift: Vec::new(),
-                kept: Vec::new(),
+                unidentified: DroppedSlopes::default(),
             };
         }
         let moments = LevelMoments::build(term, &views(&columns), weights);
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
         first.apply(term.levels(), &mut columns);
 
         // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
         let moments = LevelMoments::build(term, &views(&columns), weights);
-        let (second, _) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let (second, kept_again) = Sweeps::orthonormalize(&moments, n_levels, v);
         drop(moments);
+        debug_assert_eq!(
+            kept_again.iter().filter(|&&k| k).count(),
+            kept.iter().filter(|&&k| k).count(),
+            "the second pass dropped a slope the first kept"
+        );
         second.apply(term.levels(), &mut columns);
 
         let (factor, shift) = first.compose(&second);
@@ -72,7 +78,7 @@ impl Slopes<'_> {
             columns,
             factor,
             shift,
-            kept,
+            unidentified,
         }
     }
 }
@@ -84,32 +90,81 @@ impl OrthogonalSlopes {
 
     /// The caller's slopes the data cannot identify in `level`.
     pub(super) fn dropped(&self, level: usize) -> impl Iterator<Item = usize> + '_ {
-        let v = self.columns.len();
-        let kept = &self.kept[level * v..][..v];
-        (0..v).filter(|&j| !kept[j])
+        self.unidentified.of_level(level).map(|(j, _)| j)
     }
 
     /// How many slopes the data identify in `level`.
     pub(super) fn rank(&self, level: usize) -> usize {
+        self.columns.len() - self.dropped(level).count()
+    }
+
+    /// Level `level`'s solve slopes in the caller's: `u = factor·z − shift`, `factor` row-major
+    /// `V×V` with its rows past the rank zero.
+    fn to_solve(&self, level: usize) -> (&[f64], &[f64]) {
         let v = self.columns.len();
-        self.kept[level * v..][..v].iter().filter(|&&k| k).count()
+        (
+            &self.factor[level * v * v..][..v * v],
+            &self.shift[level * v..][..v],
+        )
+    }
+
+    /// Level `level`'s caller slopes in its solve slopes about `origin`: row `j` of `map`
+    /// (row-major `V × (1 + V)`) holds `a_j`, then `γ_j`, so `z_j − origin_j = a_j + Σ_k γ_jk·u_k`
+    /// on the level's rows that carry weight, the Gram's rows; a row `W` erases is outside it. A
+    /// kept slope inverts `u = factor·z − shift`; a dropped one reads through the kept slopes it
+    /// combines. Once per level: it solves a `rank × rank` system on fresh buffers.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the rigid coarse space (#625) reads it")
+    )]
+    pub(super) fn caller_slopes(&self, level: usize, origin: &[f64], map: &mut [f64]) {
+        let v = self.columns.len();
+        let width = 1 + v;
+        let (factor, shift) = self.to_solve(level);
+        let mut kept = vec![true; v];
+        self.dropped(level).for_each(|j| kept[j] = false);
+        let kept: Vec<usize> = (0..v).filter(|&j| kept[j]).collect();
+        let r = kept.len();
+        // The first `r` rows of `factor·z = u + shift`, over the kept columns, solved for `z_K`.
+        let mut m: Vec<f64> = (0..r)
+            .flat_map(|k| kept.iter().map(move |&j| factor[k * v + j]))
+            .collect();
+        let mut z = vec![0.0; r * width];
+        for (k, row) in z.chunks_exact_mut(width).enumerate() {
+            row[0] = shift[k];
+            row[1 + k] = 1.0;
+        }
+        solve_in_place(&mut m, r, &mut z, width);
+        map.fill(0.0);
+        for (&j, row) in kept.iter().zip(z.chunks_exact(width)) {
+            map[j * width..][..width].copy_from_slice(row);
+        }
+        for (j, combination) in self.unidentified.of_level(level) {
+            let row = &mut map[j * width..][..width];
+            row[0] = combination[0];
+            for (&i, z_i) in kept.iter().zip(z.chunks_exact(width)) {
+                for (x, zi) in row.iter_mut().zip(z_i) {
+                    *x += combination[1 + i] * zi;
+                }
+            }
+        }
+        for (row, c) in map.chunks_exact_mut(width).zip(origin) {
+            row[0] -= c;
+        }
     }
 
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
             |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
-        let v = layout.n_slopes();
+        let v = self.columns.len();
+        debug_assert_eq!(v, layout.n_slopes());
         if v == 0 {
             return;
         }
         let mut b = vec![0.0; v];
-        for (l, (w, shift)) in self
-            .factor
-            .chunks_exact(v * v)
-            .zip(self.shift.chunks_exact(v))
-            .enumerate()
-        {
+        for l in 0..layout.n_levels() {
+            let (w, shift) = self.to_solve(l);
             b.fill(0.0);
             let mut offset = 0.0;
             for ((k, w_row), s) in w.chunks_exact(v).enumerate().zip(shift) {
@@ -126,6 +181,84 @@ impl OrthogonalSlopes {
                 block[layout.block_column(intercept)][l] -= offset;
             }
         }
+    }
+}
+
+/// The slopes each level drops, each as `α + Σᵢ βᵢ·zᵢ` over the slopes the level keeps, which holds
+/// on the level's weighted rows to the rank tolerance: the dropped slope's regression on the kept
+/// ones.
+#[derive(Default)]
+struct DroppedSlopes {
+    /// `V`.
+    v: usize,
+    /// `(level, slope)`, ascending.
+    entries: Vec<(u32, u32)>,
+    /// Per entry, `α` and then `β` (`V` values, zero off the kept slopes).
+    combinations: Vec<f64>,
+}
+
+impl DroppedSlopes {
+    /// From the first sweep `u = W·(z − c)` and its `kept`: `β = WᵀW·G·e_j`, as `WᵀW` inverts `G`
+    /// on the kept slopes and is zero off them, and `α = c_j − β·c`.
+    fn build(moments: &LevelMoments, sweep: &Sweeps, kept: &[bool]) -> Self {
+        let v = sweep.v;
+        let entries: Vec<(u32, u32)> = kept
+            .par_chunks_exact(v)
+            .enumerate()
+            .with_min_len(LEVEL_GROUP)
+            .flat_map_iter(|(level, kept)| {
+                let dropped = (0..v).filter(|&j| !kept[j]);
+                dropped.map(move |j| (level as u32, j as u32))
+            })
+            .collect();
+        debug_assert!(
+            entries.is_sorted(),
+            "of_level's search needs ascending entries"
+        );
+        let mut combinations = vec![0.0; entries.len() * (1 + v)];
+        combinations
+            .par_chunks_exact_mut(1 + v)
+            .zip(entries.par_iter())
+            .with_min_len(LEVEL_GROUP)
+            .for_each_init(
+                || vec![0.0; v * v],
+                |gram, (combination, &(level, j))| {
+                    let (level, j) = (level as usize, j as usize);
+                    moments.fill_gram(level, gram);
+                    let (w, center) = sweep.level(level);
+                    for w_row in w.chunks_exact(v) {
+                        // `z_j`'s coordinate along this orthonormal slope.
+                        let y = dot(w_row, &gram[j * v..][..v]);
+                        for (b, wi) in combination[1..].iter_mut().zip(w_row) {
+                            *b += wi * y;
+                        }
+                    }
+                    let beta_c: f64 = (combination[1..].iter().zip(center))
+                        .map(|(b, c)| b * c.value())
+                        .sum();
+                    combination[0] = center[j].value() - beta_c;
+                },
+            );
+        Self {
+            v,
+            entries,
+            combinations,
+        }
+    }
+
+    /// Level `level`'s dropped slopes, each with its `α` and `β`.
+    fn of_level(&self, level: usize) -> impl Iterator<Item = (usize, &[f64])> {
+        let width = 1 + self.v;
+        let start = self.entries.partition_point(|&(l, _)| (l as usize) < level);
+        let entries = self.entries[start..].iter().enumerate();
+        entries
+            .take_while(move |(_, &(l, _))| l as usize == level)
+            .map(move |(i, &(_, j))| {
+                (
+                    j as usize,
+                    &self.combinations[(start + i) * width..][..width],
+                )
+            })
     }
 }
 
