@@ -214,20 +214,30 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
     );
 }
 
-/// A null direction of `M⁻¹` that `A` annihilates too (a zero column) is harmless: the solve
-/// certifies a least-squares solution.
-#[test]
-fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel() {
+/// A null direction of `M⁻¹` that `A` annihilates too, on a coordinate axis (a zero column) or off
+/// one (two equal columns, kernel `(1, −1)`), is harmless: the solve certifies a least-squares
+/// solution. Both cases take `M⁻¹ = (AᵀA)⁺`.
+#[rstest]
+#[case::coordinate_kernel(&[1.0, 0.0, 0.0, 0.0, 2.0, 0.0], &[0.2, 0.0, 0.0, 0.0])]
+#[case::rotated_kernel(&[1.0, 1.0, 0.0, 0.0, 2.0, 2.0], &[0.05, 0.05, 0.05, 0.05])]
+fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
+    #[case] a: &[f64],
+    #[case] m: &[f64],
+) {
     let a = DenseOp {
         rows: 3,
         cols: 2,
-        data: vec![1.0, 0.0, 0.0, 0.0, 2.0, 0.0],
+        data: a.to_vec(),
     };
     let b = [1.0, 1.0, 1.0];
     let result = mlsmr(
         &a,
         &b,
-        &DiagOp(vec![0.2, 0.0]),
+        &DenseOp {
+            rows: 2,
+            cols: 2,
+            data: m.to_vec(),
+        },
         1e-10,
         100,
         None,
