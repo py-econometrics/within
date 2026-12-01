@@ -55,17 +55,18 @@ const PARALLEL_MUL_ADD: usize = 1 << 16;
 const MUL_ADD_BLOCK: usize = 4096;
 
 /// Why `Coarse` keeps one-level Schwarz. The solve eliminates the term with the most coefficients
-/// and glues its levels to an anchor term's through the rows they share; each rigid group of levels
-/// gives one coarse direction per intercept and slope.
+/// and glues its levels to an anchor term's through the rows they share; each rigid component of
+/// levels gives one coarse direction per intercept and slope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CoarseDecline {
-    /// No other term has the eliminated term's intercept and slopes to anchor the groups.
+    /// No other term has the eliminated term's intercept and slopes to anchor the rigid components.
     NoAnchorTerm,
-    /// Too few levels share enough rows to glue: the groups would outnumber half the levels.
+    /// Too few levels share enough rows to glue: the rigid components would outnumber half the
+    /// levels.
     NoRigidComponent,
-    /// The eliminated term absorbs every coarse direction: none of its levels reaches two groups,
-    /// or none leaves more than rounding.
+    /// The eliminated term absorbs every coarse direction: none of its levels reaches two rigid
+    /// components, or none leaves more than rounding.
     NoLiveColumn,
     /// The coarse matrix or its factor is too large for the observations: a loose bound on the
     /// matrix's blocks passes 2 values per observation, the factor would pass 1, or the factor's
@@ -79,7 +80,9 @@ impl std::fmt::Display for CoarseDecline {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::NoAnchorTerm => "no other term has the eliminated term's intercept and slopes",
-            Self::NoRigidComponent => "too few levels share enough rows to glue into rigid groups",
+            Self::NoRigidComponent => {
+                "too few levels share enough rows to glue into rigid components"
+            }
             Self::NoLiveColumn => "the eliminated term absorbs every coarse direction",
             Self::OverBudget => "the coarse matrix or its factor is too large for the observations",
             Self::NotFinite => "the coarse factor overflowed",
@@ -105,9 +108,9 @@ impl CoarseSpace {
     }
 
     /// Whether a kept term has `e`'s columns to anchor the gauges: [`rigid`](Self::rigid)'s first
-    /// check, made before anything is allocated.
+    /// check, read from the layout alone.
     pub(crate) fn anchored(design: &ReducedDesign<'_>) -> bool {
-        glue::Anchor::find(&design.split).is_some()
+        glue::Anchor::term(&design.split).is_some()
     }
 
     /// Number of coarse columns.

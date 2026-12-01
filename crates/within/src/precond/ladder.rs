@@ -52,7 +52,7 @@ impl<'p> RungInput<'p> {
         CoarseSpace::rigid(self.design)
     }
 
-    /// Whether a kept term can anchor the coarse space's gauges, read before anything is built.
+    /// Whether a kept term can anchor the coarse space's gauges, read from the layout alone.
     pub(crate) fn has_anchor_term(self) -> bool {
         CoarseSpace::anchored(self.design)
     }
@@ -68,8 +68,12 @@ pub(crate) struct Current<'l> {
 
 impl<'l> Current<'l> {
     /// LSMR on `a` from `start` within what `spent` leaves of `lsmr.maxiter`, on this rung's map
-    /// (`I` without one), handing off on its stall once the rung above has a map; with the time
-    /// spent building that rung inside the run.
+    /// (`I` without one), handing off on its stall; with the time spent building the rung above
+    /// inside the run.
+    ///
+    /// Only the coarse correction, whose offer cannot settle whether its space builds, is built
+    /// inside the run, so that a decline keeps LSMR's Krylov space; any other rung is built after
+    /// the run has returned and freed its state.
     pub(crate) fn run(
         &self,
         input: RungInput<'_>,
@@ -84,14 +88,20 @@ impl<'l> Current<'l> {
             Some((_, map)) => map,
             None => &identity,
         };
-        let handoff = self.stall.map(|stall| Handoff {
+        let next = self.ladder.next(self.top.map(|(at, _)| at));
+        let in_run = matches!(next, Some((_, RungConfig::CoarseAbove)));
+        let handoff = self.stall.filter(|_| in_run).map(|stall| Handoff {
             stall,
             current: *self,
             input,
             built: AtomicU64::new(0),
         });
+        let escalation = match &handoff {
+            Some(handoff) => Some(handoff as &dyn EscalationPolicy),
+            None => self.stall.map(|stall| stall as &dyn EscalationPolicy),
+        };
         let options = MlsmrOptions {
-            escalation: handoff.as_ref().map(|h| h as &dyn EscalationPolicy),
+            escalation,
             local_size: lsmr.local_size,
         };
         let result = mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)?;
@@ -100,8 +110,8 @@ impl<'l> Current<'l> {
     }
 }
 
-/// A rung's stall that hands the solve on only once the rung above has a map, building it then: a
-/// build that settles without one leaves LSMR on this rung with its Krylov space.
+/// Schwarz's stall, handing the solve on only once the coarse correction above has a map, built
+/// then: a space that declines leaves LSMR on Schwarz with its Krylov space.
 struct Handoff<'l, 'p> {
     stall: &'l Staleness,
     current: Current<'l>,

@@ -69,7 +69,8 @@ pub(super) struct Anchor<'p> {
 }
 
 impl<'p> Anchor<'p> {
-    pub(super) fn find(split: &'p SplitDesign<'_>) -> Option<Self> {
+    /// The anchor term and its block start, read from the layout alone.
+    pub(super) fn term(split: &SplitDesign<'_>) -> Option<(usize, usize)> {
         let layout = split.layout();
         let columns = |t: usize| {
             let term = layout.term(t);
@@ -83,7 +84,11 @@ impl<'p> Anchor<'p> {
                 (best, levels) = (Some((t, at.start)), n);
             }
         }
-        let (term, start) = best?;
+        best
+    }
+
+    fn find(split: &'p SplitDesign<'_>) -> Option<Self> {
+        let (term, start) = Self::term(split)?;
         Some(Self {
             term,
             block: split.term(term),

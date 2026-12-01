@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use crate::config::{PreconditionerConfig, RungConfig};
 use crate::system::Gramian;
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, CoarseDecline};
 use coarse::TwoLevel;
 use schwarz::FeSchwarz;
 
@@ -108,7 +108,7 @@ impl RungConfig<'_> {
         match self {
             Self::Diagonal => true,
             Self::Schwarz(_) | Self::Coarse(_) => input.gramian().has_pair_blocks(),
-            Self::Correction => input.gramian().has_pair_blocks() && input.has_anchor_term(),
+            Self::CoarseAbove => input.gramian().has_pair_blocks() && input.has_anchor_term(),
         }
     }
 
@@ -118,7 +118,7 @@ impl RungConfig<'_> {
             (Self::Diagonal, Map::Diagonal(_))
                 | (Self::Schwarz(_), Map::Schwarz(_))
                 | (Self::Coarse(_), Map::Coarse(_) | Map::Schwarz(_))
-                | (Self::Correction, Map::Coarse(_))
+                | (Self::CoarseAbove, Map::Coarse(_))
         )
     }
 
@@ -132,17 +132,6 @@ impl RungConfig<'_> {
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         let gramian = input.gramian();
         Ok(match self {
-            Self::Correction => {
-                let Some(Map::Schwarz(schwarz)) = below else {
-                    return Ok((None, Vec::new()));
-                };
-                // The ladder goes on on Schwarz, as where the rung is not offered: no warning.
-                let space = input.coarse_space().ok();
-                (
-                    space.map(|space| Map::Coarse(TwoLevel::new(schwarz.clone(), space))),
-                    Vec::new(),
-                )
-            }
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
                 let (schwarz, warnings) = schwarz::build(gramian, &schwarz.local_solver)?;
@@ -150,17 +139,27 @@ impl RungConfig<'_> {
             }
             Self::Coarse(local_solver) => {
                 let (schwarz, mut warnings) = schwarz::build(gramian, local_solver)?;
-                let map = schwarz.map(|schwarz| match input.coarse_space() {
-                    Ok(space) => Map::Coarse(TwoLevel::new(schwarz, space)),
-                    Err(reason) => {
+                let map = schwarz.map(|schwarz| {
+                    corrected(&schwarz, input).unwrap_or_else(|reason| {
                         warnings.push(BuildWarning::CoarseDeclined { reason });
                         Map::Schwarz(schwarz)
-                    }
+                    })
                 });
                 (map, warnings)
             }
+            Self::CoarseAbove => match below {
+                // The ladder goes on on Schwarz, as where the rung is not offered: no warning.
+                Some(Map::Schwarz(schwarz)) => (corrected(schwarz, input).ok(), Vec::new()),
+                _ => (None, Vec::new()),
+            },
         })
     }
+}
+
+/// `schwarz` with the rigid coarse correction, or why the space declines.
+fn corrected(schwarz: &FeSchwarz, input: RungInput<'_>) -> Result<Map, CoarseDecline> {
+    let space = input.coarse_space()?;
+    Ok(Map::Coarse(TwoLevel::new(schwarz.clone(), space)))
 }
 
 impl Map {

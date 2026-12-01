@@ -41,7 +41,7 @@ pub fn additive() -> PreconditionerConfig {
     PreconditionerConfig::Schwarz(within::Schwarz::default())
 }
 
-/// The diagonal→Schwarz ladder, named rather than reached through `default()`.
+/// The default ladder, named rather than reached through `default()`.
 pub fn adaptive() -> PreconditionerConfig {
     PreconditionerConfig::Adaptive {
         stall: Staleness::default(),

@@ -232,7 +232,7 @@ impl PreconditionerConfig {
             Self::Adaptive { stall, schwarz } => [
                 Some((RungConfig::Diagonal, Some(stall))),
                 Some((RungConfig::Schwarz(schwarz), Some(stall))),
-                Some((RungConfig::Correction, None)),
+                Some((RungConfig::CoarseAbove, None)),
             ],
             Self::Coarse { local_solver } => {
                 [Some((RungConfig::Coarse(local_solver), None)), None, None]
@@ -253,14 +253,14 @@ pub(crate) enum RungConfig<'c> {
     Schwarz(&'c Schwarz),
     Coarse(&'c LocalSolverConfig),
     /// The rigid coarse correction of the Schwarz map below, which it reuses.
-    Correction,
+    CoarseAbove,
 }
 
 impl RungConfig<'_> {
     /// Separate from any build so a deferred rung can reject its config at construction.
     fn validate(&self) -> Result<(), BuildError> {
         match *self {
-            Self::Diagonal | Self::Correction => Ok(()),
+            Self::Diagonal | Self::CoarseAbove => Ok(()),
             Self::Schwarz(Schwarz { local_solver }) | Self::Coarse(local_solver) => {
                 local_solver.validate()
             }

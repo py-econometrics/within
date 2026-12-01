@@ -63,7 +63,8 @@ impl<'a> IntoDesign<'a> for Vec<Effect<'a>> {
 /// `None` resolves unambiguously because there is exactly one `From<Option<X>>`
 /// impl (with `X = &PreconditionerConfig`).
 pub enum PreconditionerInput {
-    /// Library default: diagonal, escalating to additive Schwarz on a stalled solve.
+    /// Library default: diagonal, escalating to additive Schwarz and then to its rigid coarse
+    /// correction, each on a stalled solve.
     Default,
     /// Build from this config (`PreconditionerConfig::Off` ⇒ unpreconditioned).
     Config(PreconditionerConfig),
@@ -128,7 +129,7 @@ pub struct SolveResult {
     pub demeaned: Vec<f64>,
     /// Whether the iterative solver converged within `maxiter` iterations.
     pub converged: bool,
-    /// Number of LSMR iterations used (summed across both rungs when escalated).
+    /// Number of LSMR iterations used (summed across the rungs when escalated).
     pub iterations: usize,
     /// Relative normal-equation residual `||A_r^T r|| / ||A_r^T b||` of the system LSMR
     /// iterates on, the largest term partialled out (see the glossary's system matrix),
@@ -350,7 +351,8 @@ impl<'a> Solver<'a> {
         self.ladder.warnings()
     }
 
-    /// Whether an [`Adaptive`](crate::PreconditionerConfig::Adaptive) solve has built Schwarz.
+    /// Whether an [`Adaptive`](crate::PreconditionerConfig::Adaptive) solve has climbed above the
+    /// rung it started on.
     pub fn has_escalated(&self) -> bool {
         self.ladder.has_escalated()
     }
@@ -453,7 +455,8 @@ impl<'a> Solver<'a> {
     }
 
     /// Access the preconditioner (for serialization or reuse across solvers).
-    /// Under Adaptive: the Schwarz map once built, otherwise the diagonal, which escalates when reused.
+    /// Under Adaptive: the highest map built (the diagonal, Schwarz, or Schwarz with its coarse
+    /// correction); a lower one escalates when reused.
     pub fn preconditioner(&self) -> Option<&Preconditioner> {
         self.ladder.preconditioner()
     }

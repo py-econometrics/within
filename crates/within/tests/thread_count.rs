@@ -6,7 +6,8 @@ use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
 use within::{
-    Design, Effect, LocalSolverConfig, LsmrOptions, PreconditionerConfig, Rung, Solver, Staleness,
+    BuildWarning, Design, Effect, LocalSolverConfig, LsmrOptions, PreconditionerConfig, Rung,
+    Solver, Staleness,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
@@ -197,6 +198,27 @@ fn a_coarse_solve_returns_the_same_bits_at_any_thread_count(#[case] config: Prec
         let solver = Solver::new(ring.sloped_design(), weights, &config).expect("solver");
         let fingerprint = ring.fingerprint(&solver);
         assert_eq!(solver.rung(), Some(Rung::Coarse));
+        fingerprint
+    });
+}
+
+/// On the ring's intercepts the coarse space declines: each response of the batch, stalled on
+/// Schwarz, goes on with its pass whatever its siblings settled, to the same bits in every pool.
+#[test]
+fn a_declined_climb_returns_the_same_bits_at_any_thread_count() {
+    let ring = ring();
+    let fixed = PreconditionerConfig::Coarse {
+        local_solver: LocalSolverConfig::default(),
+    };
+    let fixed = Solver::new(ring.design(), None, &fixed).expect("solver");
+    assert!(matches!(
+        fixed.warnings(),
+        [BuildWarning::CoarseDeclined { .. }]
+    ));
+    assert_pool_independent(|| {
+        let solver = Solver::new(ring.design(), None, eager_adaptive()).expect("solver");
+        let fingerprint = ring.fingerprint(&solver);
+        assert_eq!(solver.rung(), Some(Rung::Schwarz));
         fingerprint
     });
 }
