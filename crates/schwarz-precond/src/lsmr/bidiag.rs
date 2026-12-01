@@ -663,9 +663,9 @@ impl<B: Bidiagonalization> StagedResidual<B> {
         ))
     }
 
-    /// The stream, to step on past the staged residual.
-    pub(super) fn resume(self) -> B {
-        self.stream
+    /// The stream, to step on past the staged residual, and `x`'s buffer for the next audit.
+    pub(super) fn resume(self) -> (B, Vec<f64>) {
+        (self.stream, self.x)
     }
 
     /// A fresh sequence seeded from the staged residual: the stream, its `(α₁, β₁)`, and `x`.

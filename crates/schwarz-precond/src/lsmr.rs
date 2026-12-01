@@ -458,6 +458,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
     let mut iterations = 0;
     let mut restarts = 0;
+    let mut x_now = Vec::new();
     let mut gap = None;
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
@@ -515,12 +516,15 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
                     Next::Audit(asked) => {
-                        let x = pass_x(&solution, base.as_deref());
+                        let mut x = std::mem::take(&mut x_now);
+                        x.clear();
+                        x.extend_from_slice(solution.correction());
+                        let x = with_base(x, base.as_deref());
                         let audited = audit(bidiag, &tolerances, x, b)?;
                         if trigger.ends_pass(asked, audited.audit.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
                         }
-                        bidiag = audited.staged.resume();
+                        (bidiag, x_now) = audited.staged.resume();
                     }
                 }
                 if let Some(rule) = escalation.as_deref_mut() {
@@ -541,7 +545,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let normal_eq_residual = reference.relative(recurrence.normal_eq_residual_estimate());
         let audited = match ended {
             PassEnd::Stop(stop_reason) => {
-                let x = pass_x(&solution, base.as_deref());
+                let x = with_base(solution.into_correction(), base.as_deref());
                 finite_entries(&x)?;
                 return Ok(LsmrResult {
                     x,
@@ -557,7 +561,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 audited
             }
             PassEnd::ExitAudit(stream) => {
-                let x = pass_x(&solution, base.as_deref());
+                let x = with_base(solution.into_correction(), base.as_deref());
                 finite_entries(&x)?;
                 audit(stream, &tolerances, x, b)?
             }
@@ -642,9 +646,8 @@ fn audit<B: Bidiagonalization>(
     Ok(Audited { staged, audit })
 }
 
-/// The pass's `x`: its correction, plus the restart's base where there is one.
-fn pass_x(solution: &SolutionState, base: Option<&[f64]>) -> Vec<f64> {
-    let mut x = solution.x().to_vec();
+/// The pass's `x` from its `correction`: plus the restart's base where there is one.
+fn with_base(mut x: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
     if let Some(base) = base {
         axpby(&mut x, base, 1.0, 1.0);
     }
