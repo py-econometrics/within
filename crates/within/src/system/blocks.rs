@@ -192,7 +192,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `f(j, a)` for each `a = A_k[i, j]` of row `i`.
     #[inline(always)]
-    fn slots(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    pub(super) fn slots(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.kept.slots(i, |j, d| f(j, s * d));
     }
@@ -225,7 +225,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `f(c, a)` for each `a = A_e[i, c]` of row `i`.
     #[inline(always)]
-    fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    pub(super) fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
@@ -234,13 +234,16 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// fit adds its level's rows in order, then [`solve`](Self::solve)s, then
     /// [`remove`](Self::remove)s per row.
     #[inline(always)]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the rigid coarse space (#625) reads it")
-    )]
     pub(super) fn add_moment(&self, i: usize, v_i: f64, m: &mut [f64]) {
         let sv = self.scale(i) * v_i;
         self.eliminated.row(i, |c, r| m[c] += r * sv);
+    }
+
+    /// `f(j, a)` for each `a` of `value · A_k[i, :]`, rounded as [`add`](Self::add) adds it.
+    #[inline(always)]
+    pub(super) fn scatter(&self, i: usize, value: f64, mut f: impl FnMut(usize, f64)) {
+        let value = self.scale(i) * value;
+        self.kept.slots(i, |j, d| f(j, value * d));
     }
 
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
