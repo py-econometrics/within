@@ -214,6 +214,32 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
     );
 }
 
+/// A null direction of `M⁻¹` that `A` annihilates too (a zero column) is harmless: the solve
+/// certifies a least-squares solution.
+#[test]
+fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel() {
+    let a = DenseOp {
+        rows: 3,
+        cols: 2,
+        data: vec![1.0, 0.0, 0.0, 0.0, 2.0, 0.0],
+    };
+    let b = [1.0, 1.0, 1.0];
+    let result = mlsmr(
+        &a,
+        &b,
+        &DiagOp(vec![0.2, 0.0]),
+        1e-10,
+        100,
+        None,
+        MlsmrOptions::default(),
+    )
+    .expect("singular-preconditioner solve");
+
+    assert!(result.converged(), "{:?}", result.stop_reason);
+    let residual = normal_equation_residual(&a, &result.x, &b);
+    assert!(residual < 1e-10, "normal-equation residual: {residual}");
+}
+
 #[test]
 fn test_mlsmr_zero_column_and_zero_row() {
     let b = vec![2.0, 3.0];
