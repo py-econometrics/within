@@ -59,6 +59,11 @@ pub(crate) struct Current<'l> {
 }
 
 impl<'l> Current<'l> {
+    /// PROTOTYPE(#660): this rung's index, if it has a map.
+    pub(crate) fn at(&self) -> Option<usize> {
+        self.top.map(|(at, _)| at)
+    }
+
     /// PROTOTYPE(#660): this rung's map, if it has one.
     pub(crate) fn map(&self) -> Option<&'l Preconditioner> {
         self.top.map(|(_, map)| map)

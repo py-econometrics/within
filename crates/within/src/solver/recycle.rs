@@ -233,3 +233,84 @@ impl Operator for Deflated<'_> {
         self.apply_with(x, y, stack)
     }
 }
+
+impl Solver<'_> {
+    /// PROTOTYPE(#660 Q2): `PROBE_BLOCK=start|top`: the columns with a nonzero rhs in one block LSMR
+    /// on the call's start rung, or on the ladder's top rung (built first, without a solve); the
+    /// rest climb alone.
+    pub(super) fn solve_block(
+        &self,
+        input: RungInput<'_>,
+        start: Current<'_>,
+        ys: &[&[f64]],
+        lsmr: &LsmrOptions,
+        top: bool,
+    ) -> Result<Vec<RhsSolution>, WithinError> {
+        let started = Instant::now();
+        let mut rung = start;
+        if top {
+            loop {
+                let (above, _) = self.ladder.above(input, &rung)?;
+                if above.at() == rung.at() {
+                    break;
+                }
+                rung = above;
+            }
+        }
+        let build = started.elapsed().as_secs_f64();
+        let a = SystemMatrix::new(&self.design);
+        let n = a.ncols();
+        let identity = IdentityOp { n };
+        let map: &dyn Operator = match rung.map() {
+            Some(map) => map,
+            None => &identity,
+        };
+        let started = Instant::now();
+        let rhs: Vec<_> = ys
+            .iter()
+            .map(|&y| self.design.response(y))
+            .collect::<Result<_, _>>()?;
+        let prepare = started.elapsed().as_secs_f64() / ys.len() as f64;
+        let picked: Vec<usize> = (0..ys.len())
+            .filter(|&j| rhs[j].rhs().iter().any(|&v| v != 0.0))
+            .collect();
+        let bs: Vec<&[f64]> = picked.iter().map(|&j| rhs[j].rhs()).collect();
+        if trace() {
+            eprintln!(
+                "[probe-block] rung {:?}, {} of {} columns, build {build:.3}s",
+                rung.at(),
+                bs.len(),
+                ys.len()
+            );
+        }
+        let many = bs.len() > 1;
+        let mut solved = if many {
+            super::block::solve(&a, map, None, &bs, lsmr.tol, lsmr.maxiter).into_iter()
+        } else {
+            Vec::new().into_iter()
+        };
+        drop(bs);
+        let mut out = Vec::with_capacity(ys.len());
+        for (j, rhs) in rhs.into_iter().enumerate() {
+            if many && picked.contains(&j) {
+                let (result, wall) = solved.next().expect("one result per picked column");
+                let converged = result.converged();
+                out.push(RhsSolution {
+                    converged,
+                    iterations: result.iterations,
+                    residual: result.normal_eq_residual,
+                    fit: rhs.fit(result.x, None),
+                    seconds: Seconds {
+                        prepare,
+                        build: build / ys.len() as f64,
+                        lsmr: wall / picked.len() as f64,
+                    },
+                });
+            } else {
+                drop(rhs);
+                out.push(self.climb(input, start, ys[j], lsmr)?);
+            }
+        }
+        Ok(out)
+    }
+}

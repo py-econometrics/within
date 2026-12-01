@@ -15,6 +15,7 @@ use crate::precond::{Preconditioner, Rung};
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
+mod block;
 mod recycle;
 #[cfg(test)]
 mod tests;
@@ -303,6 +304,9 @@ impl<'a> Solver<'a> {
         let input = RungInput::new(&self.design);
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
+        if let Some(top) = std::env::var("PROBE_BLOCK").ok().filter(|_| ys.len() > 1) {
+            return self.solve_block(input, start, ys, lsmr, top == "top");
+        }
         if let Some(k) = recycle::count().filter(|_| ys.len() > 1) {
             return self.solve_recycled(input, start, ys, lsmr, k);
         }
