@@ -31,8 +31,7 @@ pub(crate) struct PairBlock<'p> {
 }
 
 impl PairBlock<'_> {
-    /// The vertices of its operator, which the build queues it by: a complement's kept channel, a
-    /// kept pair's both channels, of which its factor keeps each component's smaller side.
+    /// The vertices of its operator, which the build queues it by.
     pub(crate) fn n_vertices(&self) -> usize {
         match &self.shape {
             BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
@@ -42,8 +41,7 @@ impl PairBlock<'_> {
 
     /// `G`'s block brought, on every thread, to where only its factor is left: reduced to
     /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
-    /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed. It takes the
-    /// block, so its input is not held while it factors.
+    /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed.
     pub(crate) fn form(
         self,
         approx: Config,

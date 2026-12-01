@@ -81,15 +81,12 @@ fn build_local_domains(
     let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
     let on_failure = config.scaling.on_failure;
     let blocks = gramian.pair_blocks();
-    let mut domains: Vec<Option<LocalDomain>> =
-        std::iter::repeat_with(|| None).take(blocks.len()).collect();
+    let mut domains: Vec<Option<LocalDomain>> = blocks.iter().map(|_| None).collect();
     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
     let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
     // The largest block forms first, so its factor, the longest, runs beside the others' forming.
     queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
-    // One block forms at a time, on every thread, so one block's forming transients are held at
-    // once, beside the formed blocks waiting for or in their factor; each formed block factors on
-    // the side while the next forms. A block that fails stops the queue before it forms.
+    // One block forms at a time, so only one block's forming transients are held at once.
     rayon::scope(|scope| {
         for ((domain_slot, pair_warnings), block) in queue {
             let pair = block.pair;
