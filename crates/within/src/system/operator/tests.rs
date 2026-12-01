@@ -75,7 +75,9 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         );
     }
     // An absorbed column's dense norm is rounding, which the floor rightly leaves out; a kept one
-    // gives up at most its `rows·ε·own` slack.
+    // gives up its rounding slack level by level. Held to the rounding of one sum over all rows,
+    // `n_obs·ε·max own`, rather than to the code's per-level rule: any rule within rounding passes,
+    // and one several times past it fails on the long level.
     let largest = (norms.iter().zip(design.diag_s.values()))
         .filter(|&(_, &energy)| energy > 0.0)
         .fold(0.0f64, |m, (&norm, _)| m.max(norm));
