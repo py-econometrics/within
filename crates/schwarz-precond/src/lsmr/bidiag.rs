@@ -365,7 +365,7 @@ pub(super) trait Bidiagonalization {
     fn v(&self) -> &[f64];
     /// `‖rhs − A x‖`, staging `rhs − A x` on scratch the next [`step`](Self::step) overwrites, so
     /// the stream can go on; [`restart`](Self::restart) and [`into_residual`](Self::into_residual)
-    /// read it instead.
+    /// read it instead. [`StagedResidual`] holds the stream while it is staged.
     fn residual_norm(&mut self, x: &[f64], rhs: &[f64]) -> Result<f64, SolveError>;
     /// `‖Aᵀr‖` for the residual staged by [`residual_norm`](Self::residual_norm), on scratch too.
     fn plain_gradient(&mut self, residual_norm: f64) -> Result<Magnitude, SolveError>;
@@ -626,6 +626,62 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         let mut stream = self.0;
         let step1 = stream.restart(beta)?;
         Ok((stream, step1))
+    }
+}
+
+/// `rhs − A x` staged in a stream by measuring `x`, as [`StagedStart`] stages the start: the stream
+/// stays inside, so no step overwrites the residual before a restart, `into_residual` or `resume`
+/// spends it, and the `x` it measured comes back with it.
+pub(super) struct StagedResidual<B> {
+    stream: B,
+    x: Vec<f64>,
+    norm: f64,
+}
+
+impl<B: Bidiagonalization> StagedResidual<B> {
+    /// Stages `rhs − A x`, one `A` apply.
+    pub(super) fn measure(mut stream: B, x: Vec<f64>, rhs: &[f64]) -> Result<Self, SolveError> {
+        let norm = stream.residual_norm(&x, rhs)?;
+        Ok(Self { stream, x, norm })
+    }
+
+    /// `‖rhs − A x‖`.
+    pub(super) fn norm(&self) -> f64 {
+        self.norm
+    }
+
+    /// The measured `x`.
+    pub(super) fn x(&self) -> &[f64] {
+        &self.x
+    }
+
+    /// The measured `‖Aᵀr‖`, one `Aᵀ` apply, and the operator's norm floor `L ≤ ‖A‖₂`.
+    pub(super) fn gradient(&mut self) -> Result<(Magnitude, f64), SolveError> {
+        Ok((
+            self.stream.plain_gradient(self.norm)?,
+            self.stream.norm_floor()?,
+        ))
+    }
+
+    /// The stream, to step on past the staged residual.
+    pub(super) fn resume(self) -> B {
+        self.stream
+    }
+
+    /// A fresh sequence seeded from the staged residual: the stream, its `(α₁, β₁)`, and `x`.
+    pub(super) fn restart(mut self) -> Result<(B, BidiagStep, Vec<f64>), SolveError> {
+        let step1 = self.stream.restart(self.norm)?;
+        Ok((self.stream, step1, self.x))
+    }
+
+    /// `x` and its residual `rhs − A x`, spending the stream.
+    pub(super) fn into_residual(self) -> (Vec<f64>, Vec<f64>) {
+        (self.x, self.stream.into_residual())
+    }
+
+    /// `x`, dropping the stream.
+    pub(super) fn into_x(self) -> Vec<f64> {
+        self.x
     }
 }
 

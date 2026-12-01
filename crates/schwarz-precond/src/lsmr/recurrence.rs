@@ -283,13 +283,9 @@ impl SolutionState {
         });
     }
 
-    /// The correction so far, the pass going on.
+    /// The correction so far.
     pub(super) fn x(&self) -> &[f64] {
         &self.x
-    }
-
-    pub(super) fn into_x(self) -> Vec<f64> {
-        self.x
     }
 }
 

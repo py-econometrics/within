@@ -12,7 +12,9 @@ mod trigger;
 use std::borrow::Cow;
 
 use crate::{MemBuffer, MemStack, Operator, SolveError};
-use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, StagedStart};
+use bidiag::{
+    axpby, normalize, par_norm, BidiagStep, Bidiagonalization, StagedResidual, StagedStart,
+};
 use magnitude::Magnitude;
 use recurrence::{
     Audit, ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances,
@@ -456,7 +458,6 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
     let mut iterations = 0;
     let mut restarts = 0;
-    let mut x_now = Vec::new();
     let mut gap = None;
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
@@ -512,13 +513,14 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 let estimate = convergence.backward_error_estimate(&recurrence);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
-                    Next::ExitAudit => break 'pass PassEnd::ExitAudit,
+                    Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
                     Next::Audit(asked) => {
-                        let x = current_x(&solution, base.as_deref(), &mut x_now);
-                        let audited = audit(&mut bidiag, &tolerances, x, b)?;
+                        let x = pass_x(&solution, base.as_deref());
+                        let audited = audit(bidiag, &tolerances, x, b)?;
                         if trigger.ends_pass(asked, audited.audit.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
                         }
+                        bidiag = audited.staged.resume();
                     }
                 }
                 if let Some(rule) = escalation.as_deref_mut() {
@@ -536,19 +538,11 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             PassEnd::Stop(LsmrStopReason::MaxIterations)
         };
 
-        let mut x = solution.into_x();
-        if let Some(base) = &base {
-            axpby(&mut x, base, 1.0, 1.0);
-        }
-        // Only an audit measures `x`, and a non-finite entry never recovers.
-        if let Some((index, value)) = x.iter().copied().enumerate().find(|(_, v)| !v.is_finite()) {
-            return Err(invalid_input(format!(
-                "non-finite solution entry {index} ({value})"
-            )));
-        }
         let normal_eq_residual = reference.relative(recurrence.normal_eq_residual_estimate());
         let audited = match ended {
             PassEnd::Stop(stop_reason) => {
+                let x = pass_x(&solution, base.as_deref());
+                finite_entries(&x)?;
                 return Ok(LsmrResult {
                     x,
                     iterations,
@@ -558,13 +552,20 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     true_residual: None,
                 });
             }
-            PassEnd::Audited(audited) => audited,
-            PassEnd::ExitAudit => audit(&mut bidiag, &tolerances, &x, b)?,
+            PassEnd::Audited(audited) => {
+                finite_entries(audited.staged.x())?;
+                audited
+            }
+            PassEnd::ExitAudit(stream) => {
+                let x = pass_x(&solution, base.as_deref());
+                finite_entries(&x)?;
+                audit(stream, &tolerances, x, b)?
+            }
         };
-        let residual_norm = audited.residual_norm;
+        let residual_norm = audited.staged.norm();
         let Some(audit) = audited.audit else {
             return Ok(LsmrResult {
-                x,
+                x: audited.staged.into_x(),
                 iterations,
                 residual_norm,
                 normal_eq_residual: residual_norm,
@@ -572,17 +573,17 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 true_residual: None,
             });
         };
-        let (stop_reason, normal_eq_residual, true_residual) = match audit {
-            Audit::Certified(stop_reason) => (
-                stop_reason,
-                normal_eq_residual,
-                Some(bidiag.into_residual()),
-            ),
+        let (x, stop_reason, normal_eq_residual, true_residual) = match audit {
+            Audit::Certified(stop_reason) => {
+                let (x, residual) = audited.staged.into_residual();
+                (x, stop_reason, normal_eq_residual, Some(residual))
+            }
             Audit::Refuted { backward_error }
                 if restarts < MAX_RESTARTS && iterations < maxiter =>
             {
                 restarts += 1;
-                step1 = bidiag.restart(residual_norm)?;
+                let x;
+                (bidiag, step1, x) = audited.staged.restart()?;
                 base = Some(Cow::Owned(x));
                 // The seed measures the metric backward error `α₁ / ‖Â‖` of the same `r`: a
                 // preconditioner's steady gap to the plain one, which recurrence drift cannot fake.
@@ -591,9 +592,9 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             }
             Audit::Refuted { .. } => {
                 // The estimate is the refuted claim; a seed from the staged residual measures `x`.
-                let step = bidiag.restart(residual_norm)?;
+                let (_, step, x) = audited.staged.restart()?;
                 let measured = reference.relative(Magnitude::product(step.alpha, step.beta));
-                (LsmrStopReason::FalseConvergence, measured, None)
+                (x, LsmrStopReason::FalseConvergence, measured, None)
             }
         };
         return Ok(LsmrResult {
@@ -608,56 +609,55 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
 }
 
 /// How a pass ends.
-enum PassEnd {
+enum PassEnd<B> {
     /// Iterations or escalation stop the run, unmeasured.
     Stop(LsmrStopReason),
     /// A leg met with no calibration audit left: the exit audit measures `x` after the pass.
-    ExitAudit,
+    ExitAudit(B),
     /// A mid-pass audit decided; its residual is staged.
-    Audited(Audited),
+    Audited(Audited<B>),
 }
 
-/// An audit's measurement of one `x`: `‖b − A x‖`, and its verdict where that is finite.
-struct Audited {
-    residual_norm: f64,
+/// An audit's measurement of one `x`: the staged `b − A x`, and its verdict where `‖b − A x‖` is
+/// finite.
+struct Audited<B> {
+    staged: StagedResidual<B>,
     audit: Option<Audit>,
 }
 
 /// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
 fn audit<B: Bidiagonalization>(
-    bidiag: &mut B,
+    stream: B,
     tolerances: &Tolerances,
-    x: &[f64],
+    x: Vec<f64>,
     b: &[f64],
-) -> Result<Audited, SolveError> {
-    let residual_norm = bidiag.residual_norm(x, b)?;
+) -> Result<Audited<B>, SolveError> {
+    let mut staged = StagedResidual::measure(stream, x, b)?;
+    let residual_norm = staged.norm();
     let audit = if residual_norm.is_finite() {
-        Some(tolerances.certify(residual_norm, || {
-            Ok((bidiag.plain_gradient(residual_norm)?, bidiag.norm_floor()?))
-        })?)
+        Some(tolerances.certify(residual_norm, || staged.gradient())?)
     } else {
         None
     };
-    Ok(Audited {
-        residual_norm,
-        audit,
-    })
+    Ok(Audited { staged, audit })
 }
 
-/// The pass's `x`: its correction, plus the restart's base in `scratch` where there is one.
-fn current_x<'s>(
-    solution: &'s SolutionState,
-    base: Option<&[f64]>,
-    scratch: &'s mut Vec<f64>,
-) -> &'s [f64] {
-    match base {
-        None => solution.x(),
-        Some(base) => {
-            scratch.clear();
-            scratch.extend_from_slice(solution.x());
-            axpby(scratch, base, 1.0, 1.0);
-            scratch
-        }
+/// The pass's `x`: its correction, plus the restart's base where there is one.
+fn pass_x(solution: &SolutionState, base: Option<&[f64]>) -> Vec<f64> {
+    let mut x = solution.x().to_vec();
+    if let Some(base) = base {
+        axpby(&mut x, base, 1.0, 1.0);
+    }
+    x
+}
+
+/// Only an audit measures `x`, and a non-finite entry never recovers.
+fn finite_entries(x: &[f64]) -> Result<(), SolveError> {
+    match x.iter().copied().enumerate().find(|(_, v)| !v.is_finite()) {
+        Some((index, value)) => Err(invalid_input(format!(
+            "non-finite solution entry {index} ({value})"
+        ))),
+        None => Ok(()),
     }
 }
 
