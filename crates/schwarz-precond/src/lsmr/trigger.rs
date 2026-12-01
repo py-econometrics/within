@@ -27,6 +27,7 @@ pub(super) enum Leg {
 }
 
 /// What the trigger asks of the pass after an iteration; maxiter and escalation may still end it.
+#[must_use]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) enum Next {
     Continue,
@@ -39,6 +40,7 @@ pub(super) enum Next {
 /// A calibration audit the trigger asked for, spent by [`Trigger::ends_pass`]: the leg that met
 /// its level, if any (none for the early audit), the estimate it read, and whether it is the pass's
 /// last.
+#[must_use]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct Asked {
     leg: Option<Leg>,
@@ -174,26 +176,27 @@ mod tests {
         trigger
     }
 
+    /// A first audit asked at `estimate` by `leg`, none for the early audit.
+    fn first(leg: Option<Leg>, estimate: f64) -> Next {
+        Next::Audit(Asked {
+            leg,
+            estimate,
+            last: false,
+        })
+    }
+
     /// The residual leg first, then the backward error's, then a first pass's early level.
     #[rstest]
-    #[case::neither(FAR, 200.0 * TOL, None)]
-    #[case::early(FAR, 50.0 * TOL, Some(None))]
-    #[case::backward_error(FAR, TOL, Some(Some(Leg::BackwardError)))]
-    #[case::residual_first(TOL, TOL, Some(Some(Leg::Residual)))]
+    #[case::neither(FAR, 200.0 * TOL, Next::Continue)]
+    #[case::early(FAR, 50.0 * TOL, first(None, 50.0 * TOL))]
+    #[case::backward_error(FAR, TOL, first(Some(Leg::BackwardError), TOL))]
+    #[case::residual_first(TOL, TOL, first(Some(Leg::Residual), TOL))]
     fn a_first_pass_asks_for_an_audit(
         #[case] residual: f64,
         #[case] estimate: f64,
-        #[case] leg: Option<Option<Leg>>,
+        #[case] expected: Next,
     ) {
         let tolerances = tolerances();
-        let expected = match leg {
-            None => Next::Continue,
-            Some(leg) => Next::Audit(Asked {
-                leg,
-                estimate,
-                last: false,
-            }),
-        };
         assert_eq!(
             Trigger::new(&tolerances, None).ask(residual, estimate),
             expected
@@ -205,7 +208,7 @@ mod tests {
     fn the_cap_leaves_the_exit_audit() {
         let tolerances = tolerances();
         let mut trigger = Trigger::new(&tolerances, None);
-        audit_asked(&mut trigger, FAR, 50.0 * TOL);
+        let _ = audit_asked(&mut trigger, FAR, 50.0 * TOL);
         assert_eq!(trigger.ask(FAR, 20.0 * TOL), Next::Continue);
         for k in 2..=MAX_CALIBRATIONS {
             assert_eq!(
@@ -226,7 +229,7 @@ mod tests {
         let mut trigger = Trigger::new(&tolerances, Some(gap));
         assert_eq!(trigger.level, level);
         assert_eq!(trigger.ask(FAR, 50.0 * level), Next::Continue);
-        audit_asked(&mut trigger, FAR, level);
+        let _ = audit_asked(&mut trigger, FAR, level);
     }
 
     /// An audit asked at `(residual, estimate)`, on a first pass or on one `loosened` to 8·tol:

@@ -612,7 +612,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
 enum PassEnd {
     /// Iterations or escalation stop the run, unmeasured.
     Stop(LsmrStopReason),
-    /// A trigger with no calibration audit left: the exit audit measures `x` after the pass.
+    /// A leg met with no calibration audit left: the exit audit measures `x` after the pass.
     ExitAudit,
     /// A mid-pass audit decided; its residual is staged.
     Audited(Audited),
