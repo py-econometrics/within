@@ -6,8 +6,8 @@ use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
 use within::{
-    BuildWarning, Design, Effect, LocalSolverConfig, LsmrOptions, PreconditionerConfig, Rung,
-    Solver, Staleness,
+    BuildWarning, CoarseDecline, Design, Effect, LocalSolverConfig, LsmrOptions,
+    PreconditionerConfig, Rung, Solver, Staleness,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
@@ -211,9 +211,10 @@ fn a_declined_climb_returns_the_same_bits_at_any_thread_count() {
         local_solver: LocalSolverConfig::default(),
     };
     let fixed = Solver::new(ring.design(), None, &fixed).expect("solver");
+    // Declined in the build, not unoffered: the climb's rung is then built at Schwarz's stall.
     assert!(matches!(
         fixed.warnings(),
-        [BuildWarning::CoarseDeclined { .. }]
+        [BuildWarning::CoarseDeclined { reason }] if *reason != CoarseDecline::NoAnchorTerm
     ));
     assert_pool_independent(|| {
         let solver = Solver::new(ring.design(), None, eager_adaptive()).expect("solver");

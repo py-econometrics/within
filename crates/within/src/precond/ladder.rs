@@ -64,6 +64,9 @@ pub(crate) struct Current<'l> {
     ladder: &'l Ladder,
     top: Option<(usize, &'l Preconditioner)>,
     stall: Option<&'l Staleness>,
+    /// Whether the stall builds the rung above inside the run, read with `stall` from one look at
+    /// the ladder: a run that starts before a sibling's decline still goes on with its pass.
+    in_run: bool,
 }
 
 impl<'l> Current<'l> {
@@ -71,7 +74,7 @@ impl<'l> Current<'l> {
     /// (`I` without one), handing off on its stall; with the time spent building the rung above
     /// inside the run.
     ///
-    /// Only the coarse correction, whose offer cannot settle whether its space builds, is built
+    /// Only the coarse rung, whose offer cannot settle whether its space builds, is built
     /// inside the run, so that a decline keeps LSMR's Krylov space; any other rung is built after
     /// the run has returned and freed its state.
     pub(crate) fn run(
@@ -88,9 +91,7 @@ impl<'l> Current<'l> {
             Some((_, map)) => map,
             None => &identity,
         };
-        let next = self.ladder.next(self.top.map(|(at, _)| at));
-        let in_run = matches!(next, Some((_, RungConfig::CoarseAbove)));
-        let handoff = self.stall.filter(|_| in_run).map(|stall| Handoff {
+        let handoff = self.stall.filter(|_| self.in_run).map(|stall| Handoff {
             stall,
             current: *self,
             input,
@@ -110,7 +111,7 @@ impl<'l> Current<'l> {
     }
 }
 
-/// Schwarz's stall, handing the solve on only once the coarse correction above has a map, built
+/// Schwarz's stall, handing the solve on only once the coarse rung above has a map, built
 /// then: a space that declines leaves LSMR on Schwarz with its Krylov space.
 struct Handoff<'l, 'p> {
     stall: &'l Staleness,
@@ -279,20 +280,22 @@ impl Ladder {
         top: Option<(usize, &'l Preconditioner)>,
     ) -> Result<Current<'l>, BuildError> {
         let at = top.map(|(at, _)| at);
-        let stall = match (at, self.next(at)) {
-            (Some(at), Some((next, _))) => {
+        let (stall, in_run) = match (at, self.next(at)) {
+            (Some(at), Some((next, rung))) => {
                 // A settled build failure is final: every later solve reports it.
                 if let Some(Err(e)) = self.built[next].get() {
                     return Err(e.clone());
                 }
-                self.config.rungs().nth(at).and_then(|(_, stall)| stall)
+                let stall = self.config.rungs().nth(at).and_then(|(_, stall)| stall);
+                (stall, rung.settles_in_solve())
             }
-            _ => None,
+            _ => (None, false),
         };
         Ok(Current {
             ladder: self,
             top,
             stall,
+            in_run,
         })
     }
 
@@ -421,6 +424,33 @@ mod tests {
             Some(Ok(RungBuild { map: None, .. }))
         ));
         assert!(ladder.warnings().is_empty());
+    }
+
+    /// A response already on Schwarz when a sibling's coarse build declines goes on with its pass:
+    /// its stall was armed to build inside the run, and the settled decline answers it with no
+    /// stop, as a run started after the decline runs unarmed.
+    #[test]
+    fn a_run_begun_before_a_siblings_decline_goes_on() {
+        let panel = panel(12, 2, 6, 7);
+        let design = panel.design(0, true, false);
+        let (input, a) = (RungInput::new(&design), SystemMatrix::new(&design));
+        let b: Vec<f64> = (0..a.nrows()).map(|i| (i as f64).sin()).collect();
+        let lsmr = LsmrOptions {
+            tol: 1e-10,
+            maxiter: 2000,
+            local_size: None,
+        };
+        let ladder = Ladder::new(input, eager()).unwrap();
+        let schwarz = ladder.above(input, &ladder.current().unwrap()).unwrap().0;
+        // The sibling's stall settles the coarse rung without a map.
+        let _ = ladder.above(input, &schwarz).unwrap();
+        assert!(matches!(
+            ladder.built[2].get(),
+            Some(Ok(RungBuild { map: None, .. }))
+        ));
+        let (result, _) = schwarz.run(input, &a, &b, &lsmr, 0, None).unwrap();
+        assert_ne!(result.stop_reason, LsmrStopReason::Escalated);
+        assert!(ladder.current().unwrap().stall.is_none());
     }
 
     /// Without an anchor term the correction is not offered: it settles at construction, and

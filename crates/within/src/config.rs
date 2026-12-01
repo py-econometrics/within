@@ -252,7 +252,7 @@ pub(crate) enum RungConfig<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
     Coarse(&'c LocalSolverConfig),
-    /// The rigid coarse correction of the Schwarz map below, which it reuses.
+    /// `Adaptive`'s coarse rung: the Schwarz map below, which it reuses, with the coarse correction.
     CoarseAbove,
 }
 

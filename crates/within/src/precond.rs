@@ -112,6 +112,12 @@ impl RungConfig<'_> {
         }
     }
 
+    /// Whether a build in the solve can still settle without a map, which its offer at
+    /// construction cannot tell: such a rung is built inside the run of the rung below.
+    fn settles_in_solve(&self) -> bool {
+        matches!(self, Self::CoarseAbove)
+    }
+
     fn builds(&self, map: &Map) -> bool {
         matches!(
             (self, map),
