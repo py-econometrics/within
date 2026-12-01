@@ -57,13 +57,15 @@ $S$ is small, and cheap to apply. Each iteration costs:
 
 A preconditioner has a **build** cost, paid once, and an **apply** cost, paid every iteration.
 Many problems are easy and converge with almost no preconditioning; building a strong one for
-them is waste. So the default (`Adaptive`) is a **ladder** of two **rungs**:
+them is waste. So the default (`Adaptive`) is a **ladder** of three **rungs**:
 
 1. **Diagonal**: $M = \mathrm{diag}(S)$. Free to build, read off the columns of $A_r$. It
    corrects for levels of very different weight, and nothing more. (A zero diagonal entry is an
    absorbed column, chapter 2, and its coordinate stays 0.)
 2. **Additive Schwarz** over pairs of terms (the rest of this chapter). It captures the coupling
    within each pair, and costs a factorization per pair to build.
+3. **Schwarz with the coarse correction** (3.8), offered where the design has an anchor term. It
+   reuses the Schwarz map and adds the directions in which glued groups of levels move together.
 
 The solve starts on the diagonal and watches the **contraction ratio** $\rho_k$, the
 normal-equation residual at iteration $k$ over the one at $k - 1$. A **stall** is 4 consecutive
@@ -71,8 +73,9 @@ ratios above 0.7 (the residual shrinking by less than 30% per iteration, 4 times
 configurable defaults of `Staleness`). On the
 first stall, Schwarz is built, once for the solver, and the stalled response **resumes from its
 current iterate** on it: nothing done on the diagonal is thrown away. The ladder is then
-**settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
-over both rungs.
+**settled**: later responses on the same solver start on Schwarz. A stall on Schwarz climbs once
+more, to the coarse rung, built inside that run: where its space declines, the run goes on on
+Schwarz, its iterations kept. Reported iteration counts sum over the rungs.
 
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start;
 `Coarse` builds Schwarz with a coarse correction from the start (3.8).
@@ -247,7 +250,9 @@ one coarse direction per rigid group and intercept or slope, solves the coarse s
 sparse factor, and balances it with Schwarz: $M = Q + (I - QS) B (I - SQ)$, $Q = Z X Z^\top$, $X$
 the factor's generalized inverse of $S_0 = Z^\top S Z$. Where the design has no such groups, or the
 coarse matrix or its factor is too large for the observations, it declines with a
-`BuildWarning::CoarseDeclined` and runs one-level Schwarz.
+`BuildWarning::CoarseDeclined` and runs one-level Schwarz. The default `Adaptive` ladder climbs
+to the same correction on Schwarz's stall, reusing its Schwarz, where the design has an anchor
+term; where the space declines there, LSMR goes on on Schwarz without a warning.
 
 ---
 

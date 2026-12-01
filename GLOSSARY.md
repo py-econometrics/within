@@ -207,10 +207,11 @@ approx-chol computes each local solve; these are the terms its configuration nam
   when its Gram holds each level's directions: on the support of each level's diagonal block, the
   pencil's condition is at most 20.
 - **Rigid component:** levels of $e$ and of the anchor term joined by glued spells. A level of $e$
-  **touches** the components its weighted rows reach.
+  **touches** the rigid components its weighted rows reach; in this section a component is always
+  a rigid one, not the pair block's.
 - **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a component's anchor levels in solve
   coordinates, scaled to unit norm over the component.
-- **Coarse space** $Z$: one column per component and channel, its gauge. A column is **live** when
+- **Coarse space** $Z$: one column per rigid component and channel, its gauge. A column is **live** when
   its part of $A_r Z$ keeps more than $10^{-10}$ of its energy past the fit of $e$; the rest are
   absorbed, exactly or but for rounding.
 - **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
@@ -256,10 +257,12 @@ approx-chol computes each local solve; these are the terms its configuration nam
 ## Adaptive ladder
 
 - **Ladder** (API: `Adaptive`, the default): preconditioners tried in order, each a **rung**:
-  diagonal, then additive Schwarz.
+  diagonal, additive Schwarz, then the coarse rung over that same Schwarz, offered where the design
+  has an anchor term.
 - **Contraction ratio** $\rho_k$: the relative normal-equation residual at iteration $k$ over the
   one at $k - 1$.
 - **Stall:** `window` consecutive contraction ratios above `threshold` (defaults 4 and 0.7).
-- **Escalation:** on the first stall, the Schwarz rung is built once for the solver and every
-  stalled response resumes from its iterate on it. The ladder is then **settled**: later solves
-  start on Schwarz. Reported iterations sum over both rungs.
+- **Escalation:** on a rung's first stall, the rung above is built once for the solver; where it
+  has a map, every stalled response resumes from its iterate on it, and where the coarse space
+  declines, LSMR goes on on Schwarz with its stall disarmed. Later solves start on the highest map
+  built. Reported iterations sum over the rungs.

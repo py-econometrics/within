@@ -128,7 +128,7 @@ mod tests {
     /// `Coarse`'s map on `design`, and its warnings.
     fn build(design: &ReducedDesign<'_>) -> (Map, Vec<BuildWarning>) {
         let local_solver = LocalSolverConfig::default();
-        let built = RungConfig::Coarse(&local_solver).build(RungInput::new(design));
+        let built = RungConfig::Coarse(&local_solver).build(RungInput::new(design), None);
         let (map, warnings) = built.unwrap();
         (map.expect("a pair to act on"), warnings)
     }

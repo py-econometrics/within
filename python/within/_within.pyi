@@ -38,11 +38,15 @@ class PreconditionerConfig:
         ) -> None: ...
 
     class Adaptive(PreconditionerConfig):
-        """Diagonal first, escalating to additive Schwarz on a stalled contraction.
+        """Diagonal first, escalating to additive Schwarz on a stalled contraction,
+        then to Schwarz's rigid coarse correction on Schwarz's own stall, where the
+        design has an anchor term.
 
-        The factorization is built only at the moment of escalation, so a design
-        whose diagonal solve never stalls never pays to construct it. A build
-        error therefore surfaces from :meth:`Solver.solve`, not the constructor.
+        Each rung is built only at the moment of escalation, so a design whose
+        solve never stalls never pays to construct it. A build error therefore
+        surfaces from :meth:`Solver.solve`, not the constructor. Where the coarse
+        space declines, the solve goes on on Schwarz. A built coarse rung is not
+        picklable yet.
         """
 
         local_solver: LocalSolverConfig
@@ -299,8 +303,9 @@ def solve(
             defaults. Default: ``LsmrOptions(tol=1e-8, maxiter=1000)``.
         preconditioner: Controls preconditioning. Accepted forms:
             ``None`` (the default) is ``PreconditionerConfig.Adaptive()``,
-            which starts on the diagonal and escalates to additive Schwarz on
-            a stalled contraction; pass ``Adaptive(...)`` to tune it.
+            which starts on the diagonal and escalates to additive Schwarz,
+            then to its rigid coarse correction, each on a stalled contraction;
+            pass ``Adaptive(...)`` to tune it.
             ``PreconditionerConfig.Off()`` disables it.
             ``PreconditionerConfig.Diagonal()`` uses diagonal/Jacobi scaling.
             ``PreconditionerConfig.Additive(...)`` overrides the local-solver
@@ -434,13 +439,13 @@ class Solver:
     def preconditioner(self) -> Preconditioner | None:
         """The preconditioner in use, for serialization or reuse.
 
-        Under ``Adaptive`` this is the Schwarz map once built, and before that
-        the diagonal, which escalates when reused.
+        Under ``Adaptive`` this is the highest map built: the diagonal, Schwarz,
+        or Schwarz with its coarse correction; a lower one escalates when reused.
         """
         ...
     @property
     def has_escalated(self) -> bool:
-        """Whether an ``Adaptive`` solve has handed off to Schwarz."""
+        """Whether an ``Adaptive`` solve has climbed above the rung it started on."""
         ...
     @property
     def n_dofs(self) -> int: ...

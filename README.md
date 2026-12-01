@@ -38,7 +38,7 @@ fe = np.asfortranarray(np.column_stack([
 ]))
 y = np.random.randn(n)
 
-# Default: the adaptive diagonal→Schwarz ladder + LSMR
+# Default: the adaptive diagonal→Schwarz→coarse ladder + LSMR
 result = solve(fe, y)
 
 # Custom tolerance / iteration cap
@@ -141,12 +141,12 @@ The `preconditioner` argument accepts any of:
 
 | Form | Meaning |
 |---|---|
-| `None` (default) | Library default — Adaptive: diagonal, escalating to additive Schwarz on a stalled contraction. |
+| `None` (default) | Library default — Adaptive: diagonal, escalating to additive Schwarz and then to its rigid coarse correction, each on a stalled contraction. |
 | `PreconditionerConfig.Off()` | Explicit identity — solve unpreconditioned. |
 | `PreconditionerConfig.Additive()` | Additive Schwarz shortcut, built up front. |
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
-| `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
+| `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; each rung is built only on escalation, and a built coarse rung is not picklable yet. |
 | `PreconditionerConfig.Coarse(local_solver?)` | Additive Schwarz with the rigid coarse correction, built up front; one-level Schwarz, with a warning, where the design has no rigid coarse space. Not picklable yet. |
 | `Preconditioner` instance | Reuse a previously-built preconditioner across solvers. |
 

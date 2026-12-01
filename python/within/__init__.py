@@ -3,7 +3,8 @@
 ``within`` solves the normal equations arising from multi-way fixed-effect
 models (D^T W D x = D^T W y) using modified LSMR, preconditioned by default
 with a diagonal that escalates to a domain-decomposition (Schwarz)
-preconditioner on a stalled contraction. The heavy lifting is done in Rust;
+preconditioner, and then to its rigid coarse correction, each on a stalled
+contraction. The heavy lifting is done in Rust;
 this package provides the Python API.
 
 Quick start::

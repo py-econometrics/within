@@ -69,7 +69,7 @@ pub(super) struct Anchor<'p> {
 }
 
 impl<'p> Anchor<'p> {
-    fn find(split: &'p SplitDesign<'_>) -> Option<Self> {
+    pub(super) fn find(split: &'p SplitDesign<'_>) -> Option<Self> {
         let layout = split.layout();
         let columns = |t: usize| {
             let term = layout.term(t);

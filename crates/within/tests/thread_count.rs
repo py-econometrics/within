@@ -184,17 +184,19 @@ fn ring() -> Panel {
     }
 }
 
-/// `Coarse` builds its space on the ring and solves it weighted to the same bits in every pool.
-#[test]
-fn a_coarse_solve_returns_the_same_bits_at_any_thread_count() {
+/// On the ring, weighted, a solve with the coarse correction returns the same bits in every pool:
+/// `Coarse` from construction, and `Adaptive` climbing to it, each of the batch's responses up
+/// its own ladder.
+#[rstest]
+#[case::fixed(PreconditionerConfig::Coarse { local_solver: LocalSolverConfig::default() })]
+#[case::climbed(eager_adaptive())]
+fn a_coarse_solve_returns_the_same_bits_at_any_thread_count(#[case] config: PreconditionerConfig) {
     let ring = ring();
-    let config = PreconditionerConfig::Coarse {
-        local_solver: LocalSolverConfig::default(),
-    };
     assert_pool_independent(|| {
         let weights = Some(&ring.weights[..]);
         let solver = Solver::new(ring.sloped_design(), weights, &config).expect("solver");
+        let fingerprint = ring.fingerprint(&solver);
         assert_eq!(solver.rung(), Some(Rung::Coarse));
-        ring.fingerprint(&solver)
+        fingerprint
     });
 }

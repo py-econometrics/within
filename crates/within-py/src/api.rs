@@ -395,8 +395,9 @@ impl PySolver {
         Ok(result)
     }
 
-    /// The preconditioner in use, or ``None`` if unconfigured; picklable and reusable. Under
-    /// ``Adaptive`` it is the Schwarz map once built, else the diagonal, which escalates when reused.
+    /// The preconditioner in use, or ``None`` if unconfigured; reusable, and picklable unless it
+    /// carries a coarse correction. Under ``Adaptive`` it is the highest map built: the diagonal,
+    /// Schwarz, or Schwarz with its coarse correction; a lower one escalates when reused.
     #[getter]
     #[pyo3(name = "preconditioner")]
     fn preconditioner_py(&self) -> PyResult<Option<PyPreconditioner>> {
@@ -418,7 +419,8 @@ impl PySolver {
         self.solver.n_obs()
     }
 
-    /// Whether an ``Adaptive`` solve has handed off to Schwarz; always ``False`` otherwise.
+    /// Whether an ``Adaptive`` solve has climbed above the rung it started on; always ``False``
+    /// otherwise.
     #[getter]
     fn has_escalated(&self) -> bool {
         self.solver.has_escalated()

@@ -265,8 +265,10 @@ impl<'a> Solver<'a> {
         let a = SystemMatrix::new(&self.design);
         loop {
             let started = Instant::now();
-            let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
-            seconds.lsmr += started.elapsed().as_secs_f64();
+            let (result, built) = rung.run(input, &a, rhs.rhs(), lsmr, spent, x.as_deref())?;
+            // A stall builds the rung above inside the run.
+            seconds.lsmr += (started.elapsed() - built).as_secs_f64();
+            seconds.build += built.as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
                 let (above, built) = self.ladder.above(input, &rung)?;

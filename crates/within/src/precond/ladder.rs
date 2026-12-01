@@ -1,11 +1,13 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, SolveError,
+    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator,
+    Progress, SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, RungConfig, Staleness};
@@ -49,36 +51,102 @@ impl<'p> RungInput<'p> {
     pub(crate) fn coarse_space(self) -> Result<CoarseSpace, CoarseDecline> {
         CoarseSpace::rigid(self.design)
     }
+
+    /// Whether a kept term can anchor the coarse space's gauges, read before anything is built.
+    pub(crate) fn has_anchor_term(self) -> bool {
+        CoarseSpace::anchored(self.design)
+    }
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
 #[derive(Clone, Copy)]
 pub(crate) struct Current<'l> {
+    ladder: &'l Ladder,
     top: Option<(usize, &'l Preconditioner)>,
     stall: Option<&'l Staleness>,
 }
 
-impl Current<'_> {
+impl<'l> Current<'l> {
     /// LSMR on `a` from `start` within what `spent` leaves of `lsmr.maxiter`, on this rung's map
-    /// (`I` without one), handing off on its stall.
+    /// (`I` without one), handing off on its stall once the rung above has a map; with the time
+    /// spent building that rung inside the run.
     pub(crate) fn run(
         &self,
+        input: RungInput<'_>,
         a: &SystemMatrix<'_>,
         b: &[f64],
         lsmr: &LsmrOptions,
         spent: usize,
         start: Option<&[f64]>,
-    ) -> Result<LsmrResult, SolveError> {
+    ) -> Result<(LsmrResult, Duration), SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {
             Some((_, map)) => map,
             None => &identity,
         };
+        let handoff = self.stall.map(|stall| Handoff {
+            stall,
+            current: *self,
+            input,
+            built: AtomicU64::new(0),
+        });
         let options = MlsmrOptions {
-            escalation: self.stall.map(|s| s as &dyn EscalationPolicy),
+            escalation: handoff.as_ref().map(|h| h as &dyn EscalationPolicy),
             local_size: lsmr.local_size,
         };
-        mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)
+        let result = mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)?;
+        let built = handoff.map_or(0, |h| h.built.into_inner());
+        Ok((result, Duration::from_nanos(built)))
+    }
+}
+
+/// A rung's stall that hands the solve on only once the rung above has a map, building it then: a
+/// build that settles without one leaves LSMR on this rung with its Krylov space.
+struct Handoff<'l, 'p> {
+    stall: &'l Staleness,
+    current: Current<'l>,
+    input: RungInput<'p>,
+    /// Nanoseconds this run spent building the rung above.
+    built: AtomicU64,
+}
+
+impl EscalationPolicy for Handoff<'_, '_> {
+    fn handler(&self) -> Box<dyn EscalationHandler + '_> {
+        Box::new(HandoffRun {
+            policy: self,
+            stall: self.stall.handler(),
+            armed: true,
+        })
+    }
+}
+
+struct HandoffRun<'h, 'l, 'p> {
+    policy: &'h Handoff<'l, 'p>,
+    stall: Box<dyn EscalationHandler + 'h>,
+    /// Cleared once the rung above settles without a map.
+    armed: bool,
+}
+
+impl EscalationHandler for HandoffRun<'_, '_, '_> {
+    fn should_escalate(&mut self, progress: Progress) -> bool {
+        if !(self.stall.should_escalate(progress) && self.armed) {
+            return false;
+        }
+        let Handoff {
+            current,
+            input,
+            built,
+            ..
+        } = self.policy;
+        match current.ladder.above(*input, current) {
+            Ok((above, spent)) => {
+                built.fetch_add(spent.as_nanos() as u64, Ordering::Relaxed);
+                self.armed = above.top.map(|(at, _)| at) != current.top.map(|(at, _)| at);
+                self.armed
+            }
+            // The solve's own climb reports the settled failure.
+            Err(_) => true,
+        }
     }
 }
 
@@ -146,7 +214,14 @@ impl Ladder {
 
     fn build(&self, input: RungInput<'_>, at: usize, rung: RungConfig<'_>) -> Built {
         let started = Instant::now();
-        let (map, own) = rung.build(input)?;
+        let below = self.built[..at]
+            .iter()
+            .rev()
+            .find_map(|cell| match cell.get() {
+                Some(Ok(RungBuild { map: Some(map), .. })) => Some(&map.map),
+                _ => None,
+            });
+        let (map, own) = rung.build(input, below)?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
         warnings.extend(own);
@@ -204,7 +279,11 @@ impl Ladder {
             }
             _ => None,
         };
-        Ok(Current { top, stall })
+        Ok(Current {
+            ladder: self,
+            top,
+            stall,
+        })
     }
 
     /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, and
@@ -257,5 +336,101 @@ impl Ladder {
             .rev()
             .find_map(|cell| cell.get()?.as_ref().ok())
             .map_or(&[], |build| &build.warnings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use schwarz_precond::{LsmrStopReason, Staleness};
+
+    use super::*;
+    use crate::config::Schwarz;
+    use crate::precond::Rung;
+    use crate::system::panel;
+    use crate::{Design, Effect};
+
+    /// `Adaptive` whose stall fires on every slowing step, so each rung hands off on its second.
+    fn eager() -> PreconditionerConfig {
+        PreconditionerConfig::Adaptive {
+            stall: Staleness::try_new(1, 0.0).unwrap(),
+            schwarz: Schwarz::default(),
+        }
+    }
+
+    /// A solve up `ladder` as the solver runs it: each run's rung and how it stopped.
+    fn runs(ladder: &Ladder, design: &ReducedDesign<'_>) -> Vec<(Option<Rung>, LsmrStopReason)> {
+        let (input, a) = (RungInput::new(design), SystemMatrix::new(design));
+        let b: Vec<f64> = (0..a.nrows()).map(|i| (i as f64).sin()).collect();
+        let lsmr = LsmrOptions {
+            tol: 1e-10,
+            maxiter: 2000,
+            local_size: None,
+        };
+        let (mut current, mut x, mut spent, mut runs) =
+            (ladder.current().unwrap(), None, 0, vec![]);
+        loop {
+            let (result, _) = current
+                .run(input, &a, &b, &lsmr, spent, x.as_deref())
+                .unwrap();
+            runs.push((current.top.map(|(_, p)| p.map.rung()), result.stop_reason));
+            if result.stop_reason != LsmrStopReason::Escalated {
+                return runs;
+            }
+            spent += result.iterations;
+            current = ladder.above(input, &current).unwrap().0;
+            x = Some(result.x);
+        }
+    }
+
+    /// `Adaptive` climbs Diagonal → Schwarz → Schwarz's coarse correction, one stall each.
+    #[test]
+    fn adaptive_climbs_to_the_coarse_correction() {
+        let panel = panel(12, 2, 6, 7);
+        let design = panel.design(1, true, false);
+        let ladder = Ladder::new(RungInput::new(&design), eager()).unwrap();
+        let rungs: Vec<_> = runs(&ladder, &design).into_iter().map(|(r, _)| r).collect();
+        let climbed = [Rung::Diagonal, Rung::Schwarz, Rung::Coarse].map(Some);
+        assert_eq!(rungs, climbed);
+        assert!(ladder.warnings().is_empty());
+    }
+
+    /// Where the coarse space declines (intercepts alone glue nothing live), Schwarz's stall
+    /// builds nothing and LSMR runs on, without a stop or a warning.
+    #[test]
+    fn a_declined_correction_leaves_lsmr_running_on_schwarz() {
+        let panel = panel(12, 2, 6, 7);
+        let design = panel.design(0, true, false);
+        assert!(CoarseSpace::rigid(&design).is_err());
+        let ladder = Ladder::new(RungInput::new(&design), eager()).unwrap();
+        let runs = runs(&ladder, &design);
+        assert_eq!(runs.len(), 2, "{runs:?}");
+        assert_eq!(runs[1].0, Some(Rung::Schwarz));
+        assert_ne!(runs[1].1, LsmrStopReason::Escalated);
+        assert!(matches!(
+            ladder.built[2].get(),
+            Some(Ok(RungBuild { map: None, .. }))
+        ));
+        assert!(ladder.warnings().is_empty());
+    }
+
+    /// Without an anchor term the correction is not offered: it settles at construction, and
+    /// Schwarz runs with its stall unarmed.
+    #[test]
+    fn without_an_anchor_term_schwarz_runs_unarmed() {
+        // The worker term, eliminated, has a slope no firm column matches.
+        let worker: Vec<u32> = (0..60).map(|i| i / 3).collect();
+        let firm: Vec<u32> = (0..60).map(|i| i % 3 + 3 * (i / 18)).collect();
+        let z: Vec<f64> = (0..60).map(|i| f64::from(i * 7 % 11)).collect();
+        let effects = vec![
+            Effect::new(&worker, true, [&z[..]]).unwrap(),
+            Effect::new(&firm, true, []).unwrap(),
+        ];
+        let design = Design::new(effects).unwrap().reduce(None).unwrap();
+        let input = RungInput::new(&design);
+        let ladder = Ladder::new(input, eager()).unwrap();
+        assert!(ladder.built[2].get().is_some());
+        let diagonal = ladder.current().unwrap();
+        let schwarz = ladder.above(input, &diagonal).unwrap().0;
+        assert!(schwarz.top.is_some() && schwarz.stall.is_none());
     }
 }

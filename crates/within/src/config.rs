@@ -185,11 +185,14 @@ pub enum PreconditionerConfig {
     Schwarz(Schwarz),
     /// Diagonal/Jacobi; a zero diagonal takes the pseudo-inverse, pinning that coordinate to 0.
     Diagonal,
-    /// Diagonal first; Schwarz is built at, and used from, the first `stall`.
+    /// Diagonal first; Schwarz is built at, and used from, the first `stall`, and Schwarz's rigid
+    /// coarse correction at Schwarz's own first `stall`, where the system has an anchor term. A
+    /// stall hands the solve on only once the rung above has a map: where the coarse space
+    /// declines, LSMR goes on on Schwarz. A built coarse map does not serialize yet (#574).
     Adaptive {
-        /// The contraction stall on the diagonal that hands the solve to Schwarz.
+        /// The contraction stall that hands the solve up a rung, on the diagonal and on Schwarz.
         stall: Staleness,
-        /// The Schwarz the solve moves to.
+        /// The Schwarz the solve moves to, and the coarse correction corrects.
         schwarz: Schwarz,
     },
     /// Schwarz with the rigid coarse correction, from construction on: exact on the space of
@@ -222,17 +225,20 @@ impl Default for PreconditionerConfig {
 impl PreconditionerConfig {
     /// The rungs a solve climbs, in order, each with the stall that hands a solve to the next.
     pub(crate) fn rungs(&self) -> impl Iterator<Item = (RungConfig<'_>, Option<&Staleness>)> {
-        let (first, second) = match self {
-            Self::Off => (None, None),
-            Self::Diagonal => (Some((RungConfig::Diagonal, None)), None),
-            Self::Schwarz(schwarz) => (Some((RungConfig::Schwarz(schwarz), None)), None),
-            Self::Adaptive { stall, schwarz } => (
+        let rungs = match self {
+            Self::Off => [None, None, None],
+            Self::Diagonal => [Some((RungConfig::Diagonal, None)), None, None],
+            Self::Schwarz(schwarz) => [Some((RungConfig::Schwarz(schwarz), None)), None, None],
+            Self::Adaptive { stall, schwarz } => [
                 Some((RungConfig::Diagonal, Some(stall))),
-                Some((RungConfig::Schwarz(schwarz), None)),
-            ),
-            Self::Coarse { local_solver } => (Some((RungConfig::Coarse(local_solver), None)), None),
+                Some((RungConfig::Schwarz(schwarz), Some(stall))),
+                Some((RungConfig::Correction, None)),
+            ],
+            Self::Coarse { local_solver } => {
+                [Some((RungConfig::Coarse(local_solver), None)), None, None]
+            }
         };
-        first.into_iter().chain(second)
+        rungs.into_iter().flatten()
     }
 
     pub(crate) fn validate(&self) -> Result<(), BuildError> {
@@ -246,13 +252,15 @@ pub(crate) enum RungConfig<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
     Coarse(&'c LocalSolverConfig),
+    /// The rigid coarse correction of the Schwarz map below, which it reuses.
+    Correction,
 }
 
 impl RungConfig<'_> {
     /// Separate from any build so a deferred rung can reject its config at construction.
     fn validate(&self) -> Result<(), BuildError> {
         match *self {
-            Self::Diagonal => Ok(()),
+            Self::Diagonal | Self::Correction => Ok(()),
             Self::Schwarz(Schwarz { local_solver }) | Self::Coarse(local_solver) => {
                 local_solver.validate()
             }

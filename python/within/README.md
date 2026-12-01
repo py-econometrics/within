@@ -95,12 +95,12 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 | `PreconditionerConfig.Off()` | Disable preconditioning. |
 | `PreconditionerConfig.Additive()` | Additive Schwarz shortcut, built up front. |
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
-| `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
+| `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; each rung is built only on escalation, and a built coarse rung is not picklable yet. |
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |
 | `PreconditionerConfig.Coarse(local_solver?)` | Additive Schwarz with the rigid coarse correction, built up front; one-level Schwarz, with a warning, where the design has no rigid coarse space. Not picklable yet. |
 | `Preconditioner` (built) | Reuse a previously-built preconditioner across solvers. |
 
-Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
+Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz and then to its rigid coarse correction, each on a stalled contraction.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
 the configuration whose ladder it belongs to as `.config` and its original build duration in

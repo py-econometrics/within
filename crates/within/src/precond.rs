@@ -102,11 +102,13 @@ enum Map {
 }
 
 impl RungConfig<'_> {
-    /// Whether this rung can act on the system: Schwarz needs a pair block.
+    /// Whether this rung can act on the system: Schwarz needs a pair block, and its correction an
+    /// anchor term as well.
     fn offers(&self, input: RungInput<'_>) -> bool {
         match self {
             Self::Diagonal => true,
             Self::Schwarz(_) | Self::Coarse(_) => input.gramian().has_pair_blocks(),
+            Self::Correction => input.gramian().has_pair_blocks() && input.has_anchor_term(),
         }
     }
 
@@ -116,14 +118,31 @@ impl RungConfig<'_> {
             (Self::Diagonal, Map::Diagonal(_))
                 | (Self::Schwarz(_), Map::Schwarz(_))
                 | (Self::Coarse(_), Map::Coarse(_) | Map::Schwarz(_))
+                | (Self::Correction, Map::Coarse(_))
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on). A
-    /// declined coarse space leaves `Coarse` its one-level Schwarz.
-    fn build(&self, input: RungInput<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+    /// Build the map over `below`, the highest map built under it; `None` when it has nothing to
+    /// act on (Schwarz with no pair to act on, a correction with no Schwarz below or no coarse
+    /// space). A declined coarse space leaves `Coarse` its one-level Schwarz.
+    fn build(
+        &self,
+        input: RungInput<'_>,
+        below: Option<&Map>,
+    ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         let gramian = input.gramian();
         Ok(match self {
+            Self::Correction => {
+                let Some(Map::Schwarz(schwarz)) = below else {
+                    return Ok((None, Vec::new()));
+                };
+                // The ladder goes on on Schwarz, as where the rung is not offered: no warning.
+                let space = input.coarse_space().ok();
+                (
+                    space.map(|space| Map::Coarse(TwoLevel::new(schwarz.clone(), space))),
+                    Vec::new(),
+                )
+            }
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
                 let (schwarz, warnings) = schwarz::build(gramian, &schwarz.local_solver)?;

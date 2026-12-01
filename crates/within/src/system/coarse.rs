@@ -104,6 +104,12 @@ impl CoarseSpace {
         lift::coarse_space(design, gauges)
     }
 
+    /// Whether a kept term has `e`'s columns to anchor the gauges: [`rigid`](Self::rigid)'s first
+    /// check, made before anything is allocated.
+    pub(crate) fn anchored(design: &ReducedDesign<'_>) -> bool {
+        glue::Anchor::find(&design.split).is_some()
+    }
+
     /// Number of coarse columns.
     pub(crate) fn n_columns(&self) -> usize {
         self.z.n_columns()
