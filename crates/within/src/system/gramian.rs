@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
-use approx_chol::{ApproxInverse, Config, ScalingPolicy};
+use approx_chol::{ApproxInverse, Complement, Config, FormedComplement, ScalingPolicy, Threads};
 
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
@@ -28,23 +28,55 @@ pub(crate) struct PairBlock<'p> {
 }
 
 impl PairBlock<'_> {
-    /// The local operator's approximate inverse, formed from `G`'s block as its [`BlockShape`] says.
-    pub(crate) fn factorize(
+    /// The vertices its factor's Cholesky eliminates: a complement's kept channel, a kept pair's
+    /// both.
+    pub(crate) fn n_factored(&self) -> usize {
+        match &self.shape {
+            BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
+            BlockShape::Complement { kept, .. } => kept.len(),
+        }
+    }
+
+    /// `G`'s block formed as its [`BlockShape`] says, on every thread. A complement's coupling to
+    /// `e`'s channel and its fill are freed, only its factor left to [`FormedPair::factor`], so
+    /// the next block may form while it factors without two blocks' complements held at once. A
+    /// kept pair factors whole.
+    pub(crate) fn form(
         &self,
         approx: Config,
         scaling: ScalingPolicy,
-    ) -> Result<ApproxInverse, approx_chol::BuildError> {
-        match self.shape {
-            BlockShape::Kept { .. } => approx_chol::factorize_with(self.factor, approx, scaling),
-            BlockShape::Complement { side, .. } => {
-                approx_chol::factorize_complement(self.factor, side, approx, scaling)
+    ) -> Result<FormedPair, approx_chol::BuildError> {
+        Ok(match self.shape {
+            BlockShape::Kept { .. } => {
+                FormedPair::Factored(approx_chol::factorize_with(self.factor, approx, scaling)?)
             }
-        }
+            BlockShape::Complement { side, .. } => {
+                let complement = Complement::reduce_onto(self.factor, side, scaling, Threads::All)?;
+                FormedPair::Complement(complement.form(approx, Threads::All))
+            }
+        })
     }
 
     /// The unknown at vertex `vertex` of the factored operator.
     pub(crate) fn unknown(&self, vertex: usize) -> usize {
         self.shape.unknown(vertex)
+    }
+}
+
+/// A [`PairBlock`] formed: a kept pair's whole factor, or a complement still to factor.
+pub(crate) enum FormedPair {
+    Factored(ApproxInverse),
+    Complement(FormedComplement),
+}
+
+impl FormedPair {
+    /// The block's approximate inverse, bit for bit the one forming and factoring in one call
+    /// makes.
+    pub(crate) fn factor(self) -> ApproxInverse {
+        match self {
+            Self::Factored(inverse) => inverse,
+            Self::Complement(formed) => formed.factor(Threads::All),
+        }
     }
 }
 
