@@ -162,8 +162,9 @@ reported as converged.
 
 | Step | Where |
 |---|---|
-| The pass loop: triggers, calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`lsmr_from_bidiag`, `audit`, `MAX_CALIBRATIONS`, `MAX_RESTARTS`) |
-| Estimates, trigger legs, certification, recalibration | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`ConvergenceCriteria`, `ConvergenceState`, `CALIBRATION_LEVEL`) |
+| The pass loop: calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`lsmr_from_bidiag`, `audit`, `MAX_RESTARTS`) |
+| A pass's trigger: its legs, the early audit, recalibration | `crates/schwarz-precond/src/lsmr/trigger.rs` (`Trigger`, `CALIBRATION_LEVEL`, `MAX_CALIBRATIONS`) |
+| Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`ConvergenceState`, `Tolerances`) |
 | Measured residual, plain gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
 | $\nu$ for $A_r$: the largest column norm | `crates/within/src/system/operator.rs` (`norm_floor`) |
 | Stop reasons and `converged` | `crates/schwarz-precond/src/lsmr.rs` (`LsmrStopReason`, `LsmrResult::converged`) |
