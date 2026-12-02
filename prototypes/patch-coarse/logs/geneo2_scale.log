@@ -1,0 +1,12 @@
+##### BENCH 3000000 0.05 ns
+=== n_obs 3000000 mobility 0.05 ns: firms 85091, unknowns 170192, live 120324, nnz(S) 4511743; Schwarz Solver build 0.606s  (4s)
+    GenEO: 1759 subdomains (core ≈48 firms), overlapped firms mean 56 max 90; multiplicity mean 1.16 max 14; partition 0.45s, local 15.54s
+    hubs (degree > 8× mean): 679 firms, 1358 dofs; duplicates dropped: {0.1: 132}
+      coarse LU: 8255 columns, nnz(S0) 9881607 (1197/col), nnz(L+U) 58250294 (7056/col), min pivot 1.1e-20, factor 19.62s, total 22.10s
+    GenEO τ=0.1 one=as             coarse  8255  LSMR 1e-5/6/7/8: 14 / 19 / 25 / 32  [min rel 3.0e-09 at 32]  (solve 6s)  local cols 6887, build 16.00s
+       51.99 real        50.67 user         0.89 sys
+          6334791680  maximum resident set size
+##### BENCH 10000000 0.05 ns
+=== n_obs 10000000 mobility 0.05 ns: firms 279639, unknowns 559288, live 394856, nnz(S) 14853063; Schwarz Solver build 2.092s  (14s)
+    GenEO: 5783 subdomains (core ≈48 firms), overlapped firms mean 55 max 97; multiplicity mean 1.15 max 16; partition 1.62s, local 93.84s
+    hubs (degree > 8× mean): 2087 firms, 4174 dofs; duplicates dropped: {0.1: 428}

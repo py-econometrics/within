@@ -1,0 +1,58 @@
+dumped N=30000000 nw=3000000 nf=722577 ny=10 to panels/30m_et_s43
+##### 30m_et_s43 seed 43
+  [  0.211s, peak  1.44 GB] read panel
+  [  5.720s, peak  3.42 GB] within Schwarz solver build (baseline)
+  N 30000000 workers 3000000 firms 722577 years 10 unknowns 1445164 live 1004106 (firm-worker pairs 4320769)
+  [  1.156s, peak  4.53 GB] spike system (harness side: sorted panel, moments, diag S)
+  [  5.226s, peak  4.65 GB] θmax(M1 S) ≈ 1.947 (40 power iterations)
+  [  0.185s, peak  4.80 GB] strength graph: 2128122 directed edges; components 224196, largest 473893
+  [  0.055s, peak  4.81 GB] windows: 76502 (firms mean 3.4 max 74)
+  [  0.382s, peak  4.85 GB] local spectral test: 9836 columns
+  [  0.017s, peak  4.85 GB] global columns: years 10, component gauges 1, condensed 66704 from 224195 small components
+  [  1.285s, peak  5.37 GB] Z, SZ: 76551 columns (0 null dropped), nnz(Z) 1302882, nnz(SZ) 12199608
+  [  0.303s, peak  5.40 GB] S₀ = ZᵀSZ: 931856 lower nonzeros (12.2/column)
+  [  0.038s, peak  5.41 GB] sparse LDLᵀ of S₀ (AMD): factor values 931958 (12.2/column)
+BUILD coarse total 7.48s = θmax 5.23 + graph 0.18 + windows 0.06 + local 0.38 + global 0.02 + SZ 1.28 + S₀ 0.30 + factor 0.04;  within Schwarz 5.72s, spike system 1.16s; peak so far 5.41 GB
+RESULT θ=0.5 τ=1e-2 coarse 76551  LSMR 1e-5/6/7/8: 15 / 26 / 38 / 47  [min rel 1.0e-8 at 47]  (solve 14.7s)  total 29.3s  peak 6.45 GB
+       29.30 real        77.85 user         0.92 sys
+          6449840128  maximum resident set size
+dumped N=30000000 nw=3000000 nf=722577 ny=10 to panels/30m_ns_s43
+##### 30m_ns_s43 seed 43
+  [  0.210s, peak  1.44 GB] read panel
+  [  6.801s, peak  3.76 GB] within Schwarz solver build (baseline)
+  N 30000000 workers 3000000 firms 722577 years 10 unknowns 1445164 live 1005284 (firm-worker pairs 4320769)
+  [  1.187s, peak  4.86 GB] spike system (harness side: sorted panel, moments, diag S)
+  [  5.199s, peak  4.86 GB] θmax(M1 S) ≈ 2.211 (40 power iterations)
+  [  0.206s, peak  4.91 GB] strength graph: 2128122 directed edges; components 224196, largest 473893
+  [  0.056s, peak  4.91 GB] windows: 74533 (firms mean 3.5 max 69)
+  [  0.473s, peak  4.96 GB] local spectral test: 19101 columns
+  [  0.017s, peak  4.97 GB] global columns: years 10, component gauges 1, condensed 66713 from 224195 small components
+  [  1.248s, peak  5.73 GB] Z, SZ: 85825 columns (0 null dropped), nnz(Z) 1402398, nnz(SZ) 12531332
+  [  0.341s, peak  5.77 GB] S₀ = ZᵀSZ: 1048515 lower nonzeros (12.2/column)
+  [  0.045s, peak  5.78 GB] sparse LDLᵀ of S₀ (AMD): factor values 1055760 (12.3/column)
+BUILD coarse total 7.58s = θmax 5.20 + graph 0.21 + windows 0.06 + local 0.47 + global 0.02 + SZ 1.25 + S₀ 0.34 + factor 0.04;  within Schwarz 6.80s, spike system 1.19s; peak so far 5.78 GB
+RESULT θ=0.5 τ=1e-2 coarse 85825  LSMR 1e-5/6/7/8: 19 / 26 / 36 / 57  [min rel 9.5e-9 at 57]  (solve 17.9s)  total 33.7s  peak 6.59 GB
+       33.73 real        88.99 user         1.02 sys
+          6586613760  maximum resident set size
+free pages before 100M ns dump: 1921884.
+dumped N=100000000 nw=10000000 nf=2768659 ny=10 to panels/100m_ns
+       89.08 real        85.23 user         2.60 sys
+         20285865984  maximum resident set size
+##### 100m_ns seed 42
+  [  0.693s, peak  4.80 GB] read panel
+  [ 32.958s, peak 13.90 GB] within Schwarz solver build (baseline)
+  N 100000000 workers 10000000 firms 2768659 years 10 unknowns 5537328 live 3892207 (firm-worker pairs 14489319)
+  [  4.938s, peak 17.20 GB] spike system (harness side: sorted panel, moments, diag S)
+  [ 24.455s, peak 17.20 GB] θmax(M1 S) ≈ 2.232 (40 power iterations)
+  [  0.886s, peak 17.20 GB] strength graph: 9354510 directed edges; components 857578, largest 1801444
+  [  0.258s, peak 17.20 GB] windows: 282784 (firms mean 4.3 max 87)
+  [  3.145s, peak 17.20 GB] local spectral test: 89309 columns
+  [  0.066s, peak 17.20 GB] global columns: years 10, component gauges 1, condensed 298199 from 857577 small components
+  [  5.524s, peak 18.94 GB] Z, SZ: 387519 columns (0 null dropped), nnz(Z) 6250200, nnz(SZ) 51209414
+  [  1.672s, peak 19.20 GB] S₀ = ZᵀSZ: 4823961 lower nonzeros (12.4/column)
+  [  0.740s, peak 19.59 GB] sparse LDLᵀ of S₀ (AMD): factor values 19674036 (50.8/column)
+BUILD coarse total 36.71s = θmax 24.46 + graph 0.89 + windows 0.26 + local 3.14 + global 0.07 + SZ 5.52 + S₀ 1.67 + factor 0.74;  within Schwarz 32.96s, spike system 4.94s; peak so far 19.59 GB
+RESULT θ=0.5 τ=1e-2 coarse 387519  LSMR 1e-5/6/7/8: 16 / 20 / 37 / 45  [min rel 5.2e-9 at 45]  (solve 60.8s)  total 136.1s  peak 23.59 GB
+      136.32 real       365.93 user         4.25 sys
+         23585538048  maximum resident set size
+free pages before 100M et dump: 1933131.

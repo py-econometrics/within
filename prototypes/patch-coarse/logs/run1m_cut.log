@@ -1,0 +1,16 @@
+## ns 1M HARM=1 CUT=1e-11
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 2, build 2.45s
+    strong θ=0.5 τ=1e-02                         coarse  8083  PCG 1e-5/6/7/8: 60 / 73 / 85 / >600  [min rel 4.2e-08 at 115, true final 4.4e-05]  (solve 18s)  build 2.79s (windows 3052, firms mean 5 max 84)
+## ns 1M HARM=1 CUT=1e-10
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 2, build 2.38s
+    strong θ=0.5 τ=1e-02                         coarse  8083  PCG 1e-5/6/7/8: 60 / 73 / 85 / >600  [min rel 4.2e-08 at 115, true final 4.4e-05]  (solve 18s)  build 2.76s (windows 3052, firms mean 5 max 84)
+## ns 1M HARM=1 CUT=1e-9
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 2, build 2.44s
+    strong θ=0.5 τ=1e-02                         coarse  8083  PCG 1e-5/6/7/8: 60 / 73 / 85 / >600  [min rel 4.2e-08 at 115, true final 4.4e-05]  (solve 18s)  build 2.79s (windows 3052, firms mean 5 max 84)
+## ns 1M HARM=1 CUT=1e-8
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 4, build 2.39s
+    strong θ=0.5 τ=1e-02                         coarse  8083  PCG 1e-5/6/7/8: 83 / 165 / 176 / >600  [min rel 4.2e-08 at 235, true final 5.5e-05]  (solve 18s)  build 2.76s (windows 3052, firms mean 5 max 84)

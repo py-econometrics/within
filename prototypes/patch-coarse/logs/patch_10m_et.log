@@ -1,0 +1,5 @@
+=== n_obs 10000000 mobility 0.05 et: firms 279639, unknowns 559288, live 394408, nnz(S) 14830846; Schwarz Solver build 1.845s  (13s)
+      coarse solve: 34350 columns, border 13, blocks 13032 (max 922), dropped 10217, build 3.85s
+    strong θ=0.5 τ=1e-02           coarse 34350  LSMR 1e-5/6/7/8: 16 / 24 / 30 / 47  [min rel 6.2e-09 at 47]  (solve 15s)  build 43.32s (windows 30058, firms mean 4 max 72)
+       88.38 real        88.67 user         2.38 sys
+         10180689920  maximum resident set size

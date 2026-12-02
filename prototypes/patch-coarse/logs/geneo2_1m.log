@@ -1,0 +1,12 @@
+##### BENCH 1000000 0.05 ns
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-kristof-Projects-within/76485abc-09c3-499d-9369-9b2fe0b6a519/scratchpad/geneo2.py", line 95, in <module>
+  File "/private/tmp/claude-501/-Users-kristof-Projects-within/76485abc-09c3-499d-9369-9b2fe0b6a519/scratchpad/dvenv/lib/python3.12/site-packages/numpy/linalg/_linalg.py", line 1654, in eigh
+  File "/private/tmp/claude-501/-Users-kristof-Projects-within/76485abc-09c3-499d-9369-9b2fe0b6a519/scratchpad/dvenv/lib/python3.12/site-packages/numpy/linalg/_linalg.py", line 150, in _raise_linalgerror_eigenvalues_nonconvergence
+    raise LinAlgError("Eigenvalues did not converge")
+numpy.linalg.LinAlgError: Eigenvalues did not converge
+##### BENCH 1000000 0.05 et
+    GenEO: 558 subdomains (core ≈48 firms), overlapped firms mean 54 max 88; multiplicity mean 1.13 max 13; partition 0.12s, local 2.46s
+    hubs (degree > 8× mean): 209 firms, 418 dofs; duplicates dropped: {0.1: 23}
+      coarse LU: 2110 columns, nnz(S0) 1327408 (629/col), nnz(L+U) 3753082 (1779/col), min pivot 7.7e-21, factor 0.47s, total 1.01s
+    GenEO τ=0.1 one=as             coarse  2110  LSMR 1e-5/6/7/8: 12 / 14 / 20 / 26  [min rel 3.6e-09 at 26]  (solve 1s)  local cols 1682, build 2.58s

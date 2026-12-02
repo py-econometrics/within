@@ -1,0 +1,31 @@
+##### 3000000 0.05 ns HARM=0
+=== n_obs 3000000 mobility 0.05 ns: firms 85091, unknowns 170192, live 120324, nnz(S) 4511743; Schwarz Solver build 0.611s  (4s)
+      coarse solve: 11638 columns, border 39, blocks 4488 (max 861), dropped 5, build 1.23s
+    strong θ=0.5 τ=1e-02           coarse 11638  LSMR 1e-5/6/7/8: 13 / 25 / 37 / 54  [min rel 8.1e-09 at 54]  (solve 5s)  build 7.50s (windows 8772, firms mean 4 max 73)
+       20.21 real        20.38 user         0.55 sys
+          3338895360  maximum resident set size
+##### 3000000 0.05 ns HARM=1
+=== n_obs 3000000 mobility 0.05 ns: firms 85091, unknowns 170192, live 120324, nnz(S) 4511743; Schwarz Solver build 0.597s  (4s)
+      coarse solve: 11675 columns, border 2704, blocks 2889 (max 11), dropped 5, build 18.29s
+    strong θ=0.5 τ=1e-02           coarse 11675  LSMR 1e-5/6/7/8: 13 / 25 / 37 / 54  [min rel 7.2e-09 at 54]  (solve 10s)  build 10.22s (windows 8772, firms mean 4 max 73)
+       44.90 real        43.91 user         2.03 sys
+         19375636480  maximum resident set size
+##### 3000000 0.05 et HARM=0
+=== n_obs 3000000 mobility 0.05 et: firms 85091, unknowns 170192, live 120112, nnz(S) 4505142; Schwarz Solver build 0.520s  (4s)
+      coarse solve: 10420 columns, border 11, blocks 3913 (max 316), dropped 3090, build 1.07s
+    strong θ=0.5 τ=1e-02           coarse 10420  LSMR 1e-5/6/7/8: 15 / 20 / 31 / 49  [min rel 9.2e-09 at 49]  (solve 5s)  build 7.99s (windows 9256, firms mean 4 max 76)
+       19.87 real        19.97 user         0.50 sys
+          3251568640  maximum resident set size
+##### 3000000 0.05 et HARM=1
+=== n_obs 3000000 mobility 0.05 et: firms 85091, unknowns 170192, live 120112, nnz(S) 4505142; Schwarz Solver build 0.519s  (4s)
+      coarse solve: 10448 columns, border 1561, blocks 2808 (max 11), dropped 3090, build 9.80s
+    strong θ=0.5 τ=1e-02           coarse 10448  LSMR 1e-5/6/7/8: 15 / 20 / 31 / 45  [min rel 9.1e-09 at 45]  (solve 7s)  build 10.56s (windows 9256, firms mean 4 max 76)
+       33.08 real        32.39 user         1.31 sys
+         12271091712  maximum resident set size
+##### 10000000 0.05 ns HARM=0
+=== n_obs 10000000 mobility 0.05 ns: firms 279639, unknowns 559288, live 394856, nnz(S) 14853063; Schwarz Solver build 2.146s  (14s)
+      coarse solve: 38009 columns, border 160, blocks 14704 (max 2525), dropped 6, build 5.67s
+    strong θ=0.5 τ=1e-02           coarse 38009  LSMR 1e-5/6/7/8: 13 / 27 / 42 / 71  [min rel 8.6e-09 at 71]  (solve 25s)  build 43.50s (windows 28796, firms mean 4 max 83)
+      102.99 real       101.70 user         2.68 sys
+         10468605952  maximum resident set size
+##### 10000000 0.05 ns HARM=1

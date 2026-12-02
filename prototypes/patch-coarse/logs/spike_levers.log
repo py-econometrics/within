@@ -1,0 +1,92 @@
+##### 10m_ns | X=0
+  [  0.545s, peak  2.06 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.380s, peak  2.06 GB] Z, SZ: 37985 columns (0 null dropped), nnz(Z) 623389, nnz(SZ) 5152924 (4300539 in the 11 global columns)
+  [  0.173s, peak  2.06 GB] S₀ = ZᵀSZ: 472557 lower nonzeros (12.4/column); SZ stored: sparse nnz 5152924, dense columns 0
+  [  0.027s, peak  2.06 GB] sparse LDLᵀ of S₀ (AMD): factor values 559294 (14.7/column)
+BUILD coarse total 1.55s = θmax 0.55 + graph 0.07 + windows 0.02 + local 0.33 + global 0.01 + SZ 0.38 + S₀ 0.17 + factor 0.03;  within Schwarz 2.23s, spike system 0.39s; peak so far 2.06 GB
+RESULT θ=0.5 τ=1e-2 coarse 37985  LSMR 1e-5/6/7/8: 13 / 27 / 42 / 71  [min rel 8.6e-9 at 71]  (solve 7.3s)  total 11.6s  peak 2.36 GB
+          2355593216  maximum resident set size
+##### 10m_ns | DENSESZ=1
+  [  0.545s, peak  1.66 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.387s, peak  1.83 GB] Z, SZ: 37985 columns (0 null dropped), nnz(Z) 623389, nnz(SZ) 5152924 (4300539 in the 11 global columns)
+  [  0.161s, peak  1.87 GB] S₀ = ZᵀSZ: 472557 lower nonzeros (12.4/column); SZ stored: sparse nnz 852385, dense columns 11
+  [  0.028s, peak  1.88 GB] sparse LDLᵀ of S₀ (AMD): factor values 559294 (14.7/column)
+BUILD coarse total 1.64s = θmax 0.55 + graph 0.07 + windows 0.02 + local 0.43 + global 0.01 + SZ 0.39 + S₀ 0.16 + factor 0.03;  within Schwarz 2.23s, spike system 0.39s; peak so far 1.88 GB
+RESULT θ=0.5 τ=1e-2 coarse 37985  LSMR 1e-5/6/7/8: 13 / 27 / 42 / 71  [min rel 8.6e-9 at 71]  (solve 7.1s)  total 11.5s  peak 2.24 GB
+          2241216512  maximum resident set size
+##### 10m_ns | DENSESZ=1 MODE=additive
+  [  0.529s, peak  1.74 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.375s, peak  1.85 GB] Z, SZ: 37985 columns (0 null dropped), nnz(Z) 623389, nnz(SZ) 5152924 (4300539 in the 11 global columns)
+  [  0.178s, peak  1.93 GB] S₀ = ZᵀSZ: 472557 lower nonzeros (12.4/column); SZ stored: sparse nnz 5152924, dense columns 0
+  [  0.027s, peak  1.93 GB] sparse LDLᵀ of S₀ (AMD): factor values 559294 (14.7/column)
+BUILD coarse total 1.52s = θmax 0.53 + graph 0.07 + windows 0.02 + local 0.33 + global 0.01 + SZ 0.37 + S₀ 0.18 + factor 0.03;  within Schwarz 2.21s, spike system 0.38s; peak so far 1.93 GB
+RESULT θ=0.5 τ=1e-2 coarse 37985  LSMR 1e-5/6/7/8: 13 / 27 / 42 / 71  [min rel 8.6e-9 at 71]  (solve 7.3s)  total 11.5s  peak 2.34 GB
+          2336849920  maximum resident set size
+##### 10m_ns | DENSESZ=1 ONE=levels
+  [  0.532s, peak  1.74 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.380s, peak  1.81 GB] Z, SZ: 37985 columns (0 null dropped), nnz(Z) 623389, nnz(SZ) 5152924 (4300539 in the 11 global columns)
+  [  0.173s, peak  1.91 GB] S₀ = ZᵀSZ: 472557 lower nonzeros (12.4/column); SZ stored: sparse nnz 5152924, dense columns 0
+  [  0.027s, peak  1.91 GB] sparse LDLᵀ of S₀ (AMD): factor values 559294 (14.7/column)
+BUILD coarse total 1.63s = θmax 0.53 + graph 0.07 + windows 0.02 + local 0.43 + global 0.01 + SZ 0.38 + S₀ 0.17 + factor 0.03;  within Schwarz 2.19s, spike system 0.40s; peak so far 1.91 GB
+RESULT θ=0.5 τ=1e-2 coarse 37985  LSMR 1e-5/6/7/8: 13 / 27 / 42 / 71  [min rel 8.6e-9 at 71]  (solve 7.3s)  total 11.6s  peak 2.32 GB
+          2323644416  maximum resident set size
+##### 10m_et | X=0
+  [  0.524s, peak  2.01 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.383s, peak  2.01 GB] Z, SZ: 34171 columns (0 null dropped), nnz(Z) 556223, nnz(SZ) 4928418 (4296134 in the 11 global columns)
+  [  0.153s, peak  2.01 GB] S₀ = ZᵀSZ: 418647 lower nonzeros (12.3/column); SZ stored: sparse nnz 4928418, dense columns 0
+  [  0.017s, peak  2.01 GB] sparse LDLᵀ of S₀ (AMD): factor values 421317 (12.3/column)
+BUILD coarse total 1.45s = θmax 0.52 + graph 0.07 + windows 0.02 + local 0.29 + global 0.01 + SZ 0.38 + S₀ 0.15 + factor 0.02;  within Schwarz 1.88s, spike system 0.38s; peak so far 2.01 GB
+RESULT θ=0.5 τ=1e-2 coarse 34171  LSMR 1e-5/6/7/8: 16 / 24 / 30 / 47  [min rel 6.2e-9 at 47]  (solve 4.8s)  total 8.6s  peak 2.28 GB
+          2278031360  maximum resident set size
+##### 10m_et | DENSESZ=1
+  [  0.529s, peak  1.63 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.370s, peak  1.79 GB] Z, SZ: 34171 columns (0 null dropped), nnz(Z) 556223, nnz(SZ) 4928418 (4296134 in the 11 global columns)
+  [  0.127s, peak  1.82 GB] S₀ = ZᵀSZ: 418647 lower nonzeros (12.3/column); SZ stored: sparse nnz 632284, dense columns 11
+  [  0.017s, peak  1.83 GB] sparse LDLᵀ of S₀ (AMD): factor values 421317 (12.3/column)
+BUILD coarse total 1.42s = θmax 0.53 + graph 0.07 + windows 0.02 + local 0.29 + global 0.01 + SZ 0.37 + S₀ 0.13 + factor 0.02;  within Schwarz 1.90s, spike system 0.42s; peak so far 1.83 GB
+RESULT θ=0.5 τ=1e-2 coarse 34171  LSMR 1e-5/6/7/8: 16 / 24 / 30 / 47  [min rel 6.2e-9 at 47]  (solve 4.7s)  total 8.5s  peak 2.19 GB
+          2187165696  maximum resident set size
+##### 10m_et | DENSESZ=1 MODE=additive
+  [  0.528s, peak  1.63 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.371s, peak  1.79 GB] Z, SZ: 34171 columns (0 null dropped), nnz(Z) 556223, nnz(SZ) 4928418 (4296134 in the 11 global columns)
+  [  0.154s, peak  1.91 GB] S₀ = ZᵀSZ: 418647 lower nonzeros (12.3/column); SZ stored: sparse nnz 4928418, dense columns 0
+  [  0.017s, peak  1.91 GB] sparse LDLᵀ of S₀ (AMD): factor values 421317 (12.3/column)
+BUILD coarse total 1.45s = θmax 0.53 + graph 0.07 + windows 0.02 + local 0.29 + global 0.01 + SZ 0.37 + S₀ 0.15 + factor 0.02;  within Schwarz 1.87s, spike system 0.42s; peak so far 1.91 GB
+RESULT θ=0.5 τ=1e-2 coarse 34171  LSMR 1e-5/6/7/8: 16 / 24 / 30 / 47  [min rel 6.2e-9 at 47]  (solve 4.8s)  total 8.6s  peak 2.24 GB
+          2242854912  maximum resident set size
+##### 10m_et | DENSESZ=1 ONE=levels
+  [  0.545s, peak  1.62 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.367s, peak  1.79 GB] Z, SZ: 34171 columns (0 null dropped), nnz(Z) 556223, nnz(SZ) 4928418 (4296134 in the 11 global columns)
+  [  0.148s, peak  1.90 GB] S₀ = ZᵀSZ: 418647 lower nonzeros (12.3/column); SZ stored: sparse nnz 4928418, dense columns 0
+  [  0.017s, peak  1.91 GB] sparse LDLᵀ of S₀ (AMD): factor values 421317 (12.3/column)
+BUILD coarse total 1.45s = θmax 0.55 + graph 0.07 + windows 0.02 + local 0.29 + global 0.01 + SZ 0.37 + S₀ 0.15 + factor 0.02;  within Schwarz 1.89s, spike system 0.42s; peak so far 1.91 GB
+RESULT θ=0.5 τ=1e-2 coarse 34171  LSMR 1e-5/6/7/8: 16 / 24 / 30 / 47  [min rel 6.2e-9 at 47]  (solve 4.8s)  total 8.6s  peak 2.24 GB
+          2237906944  maximum resident set size
+##### 10m_ns | DENSESZ=1 MODE=additive
+  [  2.184s, peak  1.35 GB] within Schwarz solver build (baseline)
+  [  0.532s, peak  1.73 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.138s, peak  1.86 GB] S₀ = ZᵀSZ: 472557 lower nonzeros (12.4/column); SZ stored: none (additive)
+BUILD coarse total 1.49s = θmax 0.53 + graph 0.06 + windows 0.02 + local 0.33 + global 0.01 + SZ 0.37 + S₀ 0.14 + factor 0.03;  within Schwarz 2.18s, spike system 0.40s; peak so far 1.86 GB
+RESULT θ=0.5 τ=1e-2 coarse 37985  LSMR 1e-5/6/7/8: 25 / 38 / 66 / 103  [min rel 8.3e-9 at 103]  (solve 9.8s)  total 14.0s  peak 2.19 GB
+          2191605760  maximum resident set size
+##### 10m_ns | DENSESZ=1 ONE=levels
+  [  0.000s, peak  0.48 GB] within Schwarz solver build (baseline)
+  [  0.432s, peak  1.13 GB] θmax(M1 S) ≈ 2.696 (12 Lanczos steps)
+  [  0.146s, peak  1.38 GB] S₀ = ZᵀSZ: 463836 lower nonzeros (12.4/column); SZ stored: sparse nnz 817233, dense columns 11
+BUILD coarse total 1.28s = θmax 0.43 + graph 0.07 + windows 0.02 + local 0.22 + global 0.01 + SZ 0.37 + S₀ 0.15 + factor 0.02;  within Schwarz 0.00s, spike system 0.39s; peak so far 1.38 GB
+RESULT θ=0.5 τ=1e-2 coarse 37394  LSMR 1e-5/6/7/8: 10 / 22 / 32 / 56  [min rel 8.2e-9 at 56]  (solve 5.1s)  total 6.9s  peak 1.74 GB
+          1741029376  maximum resident set size
+##### 10m_et | DENSESZ=1 MODE=additive
+  [  1.876s, peak  1.40 GB] within Schwarz solver build (baseline)
+  [  0.529s, peak  1.63 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.122s, peak  1.82 GB] S₀ = ZᵀSZ: 418647 lower nonzeros (12.3/column); SZ stored: none (additive)
+BUILD coarse total 1.41s = θmax 0.53 + graph 0.07 + windows 0.02 + local 0.28 + global 0.01 + SZ 0.36 + S₀ 0.12 + factor 0.02;  within Schwarz 1.88s, spike system 0.42s; peak so far 1.82 GB
+RESULT θ=0.5 τ=1e-2 coarse 34171  LSMR 1e-5/6/7/8: 23 / 36 / 54 / 81  [min rel 8.2e-9 at 81]  (solve 7.7s)  total 11.5s  peak 2.14 GB
+          2144108544  maximum resident set size
+##### 10m_et | DENSESZ=1 ONE=levels
+  [  0.000s, peak  0.48 GB] within Schwarz solver build (baseline)
+  [  0.432s, peak  1.13 GB] θmax(M1 S) ≈ 2.697 (12 Lanczos steps)
+  [  0.134s, peak  1.36 GB] S₀ = ZᵀSZ: 407064 lower nonzeros (12.2/column); SZ stored: sparse nnz 593259, dense columns 11
+BUILD coarse total 1.19s = θmax 0.43 + graph 0.06 + windows 0.02 + local 0.15 + global 0.01 + SZ 0.37 + S₀ 0.13 + factor 0.02;  within Schwarz 0.00s, spike system 0.40s; peak so far 1.37 GB
+RESULT θ=0.5 τ=1e-2 coarse 33259  LSMR 1e-5/6/7/8: 12 / 17 / 34 / 46  [min rel 7.3e-9 at 46]  (solve 4.3s)  total 6.0s  peak 1.72 GB
+          1720729600  maximum resident set size

@@ -1,0 +1,22 @@
+##### S0CUT=1e-12
+    component slope gauges: 1 (components 2313, largest 5415 firms)
+    condensed small components: 2312 components, 2648 firms, 3193 dofs
+      S0 3457: λmax 2.5e+04, dropped 288 (|λ|/λmax<1e-12); λ/λmax in [1e-18,1e-12): 14, [1e-12,1e-9): 2447
+    strong θ=0.5 τ=1e-02                         coarse  3457  PCG 1e-5/6/7/8: 247 / 664 / 873 / 976  (solve 9s)  build 0.55s (windows 799, firms mean 6 max 88)
+##### S0CUT=1e-16
+    component slope gauges: 1 (components 2313, largest 5415 firms)
+    condensed small components: 2312 components, 2648 firms, 3193 dofs
+      S0 3457: λmax 2.5e+04, dropped 275 (|λ|/λmax<1e-16); λ/λmax in [1e-18,1e-12): 14, [1e-12,1e-9): 2447
+    strong θ=0.5 τ=1e-02                         coarse  3457  PCG 1e-5/6/7/8: 77 / 161 / 238 / 251  (solve 2s)  build 0.57s (windows 799, firms mean 6 max 88)
+##### CGAUGE=1 S0CUT=1e-12
+    component slope gauges: 1 (components 2313, largest 5415 firms)
+    condensed columns without component intercept gauges: 2921
+    condensed small components: 2312 components, 2648 firms, 3193 dofs
+      S0 3185: λmax 2.5e+04, dropped 16 (|λ|/λmax<1e-12); λ/λmax in [1e-18,1e-12): 13, [1e-12,1e-9): 2447
+    strong θ=0.5 τ=1e-02                         coarse  3185  PCG 1e-5/6/7/8: 251 / 669 / 876 / 957  (solve 7s)  build 0.57s (windows 799, firms mean 6 max 88)
+##### CGAUGE=1 S0CUT=1e-16
+    component slope gauges: 1 (components 2313, largest 5415 firms)
+    condensed columns without component intercept gauges: 2921
+    condensed small components: 2312 components, 2648 firms, 3193 dofs
+      S0 3185: λmax 2.5e+04, dropped 3 (|λ|/λmax<1e-16); λ/λmax in [1e-18,1e-12): 13, [1e-12,1e-9): 2447
+    strong θ=0.5 τ=1e-02                         coarse  3185  PCG 1e-5/6/7/8: 77 / 160 / 238 / 251  (solve 2s)  build 0.57s (windows 799, firms mean 6 max 88)

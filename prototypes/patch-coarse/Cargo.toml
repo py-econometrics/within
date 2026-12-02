@@ -1,0 +1,19 @@
+[package]
+name = "patch-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+within = { path = "../../crates/within" }
+faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+rayon = "1.12"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+debug = "line-tables-only"
+
+[workspace]

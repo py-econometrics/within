@@ -1,0 +1,20 @@
+##### ns
+=== n_obs 1000000 mobility 0.05 ns: firms 26963, unknowns 53936, live 41721, nnz(S) 1402008; Schwarz Solver build 0.198s  (1s)
+    θmax(M1 S) ≈ 1.867
+    component slope gauges: 1 (components 8177, largest 17812 firms)
+    condensed columns without component intercept gauges: 6305
+    condensed small components: 8176 components, 9151 firms, 7163 dofs
+    strength graph 0.03s; firms with an edge above θ: 0.5: 12963
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 7019 columns, border 11, blocks 5011 (max 147), dropped 2, build 0.50s
+    strong θ=0.5 τ=1e-02           coarse  7019  LSMR 1e-5/6/7/8: 21 / 25 / 41 / 61  [min rel 7.1e-09 at 61]  (solve 2s)  build 1.90s (windows 2885, firms mean 4 max 61)
+##### et
+=== n_obs 1000000 mobility 0.05 et: firms 26963, unknowns 53936, live 38040, nnz(S) 1400018; Schwarz Solver build 0.175s  (1s)
+    θmax(M1 S) ≈ 1.812
+    component slope gauges: 1 (components 8177, largest 17812 firms)
+    condensed columns without component intercept gauges: 2664
+    condensed small components: 8176 components, 9151 firms, 3522 dofs
+    strength graph 0.03s; firms with an edge above θ: 0.5: 12753
+      null columns dropped: 0 (largest relative energies dropped: [])
+      coarse solve: 3040 columns, border 11, blocks 1179 (max 10), dropped 941, build 0.31s
+    strong θ=0.5 τ=1e-02           coarse  3040  LSMR 1e-5/6/7/8: 16 / 26 / 36 / 53  [min rel 7.4e-09 at 53]  (solve 2s)  build 1.94s (windows 3017, firms mean 4 max 37)

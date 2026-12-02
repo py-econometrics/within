@@ -1,0 +1,14 @@
+##### 1M ns
+=== n_obs 1000000 mobility 0.05 ns: firms 29770, unknowns 59550, live 46609, nnz(S) 1564574; Schwarz Solver build 0.195s  (1s)
+    component slope gauges: 1 (components 8860, largest 19782 firms)
+    condensed columns without component intercept gauges: 7098
+    condensed small components: 8859 components, 9988 firms, 8071 dofs
+      coarse solve: 8073 columns, border 45, blocks 5556 (max 303), dropped 2, build 0.52s
+    strong θ=0.5 τ=1e-02                         coarse  8073  PCG 1e-5/6/7/8: 108 / 183 / 195 / >3000  (solve 37s)  build 2.08s (windows 3052, firms mean 5 max 84)
+##### 1M et
+=== n_obs 1000000 mobility 0.05 et: firms 29770, unknowns 59550, live 42544, nnz(S) 1562373; Schwarz Solver build 0.171s  (1s)
+    component slope gauges: 1 (components 8860, largest 19782 firms)
+    condensed columns without component intercept gauges: 3077
+    condensed small components: 8859 components, 9988 firms, 4050 dofs
+      coarse solve: 3556 columns, border 12, blocks 1297 (max 129), dropped 1079, build 0.30s
+    strong θ=0.5 τ=1e-02                         coarse  3556  PCG 1e-5/6/7/8: 40 / 62 / 88 / 105  (solve 1s)  build 2.15s (windows 3166, firms mean 4 max 74)
