@@ -64,9 +64,19 @@ Not part of the workspace (own `[workspace]`); build with
   but a band of small values (1e-2–4e-2) remains. Without the Schwarz + levels mix (`MIX=0`)
   the local test finds almost none of the right columns (κ 663 / 740, 98 / 111 iterations).
 
+- Spectrum on the non-AKM designs (same log): the bulk is well conditioned (θ* 0.25–0.67 above
+  the outliers, κ 2–13); iterations there come from a few isolated values, which LSMR resolves
+  in a few steps, so κ is a poor summary. The mix helps with within's default (approximate)
+  local solver (realistic AKM 16 → 15, expander 23 → 18, imbalanced 11 → 8 against `MIX=0`)
+  and hurts with an exact one (8 → 10, 9 → 12, 6 → 7).
+- Every non-AKM run, Schwarz alone included, shows 1–5 Ritz values at ~1e-13·θmax: directions
+  in A's range that A M Aᵀ sends to (numerically) zero. LSMR converges regardless, so the right
+  sides here do not excite them; not yet explained.
+
 ## Open
 
-- Finish the spectrum on the non-AKM designs: does the mix hurt wherever Schwarz is accurate?
-  If so, the mix becomes a per-design choice.
+- Explain the ~1e-13 Ritz values (null directions of within's Schwarz inside S's range, or an
+  artifact of the masking?).
+- The mix as a per-design choice: on with an approximate local solver, off with an exact one?
 - One pass for a hub's intercept and slope columns (≈2× on the hub share of the build).
 - A port plan for within (where the patch lives, reusing within's design data).
