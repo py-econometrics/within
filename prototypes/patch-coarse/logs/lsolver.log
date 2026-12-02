@@ -1,0 +1,42 @@
+akm1m_ns | SCHUR=approx | none | 40 / 62 / 95 / 710   build 0.20s
+akm1m_ns | SCHUR=approx | patch | 12 / 21 / 34 / 50   build 0.34s
+akm1m_ns | SCHUR=exact SPLIT=8 | none | 36 / 57 / 82 / 601   build 0.20s
+akm1m_ns | SCHUR=exact SPLIT=8 | patch | 13 / 23 / 35 / 50   build 0.34s
+akm1m_ns | SCHUR=exact SPLIT=32 | none | 36 / 55 / 85 / 608   build 0.21s
+akm1m_ns | SCHUR=exact SPLIT=32 | patch | 13 / 23 / 35 / 50   build 0.35s
+akm1m_et | SCHUR=approx | none | 36 / 61 / 107 / 206   build 0.17s
+akm1m_et | SCHUR=approx | patch | 15 / 22 / 32 / 42   build 0.31s
+akm1m_et | SCHUR=exact SPLIT=8 | none | 34 / 61 / 105 / 196   build 0.17s
+akm1m_et | SCHUR=exact SPLIT=8 | patch | 12 / 22 / 33 / 44   build 0.30s
+akm1m_et | SCHUR=exact SPLIT=32 | none | 34 / 61 / 102 / 197   build 0.17s
+akm1m_et | SCHUR=exact SPLIT=32 | patch | 12 / 22 / 33 / 44   build 0.30s
+akmreal | SCHUR=approx | none | 9 / 13 / 15 / 18   build 0.04s
+akmreal | SCHUR=approx | patch | 6 / 9 / 11 / 15   build 0.27s
+akmreal | SCHUR=exact SPLIT=8 | none | 6 / 7 / 8 / 10   build 0.05s
+akmreal | SCHUR=exact SPLIT=8 | patch | 4 / 6 / 8 / 10   build 0.27s
+akmreal | SCHUR=exact SPLIT=32 | none | 6 / 7 / 8 / 10   build 0.07s
+akmreal | SCHUR=exact SPLIT=32 | patch | 4 / 6 / 8 / 10   build 0.27s
+expander2 | SCHUR=approx | none | 14 / 17 / 20 / 23   build 0.32s
+expander2 | SCHUR=approx | patch | 11 / 13 / 16 / 18   build 0.15s
+expander2 | SCHUR=exact SPLIT=8 | none | 6 / 7 / 8 / 9   build 1.52s
+expander2 | SCHUR=exact SPLIT=8 | patch | 7 / 9 / 10 / 12   build 0.33s
+expander2 | SCHUR=exact SPLIT=32 | none | 4 / 5 / 6 / 7   build 5.30s
+expander2 | SCHUR=exact SPLIT=32 | patch | 7 / 8 / 10 / 11   build 0.70s
+imbal3 | SCHUR=approx | none | 9 / 11 / 12 / 14   build 0.03s
+imbal3 | SCHUR=approx | patch | 5 / 5 / 8 / 8   build 0.47s
+imbal3 | SCHUR=exact SPLIT=8 | none | 4 / 5 / 6 / 8   build 13.23s
+imbal3 | SCHUR=exact SPLIT=8 | patch | 3 / 5 / 5 / 7   build 0.75s
+imbal3 | SCHUR=exact SPLIT=32 | none | 4 / 5 / 6 / 8   build 49.39s
+imbal3 | SCHUR=exact SPLIT=32 | patch | 3 / 5 / 5 / 7   build 0.63s
+fixest3 | SCHUR=approx | none | 7 / 9 / 11 / 12   build 0.03s
+fixest3 | SCHUR=approx | patch | 7 / 9 / 10 / 12   build 0.18s
+fixest3 | SCHUR=exact SPLIT=8 | none | 6 / 8 / 9 / 10   build 0.03s
+fixest3 | SCHUR=exact SPLIT=8 | patch | 5 / 7 / 8 / 10   build 0.18s
+fixest3 | SCHUR=exact SPLIT=32 | none | 6 / 7 / 8 / 9   build 0.04s
+fixest3 | SCHUR=exact SPLIT=32 | patch | 5 / 7 / 8 / 9   build 0.18s
+sparse3 | SCHUR=approx | none | 14 / 16 / 19 / 22   build 1.04s
+sparse3 | SCHUR=approx | patch | 14 / 16 / 19 / 22   build 0.64s
+sparse3 | SCHUR=exact SPLIT=8 | none | 8 / 10 / 12 / 13   build 15.01s
+sparse3 | SCHUR=exact SPLIT=8 | patch | 8 / 10 / 12 / 13   build 2.54s
+sparse3 | SCHUR=exact SPLIT=32 | none | 8 / 10 / 12 / 13   build 59.20s
+sparse3 | SCHUR=exact SPLIT=32 | patch | 8 / 10 / 12 / 13   build 5.60s

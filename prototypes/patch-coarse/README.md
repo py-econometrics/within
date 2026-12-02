@@ -33,3 +33,40 @@ Not part of the workspace (own `[workspace]`); build with
   AKM ns 710 → 50, AKM et 206 → 42, smaller gains on realistic AKM, imbalanced 3FE, expander;
   three defects found (empty coarse space still mixing; strength-graph memory; quadratic cost of
   a giant eliminated level).
+
+## Defects fixed, build scaling, spectrum (second session)
+
+- Defects fixed (`logs/matrix3.log`): plain Schwarz when no local or condensed column survives;
+  one accumulator per thread and only strong edges stored; the giant eliminated level handled
+  (now by the member-list cap below). Schwarz + patch is never worse than Schwarz alone on the
+  17 designs. Chain 2FE 14 → 1, hub k-FE 43 GB (killed) → 0.41 GB, 57 iterations.
+- Strength graph (`logs/matrix5.log`, `logs/dense_scale.log`): components by one union-find
+  pass over the eliminated levels; each eliminated level keeps a member list (moments, sorted by
+  id), cut to its top `HCAP` (64) members by share when larger, so a pair through a level costs
+  O(1). On a 3FE whose levels densify with N, the graph pass at 10M: 20 s → 1.1 s. Iterations
+  identical on all designs.
+- Global columns from their own support (`s_local`); supports above n/`BIGF` by the parallel
+  full product; leaf length capped for the S·z pass (adaptive splitting had left the contiguous
+  hub columns on one thread).
+- AKM ns build now linear (`logs/akm_scale.log` and the reruns in the session): 1M 0.38 s,
+  10M 4.0 s, 30M 12.8 s; iterations 50 / 65 / 50. Hub columns are ~40% of the build (10.8 obs
+  scanned per obs) and pay for themselves: without hubs, 30M takes 87 iterations instead of 50.
+- Measured and closed: windows gather 0.33–0.40 obs per obs (no ring duplication). Fill comes
+  from the border (local block alone ~2 per column, 14–30 with it) but the factor is 0.5 s at
+  30M, so bordering is deferred; so is a low-rank treatment of big eliminated levels.
+- Local-solver mismatch (`logs/lsolver.log`, `SCHUR=exact SPLIT=8`): AKM's gain is unchanged
+  (50 / 44 iterations), so its slow modes are global. On realistic AKM and imbalanced 3FE most of
+  the gain was compensating the approximate local solver; on expander the patch turns into a loss
+  (9 → 12) once Schwarz is accurate.
+- Spectrum (`logs/kappa2.log`, `KAPPA=<steps>`: Lanczos on A M Aᵀ in observation space; the
+  first version in the S inner product gave spurious negative values, the applied maps are
+  symmetric to 1e-15 and positive): AKM 1M κ 909 → 167 (ns), 1389 → 118 (et); θ* rises ~5×
+  but a band of small values (1e-2–4e-2) remains. Without the Schwarz + levels mix (`MIX=0`)
+  the local test finds almost none of the right columns (κ 663 / 740, 98 / 111 iterations).
+
+## Open
+
+- Finish the spectrum on the non-AKM designs: does the mix hurt wherever Schwarz is accurate?
+  If so, the mix becomes a per-design choice.
+- One pass for a hub's intercept and slope columns (≈2× on the hub share of the build).
+- A port plan for within (where the patch lives, reusing within's design data).

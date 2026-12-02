@@ -1,0 +1,185 @@
+##### akm1m_ns | ONE=schwarz,COARSE=patch
+  [  0.016s, peak  0.19 GB] hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 11.4 kept levels, 0 obs); strength graph 42068 edges, 19042 strong; components 13006, largest 11794
+  [  0.002s, peak  0.19 GB] windows: 2088 (levels mean 4.4 max 61)
+  [  0.032s, peak  0.19 GB] local spectral test: 417 columns
+  [  0.006s, peak  0.19 GB] global columns: hub units 78, rigid 2, condensed 17819 from 13005 small components
+  [  0.277s, peak  0.22 GB] Z, SZ: 18316 columns (0 null dropped), nnz(Z) 92346, nnz(SZ) 809636
+  [  0.016s, peak  0.27 GB] LDLᵀ of S₀: 255347 values (13.9/column)
+BUILD total 0.48s = system+blocks 0.04 + θmax 0.06 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.28 + S₀ 0.03 + factor 0.02; peak 0.27 GB
+RESULT schwarz+patch coarse 18316  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.9s)  build 0.48s  total 1.6s  peak 0.30 GB
+           300924928  maximum resident set size
+##### akm1m_et | ONE=schwarz,COARSE=patch
+  [  0.015s, peak  0.19 GB] hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 11.4 kept levels, 0 obs); strength graph 42068 edges, 18212 strong; components 13006, largest 11794
+  [  0.002s, peak  0.19 GB] windows: 2225 (levels mean 4.1 max 37)
+  [  0.021s, peak  0.19 GB] local spectral test: 221 columns
+  [  0.004s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+  [  0.271s, peak  0.22 GB] Z, SZ: 12753 columns (0 null dropped), nnz(Z) 77630, nnz(SZ) 694256
+  [  0.011s, peak  0.26 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.45s = system+blocks 0.04 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.27 + S₀ 0.02 + factor 0.01; peak 0.26 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.7s)  build 0.45s  total 1.4s  peak 0.29 GB
+           294158336  maximum resident set size
+##### sparse3 | ONE=schwarz,COARSE=patch
+  [  0.315s, peak  0.84 GB] hubs 0 (of 0 candidates, > 8× mean 9.0 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 18.0 kept levels, 0 obs); strength graph 32997268 edges, 0 strong; components 1, largest 200000
+  [  0.001s, peak  0.84 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.84 GB] local spectral test: 0 columns
+  [  0.004s, peak  0.84 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  [  0.007s, peak  0.85 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.85 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.61s = system+blocks 0.02 + θmax 0.26 + graph 0.32 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.85 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 14 / 16 / 19 / 22  [min rel 6.7e-9 at 22]  (solve 0.6s)  build 0.61s  total 2.3s  peak 0.86 GB
+           857260032  maximum resident set size
+##### chain3 | ONE=schwarz,COARSE=patch
+  [  0.007s, peak  0.04 GB] hubs 0 (of 0 candidates, > 8× mean 3.0 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 6.0 kept levels, 0 obs); strength graph 419984 edges, 8 strong; components 1, largest 60000
+  [  0.000s, peak  0.04 GB] windows: 4 (levels mean 2.0 max 2)
+  [  0.000s, peak  0.04 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.05 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  [  0.001s, peak  0.05 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.05 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.03s = system+blocks 0.00 + θmax 0.02 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 13 / 15 / 17  [min rel 7.1e-9 at 17]  (solve 0.0s)  build 0.03s  total 0.1s  peak 0.05 GB
+            50741248  maximum resident set size
+##### barbell3 | ONE=schwarz,COARSE=patch
+  [  0.007s, peak  0.05 GB] hubs 0 (of 0 candidates, > 8× mean 3.2 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 6.0 kept levels, 0 obs); strength graph 600136 edges, 4764 strong; components 1, largest 38016
+  [  0.001s, peak  0.05 GB] windows: 2311 (levels mean 2.0 max 3)
+  [  0.003s, peak  0.05 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.05 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  [  0.001s, peak  0.05 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.05 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.03s = system+blocks 0.00 + θmax 0.02 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 101 / 146 / 191 / 237  [min rel 9.8e-9 at 237]  (solve 0.4s)  build 0.03s  total 0.5s  peak 0.05 GB
+            50561024  maximum resident set size
+##### clustered3 | ONE=schwarz,COARSE=patch
+  [  0.475s, peak  0.50 GB] hubs 0 (of 0 candidates, > 8× mean 19.8 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 39.6 kept levels, 0 obs); strength graph 66139364 edges, 0 strong; components 1, largest 100000
+  [  0.000s, peak  0.50 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.50 GB] local spectral test: 0 columns
+  [  0.002s, peak  0.50 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  [  0.005s, peak  0.50 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.50 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.61s = system+blocks 0.01 + θmax 0.11 + graph 0.47 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.50 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 13 / 17 / 20 / 23  [min rel 6.8e-9 at 23]  (solve 0.4s)  build 0.61s  total 1.7s  peak 0.50 GB
+           498614272  maximum resident set size
+##### imbal3 | ONE=schwarz,COARSE=patch
+  [  0.016s, peak  0.09 GB] hubs 171 (of 171 candidates, > 8× mean 10.5 eliminated levels); eliminated hubs 164 (of 164, > 8× mean 10.5 kept levels, 942584 obs); strength graph 59534 edges, 0 strong; components 69, largest 11518
+  [  0.000s, peak  0.09 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.09 GB] local spectral test: 0 columns
+  [  0.000s, peak  0.09 GB] global columns: hub units 171, rigid 2, condensed 36 from 68 small components
+  [  0.329s, peak  0.15 GB] Z, SZ: 209 columns (0 null dropped), nnz(Z) 11725, nnz(SZ) 1959370
+  [  0.001s, peak  0.15 GB] LDLᵀ of S₀: 30526 values (146.1/column)
+BUILD total 0.42s = system+blocks 0.02 + θmax 0.05 + graph 0.02 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.33 + S₀ 0.01 + factor 0.00; peak 0.15 GB
+RESULT schwarz+patch coarse 209  LSMR 1e-5/6/7/8: 5 / 5 / 8 / 8  [min rel 7.3e-9 at 8]  (solve 0.2s)  build 0.42s  total 0.6s  peak 0.17 GB
+           169902080  maximum resident set size
+##### fixest3 | ONE=schwarz,COARSE=patch
+  [  0.021s, peak  0.10 GB] hubs 10 (of 10 candidates, > 8× mean 458.9 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 20.0 kept levels, 0 obs); strength graph 73916 edges, 0 strong; components 1, largest 4348
+  [  0.000s, peak  0.10 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.10 GB] local spectral test: 0 columns
+  [  0.000s, peak  0.10 GB] global columns: hub units 10, rigid 1, condensed 0 from 0 small components
+  [  0.029s, peak  0.10 GB] Z, SZ: 10 columns (1 null dropped), nnz(Z) 10, nnz(SZ) 43580
+  [  0.000s, peak  0.10 GB] LDLᵀ of S₀: 55 values (5.5/column)
+BUILD total 0.11s = system+blocks 0.02 + θmax 0.03 + graph 0.02 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.03 + S₀ 0.00 + factor 0.00; peak 0.10 GB
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: 7 / 9 / 10 / 12  [min rel 1.6e-9 at 12]  (solve 0.1s)  build 0.11s  total 0.3s  peak 0.13 GB
+           129122304  maximum resident set size
+##### akmreal | ONE=schwarz,COARSE=patch
+  [  0.033s, peak  0.15 GB] hubs 24 (of 24 candidates, > 8× mean 393.1 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 11.8 kept levels, 0 obs); strength graph 49802 edges, 1498 strong; components 128, largest 5555
+  [  0.000s, peak  0.15 GB] windows: 642 (levels mean 2.1 max 4)
+  [  0.002s, peak  0.15 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.15 GB] global columns: hub units 24, rigid 2, condensed 234 from 126 small components
+  [  0.128s, peak  0.16 GB] Z, SZ: 260 columns (0 null dropped), nnz(Z) 7139, nnz(SZ) 79523
+  [  0.000s, peak  0.16 GB] LDLᵀ of S₀: 3949 values (15.2/column)
+BUILD total 0.28s = system+blocks 0.04 + θmax 0.07 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.16 GB
+RESULT schwarz+patch coarse 260  LSMR 1e-5/6/7/8: 6 / 9 / 11 / 15  [min rel 3.5e-9 at 15]  (solve 0.3s)  build 0.28s  total 0.6s  peak 0.22 GB
+           219824128  maximum resident set size
+##### akmlow | ONE=schwarz,COARSE=patch
+  [  0.031s, peak  0.17 GB] hubs 10 (of 10 candidates, > 8× mean 228.7 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 11.4 kept levels, 0 obs); strength graph 214364 edges, 0 strong; components 1, largest 10000
+  [  0.000s, peak  0.17 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns
+  [  0.000s, peak  0.17 GB] global columns: hub units 10, rigid 1, condensed 0 from 0 small components
+  [  0.063s, peak  0.17 GB] Z, SZ: 10 columns (1 null dropped), nnz(Z) 10, nnz(SZ) 100099
+  [  0.000s, peak  0.17 GB] LDLᵀ of S₀: 55 values (5.5/column)
+BUILD total 0.23s = system+blocks 0.05 + θmax 0.09 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.06 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: 4 / 5 / 6 / 8  [min rel 1.8e-9 at 8]  (solve 0.2s)  build 0.23s  total 0.5s  peak 0.23 GB
+           234700800  maximum resident set size
+##### akmdisc | ONE=schwarz,COARSE=patch
+  [  0.034s, peak  0.18 GB] hubs 10 (of 10 candidates, > 8× mean 237.7 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 11.9 kept levels, 0 obs); strength graph 494966 edges, 0 strong; components 1, largest 10000
+  [  0.000s, peak  0.18 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns
+  [  0.000s, peak  0.18 GB] global columns: hub units 10, rigid 1, condensed 0 from 0 small components
+  [  0.064s, peak  0.18 GB] Z, SZ: 10 columns (1 null dropped), nnz(Z) 10, nnz(SZ) 100097
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 55 values (5.5/column)
+BUILD total 0.23s = system+blocks 0.04 + θmax 0.09 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.06 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: 4 / 5 / 6 / 7  [min rel 7.7e-9 at 7]  (solve 0.2s)  build 0.23s  total 0.5s  peak 0.24 GB
+           243908608  maximum resident set size
+##### hubk | ONE=schwarz,COARSE=patch
+  [  0.051s, peak  0.38 GB] hubs 0 (of 0 candidates, > 8× mean 5.3 eliminated levels); eliminated hubs 1 (of 1, > 8× mean 4.8 kept levels, 850002 obs); strength graph 2827930 edges, 0 strong; components 1, largest 70000
+  [  0.000s, peak  0.38 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.38 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.38 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  [  0.011s, peak  0.38 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.38 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.26s = system+blocks 0.02 + θmax 0.17 + graph 0.05 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.38 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 36 / 44 / 51 / 57  [min rel 9.4e-9 at 57]  (solve 1.4s)  build 0.26s  total 2.3s  peak 0.40 GB
+           404897792  maximum resident set size
+##### randk | ONE=schwarz,COARSE=none
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 7 / 9 / 10 / 12  [min rel 2.9e-9 at 12]  (solve 0.3s)  build 1.23s  total 1.6s  peak 1.16 GB
+          1159856128  maximum resident set size
+##### randk | ONE=schwarz,COARSE=patch
+  [  0.663s, peak  1.16 GB] hubs 0 (of 0 candidates, > 8× mean 40.0 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 30.0 kept levels, 0 obs); strength graph 92263302 edges, 0 strong; components 1, largest 75000
+  [  0.000s, peak  1.16 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  1.16 GB] local spectral test: 0 columns
+  [  0.002s, peak  1.16 GB] global columns: hub units 0, rigid 3, condensed 0 from 0 small components
+  [  0.011s, peak  1.16 GB] Z, SZ: 0 columns (3 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  1.16 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.91s = system+blocks 0.02 + θmax 0.21 + graph 0.66 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 1.16 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 7 / 9 / 10 / 12  [min rel 2.9e-9 at 12]  (solve 0.3s)  build 0.91s  total 2.4s  peak 1.17 GB
+          1165262848  maximum resident set size
+##### disck | ONE=schwarz,COARSE=none
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 12 / 16 / 20 / 24  [min rel 4.9e-9 at 24]  (solve 0.2s)  build 0.16s  total 0.4s  peak 0.24 GB
+           242171904  maximum resident set size
+##### disck | ONE=schwarz,COARSE=patch
+  [  0.269s, peak  0.20 GB] hubs 0 (of 0 candidates, > 8× mean 44.3 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 88.5 kept levels, 0 obs); strength graph 15992424 edges, 0 strong; components 3, largest 23200
+  [  0.000s, peak  0.20 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.20 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.20 GB] global columns: hub units 0, rigid 6, condensed 0 from 0 small components
+  [  0.012s, peak  0.20 GB] Z, SZ: 0 columns (6 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.20 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.34s = system+blocks 0.01 + θmax 0.04 + graph 0.27 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.20 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 12 / 16 / 20 / 24  [min rel 4.9e-9 at 24]  (solve 0.2s)  build 0.34s  total 0.7s  peak 0.23 GB
+           233553920  maximum resident set size
+##### expander2 | ONE=schwarz,COARSE=none
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 14 / 17 / 20 / 23  [min rel 9.6e-9 at 23]  (solve 0.3s)  build 0.32s  total 0.6s  peak 0.24 GB
+           239763456  maximum resident set size
+##### expander2 | ONE=schwarz,COARSE=patch
+  [  0.029s, peak  0.24 GB] hubs 0 (of 0 candidates, > 8× mean 3.2 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 3.0 kept levels, 0 obs); strength graph 1199990 edges, 0 strong; components 31, largest 189949
+  [  0.001s, peak  0.24 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.24 GB] local spectral test: 0 columns
+  [  0.003s, peak  0.25 GB] global columns: hub units 0, rigid 1, condensed 64 from 30 small components
+  [  0.003s, peak  0.25 GB] Z, SZ: 64 columns (1 null dropped), nnz(Z) 208, nnz(SZ) 208
+  [  0.000s, peak  0.25 GB] LDLᵀ of S₀: 104 values (1.6/column)
+BUILD total 0.15s = system+blocks 0.01 + θmax 0.11 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.25 GB
+RESULT schwarz+patch coarse 64  LSMR 1e-5/6/7/8: 11 / 13 / 16 / 18  [min rel 6.2e-9 at 18]  (solve 0.2s)  build 0.15s  total 0.7s  peak 0.27 GB
+           269516800  maximum resident set size
+##### grid2 | ONE=schwarz,COARSE=none
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 7 / 8 / 9 / 10  [min rel 5.8e-9 at 10]  (solve 0.0s)  build 0.04s  total 0.1s  peak 0.09 GB
+            85803008  maximum resident set size
+##### grid2 | ONE=schwarz,COARSE=patch
+  [  0.644s, peak  0.07 GB] hubs 0 (of 0 candidates, > 8× mean 700.0 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 700.0 kept levels, 0 obs); strength graph 489300 edges, 0 strong; components 1, largest 700
+  [  0.000s, peak  0.07 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.07 GB] local spectral test: 0 columns
+  [  0.000s, peak  0.07 GB] global columns: hub units 0, rigid 1, condensed 0 from 0 small components
+  [  0.001s, peak  0.07 GB] Z, SZ: 0 columns (1 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.07 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.66s = system+blocks 0.00 + θmax 0.01 + graph 0.64 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.07 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 7 / 8 / 9 / 10  [min rel 5.8e-9 at 10]  (solve 0.0s)  build 0.66s  total 0.7s  peak 0.09 GB
+            86491136  maximum resident set size
+##### chain2 | ONE=schwarz,COARSE=none
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.3e-15 at 1]  (solve 0.0s)  build 0.01s  total 0.0s  peak 0.03 GB
+            31997952  maximum resident set size
+##### chain2 | ONE=schwarz,COARSE=patch
+  [  0.003s, peak  0.03 GB] hubs 0 (of 0 candidates, > 8× mean 2.0 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 2.0 kept levels, 0 obs); strength graph 99998 edges, 4 strong; components 1, largest 50000
+  [  0.000s, peak  0.03 GB] windows: 2 (levels mean 2.0 max 2)
+  [  0.000s, peak  0.03 GB] local spectral test: 0 columns
+  [  0.001s, peak  0.03 GB] global columns: hub units 0, rigid 1, condensed 0 from 0 small components
+  [  0.001s, peak  0.03 GB] Z, SZ: 0 columns (1 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.03 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.02s = system+blocks 0.00 + θmax 0.01 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.03 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.3e-15 at 1]  (solve 0.0s)  build 0.02s  total 0.0s  peak 0.04 GB
+            38223872  maximum resident set size

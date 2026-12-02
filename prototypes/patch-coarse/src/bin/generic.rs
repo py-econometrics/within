@@ -492,6 +492,7 @@ fn local_parts(s: &Sys, nodes: &[u32], dofs: &[u32], pos: &mut [u32]) -> (Mat<f6
     }
     obs.sort_unstable();
     obs.dedup();
+    SCANNED.fetch_add(obs.len(), std::sync::atomic::Ordering::Relaxed);
     let mut out = Mat::<f64>::zeros(m, m);
     let mut mom = [vec![0.0; m], vec![0.0; m]];
     let mut touched: Vec<usize> = Vec::new();
@@ -549,6 +550,13 @@ fn local_parts(s: &Sys, nodes: &[u32], dofs: &[u32], pos: &mut [u32]) -> (Mat<f6
     (out, pe)
 }
 
+/// S z per column class (local, hub, rigid, condensed): count, nanoseconds, observations, rows.
+static CLS: [std::sync::atomic::AtomicUsize; 16] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 16];
+
+/// Observations `local_parts` gathered (windows, then small components).
+static SCANNED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn pinv_sym(a: &Mat<f64>, rcond: f64) -> Mat<f64> {
     let n = a.nrows();
     if n == 0 {
@@ -603,6 +611,7 @@ struct Scratch {
     wstamp: Vec<u32>,
     stamp: u32,
     workers: Vec<u32>,
+    scanned: usize,
 }
 
 /// (S z) on live rows for z on non-hub nodes: through the workers their observations touch.
@@ -637,6 +646,7 @@ fn s_local(s: &Sys, rows: &[u32], vals: &[f64], sc: &mut Scratch) -> Vec<(u32, f
     for wi in 0..sc.workers.len() {
         let w = sc.workers[wi] as usize;
         let (lo, hi) = (s.wptr[w], s.wptr[w + 1]);
+        sc.scanned += hi - lo;
         buf.clear();
         let mut sm = [0.0; 2];
         for i in lo..hi {
@@ -1011,6 +1021,114 @@ impl TwoLevel<'_> {
     }
 }
 
+/// Ritz values of `M S` (its nonzero spectrum, via `A M Aᵀ` in observation space with the
+/// Euclidean inner product: stable where the S inner product is not), ascending, after `steps`
+/// Lanczos steps with full reorthogonalization. Extreme values converge first.
+fn ritz(s: &Sys, m: &dyn Fn(&[f64], &mut [f64]), steps: usize) -> Vec<f64> {
+    let (n, no) = (s.n, s.nobs);
+    let r: Vec<f64> = (0..n)
+        .map(|i| {
+            if s.live[i] {
+                ((i as f64 * 0.754_877_666_2).fract() - 0.5) * 2.0
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let mut u = vec![0.0; no];
+    s.a_mul(&r, &mut u);
+    let nu = norm(&u);
+    u.iter_mut().for_each(|x| *x /= nu);
+    let (mut al, mut be) = (Vec::new(), Vec::new());
+    let mut basis: Vec<Vec<f64>> = vec![u.clone()];
+    let (mut g, mut mg, mut w) = (vec![0.0; n], vec![0.0; n], vec![0.0; no]);
+    for _ in 0..steps {
+        s.at_mul(&u, &mut g);
+        m(&g, &mut mg);
+        s.a_mul(&mg, &mut w);
+        al.push(dot(&w, &u));
+        // full reorthogonalization (twice) against the basis
+        for _ in 0..2 {
+            for q in &basis {
+                let c = dot(&w, q);
+                w.iter_mut().zip(q).for_each(|(x, y)| *x -= c * y);
+            }
+        }
+        let b = norm(&w);
+        if !(b > 1e-12 * al.last().unwrap().abs()) {
+            break;
+        }
+        be.push(b);
+        u = w.iter().map(|x| x / b).collect();
+        basis.push(u.clone());
+    }
+    let k = al.len();
+    let tri = Mat::from_fn(k, k, |i, j| {
+        if i == j {
+            al[i]
+        } else if i + 1 == j || j + 1 == i {
+            be[i.min(j)]
+        } else {
+            0.0
+        }
+    });
+    eigh(&tri).0
+}
+
+/// Symmetry and positivity of `m` on S's range: x = S a, y = S b for pseudo-random a, b.
+fn symtest(s: &Sys, what: &str, m: &dyn Fn(&[f64], &mut [f64])) {
+    let n = s.n;
+    let mut worst_asym = 0.0f64;
+    let mut min_ray = f64::INFINITY;
+    for t in 0..6 {
+        let ra: Vec<f64> = (0..n)
+            .map(|i| {
+                if s.live[i] {
+                    ((i as f64 * (0.618_033_988_7 + 0.1 * t as f64)).fract() - 0.5)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let rb: Vec<f64> = (0..n)
+            .map(|i| {
+                if s.live[i] {
+                    ((i as f64 * (0.414_213_562 + 0.07 * t as f64)).fract() - 0.5)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let (mut x, mut y) = (vec![0.0; n], vec![0.0; n]);
+        s.s_mul(&ra, &mut x);
+        s.s_mul(&rb, &mut y);
+        let (mut mx, mut my) = (vec![0.0; n], vec![0.0; n]);
+        m(&x, &mut mx);
+        m(&y, &mut my);
+        let (xmy, ymx) = (dot(&x, &my), dot(&y, &mx));
+        let scale = (dot(&x, &mx).abs() * dot(&y, &my).abs()).sqrt().max(1e-300);
+        worst_asym = worst_asym.max((xmy - ymx).abs() / scale);
+        min_ray = min_ray.min(dot(&x, &mx) / dot(&x, &x));
+        min_ray = min_ray.min(dot(&y, &my) / dot(&y, &y));
+    }
+    eprintln!(
+        "SYM {what}: max |xMy − yMx| / √(xMx·yMy) = {worst_asym:.2e}; min xMx/xx = {min_ray:.3e}"
+    );
+}
+
+fn report_ritz(what: &str, th: &[f64]) {
+    let k = th.len();
+    let lo: Vec<String> = th.iter().take(6).map(|x| format!("{x:.3e}")).collect();
+    eprintln!(
+        "KAPPA {what}: {k} steps, θmax {:.4}, θmin {:.3e}, κ {:.1}; lowest {}; below 1e-2·θmax: {}",
+        th[k - 1],
+        th[0],
+        th[k - 1] / th[0],
+        lo.join(" "),
+        th.iter().filter(|&&x| x < 1e-2 * th[k - 1]).count()
+    );
+}
+
 fn lsmr(s: &Sys, yv: &[f64], m: &dyn Fn(&[f64], &mut [f64]), maxit: usize) -> String {
     let n = s.n;
     let mut u0 = yv.to_vec();
@@ -1153,7 +1271,22 @@ fn main() {
             .collect();
         let design = Design::new(effects).unwrap();
         let config = match one_kind.as_str() {
-            "schwarz" => PreconditionerConfig::Schwarz(Schwarz::default()),
+            "schwarz" => {
+                // local solver knobs: SCHUR=exact, SPLIT=<split/merge count, 0 = none>, DENSE=<threshold>
+                let mut ls = LocalSolverConfig::default();
+                if env_s("SCHUR", "approx") == "exact" {
+                    ls.schur = within::SchurMode::Exact;
+                }
+                if let Ok(v) = std::env::var("SPLIT") {
+                    let k: u32 = v.parse().unwrap();
+                    ls.approx_chol.split_merge = (k > 0).then_some(k);
+                }
+                if let Ok(v) = std::env::var("DENSE") {
+                    ls.dense_threshold = v.parse().unwrap();
+                }
+                eprintln!("  local solver {ls:?}");
+                PreconditionerConfig::Schwarz(Schwarz { local_solver: ls })
+            }
             "coarse" => PreconditionerConfig::Coarse {
                 local_solver: LocalSolverConfig::default(),
             },
@@ -1242,7 +1375,9 @@ fn main() {
             .iter_mut()
             .for_each(|x| *x = c);
     }
-    let pou = (pre.is_some() && coarse_kind != "none").then(|| {
+    // MIX=0: no Schwarz + levels mix; the local test then runs against plain Schwarz (unit weights)
+    let mix = env_u("MIX", 1) == 1;
+    let pou = (pre.is_some() && coarse_kind != "none" && mix).then(|| {
         (
             cnt.iter()
                 .map(|&c| (c / (c + 1.0)).sqrt())
@@ -1259,7 +1394,15 @@ fn main() {
         pou,
     };
 
+    let kappa = env_u("KAPPA", 0);
     if coarse_kind == "none" {
+        if kappa > 0 {
+            symtest(&s, &format!("{one_kind} alone"), &|x, y| one.apply(x, y));
+            report_ritz(
+                &format!("{one_kind} alone"),
+                &ritz(&s, &|x, y| one.apply(x, y), kappa),
+            );
+        }
         let t = Instant::now();
         let its = lsmr(&s, &yv, &|x, y| one.apply(x, y), maxit);
         eprintln!(
@@ -1350,63 +1493,241 @@ fn main() {
     cand.iter().for_each(|&g| hub[g] = true);
     let n_hub = cand.len();
 
-    // strength graph over non-hub nodes
+    // components of S's pattern, in one union-find pass over the eliminated levels: every live
+    // non-hub kept level a level touches joins it (direct coupling shares the level too). Without
+    // coupling through w (dinv 0), only the levels at one observation join.
     let nn = s.nnodes;
+    let nw = s.wptr.len() - 1;
+    let node_live: Vec<bool> = (0..nn)
+        .map(|g| {
+            let (kk, l) = s.node(g);
+            let k = &s.kept[kk];
+            (0..k.width).any(|c| s.live[k.dof(c, l)])
+        })
+        .collect();
+    let mut uf: Vec<u32> = (0..nn as u32).collect();
+    for w in 0..nw {
+        let through = s.dinv[w].iter().any(|&x| x != 0.0);
+        let mut root: Option<u32> = None;
+        for i in s.wptr[w]..s.wptr[w + 1] {
+            if !through {
+                root = None;
+            }
+            for k in &s.kept {
+                let g = k.node_off + k.lev[i] as usize;
+                if hub[g] || !node_live[g] {
+                    continue;
+                }
+                let a = find(&mut uf, g as u32);
+                match root {
+                    None => root = Some(a),
+                    Some(r) if r != a => {
+                        let m = a.min(r);
+                        uf[a.max(r) as usize] = m;
+                        root = Some(m);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let cc: Vec<u32> = (0..nn as u32).map(|g| find(&mut uf, g)).collect();
+    drop(uf);
+    let t_cc = clock.lap("components (union-find over the eliminated levels)");
+
+    // per eliminated level w: its members (kept non-hub levels) with their moments a_gw and shares
+    // σ_gw = √(Σ dinv_w a_gw² / d_g); the coupling w adds between g and h is at most σ_gw σ_hw in
+    // the strength measure. Stored, sorted by id, when w has more than HCAP members (then only its
+    // top HCAP by share, ties to the lower id) or when the list is at most half its observations.
+    // A pair through a stored w enters the strength only when both are on the list.
+    let hcap = env_u("HCAP", 64);
+    let sigma = |a: &[[f64; 2]; 2], g: usize, w: usize| -> f64 {
+        let (kk, l) = s.node(g);
+        let k = &s.kept[kk];
+        let mut t = 0.0;
+        for c in 0..k.width {
+            let d = k.dof(c, l);
+            if s.live[d] {
+                for ce in 0..s.ne {
+                    t += s.dinv[w][ce] * a[ce][c] * a[ce][c] / s.d[d];
+                }
+            }
+        }
+        t.sqrt()
+    };
+    let lists: Vec<Option<Vec<(u32, [[f64; 2]; 2])>>> = (0..nw)
+        .into_par_iter()
+        .with_min_len(256)
+        .map(|w| {
+            let nobs_w = s.wptr[w + 1] - s.wptr[w];
+            if nobs_w * s.kept.len() <= 2 {
+                return None;
+            }
+            let mut mem: Vec<(u32, u32)> = (s.wptr[w]..s.wptr[w + 1])
+                .flat_map(|i| {
+                    s.kept
+                        .iter()
+                        .map(move |k| ((k.node_off + k.lev[i] as usize) as u32, i as u32))
+                })
+                .filter(|&(g, _)| !hub[g as usize])
+                .collect();
+            mem.sort_unstable();
+            let mut list: Vec<(u32, [[f64; 2]; 2])> = Vec::new();
+            let mut p = 0;
+            while p < mem.len() {
+                let g = mem[p].0;
+                let k = &s.kept[s.node(g as usize).0];
+                let mut a = [[0.0; 2]; 2];
+                while p < mem.len() && mem[p].0 == g {
+                    let i = mem[p].1 as usize;
+                    for ce in 0..s.ne {
+                        for c in 0..k.width {
+                            a[ce][c] += s.de(ce, i) * k.r(c, i);
+                        }
+                    }
+                    p += 1;
+                }
+                list.push((g, a));
+            }
+            if list.len() > hcap {
+                let mut keyed: Vec<(f64, u32, [[f64; 2]; 2])> = list
+                    .into_iter()
+                    .map(|(g, a)| (sigma(&a, g as usize, w), g, a))
+                    .collect();
+                keyed.select_nth_unstable_by(hcap - 1, |x, y| {
+                    y.0.total_cmp(&x.0).then(x.1.cmp(&y.1))
+                });
+                keyed.truncate(hcap);
+                let mut top: Vec<(u32, [[f64; 2]; 2])> =
+                    keyed.into_iter().map(|(_, g, a)| (g, a)).collect();
+                top.sort_unstable_by_key(|e| e.0);
+                // in-place collect keeps the source's capacity
+                top.shrink_to_fit();
+                Some(top)
+            } else if 2 * list.len() <= nobs_w * s.kept.len() {
+                list.shrink_to_fit();
+                Some(list)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let n_stored = lists.iter().filter(|l| l.is_some()).count();
+    let n_capped = (0..nw)
+        .filter(|&w| {
+            lists[w].as_ref().is_some_and(|l| {
+                l.len() == hcap && (s.wptr[w + 1] - s.wptr[w]) * s.kept.len() > hcap
+            })
+        })
+        .count();
+    let stored_entries: usize = lists.iter().flatten().map(Vec::len).sum();
+    let t_tau = clock.lap(&format!("member lists: {n_stored} eliminated levels stored ({stored_entries} entries), ≤ {n_capped} capped at {hcap}"));
+
+    // strength graph over non-hub nodes: one dense accumulator per thread, only strong edges kept
     let ndof = |g: usize, c: usize| {
         let (kk, l) = s.node(g);
         s.kept[kk].dof(c, l)
     };
-    let adj: Vec<Vec<(u32, f64)>> = (0..nn)
+    struct GraphScratch {
+        acc: Vec<[f64; 4]>,
+        mark: Vec<bool>,
+        touched: Vec<u32>,
+        pairs: usize,
+        scanned: usize,
+    }
+    let slots: Vec<std::sync::Mutex<Option<GraphScratch>>> = (0..rayon::current_num_threads())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
+    let strong: Vec<Vec<(u32, f64)>> = (0..nn)
         .into_par_iter()
         .with_min_len(256)
-        .map_init(
-            || (vec![[0.0f64; 4]; nn], vec![false; nn], Vec::<u32>::new()),
-            |(acc, mark, touched), g| {
-                if hub[g] {
-                    return Vec::new();
+        .map(|g| {
+            if hub[g] {
+                return Vec::new();
+            }
+            let mut slot = slots[rayon::current_thread_index().unwrap_or(0)]
+                .lock()
+                .unwrap();
+            let sc = slot.get_or_insert_with(|| GraphScratch {
+                acc: vec![[0.0; 4]; nn],
+                mark: vec![false; nn],
+                touched: Vec::new(),
+                pairs: 0,
+                scanned: 0,
+            });
+            let GraphScratch {
+                acc,
+                mark,
+                touched,
+                pairs,
+                scanned,
+            } = sc;
+            let (kg, lg) = s.node(g);
+            let k = &s.kept[kg];
+            let obs = &k.obs[k.optr[lg]..k.optr[lg + 1]];
+            let mut add = |h: usize, idx: usize, v: f64, acc: &mut Vec<[f64; 4]>| {
+                if !mark[h] {
+                    mark[h] = true;
+                    touched.push(h as u32);
                 }
-                let (kg, lg) = s.node(g);
-                let k = &s.kept[kg];
-                let obs = &k.obs[k.optr[lg]..k.optr[lg + 1]];
-                let mut add = |h: usize, idx: usize, v: f64, acc: &mut Vec<[f64; 4]>| {
-                    if !mark[h] {
-                        mark[h] = true;
-                        touched.push(h as u32);
+                acc[h][idx] += v;
+            };
+            // direct: other kept terms at the same observations
+            for &i in obs {
+                let i = i as usize;
+                for (kh, k2) in s.kept.iter().enumerate() {
+                    if kh == kg {
+                        continue;
                     }
-                    acc[h][idx] += v;
-                };
-                // direct: other kept terms at the same observations
-                for &i in obs {
-                    let i = i as usize;
-                    for (kh, k2) in s.kept.iter().enumerate() {
-                        if kh == kg {
-                            continue;
+                    let h = k2.node_off + k2.lev[i] as usize;
+                    if hub[h] {
+                        continue;
+                    }
+                    for c in 0..k.width {
+                        for c2 in 0..k2.width {
+                            add(h, 2 * c + c2, k.r(c, i) * k2.r(c2, i), acc);
                         }
-                        let h = k2.node_off + k2.lev[i] as usize;
-                        if hub[h] {
-                            continue;
-                        }
+                    }
+                }
+            }
+            // through the eliminated term: g's moments at w, then w's members (top HCAP if capped)
+            let mut p = 0;
+            while p < obs.len() {
+                let w = s.wo[obs[p] as usize] as usize;
+                let mut a = [[0.0; 2]; 2];
+                while p < obs.len() && s.wo[obs[p] as usize] as usize == w {
+                    let i = obs[p] as usize;
+                    for ce in 0..s.ne {
                         for c in 0..k.width {
-                            for c2 in 0..k2.width {
-                                add(h, 2 * c + c2, k.r(c, i) * k2.r(c2, i), acc);
-                            }
+                            a[ce][c] += s.de(ce, i) * k.r(c, i);
                         }
                     }
+                    p += 1;
                 }
-                // through the eliminated term
-                let mut p = 0;
-                while p < obs.len() {
-                    let w = s.wo[obs[p] as usize] as usize;
-                    let mut a = [[0.0; 2]; 2];
-                    while p < obs.len() && s.wo[obs[p] as usize] as usize == w {
-                        let i = obs[p] as usize;
-                        for ce in 0..s.ne {
-                            for c in 0..k.width {
-                                a[ce][c] += s.de(ce, i) * k.r(c, i);
+                if let Some(list) = &lists[w] {
+                    // a stored level: the pairs on its list, g only if it is on it
+                    if list.binary_search_by_key(&(g as u32), |e| e.0).is_err() {
+                        continue;
+                    }
+                    *scanned += list.len();
+                    for &(h, ref ah) in list {
+                        let h = h as usize;
+                        if h == g {
+                            continue;
+                        }
+                        let w2 = s.kept[s.node(h).0].width;
+                        for c in 0..k.width {
+                            for c2 in 0..w2 {
+                                let mut v = 0.0;
+                                for ce in 0..s.ne {
+                                    v += s.dinv[w][ce] * a[ce][c] * ah[ce][c2];
+                                }
+                                add(h, 2 * c + c2, -v, acc);
                             }
                         }
-                        p += 1;
                     }
+                } else {
+                    *scanned += s.wptr[w + 1] - s.wptr[w];
                     for j in s.wptr[w]..s.wptr[w + 1] {
                         for k2 in &s.kept {
                             let h = k2.node_off + k2.lev[j] as usize;
@@ -1425,51 +1746,57 @@ fn main() {
                         }
                     }
                 }
-                touched.sort_unstable();
-                let mut out = Vec::with_capacity(touched.len());
-                for &h in touched.iter() {
-                    let h = h as usize;
-                    let (kh, _) = s.node(h);
-                    let mut st = 0.0;
-                    for c in 0..k.width {
-                        for c2 in 0..s.kept[kh].width {
-                            let (i, j) = (ndof(g, c), ndof(h, c2));
-                            if s.live[i] && s.live[j] {
-                                st += acc[h][2 * c + c2].abs() / (s.d[i] * s.d[j]).sqrt();
-                            }
+            }
+            touched.sort_unstable();
+            // no preallocation: the collected lists keep their capacity
+            let mut out = Vec::new();
+            for &h in touched.iter() {
+                let h = h as usize;
+                let (kh, _) = s.node(h);
+                let mut st = 0.0;
+                for c in 0..k.width {
+                    for c2 in 0..s.kept[kh].width {
+                        let (i, j) = (ndof(g, c), ndof(h, c2));
+                        if s.live[i] && s.live[j] {
+                            st += acc[h][2 * c + c2].abs() / (s.d[i] * s.d[j]).sqrt();
                         }
                     }
-                    if st > 1e-14 {
+                }
+                if st > 1e-14 {
+                    *pairs += 1;
+                    if st > theta {
                         out.push((h as u32, st));
                     }
-                    acc[h] = [0.0; 4];
-                    mark[h] = false;
                 }
-                touched.clear();
-                out
-            },
-        )
+                acc[h] = [0.0; 4];
+                mark[h] = false;
+            }
+            touched.clear();
+            out
+        })
         .collect();
-    let n_edges: usize = adj.iter().map(Vec::len).sum();
+    let (mut n_edges, mut n_scanned) = (0, 0);
+    for slot in slots {
+        if let Some(sc) = slot.into_inner().unwrap() {
+            n_edges += sc.pairs;
+            n_scanned += sc.scanned;
+        }
+    }
+    let n_strong: usize = strong.iter().map(Vec::len).sum();
     let active: Vec<bool> = (0..nn).map(|g| !hub[g]).collect();
-    let cc = components(nn, &adj, |_| true, &active);
     let mut csize = vec![0usize; nn];
     (0..nn)
         .filter(|&g| !hub[g])
         .for_each(|g| csize[cc[g] as usize] += 1);
     let small = |g: usize| csize[cc[g] as usize] <= cap;
-    let strong: Vec<Vec<(u32, f64)>> = adj
-        .iter()
-        .map(|a| a.iter().filter(|e| e.1 > theta).copied().collect())
-        .collect();
-    drop(adj);
     let scc = components(nn, &strong, |_| true, &active);
     let mut ssize = vec![0usize; nn];
     (0..nn)
         .filter(|&g| !hub[g])
         .for_each(|g| ssize[scc[g] as usize] += 1);
-    let t_graph = clock.lap(&format!(
-        "hubs {n_hub} (of {n_cand} candidates, > {hubf}× mean {meanw:.1} eliminated levels); strength graph {n_edges} edges; components {}, largest {}",
+    let t_graph = t_cc + t_tau + clock.lap(&format!(
+        "hubs {n_hub} (of {n_cand} candidates, > {hubf}× mean {meanw:.1} eliminated levels); strength graph {n_edges} pairs, {n_strong} strong, {:.2} entries scanned per obs; components {}, largest {}",
+        n_scanned as f64 / s.nobs as f64,
         csize.iter().filter(|&&c| c > 0).count(),
         csize.iter().max().unwrap()
     ));
@@ -1542,6 +1869,7 @@ fn main() {
     };
     // local spectral test against block Jacobi on the window
     let thr = tau * tmax;
+    let unit = vec![1.0; n];
     let local: Vec<Vec<(Vec<u32>, Vec<f64>)>> = windows
         .par_iter()
         .with_min_len(8)
@@ -1584,14 +1912,21 @@ fn main() {
                         }
                     }
                 }
-                if let Some((_, wl)) = &one.pou {
+                let sur: Option<(&Vec<f64>, bool)> = match &one.pou {
+                    Some((_, wl)) => Some((wl, true)),
+                    None if one.within.is_some() => Some((&unit, false)),
+                    None => None,
+                };
+                if let Some((wl, with_levels)) = sur {
                     // within's Schwarz cut to the window: every pair subdomain's operator restricted
                     // (Dirichlet), pseudo-inverted, at the same partition weights wl as the levels
                     let wq: Vec<f64> = ix.iter().map(|&d| wl[d as usize]).collect();
                     let mut acc = Mat::<f64>::zeros(m, m);
-                    for i in 0..m {
-                        for j in 0..m {
-                            acc[(i, j)] = mw[(i, j)];
+                    if with_levels {
+                        for i in 0..m {
+                            for j in 0..m {
+                                acc[(i, j)] = mw[(i, j)];
+                            }
                         }
                     }
                     let channels: Vec<(usize, usize)> = s
@@ -1685,7 +2020,11 @@ fn main() {
         .map(|(r, v)| (r, v, false))
         .collect();
     let n_local = cols.len();
-    let t_local = clock.lap(&format!("local spectral test: {n_local} columns"));
+    let win_obs = SCANNED.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let t_local = clock.lap(&format!(
+        "local spectral test: {n_local} columns; windows gathered {:.2} obs per obs",
+        win_obs as f64 / s.nobs as f64
+    ));
 
     // global columns: hub units; per large component, per kept term, per channel: its rigid mode;
     // small components condensed through the range of their block of S
@@ -1774,10 +2113,17 @@ fn main() {
         cand.iter().map(|&g| s.kept[s.node(g).0].width).sum::<usize>()
     ));
 
-    // S z per column, nulls dropped
-    let sz_cols: Vec<Vec<(u32, f64)>> = (0..cols.len())
+    // S z per column, nulls dropped: from the column's own support (a rigid column's is its
+    // component, a hub unit's its level); a support above n/BIGF runs the parallel full product,
+    // one column at a time, instead of one sequential local pass
+    let bigf = env_u("BIGF", 16);
+    let is_big = |j: usize| cols[j].0.len() * bigf > n;
+    // costs differ by orders of magnitude (hub units scan all their workers), so cap the leaf
+    // length: adaptive splitting would leave the contiguous hub columns on one thread
+    let mut sz_cols: Vec<Vec<(u32, f64)>> = (0..cols.len())
         .into_par_iter()
-        .with_min_len(32)
+        .with_min_len(8)
+        .with_max_len(64)
         .map_init(
             || Scratch {
                 zd: vec![0.0; n],
@@ -1787,30 +2133,66 @@ fn main() {
                 wstamp: vec![0; s.wptr.len()],
                 stamp: 0,
                 workers: Vec::new(),
+                scanned: 0,
             },
             |scr, j| {
-                let (rows, vals, dense) = &cols[j];
-                if *dense {
-                    let mut z = vec![0.0; n];
-                    rows.iter().zip(vals).for_each(|(&r, &v)| z[r as usize] = v);
-                    let mut out = vec![0.0; n];
-                    s.s_mul(&z, &mut out);
-                    out.iter()
-                        .enumerate()
-                        .filter(|(_, &v)| v != 0.0)
-                        .map(|(i, &v)| (i as u32, v))
-                        .collect()
-                } else {
-                    s_local(&s, rows, vals, scr)
+                if is_big(j) {
+                    return Vec::new();
                 }
+                let (rows, vals, global) = &cols[j];
+                let class = if j < n_local {
+                    0
+                } else if *global && rows.len() == 1 {
+                    1
+                } else if *global {
+                    2
+                } else {
+                    3
+                };
+                let (t, b) = (Instant::now(), scr.scanned);
+                let out = s_local(&s, rows, vals, scr);
+                CLS[class].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                CLS[4 + class].fetch_add(
+                    t.elapsed().as_nanos() as usize,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+                CLS[8 + class].fetch_add(scr.scanned - b, std::sync::atomic::Ordering::Relaxed);
+                CLS[12 + class].fetch_add(rows.len(), std::sync::atomic::Ordering::Relaxed);
+                out
             },
         )
         .collect();
+    let mut n_big = 0;
+    for j in (0..cols.len()).filter(|&j| is_big(j)) {
+        let (rows, vals, _) = &cols[j];
+        let mut z = vec![0.0; n];
+        rows.iter().zip(vals).for_each(|(&r, &v)| z[r as usize] = v);
+        let mut out = vec![0.0; n];
+        s.s_mul(&z, &mut out);
+        sz_cols[j] = out
+            .iter()
+            .enumerate()
+            .filter(|(_, &v)| v != 0.0)
+            .map(|(i, &v)| (i as u32, v))
+            .collect();
+        n_big += 1;
+    }
+    eprintln!("  S z: {n_big} columns by the full product");
+    for (c, name) in ["local", "hub", "rigid", "condensed"].iter().enumerate() {
+        let g = |i: usize| CLS[i].load(std::sync::atomic::Ordering::Relaxed);
+        eprintln!(
+            "    {name:9} {:7} columns, {:7.2} thread-s, {:6.2} obs scanned per obs, support {:5.1} rows/col",
+            g(c),
+            g(4 + c) as f64 * 1e-9,
+            g(8 + c) as f64 / s.nobs as f64,
+            g(12 + c) as f64 / g(c).max(1) as f64
+        );
+    }
     let mut zc = Vec::new();
     let mut szc = Vec::new();
-    let mut kdense = Vec::new();
+    let mut kglobal = Vec::new();
     for (j, szj) in sz_cols.into_iter().enumerate() {
-        let (rows, vals, dense) = &cols[j];
+        let (rows, vals, global) = &cols[j];
         let ezd: f64 = rows
             .iter()
             .zip(vals)
@@ -1830,10 +2212,20 @@ fn main() {
         if ezs > znull * ezd {
             zc.push(zj);
             szc.push(szj);
-            kdense.push(*dense);
+            kglobal.push(*global);
         }
     }
     let m = zc.len();
+    // the Schwarz + levels mix serves the local and condensed columns (found against it); with
+    // only global (rigid, hub) columns or none, the one-level map is plain Schwarz
+    let mixed = one.pou.is_some() && kglobal.iter().any(|&d| !d);
+    let kglobal_f = kglobal.clone();
+    let one = if mixed || one.pou.is_none() {
+        one
+    } else {
+        eprintln!("  no local or condensed columns: plain one-level map");
+        OneLevel { pou: None, ..one }
+    };
     let dropped = cols.len() - m;
     drop(cols);
     let z = Sparse::from_cols(n, zc);
@@ -1880,10 +2272,10 @@ fn main() {
     let mut dense = Vec::new();
     let sparse_cols: Vec<Vec<(u32, f64)>> = szc
         .into_iter()
-        .zip(&kdense)
         .enumerate()
-        .map(|(j, (c, &d))| {
-            if d {
+        .map(|(j, c)| {
+            // dense storage where it is smaller: 8 bytes a row against 12 an entry
+            if 3 * c.len() > 2 * n {
                 let mut v = vec![0.0; n];
                 c.iter().for_each(|&(r, x)| v[r as usize] = x);
                 dense.push((j, v));
@@ -1901,6 +2293,34 @@ fn main() {
         "S₀: {nnz_s0} lower nonzeros ({:.1}/column)",
         nnz_s0 as f64 / m.max(1) as f64
     ));
+    if env_u("FILLSPLIT", 0) == 1 {
+        // S₀ without the global columns: its fill, and the border's size
+        let mut map = vec![u32::MAX; m];
+        let mut ml = 0;
+        for j in 0..m {
+            if !kglobal_f[j] {
+                map[j] = ml as u32;
+                ml += 1;
+            }
+        }
+        let sub: Vec<(u32, u32, f64)> = lower
+            .iter()
+            .filter(|e| map[e.0 as usize] != u32::MAX && map[e.1 as usize] != u32::MAX)
+            .map(|e| (map[e.0 as usize], map[e.1 as usize], e.2))
+            .collect();
+        let nnz_sub = sub.len();
+        let t = Instant::now();
+        let f = Factor::new(ml, sub, null_piv);
+        eprintln!(
+            "  FILLSPLIT local block {ml} columns: S₀ {nnz_sub} lower ({:.1}/col), LDLᵀ {} values ({:.1}/col) in {:.2}s; border {} columns, border nnz of S₀ {}",
+            nnz_sub as f64 / ml.max(1) as f64,
+            f.l.len(),
+            f.l.len() as f64 / ml.max(1) as f64,
+            t.elapsed().as_secs_f64(),
+            m - ml,
+            lower.len() - nnz_sub
+        );
+    }
     let factor = Factor::new(m, lower, null_piv);
     let fill = factor.l.len();
     let t_factor = clock.lap(&format!(
@@ -1919,6 +2339,18 @@ fn main() {
         sz,
         factor,
     };
+    if kappa > 0 {
+        symtest(
+            &s,
+            &format!("{one_kind} one-level map inside the patch"),
+            &|x, y| two.one.apply(x, y),
+        );
+        symtest(&s, &format!("{one_kind}+patch"), &|x, y| two.apply(x, y));
+        report_ritz(
+            &format!("{one_kind}+patch"),
+            &ritz(&s, &|x, y| two.apply(x, y), kappa),
+        );
+    }
     let t = Instant::now();
     let its = lsmr(&s, &yv, &|x, y| two.apply(x, y), maxit);
     eprintln!(
