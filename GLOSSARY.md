@@ -131,6 +131,10 @@ take. "(not: …)" lists synonyms we don't use.
 - **Cross block** $C_{qr}$ of channels $q, r$ of different terms:
   $C_{qr}[j, k] = \sum_{i:\, \ell_q(i) = j,\, \ell_r(i) = k} w_i\, u_q(i)\, u_r(i)$. For two
   intercepts it is the weighted **cross-tabulation**, $\ge 0$; with a slope it is signed.
+- **Level block** $S_{gg}$ (design, chapter 6, 6.4): a kept level's own $c \times c$ block of $S$.
+  Not diagonal for a level with slopes: eliminating $e$ correlates its intercept and slope again.
+  **Level-block Jacobi** inverts every level block (the diagonal, for intercept-only terms); a
+  **level subdomain** adds one to Schwarz per kept level with slopes.
 
 ## Preconditioning
 
@@ -165,6 +169,32 @@ take. "(not: …)" lists synonyms we don't use.
   factor's coefficients to the weighted level means of the partial residual, one factor at a
   time. It is block Gauss–Seidel on the normal equations, i.e. multiplicative Schwarz with one
   subdomain per factor, which `within` replaces.
+
+## Coarse space
+
+Designed in chapter 7, not yet in the library.
+
+- **One-level / two-level:** a one-level map (diagonal, Schwarz) acts on pieces of
+  the DOFs; a two-level map adds an exact solve on a few global directions.
+- **Coarse columns** $Z$ ($m_k \times n_c$, sparse) and **coarse matrix** $S_0 = Z^\top S Z$, factored
+  once; **coarse solve** $P = Z S_0^{+} Z^\top$.
+- **Two-level preconditioner** $M_2^{-1} = (I - PS)\,M^{-1}(I - SP) + P$ (balancing form);
+  symmetric PSD, and $M_2^{-1}S$ is the identity on the span of $Z$.
+- **Reach** $n_g$: the number of distinct eliminated levels among level $g$'s observations.
+- **Hub:** a kept level whose reach exceeds 8 times the mean (at most 256); each hub DOF is a unit
+  column of $Z$.
+- **Group** (not: component, which names a pair block's components): a connected component of
+  $S$'s pattern once hubs are removed. A **large** group (more than 64 levels) gives one **rigid
+  column** per term and channel; a **small** one is **condensed**: the range of its block of $S$
+  becomes columns.
+- **Strength** $s(g, h)$: the sum over channels of $|S_{(g,c),(h,c')}|$ over the square root of the
+  two diagonals; a pair is **strong** above $0.5$.
+- **Window:** a **core** of up to 64 levels grown along strong pairs, plus a **ring** of up to 64
+  of their strongest neighbours; cores do not overlap.
+- **Local spectral test:** on a window, the eigenvectors of $S_{ww} v = \lambda M_w v$ with
+  $\lambda < \tau\,\lambda_{\max}$ ($\tau = 10^{-2}$, $\lambda_{\max}$ the largest eigenvalue of
+  $M^{-1}S$) become **patch columns**. **Dirichlet:** $S_{ww}$ is $S$'s principal submatrix;
+  **Neumann** would use the window's own pieces of $S$ (GenEO).
 
 ## Local solver
 

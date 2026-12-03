@@ -1,6 +1,6 @@
 # 1. The problem
 
-[Overview](../0_overview.md) · **1 The problem** · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · **1 The problem** · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [7 The coarse space](7_coarse_space.md) · [Proofs](../appendix_proofs.md)
 
 `within` removes fixed effects from a response: it computes the **demeaned response** $\tilde y$,
 what is left of $y$ after the best fit by the fixed effects. Regressions with many fixed effects

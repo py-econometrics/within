@@ -407,3 +407,67 @@ frustration, makes it nonsingular (approx-chol's glossary, *Singularity and gaug
 **Relied on by.** approx-chol 0.8.2: `src/sgdd/scaling.rs` (the scaling and its certificate),
 `src/sgdd/reduction.rs` (switching), `src/factor/sdd.rs` (the cover); `within`'s
 `crates/within/src/config.rs` (`ScalingConfig`) and `precond/schwarz.rs` (the warning on a clamp).
+
+---
+
+## A.12 The two-level preconditioner
+
+**Setting.** $S$ symmetric positive semidefinite, $m_k \times m_k$; a one-level map $M^{-1}$,
+symmetric positive semidefinite; coarse columns $Z$, $m_k \times n_c$; $S_0 = Z^\top S Z$,
+$P = Z S_0^{+} Z^\top$, and
+
+$$
+M_2^{-1} = (I - PS)\, M^{-1}\, (I - SP) + P .
+$$
+
+**Proposition.**
+1. $M_2^{-1}$ is symmetric positive semidefinite.
+2. For every $z$ in the span of $Z$, $M_2^{-1} S z - z$ lies in the kernel of $S$. If $S_0$ is
+   nonsingular, $M_2^{-1} S z = z$.
+
+**Proof.**
+1. $S$, $S_0^{+}$ and so $P$ are symmetric, so $(I - SP)^\top = I - PS$, and the first term is
+   $X^\top M^{-1} X$ with $X = I - SP$: symmetric PSD, as in A.6. $S_0 = (S^{1/2}Z)^\top (S^{1/2}Z)$
+   is PSD, hence so is $S_0^{+}$, and $P = Z S_0^{+} Z^\top$. A sum of symmetric PSD matrices is
+   symmetric PSD.
+2. Let $z = Zc$ and $\Pi = S_0^{+} S_0$, the orthogonal projector onto the range of $S_0$. The
+   kernel of $S_0 = (S^{1/2}Z)^\top(S^{1/2}Z)$ is that of $S^{1/2}Z$, so $(I - \Pi)c$ in it gives
+   $S^{1/2}Z(I - \Pi)c = 0$ and $SZ(I - \Pi)c = 0$. Now
+   $PSz = Z S_0^{+} Z^\top S Z c = Z\,\Pi c$, so $SPSz = SZ\,\Pi c = SZc = Sz$, and
+   $(I - SP)Sz = 0$: the first term of $M_2^{-1}Sz$ vanishes. What is left is
+   $M_2^{-1}Sz = Z\,\Pi c = z - Z(I - \Pi)c$, where $Z(I - \Pi)c$ is in the kernel of $S$. If $S_0$
+   is nonsingular, $\Pi = I$. ∎
+
+A kernel direction of $S$ does not change the fit (chapter 2, 2.4), so the coarse space solves its
+span exactly in either case.
+
+**Relied on by.** Chapter 7 (7.1). The prototype's `TwoLevel::apply`
+(`prototypes/patch-coarse/src/bin/generic.rs` on `proto/patch-coarse-space`); no library code yet.
+
+---
+
+## A.13 A change of basis is a preconditioner
+
+**Setting.** $A_r$ ($n \times m_k$), $b$, and an invertible $T$ ($m_k \times m_k$). LSMR on
+$\min_{x'} \lVert b - A_r T x' \rVert$ from $x'_0 = 0$, and modified LSMR on
+$\min_x \lVert b - A_r x \rVert$ with $M^{-1} = TT^\top$ from $x_0 = 0$.
+
+**Proposition.** In exact arithmetic, $x_k = T x'_k$ for every $k$: the iterates depend on $T$ only
+through $TT^\top$.
+
+**Proof.** With $S = A_r^\top A_r$ and $\hat A = A_r T$, LSMR's iterate $x'_k$ minimizes
+$\lVert \hat A^\top (b - \hat A x') \rVert$ over the Krylov space
+$\mathcal K_k(\hat A^\top \hat A, \hat A^\top b) = \mathcal K_k(T^\top S T, T^\top A_r^\top b)$.
+Multiplying by $T$ maps it onto $\mathcal K_k(TT^\top S,\, TT^\top A_r^\top b)$, since
+$T (T^\top S T)^j T^\top = (TT^\top S)^j TT^\top$, and with $x = Tx'$ the objective is
+$\lVert T^\top A_r^\top (b - A_r x) \rVert = \lVert A_r^\top (b - A_r x) \rVert_{TT^\top}$. Both the
+space and the objective depend on $T$ only through $TT^\top = M^{-1}$, and they are what modified
+LSMR minimizes (Arridge, Betcke and Harhanen, 2014; chapter 3, 3.1). ∎
+
+With $T = \mathrm{diag}(T_g)$ and $T_g^\top S_{gg} T_g = I$ for every kept level,
+$TT^\top = \mathrm{diag}_g(S_{gg}^{-1})$: re-orthogonalizing each level's channels in $S$ is
+level-block Jacobi (6.4), whichever $T_g$ is chosen. Where $S_{gg}$ is singular the same holds on
+the remaining DOFs, with the absorbed ones fixed at 0.
+
+**Relied on by.** 6.4. No library code yet.
+

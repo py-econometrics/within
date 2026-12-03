@@ -1,6 +1,6 @@
 # 2. Eliminating the largest term
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · **2 Eliminating the largest term** · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · **2 Eliminating the largest term** · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [7 The coarse space](7_coarse_space.md) · [Proofs](../appendix_proofs.md)
 
 Chapter 1 ended with MAP: it updates one term at a time, and each update is cheap because a term's
 own block of the Gramian is diagonal. This chapter takes that cheap step and does it **once,

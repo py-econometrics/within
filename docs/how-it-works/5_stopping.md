@@ -1,6 +1,6 @@
 # 5. Stopping
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · **5 Stopping** · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · **5 Stopping** · [6 Slopes](6_slopes.md) · [7 The coarse space](7_coarse_space.md) · [Proofs](../appendix_proofs.md)
 
 An iterative solver has to decide when to stop, and the cheap way to decide can be wrong. LSMR
 tracks estimates of its own progress at no cost, but with a preconditioner those estimates live
@@ -138,7 +138,7 @@ harmless: it changes nothing the fit can see. Each rung keeps its kernel there b
   lowering both years, which lies in $\ker S$ (chapter 2, 2.4).
 
 The harmful case needs a local solve with a kernel its operator lacks: for instance a slope
-component whose surplus is so small that it is treated as floating (chapter 6, 6.7), or a factor
+component whose surplus is so small that it is treated as floating (chapter 6, 6.8), or a factor
 damaged by rounding. Nothing in the construction produces it, and nothing in the metric would
 notice it; the audit is what does.
 

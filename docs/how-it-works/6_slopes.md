@@ -1,6 +1,6 @@
 # 6. What changes with varying slopes
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · **6 Slopes** · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · [3 Preconditioning](3_preconditioning.md) · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · **6 Slopes** · [7 The coarse space](7_coarse_space.md) · [Proofs](../appendix_proofs.md)
 
 Chapters 1–5 treat every term as a plain fixed effect: one coefficient per level. A **varying
 slope** gives each level its own coefficient on a covariate as well: fixest's `firm[tenure]`, a
@@ -17,6 +17,7 @@ Symbols follow the [glossary](../../GLOSSARY.md).
 | channel | one coefficient column of a term: its intercept, or one slope |
 | $u_q(i)$ | the orthogonalized loading of channel $q$ at observation $i$ |
 | $R_t$, $\tilde D = DR$ | the orthogonalizing change of basis, the orthogonal design |
+| $S_{gg}$ | a kept level's own block of $S$, its **level block** |
 | $\Lambda$ | a dominance scaling |
 | $\sigma$ | a signature |
 
@@ -140,7 +141,115 @@ unidentified directions of 6.1. The demeaned response, the same however it is co
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | $\tilde y$ | 0 | −0.077 | −0.236 | 0.472 | 0.236 | −0.395 | 0.077 | −0.236 | 0.159 |
 
-## 6.4 Pair blocks: still width 2, no longer $\pm 1$
+## 6.4 The level blocks of $S$
+
+> **Status: design.** Not in the library yet. Chapter 7's coarse space runs on top of it; the
+> prototype on `proto/patch-coarse-space` measures both fixes below.
+
+6.2 makes every level's channels orthogonal in $G$. Eliminating $e$ undoes that for the **kept**
+terms. A kept level $g$'s own block of $S$ is
+
+$$
+S_{gg} = \Delta_g - \sum_{w} G_{gw}\, G_{ww}^{+}\, G_{wg},
+$$
+
+the sum running over the levels $w$ of $e$ that share observations with $g$. $\Delta_g$ is
+diagonal by 6.2; the sum is not. 6.2 centred $g$'s slope over all of $g$'s observations. The
+elimination centres it again, over each **spell**: the observations $g$ shares with one level of
+$e$. Unless every spell sits at $g$'s mean of $z$, the two centrings disagree, and $g$'s intercept
+and slope are correlated in $S$. With $e$ intercept-only, the entry is
+
+$$
+[S_{gg}]_{12} = -\sum_w \frac{m_{wg}}{n_w} \sum_{i \in w \cap g} u_g(i),
+$$
+
+with $m_{wg}$ the spell's observations and $n_w$ those of $w$ (weights 1). A slope on $e$ adds a
+second sum of the same kind.
+
+**Who is affected.** Only kept terms with slopes: an intercept-only kept term has $1 \times 1$
+blocks. In the extended example the slope is on the eliminated term (the firms), so there is
+nothing to do. In an AKM panel with worker and firm slopes the workers are eliminated and every
+firm is affected.
+
+**Why it matters.** The diagonal rung (3.2) inverts $\mathrm{diag}(S)$ and ignores the
+off-diagonal entry. Scaled by its diagonal, the block is $\begin{pmatrix} 1 & \rho_g \\ \rho_g & 1 \end{pmatrix}$,
+with $\rho_g$ the correlation of the level's intercept and slope after elimination, and its
+condition number is $(1 + |\rho_g|)/(1 - |\rho_g|)$. Schwarz does not see it either: its
+subdomains are pairs of channels of **different** terms (6.2), so none holds both channels of one
+level.
+
+**Level-block Jacobi.** The diagonal rung inverts each kept level's whole block instead of its
+diagonal:
+
+$$
+M^{-1} = \mathrm{diag}_g\bigl(S_{gg}^{+}\bigr),
+$$
+
+one $c \times c$ block per kept level. For an intercept-only term the blocks are $1 \times 1$ and
+this is the diagonal rung as it is. The pseudo-inverse extends the diagonal's rule for absorbed
+columns (chapter 2): a channel that $e$ explains completely once the level's other channels are
+accounted for is a kernel direction of $S_{gg}$, and its coefficient stays 0.
+
+It is the same as orthogonalizing each level's channels once more, now in $S$: any $T_g$ with
+$T_g^\top S_{gg} T_g = I$, Gram–Schmidt for one, gives the same iterates as a change of basis
+([A.13](../appendix_proofs.md#a13-a-change-of-basis-is-a-preconditioner)), because
+$T_g T_g^\top = S_{gg}^{-1}$. The preconditioner form needs no such basis: the products with $A_r$,
+the back-transform and the implicit intercept column stay as they are.
+
+**Level subdomains.** Schwarz keeps its channel pairs, which 6.2's orthogonality in $G$ makes
+possible, and gets one more subdomain per kept level with slopes: all of the level's channels, with
+$S_{gg}$ as its local operator, solved exactly. A DOF in $c_j$ channel pairs and one level
+subdomain counts $c_j + 1$ subdomains in the partition of unity (3.6), so its weights become
+$1/\sqrt{c_j + 1}$, and A.6 still makes $M^{-1}$ symmetric positive semidefinite. Intercept-only
+terms get no level subdomain: their $1 \times 1$ blocks are the diagonal of $S$, which their pairs
+with $e$ already hold, exactly when $e$ is intercept-only
+([A.5](../appendix_proofs.md#a5-a-pair-with-the-eliminated-term-gives-ss-diagonal-block)) and
+one share per channel of $e$ otherwise (6.5).
+
+**What it costs.** Forming every $S_{gg}$ is one pass over the rows, like $\mathrm{diag}(S)$ with
+$c \times c$ values per level instead of $c$, plus a $c \times c$ pseudo-inverse per level. Each
+application adds a $c \times c$ product per level, $O(L c^2)$ against the $O(n)$ pass over the rows
+that every iteration makes anyway.
+
+### In the example
+
+The extended example has nothing to do here, so take a smaller panel: five workers, two firms, and
+`worker + firm[t]`. Workers have 5 DOFs and firms 4, so the workers are eliminated and the firms'
+slopes are kept.
+
+| Worker | Spell at F1 ($t$) | Spell at F2 ($t$) |
+|---|---|---|
+| A | 1, 2 | 3, 4 |
+| B | 3, 4 | |
+| C | | 1, 2 |
+| D | 2, 3 | |
+| E | | 2, 3 |
+
+Both firms have mean $t = 2.5$ and centred squared length 5.5, so $u = (t - 2.5)/\sqrt{5.5}$, and
+6.2 gives F1 the block $\mathrm{diag}(6, 1)$ of $G$. After eliminating the workers:
+
+$$
+S_{F1,F1} = \begin{pmatrix} 1 & -1/\sqrt{5.5} \\ -1/\sqrt{5.5} & 5/11 \end{pmatrix}
+\approx \begin{pmatrix} 1 & -0.426 \\ -0.426 & 0.455 \end{pmatrix}.
+$$
+
+The off-diagonal entry is the spells': A was at F1 early ($\sum u = -2/\sqrt{5.5}$, weighted
+$m/n = 2/4$), B late ($+2/\sqrt{5.5}$, weight $2/2$), D at F1's mean (sum 0), so
+$[S]_{12} = \tfrac{2}{4}\cdot\tfrac{2}{\sqrt{5.5}} - \tfrac{2}{2}\cdot\tfrac{2}{\sqrt{5.5}} = -1/\sqrt{5.5}$.
+Its correlation is $\rho = -\sqrt{2/5} \approx -0.63$: the diagonal, which applies
+$\mathrm{diag}(1, 11/5)$, sees F1 with condition number 4.44. Level-block Jacobi applies the block's
+inverse, with determinant $5/11 - 2/11 = 3/11$:
+
+$$
+S_{F1,F1}^{-1} = \frac{11}{3}\begin{pmatrix} 5/11 & 1/\sqrt{5.5} \\ 1/\sqrt{5.5} & 1 \end{pmatrix}
+\approx \begin{pmatrix} 1.667 & 1.563 \\ 1.563 & 3.667 \end{pmatrix},
+$$
+
+and sees F1 with condition number 1.
+
+F2 is the mirror image: C early, A late, E at the mean.
+
+## 6.5 Pair blocks: still width 2, no longer $\pm 1$
 
 A channel pair's factor still has one column per observation and two nonzeros per column, but the
 nonzeros are the loadings:
@@ -175,7 +284,7 @@ off-diagonal entries and rows with room to spare. Each subtracts its channel's s
 $\Delta_W = \mathrm{diag}(3, 3, 3)$; $S$'s worker block subtracts both (its W1 entry is
 $3 - 1.05 - 0.333 = 1.617$).
 
-## 6.5 Width 2 means a dominance scaling exists
+## 6.6 Width 2 means a dominance scaling exists
 
 Chapter 4's solvers need a diagonally dominant matrix with nonpositive off-diagonal entries. A
 signed pair block is neither, but it is close: a symmetric matrix has factor width at most 2 if
@@ -197,7 +306,7 @@ or fails (`Error`). Unscalable means the iteration did not get there, not that n
 In the example both slope complements are dominant as they stand: their surplus rows need no
 scaling.
 
-## 6.6 Signs: switching, or the Gremban cover
+## 6.7 Signs: switching, or the Gremban cover
 
 A dominant component with mixed signs can still be turned into chapter 4's form if it is
 **balanced**: some signature $\sigma$ (a sign per DOF) makes every off-diagonal entry of
@@ -229,7 +338,7 @@ is a triangle with entries $-0.035$, $+1.082$ and $+0.186$: two positive, an eve
 balanced too. Had the tenures made one or three of them positive, it would be
 frustrated and go through the cover.
 
-## 6.7 Floating or grounded
+## 6.8 Floating or grounded
 
 Chapter 4's components were all **floating**: rows summing to exactly 0, a null vector, and a
 local solve that keeps it. A component whose scaled rows have room to spare (a positive surplus
@@ -253,6 +362,7 @@ floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 
 |---|---|
 | Channels, slopes per term | `crates/within/src/design/channel.rs`, `design/effect.rs` |
 | Orthogonalization: level moments, CholeskyQR2, dropped slopes, back-transform | `crates/within/src/system/basis.rs`, `system/basis/level_moments.rs` |
+| Level blocks, level-block Jacobi, level subdomains (design) | not yet in the library; the prototype: `node_blocks`, `OneLevel::levels`, `OneLevel::apply` in `prototypes/patch-coarse/src/bin/generic.rs` on `proto/patch-coarse-space` |
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
 | Dominance scaling, balance, clamp | approx-chol 0.8.2 `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
 | Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |

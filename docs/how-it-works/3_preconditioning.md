@@ -1,6 +1,6 @@
 # 3. Preconditioning
 
-[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · **3 Preconditioning** · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [Proofs](../appendix_proofs.md)
+[Overview](../0_overview.md) · [1 The problem](1_problem.md) · [2 Eliminating the largest term](2_elimination.md) · **3 Preconditioning** · [4 Local solves](4_local_solves.md) · [5 Stopping](5_stopping.md) · [6 Slopes](6_slopes.md) · [7 The coarse space](7_coarse_space.md) · [Proofs](../appendix_proofs.md)
 
 Chapter 2 left a reduced least-squares problem, $\min_x \lVert b - A_r x \rVert$, whose Gramian
 $S$ carries all the coupling between the kept terms. `within` solves it with LSMR, an iterative
@@ -75,6 +75,9 @@ current iterate** on it: nothing done on the diagonal is thrown away. The ladder
 over both rungs.
 
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
+
+Both rungs are one-level: each sees one level or one pair of terms at a time. Chapter 7 designs a
+coarse space, a small exact solve on the directions they miss, to sit on top of either.
 
 In the example, the diagonal rung is $\mathrm{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
 Y1, Y2.
