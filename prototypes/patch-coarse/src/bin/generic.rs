@@ -4,6 +4,9 @@
 //! generic <panel dir>   env ONE = levels (default) | schwarz | coarse (within's rigid Coarse map)
 //!   COARSE = patch (default) | none     THETA 0.5  TAU 1e-2  CAP 64  RINGCAP 64  HUBF 8  MAXHUB 256
 //!   TMAXIT 12  NULLPIV 1e-11  ZNULL 1e-13  RCUT 1e-12  MAXIT 2000
+//!   LIVEREL <r> (off): a dof is live when its Schur diagonal exceeds r × its column's squared norm,
+//!     in place of the global 1e-12·dmax rule.   WCHECK: print the eliminated projection's
+//!     idempotency error.   An optional `weights.f64` in the panel dir weights the observations.
 
 #![allow(
     clippy::needless_range_loop,
@@ -84,19 +87,26 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 
 /// Per level: the slope centred (with an intercept) and scaled to unit norm, 0 where unidentified;
 /// the level mean (0 without an intercept) and norm.
-fn orth(codes: &[u32], z: &[f64], nl: usize, centre: bool) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+fn orth(
+    codes: &[u32],
+    z: &[f64],
+    nl: usize,
+    centre: bool,
+    w: Option<&[f64]>,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let wt = |i: usize| w.map_or(1.0, |w| w[i]);
     let (mut cnt, mut sum) = (vec![0.0; nl], vec![0.0; nl]);
-    for (&c, &v) in codes.iter().zip(z) {
-        cnt[c as usize] += 1.0;
-        sum[c as usize] += v;
+    for (i, (&c, &v)) in codes.iter().zip(z).enumerate() {
+        cnt[c as usize] += wt(i);
+        sum[c as usize] += wt(i) * v;
     }
     let mean: Vec<f64> = (0..nl)
         .map(|l| if centre { sum[l] / cnt[l] } else { 0.0 })
         .collect();
     let mut ss = vec![0.0; nl];
-    for (&c, &v) in codes.iter().zip(z) {
+    for (i, (&c, &v)) in codes.iter().zip(z).enumerate() {
         let x = v - mean[c as usize];
-        ss[c as usize] += x * x;
+        ss[c as usize] += wt(i) * x * x;
     }
     let normv: Vec<f64> = (0..nl)
         .map(|l| {
@@ -136,15 +146,22 @@ struct Kept {
     normv: Vec<f64>,
     optr: Vec<usize>,
     obs: Vec<u32>,
+    /// sqrt of the row weights in the eliminated term's order; empty when unweighted.
+    sw: std::sync::Arc<Vec<f64>>,
 }
 
 impl Kept {
     #[inline]
     fn r(&self, c: usize, i: usize) -> f64 {
-        if self.intercept && c == 0 {
+        let v = if self.intercept && c == 0 {
             1.0
         } else {
             self.u[i]
+        };
+        if self.sw.is_empty() {
+            v
+        } else {
+            v * self.sw[i]
         }
     }
     #[inline]
@@ -167,15 +184,21 @@ struct Sys {
     nnodes: usize,
     d: Vec<f64>,
     live: Vec<bool>,
+    sw: std::sync::Arc<Vec<f64>>,
 }
 
 impl Sys {
     #[inline]
     fn de(&self, c: usize, i: usize) -> f64 {
-        if self.e_int && c == 0 {
+        let v = if self.e_int && c == 0 {
             1.0
         } else {
             self.e_ue[i]
+        };
+        if self.sw.is_empty() {
+            v
+        } else {
+            v * self.sw[i]
         }
     }
     fn node(&self, g: usize) -> (usize, usize) {
@@ -285,7 +308,13 @@ impl Sys {
     }
 }
 
-fn load(dir: &str) -> (Vec<(Vec<u32>, bool, Option<Vec<f64>>)>, Vec<f64>) {
+fn load(
+    dir: &str,
+) -> (
+    Vec<(Vec<u32>, bool, Option<Vec<f64>>)>,
+    Vec<f64>,
+    Option<Vec<f64>>,
+) {
     let meta = std::fs::read_to_string(format!("{dir}/meta.txt")).unwrap();
     let mut lines = meta.lines();
     let k: usize = lines.next().unwrap().trim().parse().unwrap();
@@ -302,11 +331,17 @@ fn load(dir: &str) -> (Vec<(Vec<u32>, bool, Option<Vec<f64>>)>, Vec<f64>) {
             (codes, f[0] == 1, slope)
         })
         .collect();
-    (terms, read_f64(&format!("{dir}/resp.f64")))
+    let weights = std::path::Path::new(&format!("{dir}/weights.f64"))
+        .exists()
+        .then(|| read_f64(&format!("{dir}/weights.f64")));
+    (terms, read_f64(&format!("{dir}/resp.f64")), weights)
 }
 
 /// The system with the term of most coefficients (ties to the last, as within) eliminated.
-fn build_sys(terms: &[(Vec<u32>, bool, Option<Vec<f64>>)]) -> (Sys, usize) {
+fn build_sys(
+    terms: &[(Vec<u32>, bool, Option<Vec<f64>>)],
+    weights: Option<&[f64]>,
+) -> (Sys, usize) {
     let nobs = terms[0].0.len();
     let nls: Vec<usize> = terms
         .iter()
@@ -348,15 +383,26 @@ fn build_sys(terms: &[(Vec<u32>, bool, Option<Vec<f64>>)]) -> (Sys, usize) {
     if start < nw {
         chunks.push((start, nw));
     }
+    let sw: std::sync::Arc<Vec<f64>> = std::sync::Arc::new(match weights {
+        Some(w) => perm.iter().map(|&i| w[i as usize].sqrt()).collect(),
+        None => Vec::new(),
+    });
     let (e_int, ne) = (terms[e].1, widths[e]);
     let e_ue: Vec<f64> = match &terms[e].2 {
         Some(z) => {
-            let (u, _, _) = orth(we, z, nw, e_int);
+            let (u, _, _) = orth(we, z, nw, e_int, weights);
             perm.iter().map(|&i| u[i as usize]).collect()
         }
         None => Vec::new(),
     };
-    let de = |c: usize, i: usize| if e_int && c == 0 { 1.0 } else { e_ue[i] };
+    let de = |c: usize, i: usize| {
+        let v = if e_int && c == 0 { 1.0 } else { e_ue[i] };
+        if sw.is_empty() {
+            v
+        } else {
+            v * sw[i]
+        }
+    };
     let dinv: Vec<[f64; 2]> = (0..nw)
         .into_par_iter()
         .map(|w| {
@@ -377,7 +423,7 @@ fn build_sys(terms: &[(Vec<u32>, bool, Option<Vec<f64>>)]) -> (Sys, usize) {
         let lev: Vec<u32> = perm.iter().map(|&i| codes[i as usize]).collect();
         let (u, mean, normv) = match slope {
             Some(z) => {
-                let (u, m, nv) = orth(codes, z, nl, *intercept);
+                let (u, m, nv) = orth(codes, z, nl, *intercept, weights);
                 (perm.iter().map(|&i| u[i as usize]).collect(), m, nv)
             }
             None => (Vec::new(), vec![0.0; nl], vec![0.0; nl]),
@@ -405,6 +451,7 @@ fn build_sys(terms: &[(Vec<u32>, bool, Option<Vec<f64>>)]) -> (Sys, usize) {
             normv,
             optr,
             obs,
+            sw: sw.clone(),
         });
         start += nl * width;
         node_off += nl;
@@ -424,6 +471,7 @@ fn build_sys(terms: &[(Vec<u32>, bool, Option<Vec<f64>>)]) -> (Sys, usize) {
         nnodes: node_off,
         d: vec![0.0; n],
         live: vec![true; n],
+        sw,
     };
     (sys, e)
 }
@@ -1258,7 +1306,10 @@ fn main() {
     let maxit = env_u("MAXIT", 2000);
     let mut clock = Clock(Instant::now());
     let t_all = Instant::now();
-    let (terms, resp) = load(&dir);
+    let (terms, resp, weights) = load(&dir);
+    if weights.is_some() {
+        eprintln!("  observation weights read");
+    }
     clock.lap("read");
 
     let solver = (one_kind != "levels").then(|| {
@@ -1292,7 +1343,7 @@ fn main() {
             },
             k => panic!("ONE={k}"),
         };
-        let solver = Solver::new(design, None, &config).expect("solver");
+        let solver = Solver::new(design, weights.as_deref(), &config).expect("solver");
         eprintln!(
             "  within rung {:?}, warnings {:?}",
             solver.rung(),
@@ -1303,7 +1354,7 @@ fn main() {
     let t_within = clock.lap(&format!("within {one_kind} build"));
     let pre = solver.as_ref().map(|s| s.preconditioner().expect("map"));
 
-    let (mut s, e) = build_sys(&terms);
+    let (mut s, e) = build_sys(&terms, weights.as_deref());
     let n = s.n;
     if let Some(p) = pre {
         assert_eq!(p.nrows(), n, "within's kept layout");
@@ -1314,11 +1365,27 @@ fn main() {
         let mut next = s.wptr.clone();
         for i in 0..s.nobs {
             let k = we[i] as usize;
-            yv[next[k]] = resp[i];
+            yv[next[k]] = resp[i] * weights.as_ref().map_or(1.0, |w| w[i].sqrt());
             next[k] += 1;
         }
     }
     drop(resp);
+    if std::env::var("WCHECK").is_ok() {
+        // the eliminated term's projection must be idempotent (weighted orthogonality of its columns)
+        let mut u: Vec<f64> = (0..s.nobs)
+            .map(|i| ((i * 7919 % 1009) as f64) - 504.0)
+            .collect();
+        s.proj(&mut u);
+        let mut v = u.clone();
+        s.proj(&mut v);
+        let d: f64 = u
+            .iter()
+            .zip(&v)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f64>()
+            .sqrt();
+        eprintln!("  WCHECK |P(Pu) - Pu| / |Pu| = {:.2e}", d / norm(&u));
+    }
     let blocks = node_blocks(&s);
     for g in 0..s.nnodes {
         let (kk, l) = s.node(g);
@@ -1329,6 +1396,28 @@ fn main() {
     }
     let dmax = s.d.iter().cloned().fold(0.0, f64::max);
     s.live = s.d.iter().map(|&x| x > 1e-12 * dmax).collect();
+    // LIVEREL=<r>: a dof is live when its Schur diagonal exceeds r times its own column's squared
+    // norm, instead of 1e-12 of the largest diagonal anywhere (probe for the convergence contract).
+    let liverel = env_f("LIVEREL", -1.0);
+    if liverel >= 0.0 {
+        let mut col = vec![0.0; s.n];
+        for k in &s.kept {
+            for l in 0..k.nl {
+                for c in 0..k.width {
+                    col[k.dof(c, l)] = k.obs[k.optr[l]..k.optr[l + 1]]
+                        .iter()
+                        .map(|&i| k.r(c, i as usize).powi(2))
+                        .sum();
+                }
+            }
+        }
+        let old = s.live.iter().filter(|&&l| l).count();
+        s.live = (0..s.n)
+            .map(|j| col[j] > 0.0 && s.d[j] > liverel * col[j])
+            .collect();
+        let new = s.live.iter().filter(|&&l| l).count();
+        eprintln!("  LIVEREL {liverel:e}: live {new} (global rule {old})");
+    }
     let s = s;
     let lb: Vec<[f64; 4]> = (0..s.nnodes)
         .map(|g| {
