@@ -30,7 +30,6 @@ take. "(not: …)" lists synonyms we don't use.
 | $B_{qr}$ | local solve, the approximate inverse of the subdomain's local operator |
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
-| $S_0$ | coarse matrix $Z^\top S Z$ |
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
 | $\hat A = A_r M^{-1/2}$, $\nu$ | the operator modified LSMR effectively sees, the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
 | $\rho_k$ | contraction ratio |
@@ -198,12 +197,6 @@ approx-chol computes each local solve; these are the terms its configuration nam
   exactly by dense Cholesky instead; such a block is neither sampled nor covered. $0$ disables
   it.
 - **Seed:** initializes the random choices of both samplers.
-
-## Coarse space
-
-- **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
-  diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
-  generalized inverse, $X S_0 X = X$.
 
 ## Iteration
 
