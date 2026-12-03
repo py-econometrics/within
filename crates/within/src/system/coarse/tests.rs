@@ -109,13 +109,11 @@ fn solve(space: &CoarseSpace, v: &mut [f64]) {
 }
 
 fn sub_sz(space: &CoarseSpace, c: &[f64], out: &mut [f64]) {
-    let mut buffer = MemBuffer::new(space.scratch());
-    space.sub_sz(c, out, MemStack::new(&mut buffer));
+    space.sub_sz(c, out);
 }
 
 fn sz_t_mul(space: &CoarseSpace, y: &[f64], out: &mut [f64]) {
-    let mut buffer = MemBuffer::new(space.scratch());
-    space.sz_t_mul(y, out, MemStack::new(&mut buffer));
+    space.sz_t_mul(y, out);
 }
 
 /// `S x` as LSMR applies it: `A_rᵀ (A_r x)`.
@@ -140,14 +138,13 @@ fn distance(a: &[f64], b: &[f64]) -> f64 {
         .sqrt()
 }
 
-/// `SZ`, `SZᵀ` and `S₀⁻¹` agree with the `S` LSMR applies, through wide and block levels, a third
-/// kept term, weighted or not: each column of `SZ` is `S Z e_c`, and `S Z S₀⁻¹ Zᵀ S Z c = S Z c`.
+/// `SZ`, `SZᵀ` and `S₀⁻¹` agree with the `S` LSMR applies, through a third kept term, weighted or
+/// not: each column of `SZ` is `S Z e_c`, and `S Z S₀⁻¹ Zᵀ S Z c = S Z c`.
 #[rstest]
 fn the_space_is_exact_against_the_lsmr_applies(#[values(false, true)] weighted: bool) {
-    let panel = panel(12, 2, 6, 7);
+    let panel = panel(12, 2, 0, 7);
     let design = panel.design(1, true, weighted);
     let space = CoarseSpace::rigid(&design).unwrap();
-    assert!(space.wide.is_some(), "the wide worker borders S₀");
     // The ring's 12 components live, the closed pair's 2 columns within rounding.
     assert_eq!(space.n_columns(), 2 * 12);
     let (n, m) = (design.unknowns().len(), space.n_columns());
@@ -189,7 +186,7 @@ fn the_space_is_exact_against_the_lsmr_applies(#[values(false, true)] weighted: 
 /// component: the intercept, the slope, and the second slope through firm 0, where it drops.
 #[test]
 fn a_gauge_is_its_callers_column_on_its_component() {
-    let panel = panel(12, 2, 6, 11);
+    let panel = panel(12, 2, 0, 11);
     let design = panel.design(2, false, true);
     let firm = &design.split.slopes[1];
     assert!(
@@ -253,17 +250,15 @@ fn declines_without_an_anchor_a_live_column_or_a_rigid_component() {
     assert_eq!(decline(&design), Some(CoarseDecline::NoRigidComponent));
 }
 
-/// Every piece the build splits over levels, wide-level rows and `SZ` tasks gives the same bits at every
-/// pool size.
+/// Every piece the build splits over levels and `SZ` tasks gives the same bits at every pool size.
 #[test]
 fn the_space_is_bitwise_identical_across_thread_counts() {
-    let panel = panel(1000, 3, 46, 5);
+    let panel = panel(1000, 3, 0, 5);
     let design = panel.design(1, true, true);
     let bits = || {
         let space = CoarseSpace::rigid(&design).unwrap();
         let mut v: Vec<f64> = (0..space.n_columns()).map(|i| (i as f64).sin()).collect();
         solve(&space, &mut v);
-        let wide = space.wide.as_ref().expect("the wide worker borders S₀");
         let (mut zt, mut z) = (
             vec![0.0; space.n_columns()],
             vec![0.0; design.unknowns().len()],
@@ -276,8 +271,6 @@ fn the_space_is_bitwise_identical_across_thread_counts() {
             &z,
             &space.sz.col_val,
             &space.sz.row_val,
-            &wide.f.col_val,
-            &wide.rows.vals,
             space.factor.values(),
             &v,
         ]
@@ -286,212 +279,11 @@ fn the_space_is_bitwise_identical_across_thread_counts() {
     inflight::parallel::testing::assert_pool_independent(bits);
 }
 
-/// `‖S₀ y − x‖ / (‖S₀‖ ‖y‖)` for `x = S₀ z`, `y = S₀⁺ x`, with `S₀ = Zᵀ SZ` from the space's own
-/// products and `‖S₀‖` by power iteration; and `SZ`'s adjoint mismatch against `SZᵀ`.
-fn backward(space: &CoarseSpace, n: usize) -> (f64, f64) {
-    let m = space.n_columns();
-    let s0 = |v: &[f64]| {
-        let mut sz = vec![0.0; n];
-        sub_sz(space, v, &mut sz);
-        let mut out = vec![0.0; m];
-        space.z_t_mul(&sz, &mut out);
-        out.iter().map(|x| -x).collect::<Vec<f64>>()
-    };
-    let z: Vec<f64> = (0..m).map(|i| (i as f64 * 0.7).sin()).collect();
-    let x = s0(&z);
-    let mut y = x.clone();
-    solve(space, &mut y);
-    let r: Vec<f64> = s0(&y).iter().zip(&x).map(|(a, b)| a - b).collect();
-    let (mut v, mut s0_norm) = (z.clone(), 0.0);
-    for _ in 0..30 {
-        let sv = s0(&v);
-        s0_norm = norm(&sv) / norm(&v);
-        v = sv;
-    }
-    let w: Vec<f64> = (0..n).map(|i| (i as f64 * 0.3).cos()).collect();
-    let (mut sz, mut szt) = (vec![0.0; n], vec![0.0; m]);
-    sub_sz(space, &z, &mut sz);
-    sz_t_mul(space, &w, &mut szt);
-    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
-    let adjoint = (dot(&sz, &w) + dot(&z, &szt)).abs() / dot(&sz, &w).abs();
-    (norm(&r) / (s0_norm * norm(&y)), adjoint)
-}
-
-/// #607's hub battle (`proto/reduced-complement` 495d76e1): `clusters` blocks of 4 firms × 20
-/// workers glue internally; each of `wide` workers spreads `rows` over `reach` clusters with
-/// slopes `1e-4` apart per spell, full rank but too ill-conditioned to glue. `flat` drops that
-/// spread (singular per component); `shared` gives the firms the workers' slopes.
-#[derive(Clone, Copy, Debug)]
-struct WidePanel {
-    clusters: usize,
-    rows: usize,
-    wide: usize,
-    reach: usize,
-    slopes: usize,
-    weighted: bool,
-    flat: bool,
-    shared: bool,
-}
-
-/// The battle's rows: worker, firm, the workers' slopes `x`, the firms' `z`, weights.
-type WideData = (Vec<u32>, Vec<u32>, Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<f64>);
-
-impl WidePanel {
-    const BASE: Self = Self {
-        clusters: 60,
-        rows: 3_000,
-        wide: 1,
-        reach: 60,
-        slopes: 1,
-        weighted: false,
-        flat: false,
-        shared: false,
-    };
-
-    fn data(&self) -> WideData {
-        let s = self.slopes;
-        let (mut worker, mut firm, mut w) = (vec![], vec![], vec![]);
-        let (mut x, mut z) = (vec![vec![]; s], vec![vec![]; s]);
-        for k in 0..self.clusters {
-            for v in 0..20 {
-                for i in 0..2 * (s + 1) {
-                    worker.push((20 * k + v) as u32);
-                    firm.push((4 * k + (v + i % 2) % 4) as u32);
-                    for q in 0..s {
-                        x[q].push((i as f64).powi(q as i32 + 1) / (q as f64 + 1.0));
-                        z[q].push(((k * 131 + v * 17 + i * 7 + q * 5) % 23) as f64);
-                    }
-                    w.push(1.0 + (i % 3) as f64 * 0.5);
-                }
-            }
-        }
-        let stride = (self.clusters / self.wide).max(1);
-        for h in 0..self.wide {
-            for j in 0..self.rows {
-                let cluster = (h * stride + j % self.reach) % self.clusters;
-                worker.push((20 * self.clusters + h) as u32);
-                firm.push((4 * cluster) as u32);
-                let alt = (j / self.reach) % (s + 1);
-                for q in 0..s {
-                    let spread = f64::from(u8::from(!self.flat && alt == q + 1)) * 1e-4;
-                    x[q].push(2.0 + q as f64 + cluster as f64 * 1e-3 + spread);
-                    z[q].push(((j * 13 + q * 3) % 29) as f64);
-                }
-                w.push(if j % 7 == 0 {
-                    0.0
-                } else {
-                    0.5 + (j % 3) as f64
-                });
-            }
-        }
-        if self.shared {
-            z = x.clone();
-        }
-        (worker, firm, x, z, w)
-    }
-}
-
-/// A ring of 1500 components with a worker wide over 60. In AMD's order for its firms as numbered,
-/// the ring is one elimination path that grows its null pivots' rounding: bordered, the coarse
-/// solve keeps a backward error of 2.9e-10 (measured), ample for a preconditioner's correction.
-/// Numbered backwards, it solves at rounding (measured 5.5e-16).
-#[test]
-fn a_long_ring_factors_bordered() {
-    let mut panel = panel(1500, 2, 60, 5);
-    for (bound, mirrored) in [(1e-8, false), (1e-13, true)] {
-        if mirrored {
-            panel.firm.iter_mut().for_each(|f| *f = 1501 - *f);
-        }
-        let design = panel.design(1, true, true);
-        let space = CoarseSpace::rigid(&design).unwrap();
-        let (error, adjoint) = backward(&space, design.unknowns().len());
-        assert!(error <= bound && adjoint <= 1e-13, "{error:e}, {adjoint:e}");
-    }
-}
-
-/// A worker just short of wide enters `S₀` as a clique of 40 columns over a 200-component ring: in
-/// AMD's order the factor stays within its budget and solves stably.
-#[test]
-fn a_clique_on_a_ring_keeps_the_factor_in_budget() {
-    let panel = panel(200, 2, 20, 5);
-    let design = panel.design(1, true, true);
-    let space = CoarseSpace::rigid(&design).unwrap();
-    assert!(space.wide.is_none(), "the worker is not wide");
-    let (error, _) = backward(&space, design.unknowns().len());
-    assert!(error <= 1e-13, "{error:e}");
-}
-
-/// #607's hub battle bordered: one wide worker over every cluster, four disjoint or overlapping,
-/// zero weights, a flat wide worker (`S₀` singular per component), shared slopes and two slopes.
-/// Measured backward errors ≤ 2.9e-15, adjoint mismatches ≤ 7.6e-15.
-#[rstest]
-fn the_wide_level_battle_solves_bordered() {
-    let base = WidePanel::BASE;
-    let variants = [
-        (
-            4,
-            WidePanel {
-                wide: 4,
-                reach: 15,
-                rows: 750,
-                ..base
-            },
-        ),
-        (
-            7,
-            WidePanel {
-                wide: 4,
-                rows: 750,
-                ..base
-            },
-        ),
-        (
-            1,
-            WidePanel {
-                weighted: true,
-                ..base
-            },
-        ),
-        (0, WidePanel { flat: true, ..base }),
-        (
-            0,
-            WidePanel {
-                shared: true,
-                ..base
-            },
-        ),
-        (
-            2,
-            WidePanel {
-                slopes: 2,
-                rows: 4_500,
-                ..base
-            },
-        ),
-    ];
-    for (_, panel) in variants {
-        let (worker, firm, x, z, w) = panel.data();
-        let effects = vec![
-            Effect::new(&worker, true, x.iter().map(|v| &v[..])).unwrap(),
-            Effect::new(&firm, true, z.iter().map(|v| &v[..])).unwrap(),
-        ];
-        let weights = panel.weighted.then_some(&w[..]);
-        let design = Design::new(effects).unwrap().reduce(weights).unwrap();
-        let space = CoarseSpace::rigid(&design).unwrap();
-        assert!(space.wide.is_some(), "{panel:?}: the workers are wide");
-        let (error, adjoint) = backward(&space, design.unknowns().len());
-        assert!(
-            error <= 1e-13 && adjoint <= 1e-13,
-            "{panel:?}: {error:e}, {adjoint:e}"
-        );
-    }
-}
-
 /// Each gauge, lifted, is `A_k`'s product with its dense column of `Z` as `SplitRows::dot`
 /// computes it (`row_dot` over every kept term), bit for bit, on its component's rows.
 #[test]
 fn a_lifted_gauge_rounds_as_the_system_matrix() {
-    let panel = panel(12, 2, 6, 13);
+    let panel = panel(12, 2, 0, 13);
     let design = panel.design(2, true, true);
     let (gauges, rows) = (Gauges::glue(&design).unwrap(), design.split.dynamic());
     let (n, kept) = (design.unknowns().len(), DynamicKept::new(&design.split));
@@ -528,14 +320,11 @@ fn declines_past_the_budget() {
     let decline = CoarseSpace::rigid(&panel.design(2, true, true)).err();
     assert_eq!(decline, Some(CoarseDecline::OverBudget));
     let touched = [vec![0, 1]];
-    assert!(check_budget(&touched, 2, 4, 5).is_ok());
-    assert_eq!(
-        check_budget(&touched, 2, 4, 4),
-        Err(CoarseDecline::OverBudget)
-    );
+    assert!(check_budget(&touched, 2, 5).is_ok());
+    assert_eq!(check_budget(&touched, 2, 4), Err(CoarseDecline::OverBudget));
     let identity = || vec![(0, 0, 1.0), (1, 1, 1.0), (2, 2, 1.0)];
-    assert!(CoarseFactor::new(3, identity(), None, 3).is_ok());
-    let decline = CoarseFactor::new(3, identity(), None, 2).err();
+    assert!(CoarseFactor::new(3, identity(), 3).is_ok());
+    let decline = CoarseFactor::new(3, identity(), 2).err();
     assert_eq!(decline, Some(CoarseDecline::OverBudget));
 }
 
@@ -543,7 +332,7 @@ fn declines_past_the_budget() {
 #[test]
 fn a_non_finite_coarse_matrix_declines() {
     let lower = vec![(0, 0, 1.0), (0, 1, f64::NAN), (1, 1, 1.0)];
-    let decline = CoarseFactor::new(2, lower, None, 100).err();
+    let decline = CoarseFactor::new(2, lower, 100).err();
     assert_eq!(decline, Some(CoarseDecline::NotFinite));
 }
 
@@ -633,7 +422,7 @@ mod matrix {
     #[test]
     fn a_long_ring_with_null_modes_solves_on_its_range() {
         let lower = ring(1500, 0, 3);
-        let factor = CoarseFactor::new(3000, lower.clone(), None, 30_000).unwrap();
+        let factor = CoarseFactor::new(3000, lower.clone(), 30_000).unwrap();
         let error = backward(&lower, &factor, 3000);
         assert!(error <= 1e-13, "{error:e}");
     }
@@ -644,7 +433,7 @@ mod matrix {
     #[test]
     fn a_long_ring_solve_is_a_reflexive_inverse() {
         let lower = ring(1500, 0, 3);
-        let factor = CoarseFactor::new(3000, lower.clone(), None, 30_000).unwrap();
+        let factor = CoarseFactor::new(3000, lower.clone(), 30_000).unwrap();
         let mut buffer = MemBuffer::new(factor.scratch());
         let mut y: Vec<f64> = (0..3000).map(|i| (i as f64 * 1.3).cos()).collect();
         factor.solve(&mut y, MemStack::new(&mut buffer));
@@ -656,23 +445,24 @@ mod matrix {
     }
 }
 
-/// The wide worker's level touches 6 components and is wide, each mover's 2; `e`'s diagonal blocks
-/// hold each level's row count (unweighted) and 1 on its slope.
+/// The wide worker's level touches 6 components, each mover's 2.
 #[test]
 fn levels_touch_their_components() {
     let panel = panel(12, 2, 6, 7);
     let design = panel.design(1, true, false);
     let gauges = Gauges::glue(&design).unwrap();
     let touched = gauges.touched();
-    let wide: Vec<usize> = (0..touched.len()).filter(|&l| gauges.is_wide(l)).collect();
-    assert_eq!(wide.len(), 1);
-    assert_eq!(touched[wide[0]].len(), 6);
+    assert_eq!(touched.iter().map(Vec::len).max(), Some(6));
     assert_eq!(touched.iter().filter(|comps| comps.len() == 2).count(), 12);
     assert_eq!(gauges.width(), 2);
-    let segments = design.split.incidence.segments();
-    for (l, block) in gauges.eliminated_blocks.chunks_exact(2).enumerate() {
-        assert_eq!(block, [segments.rows(l).len() as f64, 1.0], "level {l}");
-    }
+}
+
+/// A worker at six firms makes its level wide: this space declines it.
+#[test]
+fn declines_a_wide_level() {
+    let panel = panel(12, 2, 6, 7);
+    let decline = CoarseSpace::rigid(&panel.design(1, true, true)).err();
+    assert_eq!(decline, Some(CoarseDecline::WideLevel));
 }
 
 /// The worker's slope is experience and the firm's a second covariate, as on #607's experience +

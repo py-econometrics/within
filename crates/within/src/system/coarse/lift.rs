@@ -1,6 +1,6 @@
 //! The coarse columns' image `U = A_r Z = (I − P_e) A_k Z`, fitted one level of `e` at a time with
 //! the projection's own row-wise kernels, and the coarse space it determines: which columns are
-//! live, `Z`, `S₀ = UᵀU` and its factor, `SZ = A_kᵀ U`, and the wide levels' `F`.
+//! live, `Z`, `S₀ = UᵀU` and its factor, and `SZ = A_kᵀ U`.
 
 use std::ops::Range;
 
@@ -10,9 +10,7 @@ use schwarz_precond::{MemBuffer, MemStack};
 
 use super::factor::CoarseFactor;
 use super::glue::Gauges;
-use super::{
-    place_by_key, CoarseDecline, CoarseSpace, TwoWay, WideCorrection, WideRows, ROW_GRAIN,
-};
+use super::{place_by_key, CoarseDecline, CoarseSpace, TwoWay, ROW_GRAIN};
 use crate::system::blocks::{rounding_slack, DynamicKept, SplitRows};
 use crate::system::operator::Absorbed;
 use crate::system::term::TermBlock;
@@ -31,8 +29,8 @@ const NULL_ENERGY_SHARE: f64 = 1e-10;
 /// Triplets `(column, row, value)`, a task's piece of a sparse matrix.
 type Piece = Vec<(u32, u32, f64)>;
 
-/// The coarse space over the columns of `gauges`, its wide levels bordering `S₀`; declines when no
-/// column keeps more than [`NULL_ENERGY_SHARE`] of its energy past the fit, or when `S₀`'s factor
+/// The coarse space over the columns of `gauges`; declines when a level is wide, when no column
+/// keeps more than [`NULL_ENERGY_SHARE`] of its energy past the fit, or when `S₀`'s factor
 /// outgrows the observations.
 ///
 /// Before the decline, each level keeps its moments and fit `β` (`2 t p` values for `t` touched
@@ -49,26 +47,23 @@ pub(super) fn coarse_space(
         gauges: &gauges,
         p: gauges.width(),
     };
+    if (0..gauges.touched().len()).any(|level| gauges.is_wide(level)) {
+        return Err(CoarseDecline::WideLevel);
+    }
     let (fits, energies): (Vec<LevelFit>, Vec<Vec<(f64, f64)>>) = (0..gauges.touched().len())
         .into_par_iter()
         .map(|level| lift.fit(level))
         .unzip();
     let live = Live::new(&energies, &gauges)?;
     drop(energies);
-    let (lower, wide, wide_rows) = lift.coarse_matrix(&fits, &live);
-    let r = wide.rank();
-    let factor = CoarseFactor::new(live.count, lower, (r > 0).then_some(&wide), split.n_obs())?;
+    let lower = lift.coarse_matrix(&fits, &live);
+    let factor = CoarseFactor::new(live.count, lower, split.n_obs())?;
     let levels = ComponentLevels::new(&gauges);
-    let sz = lift.projected_columns(&fits, &wide_rows, &live, &levels, &design.absorbed);
-    let f = lift.wide_coupling(&wide, &design.absorbed);
+    let sz = lift.projected_columns(&fits, &live, &levels, &design.absorbed);
     let n = split.unknowns().len();
     let space = CoarseSpace {
         z: gauges.into_basis(&live.of),
         sz: TwoWay::from_parts(n, live.count, sz),
-        wide: (r > 0).then(|| WideCorrection {
-            f: TwoWay::from_parts(n, r, f),
-            rows: wide,
-        }),
         factor,
     };
     // A finite factor can still overflow its solve where a pivot grew past rounding.
@@ -175,16 +170,6 @@ impl Live {
     fn columns(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
         (self.of.iter().enumerate()).filter_map(|(c, &k)| (k != u32::MAX).then_some((c, k)))
     }
-}
-
-/// A wide level's weighted rows by component, ascending.
-type ByComponent = Vec<(u32, u32)>;
-
-/// A wide level's weighted rows on component `comp`.
-fn rows_on(by_comp: &ByComponent, comp: u32) -> impl Iterator<Item = usize> + '_ {
-    let lo = by_comp.partition_point(|e| e.0 < comp);
-    let hi = by_comp.partition_point(|e| e.0 <= comp);
-    by_comp[lo..hi].iter().map(|&(_, i)| i as usize)
 }
 
 /// `U = A_r Z` a level at a time, through `A`'s rows split around `e`.
@@ -300,65 +285,17 @@ impl Lift<'_, '_> {
         residual
     }
 
-    /// A wide level's own blocks of `(A_k Z)ᵀ(A_k Z)`, unprojected, and its rows by component.
-    fn wide_blocks(&self, level: usize, comps: &[u32]) -> (Vec<f64>, ByComponent) {
-        let (gauges, p) = (self.gauges, self.p);
-        let mut blocks = vec![0.0; comps.len() * p * p];
-        let (mut lifted, mut by_comp) = (vec![0.0; p], Vec::new());
-        for i in self.weighted(level) {
-            let c = gauges.component(i);
-            let k = comps.binary_search(&c).expect("touched component");
-            by_comp.push((c, i as u32));
-            lifted
-                .iter_mut()
-                .enumerate()
-                .for_each(|(j, v)| *v = self.lifted(i, j));
-            let block = &mut blocks[k * p * p..][..p * p];
-            for (a, &va) in lifted.iter().enumerate() {
-                for (b, &vb) in lifted.iter().enumerate() {
-                    block[a * p + b] += va * vb;
-                }
-            }
-        }
-        by_comp.sort_unstable();
-        (blocks, by_comp)
-    }
-
-    /// `S₀`'s lower triplets over the live columns, the wide levels' rows `s` bordering it, and
-    /// each wide level's rows by component. Each level's own blocks form here, after the decline,
-    /// and drop once emitted.
-    fn coarse_matrix(
-        &self,
-        fits: &[LevelFit],
-        live: &Live,
-    ) -> (Piece, WideRows, Vec<Option<ByComponent>>) {
+    /// `S₀`'s lower triplets over the live columns. Each level's own blocks form here, after the
+    /// decline, and drop once emitted.
+    fn coarse_matrix(&self, fits: &[LevelFit], live: &Live) -> Piece {
         let (gauges, p) = (self.gauges, self.p);
         let touched = gauges.touched();
-        let blocks: Vec<(Vec<f64>, Option<ByComponent>)> = (0..fits.len())
+        let blocks: Vec<Vec<f64>> = (0..fits.len())
             .into_par_iter()
-            .map(|level| match gauges.is_wide(level) {
-                true => {
-                    let (blocks, by_comp) = self.wide_blocks(level, &touched[level]);
-                    (blocks, Some(by_comp))
-                }
-                false => (
-                    self.component_blocks(level, &touched[level], &fits[level].beta),
-                    None,
-                ),
-            })
+            .map(|level| self.component_blocks(level, &touched[level], &fits[level].beta))
             .collect();
         let mut lower = Vec::new();
-        let mut wide = WideRows {
-            ptr: vec![0],
-            cols: Vec::new(),
-            vals: Vec::new(),
-            gram: Vec::new(),
-            inverse: Vec::new(),
-            at: Vec::new(),
-        };
-        let (mut wide_rows, mut g_inv) = (Vec::with_capacity(fits.len()), vec![0.0; p]);
-        let levels = fits.iter().zip(touched).zip(blocks);
-        for (level, ((fit, comps), (blocks, by_comp))) in levels.enumerate() {
+        for ((fit, comps), blocks) in fits.iter().zip(touched).zip(blocks) {
             let t = comps.len() * p;
             let column = |a: usize| live.get(comps[a / p] * p as u32 + (a % p) as u32);
             let entry = |a: usize, b: usize| (a / p) * p * p + (a % p) * p + b % p;
@@ -370,9 +307,6 @@ impl Lift<'_, '_> {
                         lower.push((ca, cb, blocks[entry(a, b)]));
                     }
                 }
-                if by_comp.is_some() {
-                    continue;
-                }
                 let s = &fit.moments[a * p..][..p];
                 for b in end..t {
                     if let Some(cb) = column(b) {
@@ -382,48 +316,23 @@ impl Lift<'_, '_> {
                     }
                 }
             }
-            if by_comp.is_some() {
-                g_inv.fill(1.0);
-                self.rows.solve(level, &mut g_inv);
-                for (k, &inverse) in g_inv.iter().enumerate() {
-                    let g = gauges.eliminated_blocks[level * p + k];
-                    // A column `G_l` zeroes is zero on every row: it borders nothing.
-                    if g == 0.0 {
-                        continue;
-                    }
-                    for a in 0..t {
-                        if let Some(c) = column(a) {
-                            wide.cols.push(c);
-                            wide.vals.push(fit.moments[a * p + k]);
-                        }
-                    }
-                    wide.ptr.push(wide.cols.len());
-                    wide.gram.push(g);
-                    wide.inverse.push(inverse);
-                    wide.at.push((level as u32, k as u32));
-                }
-            }
-            wide_rows.push(by_comp);
         }
-        (lower, wide, wide_rows)
+        lower
     }
 
-    /// `SZ₀ = A_kᵀ U` off the `absorbed` unknowns, one live column at a time over the levels
-    /// touching its component; a wide level adds only its own component's rows unprojected, the
-    /// wide-level correction projecting them. A column's entries sum by unknown as they arrive, in
-    /// the order they came, as a dense accumulator would: the scratch holds the unknowns the column
-    /// reaches, about 24 B each, and the tasks are fixed, so neither depends on the thread count.
+    /// `SZ = A_kᵀ U` off the `absorbed` unknowns, one live column at a time over the levels
+    /// touching its component. A column's entries sum by unknown as they arrive, in the order they
+    /// came, as a dense accumulator would: the scratch holds the unknowns the column reaches, about
+    /// 24 B each, and the tasks are fixed, so neither depends on the thread count.
     ///
     /// `SZ` takes no budget of its own, unlike the factor, whose fill the ordering decides: a
     /// column's nonzeros are unknowns its rows reach, so `SZ` holds at most each visited row's kept
-    /// slots once per column of the `t` components its level touches (a wide level's rows once per
-    /// channel of their own), `p t` times the design's kept nonzeros on those rows. Counted on the
-    /// tests' panels and on 3000-firm panels up to 651k rows, the unknowns each live column (and
-    /// each row of `F`) reaches came to at most 1.7 a row.
+    /// slots once per column of the `t` components its level touches, `p t` times the design's
+    /// kept nonzeros on those rows. Counted on the tests' panels and on 3000-firm panels up to
+    /// 651k rows, the unknowns each live column reaches came to at most 1.7 a row.
     fn projected_columns(
         &self,
         fits: &[LevelFit],
-        wide_rows: &[Option<ByComponent>],
         live: &Live,
         levels: &ComponentLevels,
         absorbed: &Absorbed,
@@ -433,10 +342,7 @@ impl Lift<'_, '_> {
         let live_columns: Vec<(usize, u32)> = live.columns().collect();
         let work = |c: usize| -> usize {
             (levels.of(c / p).iter())
-                .map(|&l| match &wide_rows[l as usize] {
-                    Some(by_comp) => rows_on(by_comp, (c / p) as u32).count(),
-                    None => self.segment(l as usize).len(),
-                })
+                .map(|&l| self.segment(l as usize).len())
                 .sum()
         };
         let tasks = cut(live_columns.len(), SZ_TASK, |k| work(live_columns[k].0));
@@ -457,10 +363,6 @@ impl Lift<'_, '_> {
                     };
                     for &level in levels.of(comp) {
                         let level = level as usize;
-                        if let Some(by_comp) = &wide_rows[level] {
-                            rows_on(by_comp, comp as u32).for_each(|i| visit(i, self.lifted(i, j)));
-                            continue;
-                        }
                         let a = touched[level]
                             .binary_search(&(comp as u32))
                             .expect("touched");
@@ -476,34 +378,6 @@ impl Lift<'_, '_> {
                     out.extend(column.drain(..).map(|(d, v)| (col, d, v)));
                 }
                 out
-            })
-            .collect()
-    }
-
-    /// `F = A_kᵀ A_e` off the `absorbed` unknowns, one column per wide-level row, summed by unknown
-    /// as [`projected_columns`](Self::projected_columns) sums. Like `SZ`, it takes no budget: a
-    /// column holds at most the kept slots of its wide level's rows, at most `p` columns a level.
-    fn wide_coupling(&self, wide: &WideRows, absorbed: &Absorbed) -> Vec<Piece> {
-        (wide.at.par_iter().enumerate())
-            .map(|(h, &(level, k))| {
-                let mut sums = FxHashMap::<u32, f64>::default();
-                for i in self.weighted(level as usize) {
-                    let mut a = 0.0;
-                    self.rows.row(i, |c, v| {
-                        if c == k as usize {
-                            a = v;
-                        }
-                    });
-                    self.rows.scatter(i, 1.0, |d, v| {
-                        if !absorbed.contains(d) {
-                            *sums.entry(d as u32).or_insert(0.0) += v * a;
-                        }
-                    });
-                }
-                let mut column: Vec<(u32, f64)> =
-                    sums.into_iter().filter(|&(_, v)| v != 0.0).collect();
-                column.sort_unstable_by_key(|e| e.0);
-                column.into_iter().map(|(d, v)| (h as u32, d, v)).collect()
             })
             .collect()
     }

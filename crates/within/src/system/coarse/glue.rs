@@ -209,8 +209,6 @@ pub(super) struct Gauges<'p> {
     touched: Vec<Vec<u32>>,
     /// Per anchor level and channel `j`, its gauge's `p` solve coefficients.
     gauge: Vec<f64>,
-    /// `e`'s diagonal blocks, level-major.
-    pub(super) eliminated_blocks: Vec<f64>,
 }
 
 impl<'p> Gauges<'p> {
@@ -280,7 +278,7 @@ impl<'p> Gauges<'p> {
         if touched.iter().all(|comps| comps.len() < 2) {
             return Err(CoarseDecline::NoLiveColumn);
         }
-        check_budget(&touched, p, count as usize, split.n_obs())?;
+        check_budget(&touched, p, split.n_obs())?;
         let mut gauge = anchor.gauges(split, &design.absorbed);
         normalize(&mut gauge, &of_anchor, count as usize, p);
         Ok(Self {
@@ -289,7 +287,6 @@ impl<'p> Gauges<'p> {
             count: count as usize,
             touched,
             gauge,
-            eliminated_blocks,
         })
     }
 
@@ -496,22 +493,14 @@ fn normalize(gauge: &mut [f64], of_anchor: &[u32], count: usize, p: usize) {
     }
 }
 
-/// Declines when the levels' blocks of `S₀`, before merging, far exceed `n_obs` values; a wide
-/// level counts as bordering `S₀` with its `p` rows.
+/// Declines when the levels' blocks of `S₀`, before merging, far exceed `n_obs` values.
 pub(super) fn check_budget(
     touched: &[Vec<u32>],
     p: usize,
-    n_comps: usize,
     n_obs: usize,
 ) -> Result<(), CoarseDecline> {
     let bound: usize = (touched.iter())
-        .map(|comps| {
-            let t = comps.len() * p;
-            match is_wide(comps.len(), p, n_comps) {
-                true => t * (p + 1) / 2 + p * t + p * (p + 1) / 2,
-                false => t * (t + 1) / 2,
-            }
-        })
+        .map(|comps| comps.len() * p * (comps.len() * p + 1) / 2)
         .sum();
     // The bound overcounts `S₀` by 3–50×, so it only turns away factors far past the budget.
     match bound > 2 * n_obs {
