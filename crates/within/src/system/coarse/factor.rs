@@ -137,9 +137,4 @@ impl CoarseFactor {
             *v = x * s;
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn values(&self) -> &[f64] {
-        &self.l_values
-    }
 }

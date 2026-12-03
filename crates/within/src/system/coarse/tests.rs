@@ -1,19 +1,16 @@
-//! The rigid coarse space against the `S` LSMR applies, its gauges, its declines and its thread
-//! invariance; its factor on matrices with null modes.
+//! The coarse matrix's factor, the gluing's components and gauges, and their declines.
 
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
-use rstest::rstest;
-use schwarz_precond::{MemBuffer, MemStack, Operator};
 
 use super::factor::CoarseFactor;
 use super::glue::check_budget;
 
 use super::glue::Gauges;
-use super::{CoarseDecline, CoarseSpace};
+use super::CoarseDecline;
 use crate::design::{Design, Effect};
 use crate::system::blocks::{row_dot, DynamicKept, RowScale};
-use crate::system::{ReducedDesign, SystemMatrix};
+use crate::system::ReducedDesign;
 
 /// A low-mobility panel, rows sorted by worker: `per_firm` stayers per firm with 6–8 rows each,
 /// one mover per firm with a long spell there and one row at the next firm (unglued there), and a
@@ -103,85 +100,6 @@ impl Panel {
     }
 }
 
-fn solve(space: &CoarseSpace, v: &mut [f64]) {
-    let mut buffer = MemBuffer::new(space.scratch());
-    space.solve(v, MemStack::new(&mut buffer));
-}
-
-fn sub_sz(space: &CoarseSpace, c: &[f64], out: &mut [f64]) {
-    space.sub_sz(c, out);
-}
-
-fn sz_t_mul(space: &CoarseSpace, y: &[f64], out: &mut [f64]) {
-    space.sz_t_mul(y, out);
-}
-
-/// `S x` as LSMR applies it: `A_rᵀ (A_r x)`.
-fn s_apply(design: &ReducedDesign<'_>, x: &[f64]) -> Vec<f64> {
-    let a = SystemMatrix::new(design);
-    let mut buffer = MemBuffer::new(a.scratch());
-    let (mut y, mut out) = (vec![0.0; a.nrows()], vec![0.0; a.ncols()]);
-    a.apply_with(x, &mut y, MemStack::new(&mut buffer)).unwrap();
-    (a.apply_adjoint_with(&y, &mut out, MemStack::new(&mut buffer))).unwrap();
-    out
-}
-
-fn norm(v: &[f64]) -> f64 {
-    v.iter().map(|x| x * x).sum::<f64>().sqrt()
-}
-
-fn distance(a: &[f64], b: &[f64]) -> f64 {
-    a.iter()
-        .zip(b)
-        .map(|(x, y)| (x - y).powi(2))
-        .sum::<f64>()
-        .sqrt()
-}
-
-/// `SZ`, `SZᵀ` and `S₀⁻¹` agree with the `S` LSMR applies, through a third kept term, weighted or
-/// not: each column of `SZ` is `S Z e_c`, and `S Z S₀⁻¹ Zᵀ S Z c = S Z c`.
-#[rstest]
-fn the_space_is_exact_against_the_lsmr_applies(#[values(false, true)] weighted: bool) {
-    let panel = panel(12, 2, 0, 7);
-    let design = panel.design(1, true, weighted);
-    let space = CoarseSpace::rigid(&design).unwrap();
-    // The ring's 12 components live, the closed pair's 2 columns within rounding.
-    assert_eq!(space.n_columns(), 2 * 12);
-    let (n, m) = (design.unknowns().len(), space.n_columns());
-    let mut rng = SmallRng::seed_from_u64(1);
-    let y: Vec<f64> = (0..n).map(|_| rng.random::<f64>() - 0.5).collect();
-    let mut sz_t_y = vec![0.0; m];
-    sz_t_mul(&space, &y, &mut sz_t_y);
-    // Measured: columns 4e-16, the transpose 2e-16, the solve 1e-14 (one null pivot).
-    for c in 0..m {
-        let mut e_c = vec![0.0; m];
-        e_c[c] = 1.0;
-        let (mut z, mut built) = (vec![0.0; n], vec![0.0; n]);
-        space.add_z(&e_c, &mut z);
-        sub_sz(&space, &e_c, &mut built);
-        built.iter_mut().for_each(|v| *v = -*v);
-        let reference = s_apply(&design, &z);
-        let scale = norm(&reference);
-        assert!(distance(&built, &reference) <= 1e-13 * scale, "column {c}");
-        let dot: f64 = reference.iter().zip(&y).map(|(a, b)| a * b).sum();
-        assert!(
-            (sz_t_y[c] - dot).abs() <= 1e-13 * scale * norm(&y),
-            "row {c}"
-        );
-    }
-    let c: Vec<f64> = (0..m).map(|_| rng.random::<f64>() - 0.5).collect();
-    let mut z = vec![0.0; n];
-    space.add_z(&c, &mut z);
-    let szc = s_apply(&design, &z);
-    let mut d = vec![0.0; m];
-    space.z_t_mul(&szc, &mut d);
-    solve(&space, &mut d);
-    let mut zd = vec![0.0; n];
-    space.add_z(&d, &mut zd);
-    let szd = s_apply(&design, &zd);
-    assert!(distance(&szd, &szc) <= 1e-12 * norm(&szc));
-}
-
 /// Each gauge is its anchor channel's caller column on its component's rows, one scale per
 /// component: the intercept, the slope, and the second slope through firm 0, where it drops.
 #[test]
@@ -233,7 +151,7 @@ fn declines_without_an_anchor_a_live_column_or_a_rigid_component() {
         Effect::new(&panel.firm, true, []).unwrap(),
     ];
     let design = Design::new(effects).unwrap().reduce(None).unwrap();
-    let decline = |d: &ReducedDesign<'_>| CoarseSpace::rigid(d).err();
+    let decline = |d: &ReducedDesign<'_>| Gauges::glue(d).err();
     assert_eq!(decline(&design), Some(CoarseDecline::NoAnchorTerm));
     assert_eq!(
         decline(&panel.design(0, false, false)),
@@ -248,35 +166,6 @@ fn declines_without_an_anchor_a_live_column_or_a_rigid_component() {
     ];
     let design = Design::new(effects).unwrap().reduce(None).unwrap();
     assert_eq!(decline(&design), Some(CoarseDecline::NoRigidComponent));
-}
-
-/// Every piece the build splits over levels and `SZ` tasks gives the same bits at every pool size.
-#[test]
-fn the_space_is_bitwise_identical_across_thread_counts() {
-    let panel = panel(1000, 3, 0, 5);
-    let design = panel.design(1, true, true);
-    let bits = || {
-        let space = CoarseSpace::rigid(&design).unwrap();
-        let mut v: Vec<f64> = (0..space.n_columns()).map(|i| (i as f64).sin()).collect();
-        solve(&space, &mut v);
-        let (mut zt, mut z) = (
-            vec![0.0; space.n_columns()],
-            vec![0.0; design.unknowns().len()],
-        );
-        let x: Vec<f64> = (0..z.len()).map(|i| (i as f64).cos()).collect();
-        space.z_t_mul(&x, &mut zt);
-        space.add_z(&v, &mut z);
-        [
-            &zt,
-            &z,
-            &space.sz.col_val,
-            &space.sz.row_val,
-            space.factor.values(),
-            &v,
-        ]
-        .map(|x| x.iter().map(|x| x.to_bits()).collect::<Vec<_>>())
-    };
-    inflight::parallel::testing::assert_pool_independent(bits);
 }
 
 /// Each gauge, lifted, is `A_k`'s product with its dense column of `Z` as `SplitRows::dot`
@@ -299,26 +188,10 @@ fn a_lifted_gauge_rounds_as_the_system_matrix() {
     }
 }
 
-/// Every level touching two components holds just two rows, one on each, so `e` absorbs every
-/// gauge there: the decline comes from the columns' energies, not from the components alone.
-#[test]
-fn declines_when_every_column_is_absorbed() {
-    let panel = panel_with(12, 2, 0, 1, 5);
-    let design = panel.design(1, true, true);
-    let gauges = Gauges::glue(&design).expect("levels touch two components");
-    assert!(gauges.touched().iter().any(|comps| comps.len() == 2));
-    let decline = CoarseSpace::rigid(&design).err();
-    assert_eq!(decline, Some(CoarseDecline::NoLiveColumn));
-}
-
-/// One stayer per firm and three channels: `S₀` outgrows the observations. Each budget alone: the
-/// levels' blocks (a level touching 2 of 4 components at `p = 2` bounds 10 values, within 2 per
-/// observation from 5 rows) and the factor (3 values).
+/// Each budget alone: the levels' blocks (a level touching 2 components at `p = 2` bounds 10
+/// values, within 2 per observation from 5 rows) and the factor (3 values).
 #[test]
 fn declines_past_the_budget() {
-    let panel = panel(12, 1, 6, 5);
-    let decline = CoarseSpace::rigid(&panel.design(2, true, true)).err();
-    assert_eq!(decline, Some(CoarseDecline::OverBudget));
     let touched = [vec![0, 1]];
     assert!(check_budget(&touched, 2, 5).is_ok());
     assert_eq!(check_budget(&touched, 2, 4), Err(CoarseDecline::OverBudget));
@@ -455,39 +328,4 @@ fn levels_touch_their_components() {
     assert_eq!(touched.iter().map(Vec::len).max(), Some(6));
     assert_eq!(touched.iter().filter(|comps| comps.len() == 2).count(), 12);
     assert_eq!(gauges.width(), 2);
-}
-
-/// A worker at six firms makes its level wide: this space declines it.
-#[test]
-fn declines_a_wide_level() {
-    let panel = panel(12, 2, 6, 7);
-    let decline = CoarseSpace::rigid(&panel.design(1, true, true)).err();
-    assert_eq!(decline, Some(CoarseDecline::WideLevel));
-}
-
-/// The worker's slope is experience and the firm's a second covariate, as on #607's experience +
-/// tenure cells; on the closed pair that covariate is `experience − 4` up to `1e-5`, so the
-/// workers' fits absorb its gauge but for about `1e-12` of its energy, past the rounding slack.
-/// Kept live, such a column's `S₀` diagonal is a rounded remnant the unit-diagonal factor inverts:
-/// on #607's mobility 0.001 experience + tenure panel at 100k rows, 5 of them put the two-level
-/// map's entries at 1e29 and its exactness on the coarse columns at 0.37, and PCG on the normal
-/// equations ran 3000 iterations unconverged (237 under Schwarz alone, 15 without them).
-#[test]
-fn a_nearly_absorbed_column_is_not_live() {
-    let mut panel = panel(12, 2, 0, 7);
-    let mut rng = SmallRng::seed_from_u64(5);
-    for i in 0..panel.firm.len() {
-        if panel.firm[i] >= 12 {
-            panel.second[i] = panel.experience[i] - 4.0 + 1e-5 * rng.random::<f64>();
-        }
-    }
-    let effects = vec![
-        Effect::new(&panel.worker, true, [&panel.experience[..]]).unwrap(),
-        Effect::new(&panel.firm, true, [&panel.second[..]]).unwrap(),
-        Effect::new(&panel.year, true, []).unwrap(),
-    ];
-    let design = Design::new(effects).unwrap().reduce(None).unwrap();
-    let space = CoarseSpace::rigid(&design).unwrap();
-    // The ring's 12 components, both channels; neither of the closed pair's.
-    assert_eq!(space.n_columns(), 2 * 12);
 }
