@@ -5,9 +5,7 @@ use rand::rngs::SmallRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
-use within::{
-    Design, Effect, LocalSolverConfig, LsmrOptions, PreconditionerConfig, Rung, Solver, Staleness,
-};
+use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solver, Staleness};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -80,16 +78,6 @@ impl Panel {
         .expect("design")
     }
 
-    /// Worker and firm with tenure each, and region: the rows glue `Coarse`'s rigid components.
-    fn sloped_design(&self) -> Design<'_> {
-        Design::new([
-            Effect::new(&self.worker, true, [&self.tenure[..]]).expect("worker"),
-            Effect::new(&self.firm, true, [&self.tenure[..]]).expect("firm"),
-            Effect::new(&self.region, true, []).expect("region"),
-        ])
-        .expect("design")
-    }
-
     fn solver(&self, precond: &PreconditionerConfig, weighted: bool) -> Solver<'_> {
         let weights = weighted.then_some(&self.weights[..]);
         Solver::new(self.design(), weights, precond).expect("solver")
@@ -148,53 +136,4 @@ fn a_solve_returns_the_same_bits_at_any_thread_count(
         adaptive,
         "only the weighted ladder reaches its Schwarz build"
     );
-}
-
-const RING_FIRMS: u32 = 200;
-const RING_SPELL: u32 = 40;
-
-/// A ring of firms, each with two stayers of `RING_SPELL` rows and a mover with `RING_SPELL` rows
-/// there and one at the next: 24,200 rows whose spells glue each firm rigidly.
-fn ring() -> Panel {
-    let mut rng = SmallRng::seed_from_u64(626);
-    let (mut worker, mut firm, mut region) = (vec![], vec![], vec![]);
-    for f in 0..RING_FIRMS {
-        for w in 3 * f..3 * f + 3 {
-            for t in 0..RING_SPELL + u32::from(w % 3 == 2) {
-                worker.push(w);
-                firm.push(if t < RING_SPELL {
-                    f
-                } else {
-                    (f + 1) % RING_FIRMS
-                });
-                region.push(t % 7);
-            }
-        }
-    }
-    let n = worker.len();
-    let mut draw =
-        |lo: f64, hi: f64| -> Vec<f64> { (0..n).map(|_| rng.random_range(lo..hi)).collect() };
-    Panel {
-        worker,
-        firm,
-        tenure: draw(-0.5, 0.5),
-        region,
-        ys: [draw(-1.0, 1.0), draw(-1.0, 1.0)],
-        weights: draw(0.1, 2.0),
-    }
-}
-
-/// `Coarse` builds its space on the ring and solves it weighted to the same bits in every pool.
-#[test]
-fn a_coarse_solve_returns_the_same_bits_at_any_thread_count() {
-    let ring = ring();
-    let config = PreconditionerConfig::Coarse {
-        local_solver: LocalSolverConfig::default(),
-    };
-    assert_pool_independent(|| {
-        let weights = Some(&ring.weights[..]);
-        let solver = Solver::new(ring.sloped_design(), weights, &config).expect("solver");
-        assert_eq!(solver.rung(), Some(Rung::Coarse));
-        ring.fingerprint(&solver)
-    });
 }

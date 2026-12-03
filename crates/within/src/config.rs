@@ -192,14 +192,6 @@ pub enum PreconditionerConfig {
         /// The Schwarz the solve moves to.
         schwarz: Schwarz,
     },
-    /// Schwarz with the rigid coarse correction, from construction on: exact on the space of
-    /// rigid components' gauges. Where the system has none, one-level Schwarz and a
-    /// [`BuildWarning::CoarseDeclined`](crate::BuildWarning::CoarseDeclined). Its built map does
-    /// not serialize yet (#574).
-    Coarse {
-        /// Local solver configuration of the Schwarz it corrects.
-        local_solver: LocalSolverConfig,
-    },
 }
 
 /// One-level additive Schwarz over channel-pair subdomains.
@@ -221,16 +213,15 @@ impl Default for PreconditionerConfig {
 
 impl PreconditionerConfig {
     /// The rungs a solve climbs, in order, each with the stall that hands a solve to the next.
-    pub(crate) fn rungs(&self) -> impl Iterator<Item = (RungConfig<'_>, Option<&Staleness>)> {
+    pub(crate) fn rungs(&self) -> impl Iterator<Item = (Rung<'_>, Option<&Staleness>)> {
         let (first, second) = match self {
             Self::Off => (None, None),
-            Self::Diagonal => (Some((RungConfig::Diagonal, None)), None),
-            Self::Schwarz(schwarz) => (Some((RungConfig::Schwarz(schwarz), None)), None),
+            Self::Diagonal => (Some((Rung::Diagonal, None)), None),
+            Self::Schwarz(schwarz) => (Some((Rung::Schwarz(schwarz), None)), None),
             Self::Adaptive { stall, schwarz } => (
-                Some((RungConfig::Diagonal, Some(stall))),
-                Some((RungConfig::Schwarz(schwarz), None)),
+                Some((Rung::Diagonal, Some(stall))),
+                Some((Rung::Schwarz(schwarz), None)),
             ),
-            Self::Coarse { local_solver } => (Some((RungConfig::Coarse(local_solver), None)), None),
         };
         first.into_iter().chain(second)
     }
@@ -242,20 +233,17 @@ impl PreconditionerConfig {
 
 /// The map one rung of a ladder builds.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum RungConfig<'c> {
+pub(crate) enum Rung<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
-    Coarse(&'c LocalSolverConfig),
 }
 
-impl RungConfig<'_> {
+impl Rung<'_> {
     /// Separate from any build so a deferred rung can reject its config at construction.
     fn validate(&self) -> Result<(), BuildError> {
-        match *self {
+        match self {
             Self::Diagonal => Ok(()),
-            Self::Schwarz(Schwarz { local_solver }) | Self::Coarse(local_solver) => {
-                local_solver.validate()
-            }
+            Self::Schwarz(schwarz) => schwarz.local_solver.validate(),
         }
     }
 }

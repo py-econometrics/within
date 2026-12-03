@@ -30,7 +30,6 @@ take. "(not: …)" lists synonyms we don't use.
 | $B_{qr}$ | local solve, the approximate inverse of the subdomain's local operator |
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
-| $Z$, $S_0$ | coarse space, coarse matrix $Z^\top S Z$ |
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
 | $\hat A = A_r M^{-1/2}$, $\nu$ | the operator modified LSMR effectively sees, the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
 | $\rho_k$ | contraction ratio |
@@ -198,30 +197,6 @@ approx-chol computes each local solve; these are the terms its configuration nam
   exactly by dense Cholesky instead; such a block is neither sampled nor covered. $0$ disables
   it.
 - **Seed:** initializes the random choices of both samplers.
-
-## Coarse space
-
-- **Anchor term:** the kept term with $e$'s columns (intercept and slope count) and the most
-  levels, the first of equals; its gauges span the coarse space.
-- **Spell:** the rows one of $e$'s levels shares with one anchor level. It **glues** the two levels
-  when its Gram holds each level's directions: on the support of each level's diagonal block, the
-  pencil's condition is at most 20.
-- **Rigid component** (not: group, or a bare component, which is the pair block's): levels of $e$
-  and of the anchor term joined by glued spells. A level of $e$ **touches** the rigid components
-  its weighted rows reach.
-- **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a rigid component's anchor levels in
-  solve coordinates, scaled to unit norm over the rigid component.
-- **Coarse space** $Z$: one column per rigid component and channel, its gauge. A column is **live** when
-  its part of $A_r Z$ keeps more than $10^{-10}$ of its energy past the fit of $e$; the rest are
-  absorbed, exactly or but for rounding.
-- **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
-  diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
-  generalized inverse, $X S_0 X = X$.
-- **Wide level:** a level of $e$ touching so many rigid components that bordering $S_0$ with its rows
-  costs less than its dense block; the bordered matrix's Schur complement is $S_0$.
-- **Coarse rung** (API: `Coarse`): additive Schwarz $B$ with the coarse correction,
-  $M = Q + (I - QS) B (I - SQ)$, $Q = Z X Z^\top$ with $X$ the coarse factor's generalized inverse
-  of $S_0$; one-level Schwarz where the space is declined.
 
 ## Iteration
 

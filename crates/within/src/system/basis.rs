@@ -9,14 +9,14 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, solve_in_place, GramBasisWorkspace};
+use crate::linalg::{dot, GramBasisWorkspace};
 use level_moments::{LevelMean, LevelMoments};
 
 /// Rows per parallel task of a sweep's row pass.
 const ROW_CHUNK: usize = 1 << 14;
 
 /// Levels per parallel task of a per-level pass.
-pub(super) const LEVEL_GROUP: usize = 1024;
+const LEVEL_GROUP: usize = 1024;
 
 /// `X_t = X̃_t·R_t⁻¹`: the term's slopes `W`-orthogonal within each level, with `R_t`.
 pub(super) struct OrthogonalSlopes {
@@ -106,47 +106,6 @@ impl OrthogonalSlopes {
             &self.factor[level * v * v..][..v * v],
             &self.shift[level * v..][..v],
         )
-    }
-
-    /// Level `level`'s caller slopes in its solve slopes about `origin`: row `j` of `map`
-    /// (row-major `V × (1 + V)`) holds `a_j`, then `γ_j`, so `z_j − origin_j = a_j + Σ_k γ_jk·u_k`
-    /// on the level's rows that carry weight, the Gram's rows; a row `W` erases is outside it. A
-    /// kept slope inverts `u = factor·z − shift`; a dropped one reads through the kept slopes it
-    /// combines. Once per level: it solves a `rank × rank` system on fresh buffers.
-    pub(super) fn caller_slopes(&self, level: usize, origin: &[f64], map: &mut [f64]) {
-        let v = self.columns.len();
-        let width = 1 + v;
-        let (factor, shift) = self.to_solve(level);
-        let mut kept = vec![true; v];
-        self.dropped(level).for_each(|j| kept[j] = false);
-        let kept: Vec<usize> = (0..v).filter(|&j| kept[j]).collect();
-        let r = kept.len();
-        // The first `r` rows of `factor·z = u + shift`, over the kept columns, solved for `z_K`.
-        let mut m: Vec<f64> = (0..r)
-            .flat_map(|k| kept.iter().map(move |&j| factor[k * v + j]))
-            .collect();
-        let mut z = vec![0.0; r * width];
-        for (k, row) in z.chunks_exact_mut(width).enumerate() {
-            row[0] = shift[k];
-            row[1 + k] = 1.0;
-        }
-        solve_in_place(&mut m, r, &mut z, width);
-        map.fill(0.0);
-        for (&j, row) in kept.iter().zip(z.chunks_exact(width)) {
-            map[j * width..][..width].copy_from_slice(row);
-        }
-        for (j, combination) in self.unidentified.of_level(level) {
-            let row = &mut map[j * width..][..width];
-            row[0] = combination[0];
-            for (&i, z_i) in kept.iter().zip(z.chunks_exact(width)) {
-                for (x, zi) in row.iter_mut().zip(z_i) {
-                    *x += combination[1 + i] * zi;
-                }
-            }
-        }
-        for (row, c) in map.chunks_exact_mut(width).zip(origin) {
-            row[0] -= c;
-        }
     }
 
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.

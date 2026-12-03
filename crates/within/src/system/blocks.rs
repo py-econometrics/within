@@ -14,9 +14,7 @@ use crate::design::{FittedMap, FittedSum, LevelSegments};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
 pub(super) trait KeptTerms: Sync {
-    /// `f(j, d)` for each entry `d` of row `i`, zero or not, in the row's order; `j` indexes the
-    /// vector the row multiplies: the unknown, `d = D̃_k[i, j]`, where [`KeptRow`] places the rows
-    /// among the unknowns.
+    /// `f(j, d)` for each `d = D̃_k[i, j]` of row `i`, zero or not.
     fn slots(&self, i: usize, f: impl FnMut(usize, f64));
 }
 
@@ -113,21 +111,6 @@ impl KeptTerms for DynamicKept<'_> {
     }
 }
 
-/// `scale · Σ_j x(j) d_j` over row `i`'s slots `(j, d_j)` of `kept`: `(A_k x)_i` as
-/// [`SplitRows::dot`] rounds it, for a reader whose `x` is not a dense vector.
-#[inline(always)]
-pub(super) fn row_dot(
-    kept: &impl KeptTerms,
-    i: usize,
-    scale: f64,
-    x: impl Fn(usize) -> f64,
-) -> f64 {
-    // Fold from -0.0, the additive identity, so it folds away.
-    let mut acc = -0.0;
-    kept.slots(i, |j, d| acc += x(j) * d);
-    scale * acc
-}
-
 /// `W^{1/2}`'s diagonal, read a row at a time.
 pub(super) trait RowScale: Copy + Sync {
     /// Row `i`'s entry.
@@ -186,13 +169,13 @@ pub(super) struct SplitRows<'s, T, R, W = Option<&'s [f64]>> {
 impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `W^{1/2}`'s entry for row `i`.
     #[inline(always)]
-    pub(super) fn scale(&self, i: usize) -> f64 {
+    fn scale(&self, i: usize) -> f64 {
         self.sqrt.at(i)
     }
 
     /// `f(j, a)` for each `a = A_k[i, j]` of row `i`.
     #[inline(always)]
-    pub(super) fn slots(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    fn slots(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.kept.slots(i, |j, d| f(j, s * d));
     }
@@ -200,7 +183,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `(A_k x)_i`.
     #[inline(always)]
     fn dot(&self, i: usize, x: &[f64]) -> f64 {
-        row_dot(&self.kept, i, self.scale(i), |j| x[j])
+        // Fold from -0.0, the additive identity, so it folds away.
+        let mut acc = -0.0;
+        self.kept.slots(i, |j, d| acc += x[j] * d);
+        self.scale(i) * acc
     }
 
     /// `acc += value · A_k[i, :]ᵀ`.
@@ -225,25 +211,9 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `f(c, a)` for each `a = A_e[i, c]` of row `i`.
     #[inline(always)]
-    pub(super) fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.eliminated.row(i, |c, r| f(c, s * r));
-    }
-
-    /// `m += A_e[i, :]ᵀ v_i`, rounded as [`moments`](Self::moments) sums a segment: a row-wise
-    /// fit adds its level's rows in order, then [`solve`](Self::solve)s, then
-    /// [`remove`](Self::remove)s per row.
-    #[inline(always)]
-    pub(super) fn add_moment(&self, i: usize, v_i: f64, m: &mut [f64]) {
-        let sv = self.scale(i) * v_i;
-        self.eliminated.row(i, |c, r| m[c] += r * sv);
-    }
-
-    /// `f(j, a)` for each `a` of `value · A_k[i, :]`, rounded as [`add`](Self::add) adds it.
-    #[inline(always)]
-    pub(super) fn scatter(&self, i: usize, value: f64, mut f: impl FnMut(usize, f64)) {
-        let value = self.scale(i) * value;
-        self.kept.slots(i, |j, d| f(j, value * d));
     }
 
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
@@ -603,39 +573,5 @@ fn with_kept<R: TermRow>(
             DynamicKept::Plain(terms) => run!(&terms[..]),
             DynamicKept::Mixed(terms) => run!(&terms[..]),
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::design::{Design, Effect};
-
-    /// A row-wise fit's moments are the segment's, bit for bit: same products, same order.
-    #[test]
-    fn row_moments_round_as_the_segment_sums() {
-        // 64 rows on level 0, weights and values over many magnitudes, so the two product orders
-        // `r·(s·v)` and `(s·r)·v` round apart.
-        let n = 64;
-        let level: Vec<u32> = (0..n + 3).map(|i| u32::from(i >= n)).collect();
-        let z: Vec<f64> = (0..n + 3).map(|i| (i as f64 * 0.7).sin() * 3.0).collect();
-        let weights: Vec<f64> = (0..n + 3)
-            .map(|i| 0.1 + (i as f64 * 1.3).cos().abs() * 7.0)
-            .collect();
-        let effects = vec![Effect::new(&level, true, [&z[..]]).unwrap()];
-        let design = Design::new(effects)
-            .unwrap()
-            .reduce(Some(&weights))
-            .unwrap();
-        let rows = design.split.dynamic();
-        let v: Vec<f64> = (0..n)
-            .map(|i| (i as f64 * 2.1).cos() * 10f64.powi(i % 7 - 3))
-            .collect();
-        let (mut segment, mut by_row) = (vec![0.0; rows.width()], vec![0.0; rows.width()]);
-        rows.moments(0, &v, 1.0, &mut segment);
-        for (i, &v_i) in v.iter().enumerate() {
-            rows.add_moment(i, v_i, &mut by_row);
-        }
-        let bits = |m: &[f64]| m.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-        assert_eq!(bits(&by_row), bits(&segment));
     }
 }
