@@ -12,8 +12,8 @@ class PreconditionerConfig:
     """Preconditioner configuration for the LSMR solver.
 
     A tagged union: each variant is a subclass. Construct with ``Off()``,
-    ``Diagonal()``, ``Additive(local_solver=...)``,
-    ``Adaptive(local_solver=..., stall=...)``, or ``Coarse(local_solver=...)``. Instances
+    ``Diagonal()``, ``Additive(local_solver=...)``, or
+    ``Adaptive(local_solver=..., stall=...)``. Instances
     compare by value and support ``match``/``case``.
     """
 
@@ -51,17 +51,6 @@ class PreconditionerConfig:
             self,
             local_solver: LocalSolverConfig = ...,
             stall: Staleness = ...,
-        ) -> None: ...
-
-    class Coarse(PreconditionerConfig):
-        """Additive Schwarz with the rigid coarse correction; one-level Schwarz, with a
-        warning, where the design has no rigid coarse space. Its built preconditioner does not
-        pickle yet."""
-
-        local_solver: LocalSolverConfig
-        def __init__(
-            self,
-            local_solver: LocalSolverConfig = ...,
         ) -> None: ...
 
 class Staleness:

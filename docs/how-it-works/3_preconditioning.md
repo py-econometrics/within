@@ -74,8 +74,7 @@ current iterate** on it: nothing done on the diagonal is thrown away. The ladder
 **settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
 over both rungs.
 
-The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start;
-`Coarse` builds Schwarz with a coarse correction from the start (3.8).
+The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 
 In the example, the diagonal rung is $\mathrm{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
 Y1, Y2.
@@ -239,16 +238,6 @@ which is what modified LSMR requires.
 What remains is the local solve $B_{qr}$: approximately inverting a width-2 block with millions
 of rows, quickly. That is chapter 4.
 
-## 3.8 The coarse correction (`Coarse`)
-
-Local solves cannot see coupling that spans many subdomains. On low-mobility panels, levels glued by
-long shared spells into rigid components move together and one-level Schwarz stalls on them.
-`Coarse` adds one coarse direction per rigid component and intercept or slope, solves the coarse
-system through a sparse factor, and balances it with Schwarz: $M = Q + (I - QS) B (I - SQ)$, $Q = Z
-X Z^\top$, $X$ the factor's generalized inverse of $S_0 = Z^\top S Z$. Where the design has no rigid
-components, or the coarse matrix or its factor is too large for the observations, it declines with a
-`BuildWarning::CoarseDeclined` and runs one-level Schwarz.
-
 ---
 
 ## In the code
@@ -260,7 +249,6 @@ components, or the coarse matrix or its factor is too large for the observations
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
 | $\mathrm{diag}(S)$ and the pair blocks (`PairBlock`: kept or complement) | `crates/within/src/system/gramian.rs` |
 | Subdomains, partition-of-unity weights | `crates/within/src/precond/schwarz.rs` |
-| The rigid coarse space ($Z$, $SZ$, $S_0$'s factor) and the two-level map | `crates/within/src/system/coarse.rs`, `system/coarse/`, `crates/within/src/precond/coarse.rs` |
 | Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, `local_solve.rs`, on the primitives of `domain.rs` and `prolongation.rs` |
 
 ## References

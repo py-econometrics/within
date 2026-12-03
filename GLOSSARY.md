@@ -206,22 +206,18 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Spell:** the rows one of $e$'s levels shares with one anchor level. It **glues** the two levels
   when its Gram holds each level's directions: on the support of each level's diagonal block, the
   pencil's condition is at most 20.
-- **Rigid component** (not: group, or a bare component, which is the pair block's): levels of $e$
-  and of the anchor term joined by glued spells. A level of $e$ **touches** the rigid components
-  its weighted rows reach.
-- **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a rigid component's anchor levels in
-  solve coordinates, scaled to unit norm over the rigid component.
-- **Coarse space** $Z$: one column per rigid component and channel, its gauge. A column is **live** when
+- **Rigid component:** levels of $e$ and of the anchor term joined by glued spells. A level of $e$
+  **touches** the components its weighted rows reach.
+- **Gauge:** a channel's caller column ($1$ or $z_{t,j}$) on a component's anchor levels in solve
+  coordinates, scaled to unit norm over the component.
+- **Coarse space** $Z$: one column per component and channel, its gauge. A column is **live** when
   its part of $A_r Z$ keeps more than $10^{-10}$ of its energy past the fit of $e$; the rest are
   absorbed, exactly or but for rounding.
 - **Coarse matrix** $S_0 = Z^\top S Z$ (not: $E$, the incidence): factored by sparse LDLᵀ at unit
   diagonal in AMD's order, a null pivot (at most $10^{-10}$) dropped: its solve is a reflexive
   generalized inverse, $X S_0 X = X$.
-- **Wide level:** a level of $e$ touching so many rigid components that bordering $S_0$ with its rows
+- **Wide level:** a level of $e$ touching so many components that bordering $S_0$ with its rows
   costs less than its dense block; the bordered matrix's Schur complement is $S_0$.
-- **Coarse rung** (API: `Coarse`): additive Schwarz $B$ with the coarse correction,
-  $M = Q + (I - QS) B (I - SQ)$, $Q = Z X Z^\top$ with $X$ the coarse factor's generalized inverse
-  of $S_0$; one-level Schwarz where the space is declined.
 
 ## Iteration
 

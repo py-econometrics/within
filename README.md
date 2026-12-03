@@ -147,7 +147,6 @@ The `preconditioner` argument accepts any of:
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
 | `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
-| `PreconditionerConfig.Coarse(local_solver?)` | Additive Schwarz with the rigid coarse correction, built up front; one-level Schwarz, with a warning, where the design has no rigid coarse space. Not picklable yet. |
 | `Preconditioner` instance | Reuse a previously-built preconditioner across solvers. |
 
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
@@ -244,8 +243,7 @@ assert_eq!(result.x.len(), 4); // two observed levels in each of two factors
 |---|---|
 | `Design` | Reusable immutable design; build with `Design::from_categories` or `Design::new`, then share via `Solver::new(&design, ...)` or `solve(&design, ...)`. |
 | `LsmrOptions` | `{ tol: f64, maxiter: usize, local_size: Option<usize> }` |
-| `PreconditionerConfig` | `Off` \| `Schwarz(Schwarz)` \| `Diagonal` \| `Adaptive { stall: Staleness, schwarz: Schwarz }` \| `Coarse { local_solver: LocalSolverConfig }` (`#[non_exhaustive]`) |
-| `Rung` | What `Solver::rung()` reports the solve starts on: `Diagonal` \| `Schwarz` \| `Coarse` (`#[non_exhaustive]`) |
+| `PreconditionerConfig` | `Off` \| `Schwarz(Schwarz)` \| `Diagonal` \| `Adaptive { stall: Staleness, schwarz: Schwarz }` (`#[non_exhaustive]`) |
 | `Schwarz` | `{ local_solver: LocalSolverConfig }` |
 | `LocalSolverConfig` | `{ approx_chol, schur: SchurMode, dense_threshold, scaling }` |
 | `SchurMode` | `Approximate(ApproxSchurConfig)` \| `Exact` |

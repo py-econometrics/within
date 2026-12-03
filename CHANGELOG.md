@@ -17,7 +17,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `PreconditionerConfig::Coarse { local_solver }` (Python `PreconditionerConfig.Coarse(local_solver=...)`): additive Schwarz with the rigid coarse correction, built at construction. Where the design has no rigid coarse space it runs one-level Schwarz and reports `BuildWarning::CoarseDeclined` with a `CoarseDecline` reason. A built `Coarse` map does not serialize yet (#574). `Solver::rung()` reports the map a solve starts on as a `Rung` (#626).
 - Python: `solve`, `solve_batch`, `Design`, `Solver`, `Solver.solve`, `Solver.solve_batch` and `Preconditioner.apply` take `threads=`: the call runs on a pool of that many threads, at most the available parallelism, built on first use and reused by later calls with the same count. Results are the same at any count (#511).
 
 ### Changed

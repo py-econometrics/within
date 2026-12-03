@@ -2,11 +2,16 @@
 //! components, each component's gauges one coarse column per channel. It holds `Z`, `SZ` and the
 //! factor of the coarse matrix `S₀ = ZᵀSZ`, what a two-level map applies.
 
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the Coarse preconditioner (#626) builds it")
+)]
+
 mod factor;
 mod glue;
 mod lift;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
 
 use rayon::prelude::*;
 use schwarz_precond::{MemStack, StackReq};
@@ -54,40 +59,20 @@ const PARALLEL_MUL_ADD: usize = 1 << 16;
 /// Rows of `M c` per parallel task, for `Z` and `SZ` alike. #607's value, unswept.
 const MUL_ADD_BLOCK: usize = 4096;
 
-/// Why `Coarse` keeps one-level Schwarz. The solve eliminates the term with the most coefficients
-/// and glues its levels to an anchor term's through the rows they share; each rigid component of
-/// levels gives one coarse direction per intercept and slope.
+/// Why the coarse build declines, leaving the map one-level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum CoarseDecline {
-    /// No other term has the eliminated term's intercept and slopes to anchor the rigid components.
+pub(crate) enum CoarseDecline {
+    /// No kept term has `e`'s columns, so none can anchor `e`'s gauges.
     NoAnchorTerm,
-    /// Too few levels share enough rows to glue: the rigid components would outnumber half the
-    /// levels.
+    /// The components cover more than half the levels: gluing found nothing rigid.
     NoRigidComponent,
-    /// The eliminated term absorbs every coarse direction: none of its levels reaches two rigid
-    /// components, or none leaves more than rounding.
+    /// `e` absorbs every gauge: no level touches two components, or no column keeps energy past
+    /// its levels' rounding slack.
     NoLiveColumn,
-    /// The coarse matrix or its factor is too large for the observations: a loose bound on the
-    /// matrix's blocks passes 2 values per observation, the factor would pass 1, or the factor's
-    /// symbolic step fails.
+    /// The levels' blocks of `S₀`, or its factor, would outgrow the observations.
     OverBudget,
-    /// The coarse matrix's factor or its solve overflowed.
+    /// `S₀`'s factor or its solve is not finite: a gauge's energy overflowed, or a pivot grew.
     NotFinite,
-}
-
-impl std::fmt::Display for CoarseDecline {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::NoAnchorTerm => "no other term has the eliminated term's intercept and slopes",
-            Self::NoRigidComponent => {
-                "too few levels share enough rows to glue into rigid components"
-            }
-            Self::NoLiveColumn => "the eliminated term absorbs every coarse direction",
-            Self::OverBudget => "the coarse matrix or its factor is too large for the observations",
-            Self::NotFinite => "the coarse factor overflowed",
-        })
-    }
 }
 
 /// The coarse space `Z`, `SZ`, and the factor of `S₀ = ZᵀSZ`.
