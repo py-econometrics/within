@@ -6,6 +6,8 @@
 //! terms with more than one channel, each inverted exactly. Overlap is handled by
 //! partition-of-unity weights — see [`schwarz_precond::domain`] for the math.
 
+use std::ops::Range;
+
 use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
 use rayon::prelude::*;
 use schwarz_precond::{
@@ -17,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
-use crate::system::{FormedPair, Gramian, LevelBlocks};
+use crate::system::{FormedPair, Gramian};
 use crate::{BuildError, BuildWarning};
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
@@ -105,7 +107,7 @@ fn build_local_domains(
     let warnings = warnings.into_iter().flatten().collect();
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
-    domains.extend(gramian.level_blocks().map(level_domain));
+    domains.extend(level_domain(|block| gramian.level_blocks(block)));
 
     compute_partition_weights(&mut domains, gramian.n());
 
@@ -149,38 +151,29 @@ fn domain(formed: FormedPair) -> Option<LocalDomain> {
     })
 }
 
-/// The subdomain over `blocks`' channels, its local solve each block's generalized inverse `WᵀW`:
-/// `W` the pivoted Gram–Schmidt basis with `W S_gg Wᵀ = I`, so `S_gg`'s inverse on the channels it
-/// keeps and 0 on those whose residual falls below the rank tolerance.
-fn level_domain(blocks: LevelBlocks) -> LocalDomain {
-    let LevelBlocks {
-        indices,
-        offsets,
-        mut values,
-    } = blocks;
+/// The subdomain over the channels of the level blocks `blocks` hands over, `None` without one.
+/// Its local solve is each block's generalized inverse `WᵀW`: `W` the pivoted Gram–Schmidt basis
+/// with `W S_gg Wᵀ = I`, so `S_gg`'s inverse on the channels it keeps and 0 on those whose residual
+/// falls below the rank tolerance.
+fn level_domain(blocks: impl FnOnce(&mut dyn FnMut(&[usize], &[f64]))) -> Option<LocalDomain> {
+    let (mut indices, mut inverses) = (Vec::new(), LevelInverses::default());
     // One workspace per block width, so the sweep allocates per width, not per block.
     let mut bases: Vec<Option<GramBasisWorkspace>> = Vec::new();
-    let mut at = 0;
-    for w in offsets.windows(2) {
-        let k = (w[1] - w[0]) as usize;
-        let block = &mut values[at..at + k * k];
+    blocks(&mut |unknowns, s| {
+        let k = unknowns.len();
         bases.resize_with(bases.len().max(k + 1), || None);
         let basis = bases[k].get_or_insert_with(|| GramBasisWorkspace::new(k));
-        let gb = basis.orthonormalize(|g| g.copy_from_slice(block));
-        for a in 0..k {
-            for b in 0..k {
-                block[a * k + b] = gb.rows.chunks_exact(k).map(|r| r[a] * r[b]).sum();
-            }
-        }
-        at += k * k;
-    }
-    LocalDomain {
+        let gb = basis.orthonormalize(|g| g.copy_from_slice(s));
+        let entry = |a: usize, b: usize| gb.rows.chunks_exact(k).map(|r| r[a] * r[b]).sum();
+        (inverses.push(k, (0..k * k).map(|ab| entry(ab / k, ab % k))))
+            .expect("a level block is a live channel or more, its unknowns fit u32");
+        let dof = |&j: &usize| u32::try_from(j).expect("the DOF space fits u32");
+        indices.extend(unknowns.iter().map(dof));
+    });
+    (!indices.is_empty()).then(|| LocalDomain {
         core: SubdomainCore::uniform(indices),
-        solver: BlockSolver::Levels(LevelInverses {
-            offsets,
-            inverses: values,
-        }),
-    }
+        solver: BlockSolver::Levels(inverses),
+    })
 }
 
 /// Two-sided Schwarz needs `Σ Rᵢᵀ D̃ᵢ² Rᵢ = I`, so a DOF in `c` subdomains gets `1/√c`.
@@ -230,8 +223,8 @@ enum BlockSolver {
 }
 
 /// The level blocks' inverses: block `b` on local slots `offsets[b]..offsets[b + 1]`, its `k × k`
-/// row-major inverse next in `inverses`. Decoded bytes are checked to have that shape, each block
-/// at least one wide.
+/// row-major inverse next in `inverses`, each block at least one wide. [`push`](Self::push) holds
+/// that shape, for the build and for decoded bytes alike.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(try_from = "LevelInversesWire")]
 struct LevelInverses {
@@ -253,45 +246,83 @@ impl TryFrom<LevelInversesWire> for LevelInverses {
         if offsets.first() != Some(&0) {
             return Err("level block offsets must start at 0");
         }
-        let mut values = 0usize;
+        let (mut levels, mut values) = (Self::default(), inverses.into_iter());
         for w in offsets.windows(2) {
-            if w[1] <= w[0] {
-                return Err("level block offsets must increase");
-            }
-            let k = (w[1] - w[0]) as usize;
-            values = (k.checked_mul(k))
-                .and_then(|kk| values.checked_add(kk))
-                .ok_or("level block sizes overflow")?;
+            let k = w[1]
+                .checked_sub(w[0])
+                .ok_or("level block offsets must increase")? as usize;
+            let kk = k.checked_mul(k).ok_or("level block sizes overflow")?;
+            levels.push(k, values.by_ref().take(kk))?;
         }
-        if values != inverses.len() {
+        if values.next().is_some() {
             return Err("level block inverses must hold k² values per block");
         }
-        Ok(Self { offsets, inverses })
+        Ok(levels)
+    }
+}
+
+impl Default for LevelInverses {
+    fn default() -> Self {
+        Self {
+            offsets: vec![0],
+            inverses: Vec::new(),
+        }
     }
 }
 
 impl LevelInverses {
+    /// Appends a block `k` wide, its `k × k` row-major `inverse`; refuses any other shape, or a
+    /// slot past `u32`, and is then left as it was.
+    fn push(
+        &mut self,
+        k: usize,
+        inverse: impl IntoIterator<Item = f64>,
+    ) -> Result<(), &'static str> {
+        let end = (self.n_local().checked_add(k))
+            .and_then(|end| u32::try_from(end).ok())
+            .ok_or("level block slots overflow u32")?;
+        let before = self.inverses.len();
+        self.inverses.extend(inverse);
+        if k == 0 || Some(self.inverses.len() - before) != k.checked_mul(k) {
+            self.inverses.truncate(before);
+            return Err("a level block is k × k values, k at least 1");
+        }
+        self.offsets.push(end);
+        Ok(())
+    }
+
+    /// Each block's local slots and inverse.
+    fn blocks(&self) -> impl Iterator<Item = (Range<usize>, &[f64])> {
+        let mut rest = self.inverses.as_slice();
+        self.offsets.windows(2).map(move |w| {
+            let slots = w[0] as usize..w[1] as usize;
+            let (block, tail) = rest.split_at(slots.len() * slots.len());
+            rest = tail;
+            (slots, block)
+        })
+    }
+
     fn n_local(&self) -> usize {
         *self.offsets.last().expect("offsets start at 0") as usize
     }
 
     fn widest(&self) -> usize {
-        let widths = self.offsets.windows(2).map(|w| w[1] - w[0]);
-        widths.max().unwrap_or(0) as usize
+        self.blocks()
+            .map(|(slots, _)| slots.len())
+            .max()
+            .unwrap_or(0)
     }
 
     /// `x ← blockdiag(inverses) x`, a block at a time through `stack`.
     fn solve(&self, x: &mut [f64], stack: &mut MemStack) {
-        let mut inverse = self.inverses.as_slice();
-        for w in self.offsets.windows(2) {
-            let (x, k) = (&mut x[w[0] as usize..w[1] as usize], (w[1] - w[0]) as usize);
-            let (block, rest) = inverse.split_at(k * k);
+        for (slots, block) in self.blocks() {
+            let k = slots.len();
+            let x = &mut x[slots];
             let (mut y, _) = stack.make_with(k, |_| 0.0);
             for (y, row) in y.iter_mut().zip(block.chunks_exact(k)) {
                 *y = dot(row, x);
             }
             x.copy_from_slice(&y);
-            inverse = rest;
         }
     }
 }
@@ -502,11 +533,11 @@ mod tests {
     fn level_solve_inverts_each_block() {
         use schwarz_precond::MemBuffer;
         let (full, singular) = ([1.0, -0.426, -0.426, 0.455], [1.0, 1.0, 1.0, 1.0]);
-        let domain = level_domain(LevelBlocks {
-            indices: vec![0, 1, 2, 3],
-            offsets: vec![0, 2, 4],
-            values: [full, singular].concat(),
-        });
+        let domain = level_domain(|block| {
+            block(&[0, 1], &full);
+            block(&[2, 3], &singular);
+        })
+        .expect("two blocks");
         let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
         // `x[j][i]`: entry `i` of the applied map's column `j`.
         let x: Vec<Vec<f64>> = (0..4)

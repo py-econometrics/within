@@ -177,44 +177,40 @@ impl<'p> Gramian<'p> {
         blocks
     }
 
-    /// `S`'s level blocks `S_gg` over each live channel of every level of the kept terms with
-    /// more than one channel; `None` without one. A channel is live where `diag(S)` is positive.
-    pub(crate) fn level_blocks(&self) -> Option<LevelBlocks> {
+    /// `f(unknowns, s_gg)` for `S`'s level block over the live channels of each level of the kept
+    /// terms with more than one channel: their unknowns, and the block row-major. A channel is live
+    /// where `diag(S)` is positive; a level without one has no block.
+    pub(crate) fn level_blocks(&self, mut f: impl FnMut(&[usize], &[f64])) {
         let (terms, n_pairs) = self.design.split.level_terms();
         if terms.is_empty() {
-            return None;
+            return;
         }
         let mut cross = vec![0.0; n_pairs];
         self.design.split.dynamic().level_cross(&terms, &mut cross);
         let diag = self.design.diag_s.values();
-        let mut blocks = LevelBlocks {
-            indices: Vec::new(),
-            offsets: vec![0],
-            values: Vec::new(),
-        };
-        let mut live = Vec::new();
+        let (mut live, mut unknowns, mut block) = (Vec::new(), Vec::new(), Vec::new());
         for t in &terms {
             for level in 0..t.n_levels {
                 live.clear();
                 live.extend((0..t.width).filter(|&c| diag[t.unknown(level, c)] > 0.0));
+                if live.is_empty() {
+                    continue;
+                }
+                block.clear();
                 for &c in &live {
                     for &c2 in &live {
-                        blocks.values.push(match c.cmp(&c2) {
+                        block.push(match c.cmp(&c2) {
                             std::cmp::Ordering::Equal => diag[t.unknown(level, c)],
                             std::cmp::Ordering::Less => cross[t.pair(level, c, c2)],
                             std::cmp::Ordering::Greater => cross[t.pair(level, c2, c)],
                         });
                     }
                 }
-                let dof = |c| u32::try_from(t.unknown(level, c)).expect("the DOF space fits u32");
-                blocks.indices.extend(live.iter().map(|&c| dof(c)));
-                let end = u32::try_from(blocks.indices.len()).expect("the DOF space fits u32");
-                if end > *blocks.offsets.last().expect("offsets start at 0") {
-                    blocks.offsets.push(end);
-                }
+                unknowns.clear();
+                unknowns.extend(live.iter().map(|&c| t.unknown(level, c)));
+                f(&unknowns, &block);
             }
         }
-        (!blocks.indices.is_empty()).then_some(blocks)
     }
 
     /// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`.
@@ -278,13 +274,4 @@ impl SchurDiagonal {
     pub(super) fn floor(&self) -> f64 {
         self.floor
     }
-}
-
-/// `S`'s level blocks, one after another: block `b` is `S` on
-/// `indices[offsets[b]..offsets[b + 1]]`, `k × k` and row-major in `values` after the `Σ k²` of the
-/// blocks before it.
-pub(crate) struct LevelBlocks {
-    pub(crate) indices: Vec<u32>,
-    pub(crate) offsets: Vec<u32>,
-    pub(crate) values: Vec<f64>,
 }
