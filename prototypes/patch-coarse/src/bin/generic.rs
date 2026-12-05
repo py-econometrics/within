@@ -2905,6 +2905,7 @@ fn main() {
     let mut zc = Vec::new();
     let mut szc = Vec::new();
     let mut kglobal = Vec::new();
+    let mut khub: Vec<u32> = Vec::new();
     for (j, szj) in sz_cols.into_iter().enumerate() {
         let (rows, vals, global) = &cols[j];
         let ezd: f64 = rows
@@ -2927,6 +2928,7 @@ fn main() {
             zc.push(zj);
             szc.push(szj);
             kglobal.push(*global);
+            khub.push(if j >= n_local && j < n_hubend { hub_nodes[j - n_local] as u32 } else { u32::MAX });
             if fill_budget > 0.0 {
                 kscore.push(col_score[j]);
                 kfam.push(if j < n_local { 0u8 } else if j < n_hubend { 1 } else { 2 });
@@ -2987,6 +2989,33 @@ fn main() {
         )
         .flatten()
         .collect();
+    // Q6d. HUBDEG=<file> (scratch probe): each hub level's degree in S₀ (off-diagonal couplings of its
+    // columns), cumulated over the hub candidates in reach order: line "k cumdeg" = the first k hub
+    // levels' total. A second run with MAXHUB=k caps the hubs by this border-fill estimate.
+    let hubdeg = env_s("HUBDEG", "");
+    if !hubdeg.is_empty() {
+        let mut deg = vec![0usize; m];
+        for &(a, b, _) in &lower {
+            if a != b {
+                deg[a as usize] += 1;
+                deg[b as usize] += 1;
+            }
+        }
+        let mut per: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        for j in 0..m {
+            if khub[j] != u32::MAX {
+                *per.entry(khub[j]).or_default() += deg[j];
+            }
+        }
+        let mut out = String::new();
+        let mut cum = 0usize;
+        for (i, &g) in cand.iter().enumerate() {
+            cum += per.get(&(g as u32)).copied().unwrap_or(0);
+            out += &format!("{} {}\n", i + 1, cum);
+        }
+        std::fs::write(&hubdeg, out).unwrap();
+        eprintln!("  HUBDEG {} hub levels, S₀ degree total {cum} ({:.4}/obs)", cand.len(), cum as f64 / s.nobs as f64);
+    }
     let (z, szc, kglobal_f, lower, m) = if fill_budget > 0.0 {
         let target = (fill_budget * s.nobs as f64) as usize;
         let mut order: Vec<usize> = (0..m).collect();
