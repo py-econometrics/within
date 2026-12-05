@@ -9,6 +9,11 @@ A list of four constructor functions.
 \usage{
 PreconditionerConfig
 }
+\value{
+Each constructor returns a \code{within_preconditioner_config} object,
+accepted as \code{preconditioner} by \code{\link[=within_solve]{within_solve()}}, \code{\link[=within_solve_batch]{within_solve_batch()}},
+and \code{\link[=Solver]{Solver()}}.
+}
 \description{
 A tagged union mirroring Python's \code{within.PreconditionerConfig}:
 }

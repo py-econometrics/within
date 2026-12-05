@@ -15,3 +15,6 @@ A \code{within_approx_schur_config} object for \code{Schur$approximate()}.
 \description{
 Configures the clique-tree sampler; it draws from \code{\link[=ApproxCholConfig]{ApproxCholConfig()}}'s seed.
 }
+\examples{
+ApproxSchurConfig(split = 2)
+}

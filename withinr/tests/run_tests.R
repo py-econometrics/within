@@ -106,7 +106,7 @@ withinr_run_tests <- function(verbose = TRUE) {
   y_hat <- r$x[layout$index(1, cats_2x2[, 1], 1)] + r$x[layout$index(2, cats_2x2[, 2], 1)]
   assert_equal(y_hat + r$demeaned, y_simple, tol = 1e-6, msg = "y != D x + demeaned.")
 
-  # Preconditioner choices, options as LsmrOptions or a plain list, weights.
+  # Preconditioner choices, options, weights.
   for (precond in list(P$Off(), P$Diagonal(), P$Additive(), P$Adaptive(), "off", "diagonal",
                        "additive", "adaptive")) {
     assert_true(withinr::within_solve(cats_2x2, y_simple, preconditioner = precond)$converged,
@@ -301,7 +301,17 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_equal(solver$solve_batch(Y)$demeaned, b$demeaned, tol = 1e-6, msg = "Persistent batch.")
   assert_error(solver$solve_batch(Y[-1, ]), "rows")
 
+  # Deserializing stays on the call's pool; Rayon's global pool would add a
+  # thread per core. Thread counts come from /proc, so this checks on Linux.
+  thread_count <- function() {
+    status <- tryCatch(readLines("/proc/self/status"),
+                       error = function(e) NULL, warning = function(w) NULL)
+    as.integer(sub("^Threads:\\s*", "", grep("^Threads:", status, value = TRUE)))
+  }
+  threads_before <- thread_count()
   p2 <- withinr::Preconditioner(p$serialize())
+  assert_true(identical(thread_count(), threads_before),
+              "Deserializing a preconditioner started threads.")
   assert_true(identical(p2$config, p$config), "Deserialized config mismatch.")
   assert_equal(p2$build_duration_seconds, p$build_duration_seconds, msg = "Build duration not preserved.")
   assert_equal(withinr::Solver(cats_2x2, preconditioner = p2)$solve(y_simple)$demeaned, s1$demeaned,

@@ -11,8 +11,14 @@ and all tests passed. The numerical tests compare weighted and varying-slope
 residuals with base R least squares.
 
 The repository CI runs the same check on Linux, macOS, and Windows, plus Rust
-1.85 on Linux. Before submission, record those results here and run the full
-manual check on a machine with LaTeX.
+1.85 on Linux, and fails unless the install log shows the offline two-job
+build (`cargo build -j 2 --offline`). Before submission, record those results
+here and run the full manual check on a machine with LaTeX.
+
+The check reports an installed size of 15.8 Mb, all of it the compiled Rust
+library in `libs`. Compilation takes two to three minutes: the release profile
+uses link-time optimization with one codegen unit, as the rextendr template
+sets it.
 
 ## Bundled Rust sources
 

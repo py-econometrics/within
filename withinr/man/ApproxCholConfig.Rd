@@ -19,3 +19,6 @@ A \code{within_approx_chol_config} object for \code{\link[=LocalSolverConfig]{Lo
 \description{
 Approximate Cholesky configuration
 }
+\examples{
+ApproxCholConfig(seed = 42, split_merge = 2)
+}

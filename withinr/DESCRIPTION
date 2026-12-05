@@ -5,12 +5,15 @@ Authors@R: c(
     person("Alexander", "Fischer", role = c("aut", "cre"),
            email = "alexander-fischer1801@t-online.de"),
     person("Kristof", "Schroeder", role = "aut"),
+    person("within contributors", role = "cph"),
+    person("appliedAI Institute for Europe gGmbH", role = "cph"),
     person("Authors of the bundled Rust crates", role = "cph",
            comment = "See LICENSE.note for authorship and license details"))
 Description: Fast modified LSMR solvers with Schwarz and diagonal
     preconditioners for absorbing high-dimensional fixed effects in panel
-    data regressions. The computational core is written in Rust via the
-    'within' crate and accessed through 'extendr'.
+    data regressions. LSMR is the iterative least-squares method of Fong and
+    Saunders (2011) <doi:10.1137/10079687X>. The computational core is the
+    'Rust' crate 'within', accessed through 'extendr'.
 License: MIT + file LICENSE
 Copyright: See LICENSE.note for bundled Rust dependencies.
 Encoding: UTF-8

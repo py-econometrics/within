@@ -9,6 +9,10 @@ A list of two constructor functions, \code{approximate} and \code{exact}.
 \usage{
 Schur
 }
+\value{
+Each constructor returns a \code{within_schur} object for
+\code{\link[=LocalSolverConfig]{LocalSolverConfig()}}.
+}
 \description{
 \code{Schur$approximate(config = NULL)} samples the complement (the library
 default) and \code{Schur$exact()} forms it exactly (higher fidelity, slower per

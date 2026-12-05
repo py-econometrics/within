@@ -41,6 +41,8 @@ LsmrOptions <- function(tol = 1e-8, maxiter = 1000L, local_size = NULL) {
 #'   (also used by the approximate Schur complement).
 #' @param split_merge Split/merge parameter, or `NULL`.
 #' @return A `within_approx_chol_config` object for [LocalSolverConfig()].
+#' @examples
+#' ApproxCholConfig(seed = 42, split_merge = 2)
 #' @export
 ApproxCholConfig <- function(seed = 0, split_merge = NULL) {
   normalize_config(
@@ -55,6 +57,8 @@ ApproxCholConfig <- function(seed = 0, split_merge = NULL) {
 #'
 #' @param split Positive edge split factor.
 #' @return A `within_approx_schur_config` object for `Schur$approximate()`.
+#' @examples
+#' ApproxSchurConfig(split = 2)
 #' @export
 ApproxSchurConfig <- function(split = 1L) {
   normalize_config(list(split = split), "within_approx_schur_config")
@@ -67,6 +71,8 @@ ApproxSchurConfig <- function(split = 1L) {
 #' subdomain). Omitting `schur` in [LocalSolverConfig()] selects the default.
 #'
 #' @format A list of two constructor functions, `approximate` and `exact`.
+#' @return Each constructor returns a `within_schur` object for
+#'   [LocalSolverConfig()].
 #' @examples
 #' Schur$approximate(ApproxSchurConfig(split = 2))
 #' Schur$exact()
@@ -89,6 +95,8 @@ Schur <- list(
 #'   preconditioner quality, and emit a warning) or `"error"` (fail the
 #'   build), or `NULL`.
 #' @return A `within_scaling_config` object for [LocalSolverConfig()].
+#' @examples
+#' ScalingConfig(tolerance = 0.5, on_failure = "error")
 #' @export
 ScalingConfig <- function(tolerance = NULL, max_iterations = NULL, on_failure = NULL) {
   normalize_config(
@@ -134,6 +142,8 @@ LocalSolverConfig <- function(approx_chol = NULL, schur = NULL,
 #'   (4).
 #' @param threshold Contraction threshold in `[0, 1)`, or `NULL` (0.7).
 #' @return A `within_staleness` object for `PreconditionerConfig$Adaptive()`.
+#' @examples
+#' Staleness(window = 8, threshold = 0.9)
 #' @export
 Staleness <- function(window = NULL, threshold = NULL) {
   normalize_config(list(window = window, threshold = threshold), "within_staleness")
@@ -160,6 +170,9 @@ Staleness <- function(window = NULL, threshold = NULL) {
 #' where applicable, `local_solver` and `stall` fields.
 #'
 #' @format A list of four constructor functions.
+#' @return Each constructor returns a `within_preconditioner_config` object,
+#'   accepted as `preconditioner` by [within_solve()], [within_solve_batch()],
+#'   and [Solver()].
 #' @examples
 #' PreconditionerConfig$Adaptive(stall = Staleness(window = 8))
 #' PreconditionerConfig$Additive(LocalSolverConfig(schur = Schur$exact()))

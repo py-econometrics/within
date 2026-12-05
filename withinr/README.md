@@ -110,7 +110,7 @@ is documented where it lives.
 | `Solver(design, weights, preconditioner, threads)`  | `Solver(design, weights, preconditioner, threads)`   |
 | `solver.solve(y, options, threads)`, `.solve_batch(Y, options, threads)` | `solver$solve(y, options, threads)`, `$solve_batch(Y, options, threads)` |
 | `solver.preconditioner`, `.has_escalated`           | `solver$preconditioner`, `$has_escalated`            |
-| `LsmrOptions(tol, maxiter, local_size)`             | `LsmrOptions(tol, maxiter, local_size)` or a plain `list(...)` |
+| `LsmrOptions(tol, maxiter, local_size)`             | `LsmrOptions(tol, maxiter, local_size)`              |
 | `PreconditionerConfig.Off()` / `.Diagonal()`        | `PreconditionerConfig$Off()` / `$Diagonal()`, or `"off"` / `"diagonal"` |
 | `PreconditionerConfig.Additive(local_solver)`       | `PreconditionerConfig$Additive(local_solver)`, or `"additive"` |
 | `PreconditionerConfig.Adaptive(local_solver, stall)` | `PreconditionerConfig$Adaptive(local_solver, stall)`, or `"adaptive"` |

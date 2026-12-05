@@ -22,3 +22,6 @@ A \code{within_scaling_config} object for \code{\link[=LocalSolverConfig]{LocalS
 \description{
 Signed-component scaling certification
 }
+\examples{
+ScalingConfig(tolerance = 0.5, on_failure = "error")
+}

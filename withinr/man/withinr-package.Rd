@@ -29,6 +29,8 @@ Authors:
 
 Other contributors:
 \itemize{
+  \item within contributors [copyright holder]
+  \item appliedAI Institute for Europe gGmbH [copyright holder]
   \item Authors of the bundled Rust crates (See LICENSE.note for authorship and license details) [copyright holder]
 }
 

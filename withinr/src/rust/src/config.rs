@@ -447,7 +447,10 @@ fn preconditioner_deserialize_impl(data: Robj) -> Result<Robj> {
     let data = data
         .as_raw_slice()
         .ok_or_else(|| err("`data` must be a raw vector"))?;
-    let preconditioner: Preconditioner = postcard::from_bytes(data)
+    // Rebuilding a Schwarz map sizes its scratch for the current rayon pool.
+    // Off a pool that would start Rayon's global one, a thread per core.
+    let preconditioner: Preconditioner = ThreadBudget::new(&nil_value())?
+        .run(|| postcard::from_bytes(data))
         .map_err(|e| err(format!("failed to deserialize preconditioner: {e}")))?;
     Ok(ExternalPtr::new(PreconditionerHandle::from(preconditioner)).into())
 }

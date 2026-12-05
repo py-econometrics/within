@@ -18,3 +18,6 @@ A \code{within_staleness} object for \code{PreconditionerConfig$Adaptive()}.
 \description{
 Escalates after \code{window} consecutive contraction ratios exceed \code{threshold}.
 }
+\examples{
+Staleness(window = 8, threshold = 0.9)
+}

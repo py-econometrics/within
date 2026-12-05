@@ -68,17 +68,24 @@ jobs:
         run: R CMD build --no-build-vignettes withinr
       - name: Check source package offline
         shell: bash
-        # NOT_CRAN stays unset, so tools/config.R builds as on CRAN: offline,
-        # from the vendored crates, with two cargo jobs.
+        # setup-r exports NOT_CRAN=true to every later step. Without it,
+        # tools/config.R builds as on CRAN: offline, from the vendored crates,
+        # with two cargo jobs.
         env:
           CARGO_NET_OFFLINE: "true"
           _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
-        run: R CMD check --as-cran --no-manual withinr_*.tar.gz
+        run: |
+          unset NOT_CRAN
+          R CMD check --as-cran --no-manual withinr_*.tar.gz
       - name: Reject check errors and warnings
         shell: Rscript {0}
         run: |
           status <- readLines("withinr.Rcheck/00check.log")
           if (any(grepl("^Status:.*(ERROR|WARNING)", status))) stop("R CMD check failed")
+          install <- readLines("withinr.Rcheck/00install.out")
+          if (!any(grepl("cargo build -j 2 --offline", install, fixed = TRUE))) {
+            stop("the package was not built as on CRAN")
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
