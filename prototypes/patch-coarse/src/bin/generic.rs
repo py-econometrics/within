@@ -1177,6 +1177,98 @@ fn report_ritz(what: &str, th: &[f64]) {
     );
 }
 
+/// WLSMR=1 (scratch probe): within's own LSMR (`schwarz_precond::mlsmr`, its calibrated trigger and
+/// certified stop, tol 1e-8, no reorthogonalization) on the spike's A_r and map, in place of `lsmr`.
+struct AOp<'a>(&'a Sys);
+impl schwarz_precond::Operator for AOp<'_> {
+    fn nrows(&self) -> usize {
+        self.0.nobs
+    }
+    fn ncols(&self) -> usize {
+        self.0.n
+    }
+    fn apply_with(
+        &self,
+        x: &[f64],
+        y: &mut [f64],
+        _: &mut schwarz_precond::MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        self.0.a_mul(x, y);
+        Ok(())
+    }
+    fn apply_adjoint_with(
+        &self,
+        x: &[f64],
+        y: &mut [f64],
+        _: &mut schwarz_precond::MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        self.0.at_mul(x, y);
+        Ok(())
+    }
+    /// The largest live column norm, sqrt(max diag S): the floor within's SystemMatrix uses.
+    fn norm_floor(&self) -> Result<f64, schwarz_precond::SolveError> {
+        let s = self.0;
+        Ok((0..s.n)
+            .filter(|&j| s.live[j])
+            .map(|j| s.d[j])
+            .fold(0.0, f64::max)
+            .sqrt())
+    }
+}
+struct MOp<'a>(usize, &'a (dyn Fn(&[f64], &mut [f64]) + Sync));
+impl schwarz_precond::Operator for MOp<'_> {
+    fn nrows(&self) -> usize {
+        self.0
+    }
+    fn ncols(&self) -> usize {
+        self.0
+    }
+    fn apply_with(
+        &self,
+        x: &[f64],
+        y: &mut [f64],
+        _: &mut schwarz_precond::MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        (self.1)(x, y);
+        Ok(())
+    }
+    fn apply_adjoint_with(
+        &self,
+        x: &[f64],
+        y: &mut [f64],
+        _: &mut schwarz_precond::MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        (self.1)(x, y);
+        Ok(())
+    }
+}
+fn within_lsmr(s: &Sys, yv: &[f64], m: &(dyn Fn(&[f64], &mut [f64]) + Sync), maxit: usize) -> String {
+    let mut b = yv.to_vec();
+    s.proj(&mut b);
+    let opts = schwarz_precond::MlsmrOptions {
+        escalation: None,
+        local_size: None,
+    };
+    match schwarz_precond::mlsmr(&AOp(s), &b, &MOp(s.n, m), 1e-8, maxit, None, opts) {
+        Ok(r) => {
+            // the spike's yardstick on within's answer: ‖A_rᵀ(b − A_r x)‖ / ‖A_rᵀ b‖
+            let (mut ax, mut g, mut g0) = (vec![0.0; s.nobs], vec![0.0; s.n], vec![0.0; s.n]);
+            s.a_mul(&r.x, &mut ax);
+            ax.iter_mut().zip(&b).for_each(|(a, bi)| *a = bi - *a);
+            s.at_mul(&ax, &mut g);
+            s.at_mul(&b, &mut g0);
+            format!(
+                "within-lsmr {} its, stop {:?}, M-metric rel {:.1e}, true rel {:.1e}",
+                r.iterations,
+                r.stop_reason,
+                r.normal_eq_residual,
+                norm(&g) / norm(&g0)
+            )
+        }
+        Err(e) => format!("within-lsmr error {e}"),
+    }
+}
+
 fn lsmr(s: &Sys, yv: &[f64], m: &dyn Fn(&[f64], &mut [f64]), maxit: usize) -> String {
     let n = s.n;
     let mut u0 = yv.to_vec();
@@ -1493,9 +1585,13 @@ fn main() {
             );
         }
         let t = Instant::now();
-        let its = lsmr(&s, &yv, &|x, y| one.apply(x, y), maxit);
+        let its = if env_u("WLSMR", 0) == 1 {
+            within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| one.apply(x, y), maxit)
+        } else {
+            lsmr(&s, &yv, &|x, y| one.apply(x, y), maxit)
+        };
         eprintln!(
-            "RESULT {one_kind} alone  LSMR 1e-5/6/7/8: {its}  (solve {:.1}s)  build {t_within:.2}s  total {:.1}s  peak {:.2} GB",
+            "RESULT {one_kind} alone  LSMR 1e-5/6/7/8: {its}  (solve {:.3}s)  build {t_within:.3}s  total {:.3}s  peak {:.2} GB",
             t.elapsed().as_secs_f64(),
             t_all.elapsed().as_secs_f64(),
             maxrss_gb()
@@ -2452,9 +2548,13 @@ fn main() {
         );
     }
     let t = Instant::now();
-    let its = lsmr(&s, &yv, &|x, y| two.apply(x, y), maxit);
+    let its = if env_u("WLSMR", 0) == 1 {
+        within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| two.apply(x, y), maxit)
+    } else {
+        lsmr(&s, &yv, &|x, y| two.apply(x, y), maxit)
+    };
     eprintln!(
-        "RESULT {one_kind}+patch coarse {m}  LSMR 1e-5/6/7/8: {its}  (solve {:.1}s)  build {:.2}s  total {:.1}s  peak {:.2} GB",
+        "RESULT {one_kind}+patch coarse {m}  LSMR 1e-5/6/7/8: {its}  (solve {:.3}s)  build {:.3}s  total {:.3}s  peak {:.2} GB",
         t.elapsed().as_secs_f64(),
         build + t_sys,
         t_all.elapsed().as_secs_f64(),

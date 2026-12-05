@@ -13,6 +13,8 @@ Probe switches added to `src/bin/generic.rs` on this branch:
   of their whole range (negative, the default: the whole range); the window test is one closure
   used for both supports.
 
+Q1 in within's LSMR: `WLSMR=1` (schwarz_precond::mlsmr on the spike's A_r and map), `q1.sh`, `q1.log`, `q1_results.md`.
+
 Logs: `screen.log` (Schwarz alone against Schwarz + patch, MIX=0), `ablate.log` and
 `ablate_lm.log` (families one at a time, without and with LOCALMIX), `tausweep.log` (τ for
 islands, then one τ for islands and windows).

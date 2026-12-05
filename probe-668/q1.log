@@ -1,0 +1,1021 @@
+##### m001_ns schwarz round 1
+  [  0.189s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.5s)  build 0.19s  total 7.7s  peak 0.20 GB
+           198410240  maximum resident set size
+##### m001_ns full round 1
+  [  0.188s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.0s)  build 0.31s  total 0.5s  peak 0.23 GB
+           231899136  maximum resident set size
+##### m001_ns isl0.1 round 1
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.4s)  build 0.27s  total 0.9s  peak 0.22 GB
+           218939392  maximum resident set size
+##### m001_ns one0.1 round 1
+  [  0.192s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.4s)  build 0.28s  total 0.9s  peak 0.22 GB
+           220446720  maximum resident set size
+##### m001_ns one0.03 round 1
+  [  0.195s, peak  0.17 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: within-lsmr 47 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.1e-10  (solve 0.3s)  build 0.27s  total 0.8s  peak 0.22 GB
+           222052352  maximum resident set size
+##### m001_ns one0.01 round 1
+  [  0.194s, peak  0.17 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.02 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.8e-10  (solve 0.4s)  build 0.27s  total 0.8s  peak 0.22 GB
+           220037120  maximum resident set size
+##### m001_ns full_win0.1 round 1
+  [  0.191s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.0s)  build 0.33s  total 0.6s  peak 0.23 GB
+           231997440  maximum resident set size
+##### m001_et schwarz round 1
+  [  0.185s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10  (solve 0.7s)  build 0.19s  total 1.0s  peak 0.20 GB
+           196509696  maximum resident set size
+##### m001_et full round 1
+  [  0.181s, peak  0.16 GB] within schwarz build
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.0s)  build 0.30s  total 0.5s  peak 0.20 GB
+           204767232  maximum resident set size
+##### m001_et isl0.1 round 1
+  [  0.182s, peak  0.16 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.4s)  build 0.29s  total 0.9s  peak 0.21 GB
+           209747968  maximum resident set size
+##### m001_et one0.1 round 1
+  [  0.182s, peak  0.16 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.4s)  build 0.29s  total 0.9s  peak 0.21 GB
+           211894272  maximum resident set size
+##### m001_et one0.03 round 1
+  [  0.184s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.07 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.14 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.8e-10  (solve 0.4s)  build 0.27s  total 0.9s  peak 0.21 GB
+           211206144  maximum resident set size
+##### m001_et one0.01 round 1
+  [  0.180s, peak  0.17 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.07 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 8.9e-8, true rel 3.1e-10  (solve 0.4s)  build 0.26s  total 0.9s  peak 0.22 GB
+           216350720  maximum resident set size
+##### m001_et full_win0.1 round 1
+  [  0.179s, peak  0.16 GB] within schwarz build
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.07 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.0s)  build 0.30s  total 0.5s  peak 0.21 GB
+           205438976  maximum resident set size
+##### m05_ns schwarz round 1
+  [  0.236s, peak  0.18 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 16.7s)  build 0.24s  total 17.0s  peak 0.22 GB
+           223068160  maximum resident set size
+##### m05_ns full round 1
+  [  0.229s, peak  0.17 GB] within schwarz build
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.26 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.7e-10  (solve 0.580s)  build 0.390s  total 1.208s  peak 0.28 GB
+           284180480  maximum resident set size
+##### m05_ns isl0.1 round 1
+  [  0.226s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 6.9e-8, true rel 4.8e-10  (solve 0.857s)  build 0.329s  total 1.419s  peak 0.25 GB
+           252739584  maximum resident set size
+##### m05_ns one0.1 round 1
+  [  0.225s, peak  0.17 GB] within schwarz build
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.535s)  build 0.348s  total 1.115s  peak 0.27 GB
+           266207232  maximum resident set size
+##### m05_ns one0.03 round 1
+  [  0.227s, peak  0.18 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: within-lsmr 85 its, stop NormalEquationTolerance, M-metric rel 6.6e-8, true rel 4.8e-10  (solve 0.675s)  build 0.378s  total 1.287s  peak 0.25 GB
+           248774656  maximum resident set size
+##### m05_ns one0.01 round 1
+  [  0.227s, peak  0.18 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: within-lsmr 111 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 4.9e-10  (solve 0.895s)  build 0.332s  total 1.461s  peak 0.25 GB
+           249675776  maximum resident set size
+##### m05_ns full_win0.1 round 1
+  [  0.230s, peak  0.17 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.03 + factor 0.03; peak 0.25 GB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.364s)  build 0.429s  total 1.030s  peak 0.27 GB
+           270925824  maximum resident set size
+##### m05_et schwarz round 1
+  [  0.220s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.548s)  build 0.220s  total 1.829s  peak 0.22 GB
+           215285760  maximum resident set size
+##### m05_et full round 1
+  [  0.209s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.8e-10  (solve 0.506s)  build 0.372s  total 1.094s  peak 0.26 GB
+           260866048  maximum resident set size
+##### m05_et isl0.1 round 1
+  [  0.206s, peak  0.17 GB] within schwarz build
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.4e-8, true rel 7.7e-10  (solve 0.467s)  build 0.349s  total 1.030s  peak 0.24 GB
+           243236864  maximum resident set size
+##### m05_et one0.1 round 1
+  [  0.207s, peak  0.17 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 9.1e-10  (solve 0.270s)  build 0.377s  total 0.862s  peak 0.25 GB
+           252542976  maximum resident set size
+##### m05_et one0.03 round 1
+  [  0.204s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: within-lsmr 50 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 5.9e-10  (solve 0.390s)  build 0.284s  total 0.885s  peak 0.25 GB
+           251723776  maximum resident set size
+##### m05_et one0.01 round 1
+  [  0.202s, peak  0.16 GB] within schwarz build
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 8.4e-8, true rel 5.4e-10  (solve 0.471s)  build 0.317s  total 0.998s  peak 0.24 GB
+           237600768  maximum resident set size
+##### m05_et full_win0.1 round 1
+  [  0.210s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.02; peak 0.24 GB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.317s)  build 0.375s  total 0.909s  peak 0.27 GB
+           269778944  maximum resident set size
+##### s1e4_ns schwarz round 1
+  [  0.790s, peak  0.61 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.732s)  build 0.790s  total 6.579s  peak 0.64 GB
+           642007040  maximum resident set size
+##### s1e4_ns full round 1
+  [  0.748s, peak  0.59 GB] within schwarz build
+BUILD total 0.49s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.8e-10  (solve 2.715s)  build 0.492s  total 3.962s  peak 0.70 GB
+           698580992  maximum resident set size
+##### s1e4_ns isl0.1 round 1
+  [  0.743s, peak  0.59 GB] within schwarz build
+BUILD total 0.49s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.7e-10  (solve 3.751s)  build 0.490s  total 4.991s  peak 0.70 GB
+           699547648  maximum resident set size
+##### s1e4_ns one0.1 round 1
+  [  0.759s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.3e-8, true rel 8.5e-10  (solve 3.890s)  build 0.497s  total 5.152s  peak 0.71 GB
+           706396160  maximum resident set size
+##### s1e4_ns one0.03 round 1
+  [  0.761s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.4e-10  (solve 3.833s)  build 0.504s  total 5.105s  peak 0.69 GB
+           693223424  maximum resident set size
+##### s1e4_ns one0.01 round 1
+  [  0.767s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 9.1e-10  (solve 3.777s)  build 0.504s  total 5.055s  peak 0.70 GB
+           698040320  maximum resident set size
+##### s1e4_ns full_win0.1 round 1
+  [  0.761s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.6e-10  (solve 2.750s)  build 0.496s  total 4.014s  peak 0.69 GB
+           691634176  maximum resident set size
+##### s1e4_et schwarz round 1
+  [  0.367s, peak  0.35 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.276s)  build 0.367s  total 0.699s  peak 0.37 GB
+           366755840  maximum resident set size
+##### s1e4_et full round 1
+  [  0.364s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.442s  total 1.118s  peak 0.46 GB
+           455802880  maximum resident set size
+##### s1e4_et isl0.1 round 1
+  [  0.368s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.444s  total 1.124s  peak 0.46 GB
+           458850304  maximum resident set size
+##### s1e4_et one0.1 round 1
+  [  0.359s, peak  0.34 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.444s  total 1.115s  peak 0.46 GB
+           457621504  maximum resident set size
+##### s1e4_et one0.03 round 1
+  [  0.367s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.437s  total 1.117s  peak 0.46 GB
+           464322560  maximum resident set size
+##### s1e4_et one0.01 round 1
+  [  0.360s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.437s  total 1.108s  peak 0.45 GB
+           454688768  maximum resident set size
+##### s1e4_et full_win0.1 round 1
+  [  0.364s, peak  0.34 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.442s  total 1.118s  peak 0.46 GB
+           457801728  maximum resident set size
+##### m001_ns schwarz round 2
+  [  0.184s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.484s)  build 0.184s  total 7.722s  peak 0.19 GB
+           194560000  maximum resident set size
+##### m001_ns full round 2
+  [  0.185s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.311s  total 0.533s  peak 0.23 GB
+           234913792  maximum resident set size
+##### m001_ns isl0.1 round 2
+  [  0.188s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.422s)  build 0.279s  total 0.896s  peak 0.22 GB
+           218923008  maximum resident set size
+##### m001_ns one0.1 round 2
+  [  0.190s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.423s)  build 0.275s  total 0.895s  peak 0.22 GB
+           219545600  maximum resident set size
+##### m001_ns one0.03 round 2
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: within-lsmr 47 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.1e-10  (solve 0.320s)  build 0.261s  total 0.774s  peak 0.22 GB
+           217055232  maximum resident set size
+##### m001_ns one0.01 round 2
+  [  0.189s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.8e-10  (solve 0.347s)  build 0.261s  total 0.804s  peak 0.22 GB
+           221216768  maximum resident set size
+##### m001_ns full_win0.1 round 2
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.311s  total 0.534s  peak 0.23 GB
+           233652224  maximum resident set size
+##### m001_et schwarz round 2
+  [  0.171s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10  (solve 0.684s)  build 0.171s  total 0.911s  peak 0.19 GB
+           193101824  maximum resident set size
+##### m001_et full round 2
+  [  0.178s, peak  0.17 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.287s  total 0.501s  peak 0.21 GB
+           208617472  maximum resident set size
+##### m001_et isl0.1 round 2
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.369s)  build 0.279s  total 0.826s  peak 0.21 GB
+           208338944  maximum resident set size
+##### m001_et one0.1 round 2
+  [  0.175s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.363s)  build 0.281s  total 0.825s  peak 0.21 GB
+           209862656  maximum resident set size
+##### m001_et one0.03 round 2
+  [  0.171s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.8e-10  (solve 0.386s)  build 0.259s  total 0.823s  peak 0.21 GB
+           208830464  maximum resident set size
+##### m001_et one0.01 round 2
+  [  0.171s, peak  0.16 GB] within schwarz build
+BUILD total 0.24s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 8.9e-8, true rel 3.1e-10  (solve 0.408s)  build 0.245s  total 0.830s  peak 0.21 GB
+           209043456  maximum resident set size
+##### m001_et full_win0.1 round 2
+  [  0.173s, peak  0.16 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.288s  total 0.497s  peak 0.20 GB
+           200835072  maximum resident set size
+##### m05_ns schwarz round 2
+  [  0.224s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 15.894s)  build 0.224s  total 16.172s  peak 0.21 GB
+           212582400  maximum resident set size
+##### m05_ns full round 2
+  [  0.227s, peak  0.17 GB] within schwarz build
+BUILD total 0.40s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.7e-10  (solve 0.593s)  build 0.395s  total 1.223s  peak 0.27 GB
+           273072128  maximum resident set size
+##### m05_ns isl0.1 round 2
+  [  0.228s, peak  0.18 GB] within schwarz build
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 5.2e-10  (solve 0.845s)  build 0.324s  total 1.404s  peak 0.25 GB
+           253018112  maximum resident set size
+##### m05_ns one0.1 round 2
+  [  0.224s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.528s)  build 0.333s  total 1.092s  peak 0.28 GB
+           275824640  maximum resident set size
+##### m05_ns one0.03 round 2
+  [  0.227s, peak  0.17 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: within-lsmr 85 its, stop NormalEquationTolerance, M-metric rel 6.6e-8, true rel 4.8e-10  (solve 0.664s)  build 0.376s  total 1.273s  peak 0.25 GB
+           246513664  maximum resident set size
+##### m05_ns one0.01 round 2
+  [  0.222s, peak  0.17 GB] within schwarz build
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 7.5e-8, true rel 4.8e-10  (solve 0.857s)  build 0.325s  total 1.410s  peak 0.24 GB
+           242991104  maximum resident set size
+##### m05_ns full_win0.1 round 2
+  [  0.226s, peak  0.17 GB] within schwarz build
+BUILD total 0.42s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.03 + factor 0.03; peak 0.25 GB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.358s)  build 0.424s  total 1.015s  peak 0.27 GB
+           269336576  maximum resident set size
+##### m05_et schwarz round 2
+  [  0.203s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.514s)  build 0.203s  total 1.772s  peak 0.21 GB
+           208912384  maximum resident set size
+##### m05_et full round 2
+  [  0.201s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.492s)  build 0.370s  total 1.071s  peak 0.26 GB
+           256507904  maximum resident set size
+##### m05_et isl0.1 round 2
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.4e-8, true rel 7.7e-10  (solve 0.448s)  build 0.343s  total 1.000s  peak 0.24 GB
+           242515968  maximum resident set size
+##### m05_et one0.1 round 2
+  [  0.200s, peak  0.17 GB] within schwarz build
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 9.1e-10  (solve 0.271s)  build 0.364s  total 0.842s  peak 0.25 GB
+           248987648  maximum resident set size
+##### m05_et one0.03 round 2
+  [  0.201s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: within-lsmr 50 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 5.9e-10  (solve 0.397s)  build 0.282s  total 0.887s  peak 0.25 GB
+           247808000  maximum resident set size
+##### m05_et one0.01 round 2
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 8.4e-8, true rel 5.4e-10  (solve 0.454s)  build 0.313s  total 0.976s  peak 0.24 GB
+           242008064  maximum resident set size
+##### m05_et full_win0.1 round 2
+  [  0.201s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.02; peak 0.24 GB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.295s)  build 0.370s  total 0.873s  peak 0.26 GB
+           263372800  maximum resident set size
+##### s1e4_ns schwarz round 2
+  [  0.753s, peak  0.59 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.816s)  build 0.753s  total 6.623s  peak 0.61 GB
+           613367808  maximum resident set size
+##### s1e4_ns full round 2
+  [  0.757s, peak  0.59 GB] within schwarz build
+BUILD total 0.52s = system+blocks 0.05 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.2e-10  (solve 2.712s)  build 0.516s  total 3.991s  peak 0.70 GB
+           701677568  maximum resident set size
+##### s1e4_ns isl0.1 round 2
+  [  0.767s, peak  0.60 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.3e-8, true rel 8.5e-10  (solve 3.819s)  build 0.501s  total 5.094s  peak 0.70 GB
+           700350464  maximum resident set size
+##### s1e4_ns one0.1 round 2
+  [  0.765s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.5e-8, true rel 7.5e-10  (solve 3.782s)  build 0.506s  total 5.060s  peak 0.71 GB
+           705855488  maximum resident set size
+##### s1e4_ns one0.03 round 2
+  [  0.782s, peak  0.60 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.2e-8, true rel 8.5e-10  (solve 3.778s)  build 0.508s  total 5.075s  peak 0.70 GB
+           701595648  maximum resident set size
+##### s1e4_ns one0.01 round 2
+  [  0.756s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.4e-8, true rel 8.1e-10  (solve 3.707s)  build 0.505s  total 4.975s  peak 0.70 GB
+           704659456  maximum resident set size
+##### s1e4_ns full_win0.1 round 2
+  [  0.759s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.3e-10  (solve 2.736s)  build 0.509s  total 4.010s  peak 0.69 GB
+           692158464  maximum resident set size
+##### s1e4_et schwarz round 2
+  [  0.372s, peak  0.35 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.277s)  build 0.372s  total 0.703s  peak 0.38 GB
+           378896384  maximum resident set size
+##### s1e4_et full round 2
+  [  0.368s, peak  0.34 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.444s  total 1.123s  peak 0.46 GB
+           458981376  maximum resident set size
+##### s1e4_et isl0.1 round 2
+  [  0.363s, peak  0.34 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.310s)  build 0.434s  total 1.114s  peak 0.46 GB
+           461520896  maximum resident set size
+##### s1e4_et one0.1 round 2
+  [  0.358s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.310s)  build 0.436s  total 1.111s  peak 0.46 GB
+           456458240  maximum resident set size
+##### s1e4_et one0.03 round 2
+  [  0.362s, peak  0.34 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.309s)  build 0.440s  total 1.119s  peak 0.45 GB
+           452886528  maximum resident set size
+##### s1e4_et one0.01 round 2
+  [  0.362s, peak  0.36 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.310s)  build 0.434s  total 1.114s  peak 0.46 GB
+           456065024  maximum resident set size
+##### s1e4_et full_win0.1 round 2
+  [  0.369s, peak  0.35 GB] within schwarz build
+BUILD total 0.45s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.311s)  build 0.445s  total 1.133s  peak 0.46 GB
+           456736768  maximum resident set size
+##### m001_ns schwarz round 3
+  [  0.187s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.471s)  build 0.187s  total 7.713s  peak 0.20 GB
+           202997760  maximum resident set size
+##### m001_ns full round 3
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.313s  total 0.536s  peak 0.24 GB
+           236060672  maximum resident set size
+##### m001_ns isl0.1 round 3
+  [  0.186s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.429s)  build 0.275s  total 0.896s  peak 0.22 GB
+           220004352  maximum resident set size
+##### m001_ns one0.1 round 3
+  [  0.185s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.430s)  build 0.273s  total 0.896s  peak 0.22 GB
+           220266496  maximum resident set size
+##### m001_ns one0.03 round 3
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: within-lsmr 47 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.1e-10  (solve 0.322s)  build 0.259s  total 0.773s  peak 0.22 GB
+           217792512  maximum resident set size
+##### m001_ns one0.01 round 3
+  [  0.192s, peak  0.17 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.8e-10  (solve 0.347s)  build 0.262s  total 0.808s  peak 0.22 GB
+           222478336  maximum resident set size
+##### m001_ns full_win0.1 round 3
+  [  0.187s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.032s)  build 0.311s  total 0.537s  peak 0.23 GB
+           234602496  maximum resident set size
+##### m001_et schwarz round 3
+  [  0.191s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10  (solve 0.686s)  build 0.191s  total 0.932s  peak 0.20 GB
+           202588160  maximum resident set size
+##### m001_et full round 3
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.285s  total 0.493s  peak 0.20 GB
+           201490432  maximum resident set size
+##### m001_et isl0.1 round 3
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.368s)  build 0.278s  total 0.824s  peak 0.21 GB
+           209158144  maximum resident set size
+##### m001_et one0.1 round 3
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.364s)  build 0.278s  total 0.820s  peak 0.21 GB
+           207454208  maximum resident set size
+##### m001_et one0.03 round 3
+  [  0.174s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.8e-10  (solve 0.378s)  build 0.261s  total 0.819s  peak 0.21 GB
+           212058112  maximum resident set size
+##### m001_et one0.01 round 3
+  [  0.171s, peak  0.16 GB] within schwarz build
+BUILD total 0.24s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 8.9e-8, true rel 3.1e-10  (solve 0.410s)  build 0.243s  total 0.831s  peak 0.21 GB
+           208715776  maximum resident set size
+##### m001_et full_win0.1 round 3
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.288s  total 0.495s  peak 0.20 GB
+           201113600  maximum resident set size
+##### m05_ns schwarz round 3
+  [  0.225s, peak  0.18 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 15.868s)  build 0.225s  total 16.148s  peak 0.22 GB
+           217284608  maximum resident set size
+##### m05_ns full round 3
+  [  0.226s, peak  0.17 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.7e-10  (solve 0.575s)  build 0.382s  total 1.191s  peak 0.27 GB
+           271548416  maximum resident set size
+##### m05_ns isl0.1 round 3
+  [  0.225s, peak  0.17 GB] within schwarz build
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 6.8e-8, true rel 4.9e-10  (solve 0.859s)  build 0.323s  total 1.413s  peak 0.26 GB
+           255918080  maximum resident set size
+##### m05_ns one0.1 round 3
+  [  0.223s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.537s)  build 0.343s  total 1.110s  peak 0.27 GB
+           267485184  maximum resident set size
+##### m05_ns one0.03 round 3
+  [  0.224s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: within-lsmr 85 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.6e-10  (solve 0.669s)  build 0.366s  total 1.266s  peak 0.24 GB
+           244236288  maximum resident set size
+##### m05_ns one0.01 round 3
+  [  0.228s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: within-lsmr 111 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 4.8e-10  (solve 0.865s)  build 0.334s  total 1.433s  peak 0.24 GB
+           243924992  maximum resident set size
+##### m05_ns full_win0.1 round 3
+  [  0.224s, peak  0.17 GB] within schwarz build
+BUILD total 0.42s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.03 + factor 0.03; peak 0.25 GB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.357s)  build 0.420s  total 1.008s  peak 0.27 GB
+           267894784  maximum resident set size
+##### m05_et schwarz round 3
+  [  0.202s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.522s)  build 0.202s  total 1.780s  peak 0.21 GB
+           208191488  maximum resident set size
+##### m05_et full round 3
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.489s)  build 0.363s  total 1.061s  peak 0.26 GB
+           258392064  maximum resident set size
+##### m05_et isl0.1 round 3
+  [  0.206s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.4e-8, true rel 8.0e-10  (solve 0.449s)  build 0.338s  total 1.000s  peak 0.24 GB
+           244580352  maximum resident set size
+##### m05_et one0.1 round 3
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 9.1e-10  (solve 0.270s)  build 0.372s  total 0.851s  peak 0.26 GB
+           255229952  maximum resident set size
+##### m05_et one0.03 round 3
+  [  0.204s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: within-lsmr 50 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 5.9e-10  (solve 0.399s)  build 0.276s  total 0.886s  peak 0.24 GB
+           242483200  maximum resident set size
+##### m05_et one0.01 round 3
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.15 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 8.7e-8, true rel 6.8e-10  (solve 0.456s)  build 0.325s  total 0.990s  peak 0.24 GB
+           240304128  maximum resident set size
+##### m05_et full_win0.1 round 3
+  [  0.203s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.298s)  build 0.374s  total 0.881s  peak 0.27 GB
+           274104320  maximum resident set size
+##### s1e4_ns schwarz round 3
+  [  0.768s, peak  0.59 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.831s)  build 0.768s  total 6.654s  peak 0.61 GB
+           610992128  maximum resident set size
+##### s1e4_ns full round 3
+  [  0.753s, peak  0.60 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.9e-10  (solve 2.762s)  build 0.501s  total 4.022s  peak 0.69 GB
+           691322880  maximum resident set size
+##### s1e4_ns isl0.1 round 3
+  [  0.766s, peak  0.60 GB] within schwarz build
+BUILD total 0.49s = system+blocks 0.04 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.4e-8, true rel 8.0e-10  (solve 3.931s)  build 0.495s  total 5.199s  peak 0.72 GB
+           720125952  maximum resident set size
+##### s1e4_ns one0.1 round 3
+  [  0.779s, peak  0.60 GB] within schwarz build
+BUILD total 0.53s = system+blocks 0.05 + θmax 0.14 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 8.9e-10  (solve 3.838s)  build 0.526s  total 5.150s  peak 0.70 GB
+           702251008  maximum resident set size
+##### s1e4_ns one0.03 round 3
+  [  0.763s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.0e-8, true rel 7.8e-10  (solve 3.740s)  build 0.513s  total 5.022s  peak 0.71 GB
+           708706304  maximum resident set size
+##### s1e4_ns one0.01 round 3
+  [  0.756s, peak  0.59 GB] within schwarz build
+BUILD total 0.49s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 8.7e-10  (solve 3.720s)  build 0.488s  total 4.971s  peak 0.70 GB
+           698368000  maximum resident set size
+##### s1e4_ns full_win0.1 round 3
+  [  0.742s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.3e-10  (solve 2.680s)  build 0.499s  total 3.929s  peak 0.70 GB
+           698777600  maximum resident set size
+##### s1e4_et schwarz round 3
+  [  0.351s, peak  0.34 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.273s)  build 0.351s  total 0.675s  peak 0.38 GB
+           379928576  maximum resident set size
+##### s1e4_et full round 3
+  [  0.350s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.303s)  build 0.438s  total 1.098s  peak 0.46 GB
+           460816384  maximum resident set size
+##### s1e4_et isl0.1 round 3
+  [  0.356s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.302s)  build 0.437s  total 1.102s  peak 0.46 GB
+           455016448  maximum resident set size
+##### s1e4_et one0.1 round 3
+  [  0.357s, peak  0.35 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.09 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.301s)  build 0.433s  total 1.098s  peak 0.46 GB
+           458489856  maximum resident set size
+##### s1e4_et one0.03 round 3
+  [  0.354s, peak  0.36 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.303s)  build 0.436s  total 1.100s  peak 0.46 GB
+           460292096  maximum resident set size
+##### s1e4_et one0.01 round 3
+  [  0.350s, peak  0.34 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.301s)  build 0.428s  total 1.087s  peak 0.45 GB
+           454524928  maximum resident set size
+##### s1e4_et full_win0.1 round 3
+  [  0.352s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.302s)  build 0.436s  total 1.095s  peak 0.46 GB
+           455065600  maximum resident set size
+##### m001_ns schwarz round 4
+  [  0.189s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.305s)  build 0.189s  total 7.549s  peak 0.20 GB
+           199360512  maximum resident set size
+##### m001_ns full round 4
+  [  0.184s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.306s  total 0.526s  peak 0.24 GB
+           237780992  maximum resident set size
+##### m001_ns isl0.1 round 4
+  [  0.187s, peak  0.17 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.419s)  build 0.273s  total 0.886s  peak 0.22 GB
+           224886784  maximum resident set size
+##### m001_ns one0.1 round 4
+  [  0.187s, peak  0.17 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.417s)  build 0.273s  total 0.885s  peak 0.22 GB
+           219070464  maximum resident set size
+##### m001_ns one0.03 round 4
+  [  0.183s, peak  0.16 GB] within schwarz build
+BUILD total 0.25s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: within-lsmr 47 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.1e-10  (solve 0.318s)  build 0.254s  total 0.761s  peak 0.22 GB
+           219250688  maximum resident set size
+##### m001_ns one0.01 round 4
+  [  0.190s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.8e-10  (solve 0.347s)  build 0.255s  total 0.798s  peak 0.22 GB
+           218251264  maximum resident set size
+##### m001_ns full_win0.1 round 4
+  [  0.186s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.307s  total 0.530s  peak 0.24 GB
+           236634112  maximum resident set size
+##### m001_et schwarz round 4
+  [  0.174s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10  (solve 0.664s)  build 0.174s  total 0.893s  peak 0.19 GB
+           190857216  maximum resident set size
+##### m001_et full round 4
+  [  0.173s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.284s  total 0.492s  peak 0.21 GB
+           207257600  maximum resident set size
+##### m001_et isl0.1 round 4
+  [  0.170s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.360s)  build 0.273s  total 0.809s  peak 0.21 GB
+           208011264  maximum resident set size
+##### m001_et one0.1 round 4
+  [  0.169s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.358s)  build 0.273s  total 0.807s  peak 0.21 GB
+           211140608  maximum resident set size
+##### m001_et one0.03 round 4
+  [  0.170s, peak  0.16 GB] within schwarz build
+BUILD total 0.25s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.8e-10  (solve 0.378s)  build 0.254s  total 0.808s  peak 0.21 GB
+           208896000  maximum resident set size
+##### m001_et one0.01 round 4
+  [  0.170s, peak  0.16 GB] within schwarz build
+BUILD total 0.24s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.11 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 8.9e-8, true rel 3.1e-10  (solve 0.402s)  build 0.241s  total 0.819s  peak 0.21 GB
+           208879616  maximum resident set size
+##### m001_et full_win0.1 round 4
+  [  0.169s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.028s)  build 0.283s  total 0.487s  peak 0.20 GB
+           201867264  maximum resident set size
+##### m05_ns schwarz round 4
+  [  0.221s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 16.028s)  build 0.221s  total 16.302s  peak 0.21 GB
+           211451904  maximum resident set size
+##### m05_ns full round 4
+  [  0.224s, peak  0.17 GB] within schwarz build
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.24 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.5e-8, true rel 4.9e-10  (solve 0.587s)  build 0.388s  total 1.206s  peak 0.27 GB
+           271138816  maximum resident set size
+##### m05_ns isl0.1 round 4
+  [  0.222s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 6.9e-8, true rel 4.8e-10  (solve 0.850s)  build 0.335s  total 1.413s  peak 0.26 GB
+           256950272  maximum resident set size
+##### m05_ns one0.1 round 4
+  [  0.224s, peak  0.18 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.564s)  build 0.342s  total 1.137s  peak 0.27 GB
+           270827520  maximum resident set size
+##### m05_ns one0.03 round 4
+  [  0.223s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.14 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: within-lsmr 85 its, stop NormalEquationTolerance, M-metric rel 6.6e-8, true rel 4.7e-10  (solve 0.670s)  build 0.340s  total 1.239s  peak 0.25 GB
+           253952000  maximum resident set size
+##### m05_ns one0.01 round 4
+  [  0.224s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: within-lsmr 111 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 4.8e-10  (solve 0.863s)  build 0.326s  total 1.420s  peak 0.25 GB
+           251215872  maximum resident set size
+##### m05_ns full_win0.1 round 4
+  [  0.226s, peak  0.18 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.03 + factor 0.03; peak 0.25 GB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.356s)  build 0.430s  total 1.019s  peak 0.27 GB
+           272351232  maximum resident set size
+##### m05_et schwarz round 4
+  [  0.202s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.495s)  build 0.202s  total 1.752s  peak 0.21 GB
+           213417984  maximum resident set size
+##### m05_et full round 4
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.485s)  build 0.360s  total 1.054s  peak 0.26 GB
+           260784128  maximum resident set size
+##### m05_et isl0.1 round 4
+  [  0.204s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.4e-8, true rel 7.9e-10  (solve 0.449s)  build 0.343s  total 1.003s  peak 0.25 GB
+           245710848  maximum resident set size
+##### m05_et one0.1 round 4
+  [  0.200s, peak  0.16 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 9.1e-10  (solve 0.270s)  build 0.370s  total 0.847s  peak 0.25 GB
+           245972992  maximum resident set size
+##### m05_et one0.03 round 4
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: within-lsmr 50 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 5.9e-10  (solve 0.406s)  build 0.280s  total 0.895s  peak 0.25 GB
+           246054912  maximum resident set size
+##### m05_et one0.01 round 4
+  [  0.200s, peak  0.17 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 6.1e-10  (solve 0.456s)  build 0.313s  total 0.976s  peak 0.25 GB
+           251887616  maximum resident set size
+##### m05_et full_win0.1 round 4
+  [  0.206s, peak  0.17 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.02; peak 0.24 GB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.312s)  build 0.381s  total 0.906s  peak 0.27 GB
+           268779520  maximum resident set size
+##### s1e4_ns schwarz round 4
+  [  0.766s, peak  0.59 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.686s)  build 0.766s  total 6.506s  peak 0.62 GB
+           615874560  maximum resident set size
+##### s1e4_ns full round 4
+  [  0.771s, peak  0.59 GB] within schwarz build
+BUILD total 0.52s = system+blocks 0.05 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 8.1e-10  (solve 2.702s)  build 0.517s  total 3.996s  peak 0.70 GB
+           697384960  maximum resident set size
+##### s1e4_ns isl0.1 round 4
+  [  0.755s, peak  0.60 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.5e-10  (solve 3.745s)  build 0.500s  total 5.008s  peak 0.70 GB
+           702480384  maximum resident set size
+##### s1e4_ns one0.1 round 4
+  [  0.759s, peak  0.61 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.3e-8, true rel 7.3e-10  (solve 3.621s)  build 0.502s  total 4.888s  peak 0.71 GB
+           709853184  maximum resident set size
+##### s1e4_ns one0.03 round 4
+  [  0.756s, peak  0.59 GB] within schwarz build
+BUILD total 0.52s = system+blocks 0.05 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.2e-8, true rel 8.7e-10  (solve 3.756s)  build 0.516s  total 5.035s  peak 0.70 GB
+           703217664  maximum resident set size
+##### s1e4_ns one0.01 round 4
+  [  0.780s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.1e-10  (solve 3.637s)  build 0.505s  total 4.929s  peak 0.70 GB
+           697204736  maximum resident set size
+##### s1e4_ns full_win0.1 round 4
+  [  0.761s, peak  0.60 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.2e-10  (solve 2.730s)  build 0.496s  total 3.993s  peak 0.71 GB
+           705413120  maximum resident set size
+##### s1e4_et schwarz round 4
+  [  0.362s, peak  0.35 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.274s)  build 0.362s  total 0.690s  peak 0.37 GB
+           374030336  maximum resident set size
+##### s1e4_et full round 4
+  [  0.364s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.436s  total 1.113s  peak 0.46 GB
+           457654272  maximum resident set size
+##### s1e4_et isl0.1 round 4
+  [  0.366s, peak  0.34 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.437s  total 1.115s  peak 0.46 GB
+           459882496  maximum resident set size
+##### s1e4_et one0.1 round 4
+  [  0.358s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.307s)  build 0.440s  total 1.112s  peak 0.46 GB
+           459882496  maximum resident set size
+##### s1e4_et one0.03 round 4
+  [  0.360s, peak  0.34 GB] within schwarz build
+BUILD total 0.45s = system+blocks 0.04 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.300s)  build 0.450s  total 1.117s  peak 0.46 GB
+           458964992  maximum resident set size
+##### s1e4_et one0.01 round 4
+  [  0.365s, peak  0.35 GB] within schwarz build
+BUILD total 0.45s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.448s  total 1.125s  peak 0.46 GB
+           459177984  maximum resident set size
+##### s1e4_et full_win0.1 round 4
+  [  0.363s, peak  0.35 GB] within schwarz build
+BUILD total 0.43s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.434s  total 1.110s  peak 0.45 GB
+           453148672  maximum resident set size
+##### m001_ns schwarz round 5
+  [  0.185s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.490s)  build 0.185s  total 7.730s  peak 0.19 GB
+           194347008  maximum resident set size
+##### m001_ns full round 5
+  [  0.190s, peak  0.17 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.313s  total 0.540s  peak 0.24 GB
+           239484928  maximum resident set size
+##### m001_ns isl0.1 round 5
+  [  0.184s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.425s)  build 0.273s  total 0.889s  peak 0.22 GB
+           218677248  maximum resident set size
+##### m001_ns one0.1 round 5
+  [  0.185s, peak  0.16 GB] within schwarz build
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.426s)  build 0.272s  total 0.890s  peak 0.22 GB
+           217137152  maximum resident set size
+##### m001_ns one0.03 round 5
+  [  0.185s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: within-lsmr 47 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.1e-10  (solve 0.322s)  build 0.259s  total 0.771s  peak 0.22 GB
+           218562560  maximum resident set size
+##### m001_ns one0.01 round 5
+  [  0.188s, peak  0.17 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.8e-10  (solve 0.354s)  build 0.258s  total 0.807s  peak 0.23 GB
+           225755136  maximum resident set size
+##### m001_ns full_win0.1 round 5
+  [  0.184s, peak  0.16 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.312s  total 0.534s  peak 0.23 GB
+           234258432  maximum resident set size
+##### m001_et schwarz round 5
+  [  0.180s, peak  0.16 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10  (solve 0.676s)  build 0.180s  total 0.911s  peak 0.20 GB
+           197132288  maximum resident set size
+##### m001_et full round 5
+  [  0.175s, peak  0.17 GB] within schwarz build
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.293s  total 0.504s  peak 0.20 GB
+           204652544  maximum resident set size
+##### m001_et isl0.1 round 5
+  [  0.176s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.362s)  build 0.282s  total 0.828s  peak 0.21 GB
+           212566016  maximum resident set size
+##### m001_et one0.1 round 5
+  [  0.170s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 3.4e-10  (solve 0.367s)  build 0.277s  total 0.821s  peak 0.21 GB
+           208322560  maximum resident set size
+##### m001_et one0.03 round 5
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.26s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.8e-10  (solve 0.379s)  build 0.260s  total 0.818s  peak 0.21 GB
+           209190912  maximum resident set size
+##### m001_et one0.01 round 5
+  [  0.175s, peak  0.16 GB] within schwarz build
+BUILD total 0.25s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 8.9e-8, true rel 3.1e-10  (solve 0.406s)  build 0.248s  total 0.835s  peak 0.21 GB
+           211337216  maximum resident set size
+##### m001_et full_win0.1 round 5
+  [  0.172s, peak  0.16 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.028s)  build 0.283s  total 0.490s  peak 0.20 GB
+           201703424  maximum resident set size
+##### m05_ns schwarz round 5
+  [  0.226s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 15.775s)  build 0.226s  total 16.056s  peak 0.21 GB
+           209633280  maximum resident set size
+##### m05_ns full round 5
+  [  0.223s, peak  0.17 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.7e-10  (solve 0.587s)  build 0.382s  total 1.198s  peak 0.27 GB
+           271040512  maximum resident set size
+##### m05_ns isl0.1 round 5
+  [  0.227s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 6.8e-8, true rel 4.9e-10  (solve 0.848s)  build 0.326s  total 1.409s  peak 0.25 GB
+           254230528  maximum resident set size
+##### m05_ns one0.1 round 5
+  [  0.222s, peak  0.17 GB] within schwarz build
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.13 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.536s)  build 0.339s  total 1.104s  peak 0.26 GB
+           260800512  maximum resident set size
+##### m05_ns one0.03 round 5
+  [  0.227s, peak  0.18 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.24 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: within-lsmr 85 its, stop NormalEquationTolerance, M-metric rel 6.6e-8, true rel 4.8e-10  (solve 0.656s)  build 0.374s  total 1.264s  peak 0.26 GB
+           259964928  maximum resident set size
+##### m05_ns one0.01 round 5
+  [  0.223s, peak  0.17 GB] within schwarz build
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: within-lsmr 110 its, stop NormalEquationTolerance, M-metric rel 7.5e-8, true rel 4.8e-10  (solve 0.843s)  build 0.326s  total 1.399s  peak 0.24 GB
+           243793920  maximum resident set size
+##### m05_ns full_win0.1 round 5
+  [  0.222s, peak  0.17 GB] within schwarz build
+BUILD total 0.41s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.03 + factor 0.03; peak 0.24 GB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.357s)  build 0.414s  total 1.000s  peak 0.27 GB
+           268566528  maximum resident set size
+##### m05_et schwarz round 5
+  [  0.201s, peak  0.17 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.514s)  build 0.201s  total 1.770s  peak 0.21 GB
+           210747392  maximum resident set size
+##### m05_et full round 5
+  [  0.200s, peak  0.17 GB] within schwarz build
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.483s)  build 0.365s  total 1.055s  peak 0.26 GB
+           258523136  maximum resident set size
+##### m05_et isl0.1 round 5
+  [  0.205s, peak  0.17 GB] within schwarz build
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.4e-8, true rel 7.9e-10  (solve 0.449s)  build 0.346s  total 1.007s  peak 0.24 GB
+           241909760  maximum resident set size
+##### m05_et one0.1 round 5
+  [  0.202s, peak  0.17 GB] within schwarz build
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 9.1e-10  (solve 0.272s)  build 0.370s  total 0.850s  peak 0.25 GB
+           247939072  maximum resident set size
+##### m05_et one0.03 round 5
+  [  0.201s, peak  0.17 GB] within schwarz build
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: within-lsmr 50 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 5.9e-10  (solve 0.401s)  build 0.281s  total 0.889s  peak 0.25 GB
+           248725504  maximum resident set size
+##### m05_et one0.01 round 5
+  [  0.201s, peak  0.17 GB] within schwarz build
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 6.5e-10  (solve 0.452s)  build 0.313s  total 0.973s  peak 0.24 GB
+           240762880  maximum resident set size
+##### m05_et full_win0.1 round 5
+  [  0.205s, peak  0.18 GB] within schwarz build
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.296s)  build 0.378s  total 0.885s  peak 0.28 GB
+           278659072  maximum resident set size
+##### s1e4_ns schwarz round 5
+  [  0.761s, peak  0.60 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.677s)  build 0.761s  total 6.490s  peak 0.63 GB
+           625737728  maximum resident set size
+##### s1e4_ns full round 5
+  [  0.764s, peak  0.59 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.12 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 3.5e-8, true rel 8.9e-10  (solve 2.632s)  build 0.499s  total 3.902s  peak 0.70 GB
+           699138048  maximum resident set size
+##### s1e4_ns isl0.1 round 5
+  [  0.757s, peak  0.59 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.5e-8, true rel 7.5e-10  (solve 3.824s)  build 0.505s  total 5.093s  peak 0.69 GB
+           694534144  maximum resident set size
+##### s1e4_ns one0.1 round 5
+  [  0.768s, peak  0.60 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.4e-8, true rel 7.8e-10  (solve 3.795s)  build 0.503s  total 5.073s  peak 0.71 GB
+           708263936  maximum resident set size
+##### s1e4_ns one0.03 round 5
+  [  0.752s, peak  0.58 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 279 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 9.0e-10  (solve 3.775s)  build 0.504s  total 5.038s  peak 0.70 GB
+           699809792  maximum resident set size
+##### s1e4_ns one0.01 round 5
+  [  0.761s, peak  0.60 GB] within schwarz build
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: within-lsmr 280 its, stop NormalEquationTolerance, M-metric rel 2.4e-8, true rel 7.9e-10  (solve 3.750s)  build 0.507s  total 5.025s  peak 0.72 GB
+           720633856  maximum resident set size
+##### s1e4_ns full_win0.1 round 5
+  [  0.752s, peak  0.58 GB] within schwarz build
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.4e-10  (solve 2.754s)  build 0.502s  total 4.014s  peak 0.70 GB
+           696188928  maximum resident set size
+##### s1e4_et schwarz round 5
+  [  0.366s, peak  0.34 GB] within schwarz build
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.277s)  build 0.366s  total 0.697s  peak 0.37 GB
+           366575616  maximum resident set size
+##### s1e4_et full round 5
+  [  0.366s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.437s  total 1.115s  peak 0.46 GB
+           460783616  maximum resident set size
+##### s1e4_et isl0.1 round 5
+  [  0.364s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.306s)  build 0.436s  total 1.114s  peak 0.46 GB
+           457490432  maximum resident set size
+##### s1e4_et one0.1 round 5
+  [  0.361s, peak  0.35 GB] within schwarz build
+BUILD total 0.45s = system+blocks 0.05 + θmax 0.10 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.305s)  build 0.453s  total 1.125s  peak 0.47 GB
+           465076224  maximum resident set size
+##### s1e4_et one0.03 round 5
+  [  0.357s, peak  0.36 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.309s)  build 0.445s  total 1.117s  peak 0.46 GB
+           456867840  maximum resident set size
+##### s1e4_et one0.01 round 5
+  [  0.365s, peak  0.35 GB] within schwarz build
+BUILD total 0.46s = system+blocks 0.05 + θmax 0.10 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.304s)  build 0.457s  total 1.132s  peak 0.46 GB
+           458588160  maximum resident set size
+##### s1e4_et full_win0.1 round 5
+  [  0.357s, peak  0.35 GB] within schwarz build
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.308s)  build 0.438s  total 1.109s  peak 0.45 GB
+           454508544  maximum resident set size
+DONE

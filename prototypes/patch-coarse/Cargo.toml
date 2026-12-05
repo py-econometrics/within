@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 within = { path = "../../crates/within" }
+schwarz-precond = { path = "../../crates/schwarz-precond" }
 faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
 rayon = "1.12"
 libc = "0.2"
