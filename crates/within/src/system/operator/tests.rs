@@ -270,6 +270,88 @@ mod slope_design_tests {
         assert_matches_dense(&design);
     }
 
+    /// `level_cross` is `S`'s entries between a kept level's channels, weighted, on terms with 1
+    /// and 6 slopes, `e` with 2, an intercept-only term and a slope term without an intercept.
+    #[test]
+    fn level_cross_matches_the_dense_reduced_matrix() {
+        let n = 240;
+        let f0: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
+        let f1: Vec<u32> = (0..n).map(|i| (i % 5) as u32).collect();
+        let f2: Vec<u32> = (0..n).map(|i| ((i / 3) % 4) as u32).collect();
+        let f3: Vec<u32> = (0..n).map(|i| (i % 3) as u32).collect();
+        let f4: Vec<u32> = (0..n).map(|i| ((i / 5) % 3) as u32).collect();
+        let zs: Vec<Vec<f64>> = (0..14)
+            .map(|k| (0..n).map(|i| noise(k * 1000 + i)).collect())
+            .collect();
+        let z = |k: usize| &zs[k][..];
+        let weights: Vec<f64> = (0..n).map(|i| 10f64.powf(2.0 * noise(9000 + i))).collect();
+        let effects = vec![
+            Effect::new(&f0, true, [z(0), z(7)]).unwrap(),
+            Effect::new(&f1, true, [z(1), z(2), z(3), z(8), z(9), z(10)]).unwrap(),
+            Effect::new(&f2, true, [z(4)]).unwrap(),
+            Effect::new(&f3, true, []).unwrap(),
+            Effect::new(&f4, false, [z(5), z(6)]).unwrap(),
+        ];
+        let design = Design::new(effects)
+            .unwrap()
+            .reduce(Some(&weights))
+            .unwrap();
+        assert_eq!(design.split.eliminated(), 0, "the fixture eliminates f0");
+        let (columns, own) = super::dense_reduced(&design);
+        let (terms, n_pairs) = design.split.level_terms();
+        assert_eq!(terms.len(), 3, "f1, f2 and f4 have more than one channel");
+        let mut out = vec![0.0; n_pairs];
+        design.split.dynamic().level_cross(&terms, &mut out);
+        let mut checked = 0;
+        for t in &terms {
+            for level in 0..t.n_levels {
+                for c in 0..t.width {
+                    for c2 in c + 1..t.width {
+                        let (j, j2) = (t.unknown(level, c), t.unknown(level, c2));
+                        let dense: f64 = (columns[j].iter().zip(&columns[j2]))
+                            .map(|(a, b)| a * b)
+                            .sum();
+                        // Before elimination: `S`'s entries cancel from sums of that size.
+                        let scale = (own[j] * own[j2]).sqrt();
+                        let got = out[t.pair(level, c, c2)];
+                        assert!(
+                            (got - dense).abs() <= 1e-12 * scale.max(1e-300),
+                            "S[{j},{j2}] = {got:e}, dense {dense:e}"
+                        );
+                        checked += usize::from(dense.abs() > 1e-6 * scale);
+                    }
+                }
+            }
+        }
+        assert!(checked > 20, "test is vacuous: {checked} nonzero entries");
+    }
+
+    /// Enough of `e`'s levels that `level_cross`'s sum runs in several leaves: its entries are bit
+    /// for bit the same in any pool.
+    #[test]
+    fn level_cross_is_the_same_in_any_pool() {
+        let n: usize = 400_000;
+        let e: Vec<u32> = (0..n).map(|i| (i / 2) as u32).collect();
+        let f: Vec<u32> = (0..n).map(|i| (i % 7) as u32).collect();
+        let z: Vec<Vec<f64>> = (0..3)
+            .map(|k| (0..n).map(|i| noise(k * n + i)).collect())
+            .collect();
+        let effects = vec![
+            Effect::new(&e, true, [&z[0][..]]).unwrap(),
+            Effect::new(&f, true, [&z[1][..], &z[2][..]]).unwrap(),
+        ];
+        let design = Design::new(effects).unwrap().reduce(None).unwrap();
+        assert_eq!(design.split.eliminated(), 0, "the fixture eliminates `e`");
+        let (terms, n_pairs) = design.split.level_terms();
+        let leaves = design.split.incidence.segments().n_leaves(n_pairs);
+        assert!(leaves > 2, "one sum in {leaves} leaves");
+        inflight::parallel::testing::assert_pool_independent(|| {
+            let mut out = vec![0.0; n_pairs];
+            design.split.dynamic().level_cross(&terms, &mut out);
+            out.iter().map(|v| v.to_bits()).collect::<Vec<u64>>()
+        });
+    }
+
     /// A level of `e` long enough to run in pieces: the products match the dense reference, `b` and
     /// the fit's weighted residual are orthogonal to the level's span, and the products, `b` and
     /// the fit are bit for bit the same in any pool.
