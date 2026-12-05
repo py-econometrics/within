@@ -140,9 +140,16 @@ seeds must be whole numbers up to 2^53, and labels at most
 R conventions:
 
 * **Designs** may be a matrix or data frame of factor labels (one column per
-  factor; factor and character columns use their level codes), a single
-  vector for a one-way design, a list of `Effect()` terms, or a `Design()`.
-  Numeric labels are non-negative whole numbers, used as given; gaps are fine.
+  factor), a single vector for a one-way design, a list of `Effect()` terms,
+  or a `Design()`. Labels are non-negative whole numbers, used as given (gaps
+  are fine), or a factor, whose level codes are used. Text is an error: its
+  codes would follow the session's collation order, so pass `factor(x)` and
+  read the codes off `levels()`.
+* **Numbers** (responses, weights, slopes, labels) are integer or double
+  vectors without a class. Classed input is an error instead of a guess:
+  `bit64::integer64`, which `data.table::fread()` returns for large whole
+  numbers, stores integers in the memory of doubles. Convert with
+  `as.double()` or `factor()`.
 * **Indices** — term, column, and positions in `x` — are 1-based, in results
   and in error and warning messages. Levels are your labels. Columns of a term
   are the intercept (if any), then its slopes.

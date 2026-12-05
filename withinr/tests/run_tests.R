@@ -171,7 +171,7 @@ withinr_run_tests <- function(verbose = TRUE) {
   # -------------------------------------------------------------------------
   # R-native design inputs
   # -------------------------------------------------------------------------
-  df <- data.frame(firm = factor(c("x", "x", "y", "y")), year = c("a", "b", "a", "b"))
+  df <- data.frame(firm = factor(c("x", "x", "y", "y")), year = factor(c("a", "b", "a", "b")))
   assert_equal(withinr::within_solve(df, y_simple)$demeaned, s1$demeaned, tol = 1e-8,
                msg = "Data-frame design mismatch.")
   cats_dbl <- matrix(as.double(cats_2x2), ncol = 2)
@@ -192,6 +192,39 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_error(withinr::within_solve(list(1, 2), y_simple), "Effect() terms")
   assert_error(withinr::within_solve(cats_2x2, y_simple[-1]), "length")
   assert_error(withinr::within_solve(cats_2x2, "a"), "numeric vector")
+
+  # Only plain numbers and factors are read. Text labels would get codes in
+  # the session's collation order; a classed number may not be its value
+  # (bit64's integer64 keeps integers in the memory of doubles).
+  text <- c("a", "a", "b", "b")
+  assert_error(withinr::within_solve(text, y_simple), "factor()")
+  assert_error(withinr::within_solve(data.frame(text, year = cats_2x2[, 2]), y_simple),
+               "`design column 1` must hold whole numbers or be a factor; got character")
+  assert_error(withinr::within_solve(cbind(text, c("x", "y", "x", "y")), y_simple), "factor()")
+  assert_error(withinr::Effect(text), "factor()")
+  assert_equal(withinr::within_solve(factor(text), y_simple)$demeaned, one_way$demeaned, tol = 1e-8,
+               msg = "Factor design mismatch.")
+  as_int64 <- function(x) structure(x, class = "integer64")
+  assert_error(withinr::within_solve(cats_2x2, as_int64(y_simple)),
+               "`y` must be a numeric vector; got <integer64>. Convert it with as.double()")
+  assert_error(withinr::within_solve(cats_2x2, y_simple, weights = as_int64(c(1, 2, 3, 4))),
+               "`weights` must be a numeric vector; got <integer64>")
+  assert_error(withinr::within_solve_batch(cats_2x2, as_int64(Y)), "got <integer64>")
+  assert_error(withinr::within_solve_batch(cats_2x2, data.frame(a = y_simple, b = as_int64(y_simple))),
+               "`Y column 2` must be a numeric vector; got <integer64>")
+  assert_error(withinr::Effect(cats_2x2[, 1], slopes = as_int64(y_simple)), "`slope 1`")
+  assert_error(withinr::Effect(cats_2x2[, 1], slopes = as_int64(Y)), "got <integer64>")
+  assert_error(withinr::Effect(as_int64(c(1, 1, 2, 2))), "factor()")
+  assert_error(withinr::within_solve(as_int64(cats_dbl), y_simple), "factor()")
+  assert_error(withinr::within_solve(cats_2x2, structure(y_simple, class = "haven_labelled")),
+               "as.double()")
+  assert_error(withinr::within_solve(cats_2x2, Sys.Date() + 0:3), "got <Date>")
+  assert_error(withinr::within_solve(cats_2x2, c(TRUE, FALSE, TRUE, FALSE)), "got logical")
+  assert_error(withinr::within_solve(cats_2x2, y_simple, threads = as_int64(1)), "threads")
+  assert_error(withinr::LsmrOptions(tol = as_int64(1)), "tol")
+  assert_error(s1$layout$index(as_int64(1), 1, 1), "whole numbers")
+  assert_error(s1$layout$n_levels(as_int64(1)), "out of range")
+  assert_error(s1$layout$address(as_int64(1)), "whole numbers")
 
   # -------------------------------------------------------------------------
   # Errors: classed conditions, 1-based messages, no leaks, no format strings
@@ -267,13 +300,6 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_equal(r$layout$index(1, integer(), 1), integer(), msg = "Zero-length index lookup.")
   empty_batch <- withinr::Solver(cats_2x2)$solve_batch(matrix(0, 4, 0))
   assert_true(!grepl("Inf", printed(empty_batch), fixed = TRUE), "Empty batch print is broken.")
-
-  # Character matrices code each column separately, like data frames.
-  chars <- cbind(c("a", "a", "b", "b"), c("x", "y", "x", "y"))
-  char_fit <- withinr::within_solve(chars, y_simple)
-  assert_equal(char_fit$layout$address(1:4)$level, c(1L, 2L, 1L, 2L),
-               msg = "Character matrix columns share level codes.")
-  assert_equal(char_fit$demeaned, s1$demeaned, tol = 1e-8, msg = "Character matrix design mismatch.")
 
   # -------------------------------------------------------------------------
   # Persistent Solver and Preconditioner reuse

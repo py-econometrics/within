@@ -23,7 +23,7 @@ worker <- sample.int(n_worker, n, replace = TRUE)
 year <- sample.int(n_year, n, replace = TRUE)
 
 # A design is a matrix (or data frame) of factor labels: rows are observations,
-# columns are fixed-effect dimensions. Factor/character columns use their codes.
+# columns are fixed-effect dimensions. Factor columns use their level codes.
 categories <- cbind(firm = firm, worker = worker, year = year)
 
 x1 <- rnorm(n)

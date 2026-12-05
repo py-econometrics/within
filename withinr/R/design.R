@@ -2,40 +2,53 @@
 # of R-native inputs (factors, data frames, numeric matrices) to the integer
 # labels the native library reads.
 
-# Factor labels: factors and character vectors use their level codes (1..K);
-# numeric labels are non-negative whole numbers, passed through unchanged.
+# The only data the package reads: integer or double storage without a class
+# attribute. A class can mean the stored numbers are not the values (bit64's
+# integer64 keeps 64-bit integers in doubles), so classed input is refused
+# instead of read; a factor is the one class understood, as labels.
+is_plain_number <- function(x) (is.integer(x) || is.double(x)) && !is.object(x)
+
+# What an error message calls a refused value.
+describe <- function(x) {
+  if (is.object(x)) {
+    return(sprintf("<%s>", paste(class(x), collapse = "/")))
+  }
+  if (!is.null(dim(x))) "a matrix or array" else typeof(x)
+}
+
+# Factor labels: a factor gives its level codes (1..K); plain numbers are
+# non-negative whole numbers, passed through unchanged. Text is refused: its
+# codes would follow the session's collation order.
 as_labels <- function(x, name, nrow = NULL) {
   if (is.factor(x)) {
     return(as.integer(x))
   }
-  if (is.character(x)) {
-    return(as.integer(factor(x)))
+  if (!is_plain_number(x)) {
+    abort(sprintf(
+      "`%s` must hold whole numbers or be a factor; got %s. Convert it with factor()",
+      name, describe(x)
+    ))
   }
   if (is.integer(x)) {
     return(x) # NA and negative labels are rejected natively.
   }
-  if (is.double(x)) {
-    # NA passes through as NA_integer_, which the native side reports by
-    # position; every other bad value is reported here.
-    bad <- which(!is.na(x) & (!is.finite(x) | x != trunc(x) | x < 0 |
-                                x > .Machine$integer.max))
-    if (length(bad)) {
-      at <- bad[[1L]]
-      where <- if (is.null(nrow)) {
-        sprintf("position %d", at)
-      } else {
-        sprintf("row %d, column %d", (at - 1L) %% nrow + 1L, (at - 1L) %/% nrow + 1L)
-      }
-      abort(sprintf(
-        "`%s` labels must be non-negative whole numbers; found %s at %s",
-        name, format(x[[at]]), where
-      ))
+  # NA passes through as NA_integer_, which the native side reports by
+  # position; every other bad value is reported here.
+  bad <- which(!is.na(x) & (!is.finite(x) | x != trunc(x) | x < 0 |
+                              x > .Machine$integer.max))
+  if (length(bad)) {
+    at <- bad[[1L]]
+    where <- if (is.null(nrow)) {
+      sprintf("position %d", at)
+    } else {
+      sprintf("row %d, column %d", (at - 1L) %% nrow + 1L, (at - 1L) %/% nrow + 1L)
     }
-    return(as.integer(x))
+    abort(sprintf(
+      "`%s` labels must be non-negative whole numbers; found %s at %s",
+      name, format(x[[at]]), where
+    ))
   }
-  abort(sprintf(
-    "`%s` must hold factor labels (integer, numeric, factor, or character)", name
-  ))
+  as.integer(x)
 }
 
 as_slopes <- function(slopes) {
@@ -44,22 +57,18 @@ as_slopes <- function(slopes) {
   }
   if (is.data.frame(slopes)) {
     slopes <- as.list(slopes)
-  } else if (is.matrix(slopes)) {
+  } else if (is.matrix(slopes) && is_plain_number(slopes)) {
     slopes <- stats::setNames(
       lapply(seq_len(ncol(slopes)), function(j) slopes[, j]),
       colnames(slopes)
     )
-  } else if (is.numeric(slopes)) {
+  } else if (is.atomic(slopes)) {
     slopes <- list(slopes)
   } else if (!is.list(slopes)) {
     abort("`slopes` must be NULL, a numeric vector, a matrix, a data frame, or a list")
   }
   lapply(seq_along(slopes), function(j) {
-    slope <- slopes[[j]]
-    if (!is.numeric(slope) || !is.null(dim(slope))) {
-      abort(sprintf("slope %d must be a numeric vector", j))
-    }
-    as.double(slope)
+    as_response(slopes[[j]], sprintf("slope %d", j))
   }) |> stats::setNames(names(slopes))
 }
 
@@ -70,9 +79,9 @@ as_slopes <- function(slopes) {
 #' example, `Effect(firm, intercept = TRUE, slopes = tenure)` absorbs a firm
 #' fixed effect and a firm-specific slope on `tenure`.
 #'
-#' @param levels Factor labels, one per observation: a factor or character
-#'   vector (its level codes are used) or non-negative whole numbers (used as
-#'   the labels). Labels need not be contiguous.
+#' @param levels Factor labels, one per observation: a factor (its level
+#'   codes are used) or non-negative whole numbers (used as the labels, which
+#'   need not be contiguous). Text is not accepted; pass `factor(x)`.
 #' @param intercept Whether to include the per-level intercept.
 #' @param slopes Slope covariates: `NULL`, a numeric vector, a numeric matrix
 #'   or data frame (one slope per column), or a list of numeric vectors. Each
@@ -116,20 +125,19 @@ as_design <- function(design) {
   if (inherits(design, "within_effect")) {
     return(list(design))
   }
-  if (is.data.frame(design) || (is.matrix(design) && is.character(design))) {
+  if (is.data.frame(design)) {
     # Each column gets its own level codes, as each column is its own factor.
-    n_columns <- NCOL(design)
+    n_columns <- length(design)
     if (n_columns == 0L) abort("`design` has no factor columns")
     columns <- lapply(seq_len(n_columns), function(j) {
-      column <- if (is.data.frame(design)) design[[j]] else design[, j]
-      as_labels(column, sprintf("design column %d", j))
+      as_labels(design[[j]], sprintf("design column %d", j))
     })
     return(matrix(unlist(columns, use.names = FALSE), ncol = n_columns))
   }
   if (is.matrix(design)) {
     if (ncol(design) == 0L) abort("`design` has no factor columns")
-    if (is.integer(design)) return(design)
-    labels <- as_labels(as.vector(design), "design", nrow = nrow(design))
+    if (is.integer(design) && !is.object(design)) return(design)
+    labels <- as_labels(design, "design", nrow = nrow(design))
     return(matrix(labels, nrow = nrow(design), ncol = ncol(design)))
   }
   if (is.list(design)) {
@@ -154,14 +162,14 @@ as_design <- function(design) {
 #' is independent of later changes to the R inputs.
 #'
 #' @param design A matrix or data frame of factor labels with one column per
-#'   factor (factor and character columns use their level codes), a list of
+#'   factor (see [within_solve()] for the accepted labels), a list of
 #'   [Effect()] terms, or an existing `Design()`.
 #' @param threads Thread count; see [within_solve()].
 #' @return A `within_design` object with fields `n_obs` and `n_dofs`, accepted
 #'   wherever a design is. Native handles do not survive `saveRDS()`; rebuild
 #'   them in a new session.
 #' @examples
-#' design <- Design(data.frame(firm = c("a", "a", "b", "b"), year = c(1, 2, 1, 2)))
+#' design <- Design(data.frame(firm = factor(c("a", "a", "b", "b")), year = c(1, 2, 1, 2)))
 #' design$n_dofs
 #' @export
 Design <- function(design, threads = NULL) {

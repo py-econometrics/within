@@ -8,7 +8,7 @@ Design(design, threads = NULL)
 }
 \arguments{
 \item{design}{A matrix or data frame of factor labels with one column per
-factor (factor and character columns use their level codes), a list of
+factor (see \code{\link[=within_solve]{within_solve()}} for the accepted labels), a list of
 \code{\link[=Effect]{Effect()}} terms, or an existing \code{Design()}.}
 
 \item{threads}{Thread count; see \code{\link[=within_solve]{within_solve()}}.}
@@ -24,6 +24,6 @@ Builds and owns the native observation storage once, so several solvers
 is independent of later changes to the R inputs.
 }
 \examples{
-design <- Design(data.frame(firm = c("a", "a", "b", "b"), year = c(1, 2, 1, 2)))
+design <- Design(data.frame(firm = factor(c("a", "a", "b", "b")), year = c(1, 2, 1, 2)))
 design$n_dofs
 }

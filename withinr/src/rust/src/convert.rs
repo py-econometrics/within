@@ -208,18 +208,19 @@ pub(crate) fn get_field(obj: &Robj, field: &str) -> Robj {
     obj.dollar(field).unwrap_or_else(|_| nil_value())
 }
 
-/// A length-one, non-missing integer or double.
+/// A length-one, non-missing integer or double without a class: a class can
+/// mean the stored number is not the value (bit64's integer64).
 pub(crate) fn scalar_f64(obj: &Robj, name: &str) -> Result<f64> {
-    if let Some(&[value]) = obj.as_integer_slice() {
-        if value != i32::MIN {
-            return Ok(f64::from(value));
-        }
+    let value = if obj.is_object() {
+        None
+    } else if let Some(&[value]) = obj.as_integer_slice() {
+        (value != i32::MIN).then(|| f64::from(value))
     } else if let Some(&[value]) = obj.as_real_slice() {
-        if !value.is_nan() {
-            return Ok(value);
-        }
-    }
-    Err(err(format!("`{name}` must be a single non-missing number")))
+        (!value.is_nan()).then_some(value)
+    } else {
+        None
+    };
+    value.ok_or_else(|| err(format!("`{name}` must be a single non-missing number")))
 }
 
 /// A whole number in `[min, max]`.

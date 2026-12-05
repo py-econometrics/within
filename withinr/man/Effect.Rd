@@ -7,9 +7,9 @@
 Effect(levels, intercept = TRUE, slopes = NULL)
 }
 \arguments{
-\item{levels}{Factor labels, one per observation: a factor or character
-vector (its level codes are used) or non-negative whole numbers (used as
-the labels). Labels need not be contiguous.}
+\item{levels}{Factor labels, one per observation: a factor (its level
+codes are used) or non-negative whole numbers (used as the labels, which
+need not be contiguous). Text is not accepted; pass \code{factor(x)}.}
 
 \item{intercept}{Whether to include the per-level intercept.}
 

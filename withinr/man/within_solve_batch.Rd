@@ -16,8 +16,10 @@ within_solve_batch(
 \arguments{
 \item{design}{A matrix or data frame of factor labels with one column per
 factor, a list of \code{\link[=Effect]{Effect()}} terms (for varying slopes), or a persistent
-\code{\link[=Design]{Design()}}. Factor and character columns use their level codes; numeric
-labels are non-negative whole numbers and need not be contiguous.}
+\code{\link[=Design]{Design()}}. A factor column uses its level codes; numeric labels are
+non-negative whole numbers, used as given, and need not be contiguous.
+Text is not accepted: its codes would depend on the session's collation
+order. Pass \code{factor(x)}, whose \code{levels()} name the codes.}
 
 \item{Y}{Numeric matrix (or data frame) with one response per column.}
 

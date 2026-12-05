@@ -1,17 +1,26 @@
 # One-shot solves and their results.
 
+# Responses, weights and slopes: plain numbers (see `is_plain_number()`).
 as_response <- function(y, name = "y") {
-  if (!is.numeric(y) || !is.null(dim(y))) {
-    abort(sprintf("`%s` must be a numeric vector", name))
+  if (!is_plain_number(y) || !is.null(dim(y))) {
+    abort(sprintf(
+      "`%s` must be a numeric vector; got %s%s", name, describe(y),
+      if (is.object(y)) ". Convert it with as.double()" else ""
+    ))
   }
   if (!is.double(y)) y <- as.double(y)
   y
 }
 
 as_response_matrix <- function(Y) {
-  if (is.data.frame(Y)) Y <- as.matrix(Y)
-  if (!is.matrix(Y) || !is.numeric(Y)) {
-    abort("`Y` must be a numeric matrix with one response per column")
+  if (is.data.frame(Y)) {
+    for (j in seq_along(Y)) as_response(Y[[j]], sprintf("Y column %d", j))
+    Y <- as.matrix(Y)
+  }
+  if (!is.matrix(Y) || !is_plain_number(Y)) {
+    abort(sprintf(
+      "`Y` must be a numeric matrix with one response per column; got %s", describe(Y)
+    ))
   }
   if (!is.double(Y)) storage.mode(Y) <- "double"
   Y
@@ -57,9 +66,14 @@ batch_result <- function(raw, Y) {
 #'
 #' @param design A matrix or data frame of factor labels with one column per
 #'   factor, a list of [Effect()] terms (for varying slopes), or a persistent
-#'   [Design()]. Factor and character columns use their level codes; numeric
-#'   labels are non-negative whole numbers and need not be contiguous.
-#' @param y Numeric response vector, one value per observation.
+#'   [Design()]. A factor column uses its level codes; numeric labels are
+#'   non-negative whole numbers, used as given, and need not be contiguous.
+#'   Text is not accepted: its codes would depend on the session's collation
+#'   order. Pass `factor(x)`, whose `levels()` name the codes.
+#' @param y Numeric response vector, one value per observation. Responses,
+#'   weights and slopes are integer or double vectors without a class;
+#'   anything else, such as `bit64::integer64`, is an error. Convert it with
+#'   `as.double()`.
 #' @param weights Observation weights, or `NULL` for unit weights.
 #' @param options [LsmrOptions()], or `NULL` for the defaults (`tol = 1e-8`,
 #'   `maxiter = 1000`).
@@ -197,14 +211,14 @@ residuals.within_batch_solve_result <- function(object, ...) object$demeaned
 new_coefficient_layout <- function(ptr) {
   info <- native(layout_info_impl(ptr))
   check_term <- function(term) {
-    if (length(term) != 1L || is.na(term) || term < 1 || term > info$n_terms ||
-        term != trunc(term)) {
+    if (!is_plain_number(term) || length(term) != 1L || is.na(term) || term < 1 ||
+        term > info$n_terms || term != trunc(term)) {
       abort(sprintf("term %s out of range (n_terms=%d)", format(term), info$n_terms))
     }
     as.integer(term)
   }
   as_int <- function(v, name) {
-    if (!is.numeric(v) || anyNA(v) || any(v != trunc(v)) || any(abs(v) > .Machine$integer.max)) {
+    if (!is_plain_number(v) || anyNA(v) || any(v != trunc(v)) || any(abs(v) > .Machine$integer.max)) {
       abort(sprintf("`%s` must hold whole numbers", name))
     }
     as.integer(v)
