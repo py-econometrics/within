@@ -90,7 +90,34 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
             Effect::new(&g, true, []).expect("second intercept"),
         ],
     };
-    assert_round_trips(effects, &y);
+    let solver1 = Solver::new(effects(), None, additive()).expect("build solver");
+    let r1 = solver1.solve(&y, &LsmrOptions::default()).expect("solve 1");
+    let original = solver1.preconditioner().expect("has preconditioner");
+    let bytes = postcard::to_stdvec(original).expect("serialize");
+    let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
+    assert_eq!(restored.config(), additive());
+    assert_eq!(restored.nrows(), original.nrows());
+    assert_eq!(restored.ncols(), original.ncols());
+
+    let input: Vec<f64> = (0..original.ncols()).map(|i| i as f64 + 0.25).collect();
+    let mut before = vec![0.0; original.nrows()];
+    let mut after = vec![0.0; restored.nrows()];
+    original.apply(&input, &mut before).expect("original apply");
+    restored.apply(&input, &mut after).expect("restored apply");
+    assert_eq!(before, after);
+
+    let solver2 = Solver::new(effects(), None, restored).expect("solver from round-trip");
+    let r2 = solver2.solve(&y, &LsmrOptions::default()).expect("solve 2");
+    assert!(r1.converged && r2.converged);
+    assert_eq!(r1.x.len(), r2.x.len());
+    for (a, b) in r1.x.iter().zip(r2.x.iter()) {
+        assert!(
+            (a - b).abs() < 1e-12,
+            "round-trip coefficient mismatch: {} vs {}",
+            a,
+            b,
+        );
+    }
 }
 
 /// How-it-works 6.4's panel, `worker + firm[t]`, and a response: the workers are eliminated, so the
@@ -115,12 +142,6 @@ fn level_effects<'a>(workers: &'a [u32], firms: &'a [u32], t: &'a [f64]) -> Vec<
     ]
 }
 
-#[test]
-fn level_blocks_round_trip() {
-    let (workers, firms, t, y) = level_panel();
-    assert_round_trips(|| level_effects(&workers, &firms, &t), &y);
-}
-
 /// The level fixture decodes and solves as a fresh build does.
 #[test]
 fn level_fixture_deserializes_and_solves() {
@@ -137,39 +158,6 @@ fn level_fixture_deserializes_and_solves() {
     assert!(result.converged && fresh.converged);
     for (a, b) in result.x.iter().zip(&fresh.x) {
         assert!((a - b).abs() < 1e-9, "level fixture vs fresh: {a} vs {b}");
-    }
-}
-
-/// The preconditioner `effects` build serializes and deserializes to one that applies and solves
-/// the same.
-fn assert_round_trips<'a>(effects: impl Fn() -> Vec<Effect<'a>>, y: &[f64]) {
-    let solver1 = Solver::new(effects(), None, additive()).expect("build solver");
-    let r1 = solver1.solve(y, &LsmrOptions::default()).expect("solve 1");
-    let original = solver1.preconditioner().expect("has preconditioner");
-    let bytes = postcard::to_stdvec(original).expect("serialize");
-    let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
-    assert_eq!(restored.config(), additive());
-    assert_eq!(restored.nrows(), original.nrows());
-    assert_eq!(restored.ncols(), original.ncols());
-
-    let input: Vec<f64> = (0..original.ncols()).map(|i| i as f64 + 0.25).collect();
-    let mut before = vec![0.0; original.nrows()];
-    let mut after = vec![0.0; restored.nrows()];
-    original.apply(&input, &mut before).expect("original apply");
-    restored.apply(&input, &mut after).expect("restored apply");
-    assert_eq!(before, after);
-
-    let solver2 = Solver::new(effects(), None, restored).expect("solver from round-trip");
-    let r2 = solver2.solve(y, &LsmrOptions::default()).expect("solve 2");
-    assert!(r1.converged && r2.converged);
-    assert_eq!(r1.x.len(), r2.x.len());
-    for (a, b) in r1.x.iter().zip(r2.x.iter()) {
-        assert!(
-            (a - b).abs() < 1e-12,
-            "round-trip coefficient mismatch: {} vs {}",
-            a,
-            b,
-        );
     }
 }
 

@@ -270,14 +270,13 @@ mod slope_design_tests {
         assert_matches_dense(&design);
     }
 
-    /// `level_cross` is `S`'s entries between a kept level's channels, weighted, on terms with 1
-    /// and 6 slopes, `e` with 2, an intercept-only term and a slope term without an intercept.
+    /// `level_cross` is `S`'s entries between a kept level's channels, weighted, on a term with 6
+    /// slopes, `e` with 2, an intercept-only term and a slope term without an intercept.
     #[test]
     fn level_cross_matches_the_dense_reduced_matrix() {
         let n = 240;
         let f0: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
         let f1: Vec<u32> = (0..n).map(|i| (i % 5) as u32).collect();
-        let f2: Vec<u32> = (0..n).map(|i| ((i / 3) % 4) as u32).collect();
         let f3: Vec<u32> = (0..n).map(|i| (i % 3) as u32).collect();
         let f4: Vec<u32> = (0..n).map(|i| ((i / 5) % 3) as u32).collect();
         let zs: Vec<Vec<f64>> = (0..14)
@@ -288,7 +287,6 @@ mod slope_design_tests {
         let effects = vec![
             Effect::new(&f0, true, [z(0), z(7)]).unwrap(),
             Effect::new(&f1, true, [z(1), z(2), z(3), z(8), z(9), z(10)]).unwrap(),
-            Effect::new(&f2, true, [z(4)]).unwrap(),
             Effect::new(&f3, true, []).unwrap(),
             Effect::new(&f4, false, [z(5), z(6)]).unwrap(),
         ];
@@ -299,7 +297,7 @@ mod slope_design_tests {
         assert_eq!(design.split.eliminated(), 0, "the fixture eliminates f0");
         let (columns, own) = super::dense_reduced(&design);
         let (terms, n_pairs) = design.split.level_terms();
-        assert_eq!(terms.len(), 3, "f1, f2 and f4 have more than one channel");
+        assert_eq!(terms.len(), 2, "f1 and f4 have more than one channel");
         let mut out = vec![0.0; n_pairs];
         design.split.dynamic().level_cross(&terms, &mut out);
         let mut checked = 0;

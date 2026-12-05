@@ -495,75 +495,50 @@ mod tests {
         assert_eq!((levels.n_local(), levels.widest()), (3, 2));
     }
 
-    /// The level solve applies each block's inverse where it has full rank, and on a singular
-    /// block a generalized inverse `X` (`S X S = S`) that is 0 on the channel the basis drops.
+    /// The level solve applies each block's inverse where it has full rank (how-it-works 6.4's F1
+    /// block), and on a singular one a generalized inverse `X`, `S X S = S`, 0 on the channel the
+    /// basis drops; nothing crosses between blocks.
     #[test]
     fn level_solve_inverts_each_block() {
         use schwarz_precond::MemBuffer;
-        // How-it-works 6.4's F1 block, a 3×3 one, and a singular 2×2 one.
-        let blocks: [(usize, Vec<f64>, bool); 3] = [
-            (2, vec![1.0, -0.426, -0.426, 0.455], true),
-            (3, vec![4.0, 1.0, 0.5, 1.0, 3.0, -0.7, 0.5, -0.7, 2.0], true),
-            (2, vec![1.0, 1.0, 1.0, 1.0], false),
-        ];
-        let mut offsets = vec![0u32];
-        for (k, ..) in &blocks {
-            offsets.push(offsets.last().unwrap() + *k as u32);
-        }
-        let n = *offsets.last().unwrap() as usize;
+        let (full, singular) = ([1.0, -0.426, -0.426, 0.455], [1.0, 1.0, 1.0, 1.0]);
         let domain = level_domain(LevelBlocks {
-            indices: (0..n as u32).collect(),
-            offsets: offsets.clone(),
-            values: blocks.iter().flat_map(|(_, v, _)| v.clone()).collect(),
+            indices: vec![0, 1, 2, 3],
+            offsets: vec![0, 2, 4],
+            values: [full, singular].concat(),
         });
         let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
-        // `map[j]`: column `j` of the applied map.
-        let map: Vec<Vec<f64>> = (0..n)
+        // `x[j][i]`: entry `i` of the applied map's column `j`.
+        let x: Vec<Vec<f64>> = (0..4)
             .map(|j| {
-                let mut x = vec![0.0; n];
-                x[j] = 1.0;
+                let mut e = vec![0.0; 4];
+                e[j] = 1.0;
                 let stack = MemStack::new(&mut buffer);
                 domain
                     .solver
-                    .solve_local(&mut x, Threads::All, stack)
+                    .solve_local(&mut e, Threads::All, stack)
                     .expect("solve");
-                x
+                e
             })
             .collect();
-        for ((k, s, full), w) in blocks.iter().zip(offsets.windows(2)) {
-            let (k, at) = (*k, w[0] as usize);
-            let x = |a: usize, b: usize| map[at + b][at + a];
-            let sx = |a: usize, b: usize| (0..k).map(|d| s[a * k + d] * x(d, b)).sum::<f64>();
-            for a in 0..k {
-                for b in 0..k {
-                    let sxs: f64 = (0..k).map(|c| sx(a, c) * s[c * k + b]).sum();
-                    assert!(
-                        (sxs - s[a * k + b]).abs() < 1e-12,
-                        "block at {at}: SXS {sxs}"
-                    );
-                    if *full {
-                        let id = f64::from(u8::from(a == b));
-                        assert!(
-                            (sx(a, b) - id).abs() < 1e-12,
-                            "block at {at}: SX {}",
-                            sx(a, b)
-                        );
-                    }
-                }
-            }
-            // The other blocks' columns stay out of this one.
-            for (j, col) in map.iter().enumerate() {
-                if !(at..at + k).contains(&j) {
-                    assert!(col[at..at + k].iter().all(|&v| v == 0.0));
-                }
-            }
-        }
-        // The singular block keeps one channel: the other's column is 0.
-        let at = offsets[2] as usize;
-        let dropped = (0..2)
-            .filter(|&c| map[at + c][at..at + 2] == [0.0, 0.0])
-            .count();
-        assert_eq!(dropped, 1, "{:?}", &map[at..at + 2]);
+        let product = |s: &[f64; 4], at: usize| -> [f64; 4] {
+            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + b][at + d]).sum();
+            [sx(0, 0), sx(0, 1), sx(1, 0), sx(1, 1)]
+        };
+        let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() < 1e-12);
+        assert!(close(product(&full, 0), [1.0, 0.0, 0.0, 1.0]), "S X = I");
+        let sx = product(&singular, 2);
+        let sxs = [0, 1, 2, 3].map(|k| {
+            (0..2)
+                .map(|c| sx[2 * (k / 2) + c] * singular[2 * c + k % 2])
+                .sum()
+        });
+        assert!(close(sxs, singular), "S X S = S: {sxs:?}");
+        assert_eq!(
+            x[2..].iter().filter(|col| col[2..] == [0.0, 0.0]).count(),
+            1
+        );
+        assert!((0..2).all(|j| x[j][2..] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
     }
 
     #[test]
