@@ -120,7 +120,7 @@ is documented where it lives.
 | `config.ApproxSchurConfig(split)`                   | `ApproxSchurConfig(split)`                           |
 | `config.Schur.approximate(cfg)` / `.exact()`        | `Schur$approximate(cfg)` / `Schur$exact()`           |
 | `config.ScalingConfig(tolerance, max_iterations, on_failure)` | `ScalingConfig(...)`, `on_failure = "warn"` or `"error"` |
-| `Preconditioner(bytes)`, pickling                   | `Preconditioner(raw)`, `p$serialize()`               |
+| `Preconditioner(bytes)`, pickling                   | not available: a built preconditioner lives in its R session |
 | `p.apply(x, threads)`, `.nrows`, `.ncols`, `.config`, `.build_duration_seconds` | `p$apply(x, threads)`, `$nrows`, `$ncols`, `$config`, `$build_duration_seconds` |
 | `result.layout.index(term, level, column)`, `.address(i)` | `result$layout$index(term, level, column)` (vectorized), `$address(i)` (data frame) |
 | `result.unidentified` (list of records)             | `result$unidentified` (data frame `term`, `level`, `column`) |
@@ -149,9 +149,8 @@ R conventions:
 * **Results** are classed lists with `print`, `coef()` (= `x`), and
   `residuals()` (= `demeaned`) methods. Batch results keep `colnames(Y)`.
 * **Handles** (`Design`, `Solver`, `Preconditioner`, layouts) are external
-  pointers: they do not survive `saveRDS()`. Persist a preconditioner with
-  `saveRDS(p$serialize(), file)` and restore it with
-  `Preconditioner(readRDS(file))`; the bytes are tied to the native wire format.
+  pointers: they do not survive `saveRDS()` or a trip to another process.
+  Rebuild them there.
 
 ```r
 library(withinr)
@@ -173,13 +172,12 @@ slopes <- list(Effect(firm, slopes = tenure), Effect(year))
 fit <- within_solve(slopes, y)
 fit$x[fit$layout$index(term = 1, level = 7, column = 2)]  # firm 7's slope
 
-# Reuse: one design, one solver, a serializable preconditioner
+# Reuse: one design, one solver, its built preconditioner
 solver <- Solver(Design(slopes), preconditioner = PreconditionerConfig$Additive(
   LocalSolverConfig(schur = Schur$exact())
 ))
 solver$solve(y, LsmrOptions(tol = 1e-10))
-p <- Preconditioner(solver$preconditioner$serialize())
-within_solve(slopes, y, preconditioner = p)$converged
+within_solve(slopes, y, preconditioner = solver$preconditioner)$converged
 ```
 
 The default `PreconditionerConfig$Adaptive()` starts on the diagonal and builds
@@ -196,6 +194,6 @@ thread, and a forked child (`parallel::mclapply()`) builds pools of its own.
 
 The tests compare weighted and varying-slope residuals with base R least
 squares, and cover every config object, batches, persistent handles,
-serialization, gappy labels, unidentified directions, adaptive escalation, and
+gappy labels, unidentified directions, adaptive escalation, and
 invalid inputs. `benchmarks/benchmark_fixest_demean.R` compares against
 `fixest::demean()`.

@@ -432,34 +432,9 @@ fn preconditioner_info_impl(preconditioner: Robj) -> Result<List> {
     ))
 }
 
-// Serialize a built preconditioner to raw bytes (the R analogue of pickling).
-#[extendr]
-fn preconditioner_serialize_impl(preconditioner: Robj) -> Result<Raw> {
-    let preconditioner = preconditioner_handle(&preconditioner)?;
-    let bytes = postcard::to_stdvec(&preconditioner.try_addr()?.inner)
-        .map_err(crate::convert::runtime_err)?;
-    Ok(Raw::from_bytes(&bytes))
-}
-
-// Deserialize a built preconditioner from raw bytes.
-#[extendr]
-fn preconditioner_deserialize_impl(data: Robj) -> Result<Robj> {
-    let data = data
-        .as_raw_slice()
-        .ok_or_else(|| err("`data` must be a raw vector"))?;
-    // Rebuilding a Schwarz map sizes its scratch for the current rayon pool.
-    // Off a pool that would start Rayon's global one, a thread per core.
-    let preconditioner: Preconditioner = ThreadBudget::new(&nil_value())?
-        .run(|| postcard::from_bytes(data))
-        .map_err(|e| err(format!("failed to deserialize preconditioner: {e}")))?;
-    Ok(ExternalPtr::new(PreconditionerHandle::from(preconditioner)).into())
-}
-
 extendr_module! {
     mod config;
     fn config_normalize_impl;
     fn preconditioner_apply_impl;
     fn preconditioner_info_impl;
-    fn preconditioner_serialize_impl;
-    fn preconditioner_deserialize_impl;
 }

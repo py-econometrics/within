@@ -67,8 +67,9 @@ batch_result <- function(raw, Y) {
 #'   `PreconditionerConfig$Adaptive()`, which starts on the diagonal and
 #'   escalates to additive Schwarz on a stalled contraction. Pass any
 #'   [PreconditionerConfig] variant (or its shorthand string, such as
-#'   `"diagonal"`) to choose another, or a built [Preconditioner()] to reuse an
-#'   existing factorization.
+#'   `"diagonal"`) to choose another, or a
+#'   [built preconditioner][within_preconditioner] to reuse an existing
+#'   factorization.
 #' @param threads Run on a pool of this many threads, built on first use and
 #'   kept for later calls with the same count; a count above the available
 #'   parallelism runs on that many. `NULL` (the default) uses the count in the

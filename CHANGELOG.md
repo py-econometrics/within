@@ -18,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- R bindings in `withinr`, built with extendr, mirroring the Python API: `Effect()` terms with varying slopes, persistent `Design()`/`Solver()`, every `PreconditionerConfig` variant, and serializable preconditioners.
+- R bindings in `withinr`, built with extendr, mirroring the Python API: `Effect()` terms with varying slopes, persistent `Design()`/`Solver()`, every `PreconditionerConfig` variant, and reusable built preconditioners. A built preconditioner cannot be saved or restored from bytes yet.
 
 ### Changed
 

@@ -301,23 +301,12 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_equal(solver$solve_batch(Y)$demeaned, b$demeaned, tol = 1e-6, msg = "Persistent batch.")
   assert_error(solver$solve_batch(Y[-1, ]), "rows")
 
-  # Deserializing stays on the call's pool; Rayon's global pool would add a
-  # thread per core. Thread counts come from /proc, so this checks on Linux.
-  thread_count <- function() {
-    status <- tryCatch(readLines("/proc/self/status"),
-                       error = function(e) NULL, warning = function(w) NULL)
-    as.integer(sub("^Threads:\\s*", "", grep("^Threads:", status, value = TRUE)))
-  }
-  threads_before <- thread_count()
-  p2 <- withinr::Preconditioner(p$serialize())
-  assert_true(identical(thread_count(), threads_before),
-              "Deserializing a preconditioner started threads.")
-  assert_true(identical(p2$config, p$config), "Deserialized config mismatch.")
-  assert_equal(p2$build_duration_seconds, p$build_duration_seconds, msg = "Build duration not preserved.")
-  assert_equal(withinr::Solver(cats_2x2, preconditioner = p2)$solve(y_simple)$demeaned, s1$demeaned,
+  # A built map in place of a configuration.
+  assert_equal(withinr::Solver(cats_2x2, preconditioner = p)$solve(y_simple)$demeaned, s1$demeaned,
                tol = 1e-6, msg = "Preconditioner reuse mismatch.")
-  assert_error(withinr::Preconditioner(as.raw(c(1, 2, 3))), "deserialize")
-  assert_error(withinr::Preconditioner("bytes"), "raw vector")
+  assert_equal(withinr::within_solve(cats_2x2, y_simple, preconditioner = p)$demeaned, s1$demeaned,
+               tol = 1e-6, msg = "Preconditioner reuse in a one-shot solve.")
+  assert_error(unserialize(serialize(p, NULL))$apply(rep(1, p$ncols)), "no longer valid")
 
   # -------------------------------------------------------------------------
   # Larger fixture: preconditioners agree, caller order kept, base R oracle

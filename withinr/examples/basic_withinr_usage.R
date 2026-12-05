@@ -83,14 +83,11 @@ print(preconditioner)
 again <- solver$solve(y, options = options)
 stopifnot(isTRUE(all.equal(again$demeaned, fit_y$demeaned, tolerance = 1e-6)))
 
-# 4. Serialize and reuse a prebuilt preconditioner.
-payload <- preconditioner$serialize()
-preconditioner2 <- withinr::Preconditioner(payload)
-solver2 <- withinr::Solver(categories, weights = weights, preconditioner = preconditioner2)
+# 4. Reuse a built preconditioner in another solver for the same design.
+solver2 <- withinr::Solver(categories, weights = weights, preconditioner = preconditioner)
 reused <- solver2$solve(y, options = options)
 stopifnot(isTRUE(all.equal(reused$demeaned, fit_y$demeaned, tolerance = 1e-6)))
 
-cat("Serialized preconditioner bytes:", length(payload), "\n")
 cat("Reuse check: OK\n")
 
 # 5. Varying slopes: a firm-specific slope on tenure on top of firm, worker,

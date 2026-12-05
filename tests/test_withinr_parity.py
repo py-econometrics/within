@@ -24,7 +24,6 @@ import importlib
 import inspect
 import itertools
 import os
-import pickle
 import re
 import warnings
 
@@ -752,31 +751,6 @@ def test_preconditioner_apply_and_reuse(panel, variant: str) -> None:
     assert np.asarray(reused.rx2("iterations"))[0] == expected.iterations
 
 
-@pytest.mark.parametrize("variant", ["Diagonal", "Additive"])
-def test_preconditioner_wire_format(panel, variant: str) -> None:
-    """One wire format: each binding restores the other's bytes."""
-    categories, weights = panel["categories"], panel["weights"]
-    y = np.ascontiguousarray(panel["Y"][:, 0])
-    spec = {"variant": variant}
-    py_map = within.Solver(categories, weights, py_preconditioner(spec)).preconditioner
-    r_map = withinr.Solver(
-        r_matrix(categories), r_vector(weights), r_preconditioner(spec)
-    )["preconditioner"]
-    from_python = withinr.Preconditioner(
-        ro.vectors.ByteVector(py_map.__reduce__()[1][0])
-    )
-    from_r = within.Preconditioner(bytes(r_map["serialize"]()))
-    assert pickle.loads(pickle.dumps(from_r)).nrows == py_map.nrows
-    assert r_preconditioner_view(from_python["config"]) == py_preconditioner_view(
-        from_r.config
-    )
-    restored = withinr.within_solve(
-        r_matrix(categories), r_vector(y), r_vector(weights), preconditioner=from_python
-    )
-    expected = within.solve(categories, y, weights, preconditioner=from_r)
-    assert np.array_equal(np.asarray(restored.rx2("demeaned")), expected.demeaned)
-
-
 # ---------------------------------------------------------------------------
 # Layout
 # ---------------------------------------------------------------------------
@@ -817,7 +791,6 @@ SIGNATURES = [
     (within.Solver, "Solver"),
     (within.Design, "Design"),
     (within.Effect, "Effect"),
-    (within.Preconditioner, "Preconditioner"),
     (LsmrOptions, "LsmrOptions"),
     (LocalSolverConfig, "LocalSolverConfig"),
     (ApproxCholConfig, "ApproxCholConfig"),

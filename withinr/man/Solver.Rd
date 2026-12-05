@@ -18,8 +18,9 @@ labels are non-negative whole numbers and need not be contiguous.}
 \code{PreconditionerConfig$Adaptive()}, which starts on the diagonal and
 escalates to additive Schwarz on a stalled contraction. Pass any
 \link{PreconditionerConfig} variant (or its shorthand string, such as
-\code{"diagonal"}) to choose another, or a built \code{\link[=Preconditioner]{Preconditioner()}} to reuse an
-existing factorization.}
+\code{"diagonal"}) to choose another, or a
+\link[=within_preconditioner]{built preconditioner} to reuse an existing
+factorization.}
 
 \item{threads}{Run on a pool of this many threads, built on first use and
 kept for later calls with the same count; a count above the available
@@ -33,8 +34,8 @@ A \code{within_solver} object with
 \item \verb{$solve(y, options = NULL, threads = NULL)} and
 \verb{$solve_batch(Y, options = NULL, threads = NULL)}, which return the same
 results as \code{\link[=within_solve]{within_solve()}} and \code{\link[=within_solve_batch]{within_solve_batch()}};
-\item \verb{$preconditioner}: the \code{\link[=Preconditioner]{Preconditioner()}} in use (\code{NULL} when
-unpreconditioned), for reuse or serialization. Under \code{Adaptive} it is
+\item \verb{$preconditioner}: the \link[=within_preconditioner]{built preconditioner}
+in use (\code{NULL} when unpreconditioned), for reuse. Under \code{Adaptive} it is
 the Schwarz map once built and, before that, the diagonal, which
 escalates when reused;
 \item \verb{$has_escalated}: whether an \code{Adaptive} solve has handed off to Schwarz;

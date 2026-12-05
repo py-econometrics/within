@@ -27,10 +27,6 @@ preconditioner_apply_impl <- function(preconditioner, x, threads) .Call(wrap__pr
 
 preconditioner_info_impl <- function(preconditioner) .Call(wrap__preconditioner_info_impl, preconditioner)
 
-preconditioner_serialize_impl <- function(preconditioner) .Call(wrap__preconditioner_serialize_impl, preconditioner)
-
-preconditioner_deserialize_impl <- function(data) .Call(wrap__preconditioner_deserialize_impl, data)
-
 layout_info_impl <- function(layout) .Call(wrap__layout_info_impl, layout)
 
 layout_index_impl <- function(layout, term, level, column) .Call(wrap__layout_index_impl, layout, term, level, column)

@@ -23,8 +23,8 @@
 #'   * `$solve(y, options = NULL, threads = NULL)` and
 #'     `$solve_batch(Y, options = NULL, threads = NULL)`, which return the same
 #'     results as [within_solve()] and [within_solve_batch()];
-#'   * `$preconditioner`: the [Preconditioner()] in use (`NULL` when
-#'     unpreconditioned), for reuse or serialization. Under `Adaptive` it is
+#'   * `$preconditioner`: the [built preconditioner][within_preconditioner]
+#'     in use (`NULL` when unpreconditioned), for reuse. Under `Adaptive` it is
 #'     the Schwarz map once built and, before that, the diagonal, which
 #'     escalates when reused;
 #'   * `$has_escalated`: whether an `Adaptive` solve has handed off to Schwarz;
@@ -84,42 +84,34 @@ new_preconditioner <- function(ptr) {
   preconditioner$apply <- function(x, threads = NULL) {
     native(preconditioner_apply_impl(ptr, as_response(x, "x"), threads))
   }
-  preconditioner$serialize <- function() native(preconditioner_serialize_impl(ptr))
   lockEnvironment(preconditioner, bindings = TRUE)
   structure(preconditioner, class = "within_preconditioner")
 }
 
 #' Built fixed-effects preconditioner
 #'
-#' A preconditioner is built once per design (see [Solver()]) and can be
-#' reused across solvers and sessions. `Preconditioner(data)` restores one from
-#' the raw bytes written by `$serialize()`, the R counterpart of pickling in
-#' Python; the bytes are tied to the native wire-format version.
+#' A preconditioner is built once per design and weights. Take it from
+#' `Solver()$preconditioner` and pass it as the `preconditioner` argument of
+#' [within_solve()], [within_solve_batch()] or [Solver()] to skip the
+#' factorization.
 #'
-#' @param data A raw vector produced by `$serialize()`.
-#' @return A `within_preconditioner` object with
+#' It lives in the R session that built it: it cannot be saved with
+#' `saveRDS()` or sent to another process. Rebuild it there.
+#'
+#' @return A `within_preconditioner` object has
 #'   * `$apply(x, threads = NULL)`: \eqn{y = M^{-1} x};
-#'   * `$serialize()`: the raw bytes;
 #'   * `$nrows`, `$ncols` (the coefficients it acts on: those of the system
 #'     LSMR iterates on, the largest term partialled out), `$variant` (the
 #'     built map, `"Diagonal"` or `"Additive"`), `$config` (the
 #'     [PreconditionerConfig] whose ladder the map belongs to), and
-#'     `$build_duration_seconds`, preserved across serialization.
-#'
-#'   Pass it as the `preconditioner` argument to skip the factorization.
+#'     `$build_duration_seconds`.
 #' @examples
 #' groups <- cbind(c(1, 1, 2, 2, 3, 3), c(1, 2, 1, 2, 1, 2))
 #' p <- Solver(groups, preconditioner = "additive")$preconditioner
-#' bytes <- p$serialize()
-#' restored <- Preconditioner(bytes)
-#' within_solve(groups, c(1, 3, 4, 8, 2, 5), preconditioner = restored)$converged
-#' @export
-Preconditioner <- function(data) {
-  if (!is.raw(data)) {
-    abort("`data` must be a raw vector produced by `$serialize()`")
-  }
-  new_preconditioner(native(preconditioner_deserialize_impl(data)))
-}
+#' p$variant
+#' within_solve(groups, c(1, 3, 4, 8, 2, 5), preconditioner = p)$converged
+#' @name within_preconditioner
+NULL
 
 #' @export
 print.within_preconditioner <- function(x, ...) {

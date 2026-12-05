@@ -30,8 +30,9 @@ labels are non-negative whole numbers and need not be contiguous.}
 \code{PreconditionerConfig$Adaptive()}, which starts on the diagonal and
 escalates to additive Schwarz on a stalled contraction. Pass any
 \link{PreconditionerConfig} variant (or its shorthand string, such as
-\code{"diagonal"}) to choose another, or a built \code{\link[=Preconditioner]{Preconditioner()}} to reuse an
-existing factorization.}
+\code{"diagonal"}) to choose another, or a
+\link[=within_preconditioner]{built preconditioner} to reuse an existing
+factorization.}
 
 \item{threads}{Run on a pool of this many threads, built on first use and
 kept for later calls with the same count; a count above the available
