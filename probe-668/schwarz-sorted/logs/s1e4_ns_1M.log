@@ -1,0 +1,44 @@
+PROBE    0.0000 design start
+PROBE    0.0038 design end
+PROBE    0.0039 reduce start
+PROBE    0.0405 reduce end
+PROBE    0.0406 schwarz start n=94130
+PROBE    0.0478 block 0 form start pair=ChannelPair { rows: Channel { term: 1, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=47070 kept
+PROBE    0.0517   sgdd reduce end
+PROBE    0.0517 block 0 form end
+PROBE    0.0518 block 1 form start pair=ChannelPair { rows: Channel { term: 1, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=47070 kept
+PROBE    0.0550 block 0 factor end dt=0.0032 n=47070 steps=47069 comps=1 nonlone=1 top=[47070]
+PROBE    0.0653   sgdd reduce end
+PROBE    0.0653 block 1 form end
+PROBE    0.0654 block 2 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 0 } } nv=47060 complement
+PROBE    0.0706 block 1 factor end dt=0.0053 n=47070 steps=44703 comps=294 nonlone=1 top=[44410, 1, 1, 1, 1]
+PROBE    0.0765   complement reduce end
+PROBE    0.0879 block 2 form end
+PROBE    0.0880 block 3 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 0 } } nv=47060 complement
+PROBE    0.1194   complement reduce end
+PROBE    0.1459 block 3 form end
+PROBE    0.1460 block 4 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 1 } } nv=47060 complement
+PROBE    0.1818   complement reduce end
+PROBE    0.2144 block 4 form end
+PROBE    0.2145 block 5 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 1 } } nv=47060 complement
+PROBE    0.2441 block 2 factor end dt=0.1561 n=47060 steps=47054 comps=6 nonlone=6 top=[46098, 336, 277, 173, 117]
+PROBE    0.3833   complement reduce end
+PROBE    0.3853 block 3 factor end dt=0.2393 n=47060 steps=94119 comps=7 nonlone=6 top=[46097, 336, 277, 173, 117]
+PROBE    0.4115 block 5 form end
+PROBE    0.4116 block 6 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    0.4151   complement reduce end
+PROBE    0.4231 block 6 form end
+PROBE    0.4232 block 7 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    0.4232 block 6 factor end dt=0.0000 n=10 steps=9 comps=1 nonlone=1 top=[10]
+PROBE    0.4392 block 4 factor end dt=0.2247 n=47060 steps=89383 comps=9 nonlone=6 top=[43814, 311, 248, 152, 110]
+PROBE    0.4436   complement reduce end
+PROBE    0.4494 block 7 form end
+PROBE    0.4495 block 7 factor end dt=0.0000 n=10 steps=9 comps=1 nonlone=1 top=[10]
+PROBE    0.7499 block 5 factor end dt=0.3383 n=47060 steps=89386 comps=6 nonlone=6 top=[43817, 311, 248, 152, 110]
+PROBE    0.7500 pairs end
+PROBE    0.7740 levels end
+PROBE    0.7743 weights end
+PROBE    0.7744 additive start
+PROBE    0.7754 additive end
+PROBE    0.7755 ladder end
+RESULT n=1000000 total=0.776s us/obs=0.776 nrows=94130

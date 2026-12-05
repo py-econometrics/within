@@ -1,0 +1,63 @@
+PROBE    0.0000 design start
+PROBE    0.0332 design end
+PROBE    0.0333 reduce start
+PROBE    1.0451 reduce end
+PROBE    1.0452 schwarz start n=1504822
+PROBE    1.1536 block 0 form start pair=ChannelPair { rows: Channel { term: 1, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=752416 kept
+PROBE    1.2464   sgdd reduce end
+PROBE    1.2465 block 0 form end
+PROBE    1.2465 block 1 form start pair=ChannelPair { rows: Channel { term: 1, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=752416 kept
+PROBE    1.2909 block 0 factor end dt=0.0444 n=752416 steps=752415 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[752416]
+PROBE    1.5025   sgdd reduce end
+PROBE    1.5026 block 1 form end
+PROBE    1.5026 block 2 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 0 } } nv=752406 complement
+PROBE    1.5953 block 1 factor end dt=0.0926 n=752416 steps=712139 bytes=0 B/v=0.0 comps=5199 nonlone=1 top=[706941, 1, 1, 1, 1]
+PROBE    1.7079   complement reduce end
+PROBE    1.8556 block 2 form end
+PROBE    1.8557 block 3 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 0 } } nv=752406 complement
+ACPROBE n=1823 phased=false in_ends=267596 ends/v=146.8 mindeg_pivots=1822 sum_deg=508535 deg/pivot=279.1 max_deg=894 factor_entries=218420 entries/v=119.8 secs=0.0352
+ACPROBE n=2917 phased=false in_ends=350710 ends/v=120.2 mindeg_pivots=2916 sum_deg=798877 deg/pivot=274.0 max_deg=1029 factor_entries=383280 entries/v=131.4 secs=0.0450
+ACPROBE n=4156 phased=false in_ends=382760 ends/v=92.1 mindeg_pivots=4155 sum_deg=972308 deg/pivot=234.0 max_deg=1061 factor_entries=503540 entries/v=121.2 secs=0.0587
+PROBE    2.7154   complement reduce end
+PROBE    3.1805 block 3 form end
+PROBE    3.1806 block 4 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 1 } } nv=752406 complement
+ACPROBE n=3647 phased=false in_ends=495002 ends/v=135.7 mindeg_pivots=3646 sum_deg=816466 deg/pivot=223.9 max_deg=1343 factor_entries=403331 entries/v=110.6 secs=0.0620
+ACPROBE n=5835 phased=false in_ends=589528 ends/v=101.0 mindeg_pivots=6680 sum_deg=1254923 deg/pivot=187.9 max_deg=1072 factor_entries=559701 entries/v=95.9 secs=0.0659
+ACPROBE n=8313 phased=false in_ends=621992 ends/v=74.8 mindeg_pivots=8312 sum_deg=1105318 deg/pivot=133.0 max_deg=1854 factor_entries=619780 entries/v=74.6 secs=0.0734
+ACPROBE n=1695 phased=false in_ends=316344 ends/v=186.6 mindeg_pivots=1694 sum_deg=474970 deg/pivot=280.4 max_deg=795 factor_entries=203202 entries/v=119.9 secs=0.0257
+PROBE    3.9533   complement reduce end
+PROBE    4.5585 block 4 form end
+PROBE    4.5586 block 5 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 1 } } nv=752406 complement
+ACPROBE n=3357 phased=false in_ends=491026 ends/v=146.3 mindeg_pivots=3356 sum_deg=809257 deg/pivot=241.1 max_deg=1331 factor_entries=399205 entries/v=118.9 secs=0.0635
+PROBE    8.2150   complement reduce end
+PROBE    9.3457 block 5 form end
+PROBE    9.3458 block 6 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    9.4358   complement reduce end
+PROBE    9.6247 block 6 form end
+PROBE    9.6248 block 7 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE   10.0042   complement reduce end
+PROBE   10.1848 block 7 form end
+PROBE   10.1849 block 7 factor end dt=0.0000 n=10 steps=9 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[10]
+PROBE   10.1850 block 6 factor end dt=0.0000 n=10 steps=9 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[10]
+ACPROBE n=3357 phased=false in_ends=562396 ends/v=167.5 mindeg_pivots=3356 sum_deg=1071637 deg/pivot=319.3 max_deg=927 factor_entries=463640 entries/v=138.1 secs=0.0627
+ACPROBE n=742579 phased=false in_ends=20097318 ends/v=27.1 mindeg_pivots=742661 sum_deg=54271531 deg/pivot=73.1 max_deg=5168 factor_entries=35746424 entries/v=48.1 secs=8.7580
+PROBE   10.6712 block 2 factor end dt=8.8155 n=752406 steps=752400 bytes=0 B/v=0.0 comps=6 nonlone=6 top=[742579, 4156, 2917, 1823, 847]
+ACPROBE n=5383 phased=false in_ends=734550 ends/v=136.5 mindeg_pivots=5382 sum_deg=1673975 deg/pivot=311.0 max_deg=1042 factor_entries=810297 entries/v=150.5 secs=0.1179
+ACPROBE n=7531 phased=false in_ends=800430 ends/v=106.3 mindeg_pivots=7530 sum_deg=2041414 deg/pivot=271.1 max_deg=1088 factor_entries=1064434 entries/v=141.3 secs=0.1409
+ACPROBE n=1565 phased=false in_ends=295642 ends/v=188.9 mindeg_pivots=1564 sum_deg=468078 deg/pivot=299.3 max_deg=780 factor_entries=175651 entries/v=112.2 secs=0.0251
+ACPROBE n=5383 phased=false in_ends=581666 ends/v=108.1 mindeg_pivots=5382 sum_deg=1017812 deg/pivot=189.1 max_deg=1103 factor_entries=551171 entries/v=102.4 secs=0.0719
+ACPROBE n=7531 phased=false in_ends=610716 ends/v=81.1 mindeg_pivots=7530 sum_deg=1074631 deg/pivot=142.7 max_deg=1852 factor_entries=604915 entries/v=80.3 secs=0.0809
+ACPROBE n=1565 phased=false in_ends=314522 ends/v=201.0 mindeg_pivots=1564 sum_deg=472432 deg/pivot=302.1 max_deg=798 factor_entries=202483 entries/v=129.4 secs=0.0259
+ACPROBE n=1485159 phased=false in_ends=36741686 ends/v=24.7 mindeg_pivots=1485326 sum_deg=59173092 deg/pivot=39.8 max_deg=20602 factor_entries=33172312 entries/v=22.3 secs=8.4734
+PROBE   11.7575 block 3 factor end dt=8.5769 n=752406 steps=1504812 bytes=0 B/v=0.0 comps=6 nonlone=6 top=[742579, 4156, 2917, 1823, 847]
+ACPROBE n=1406259 phased=false in_ends=34995376 ends/v=24.9 mindeg_pivots=1406418 sum_deg=55193157 deg/pivot=39.2 max_deg=21188 factor_entries=30642899 entries/v=21.8 secs=7.7743
+PROBE   12.4358 block 4 factor end dt=7.8771 n=752406 steps=1424254 bytes=0 B/v=0.0 comps=10 nonlone=6 top=[703129, 3765, 2691, 1678, 782]
+ACPROBE n=1406267 phased=false in_ends=43262306 ends/v=30.8 mindeg_pivots=1406426 sum_deg=104386827 deg/pivot=74.2 max_deg=32379 factor_entries=64051559 entries/v=45.5 secs=13.3334
+PROBE   23.6290 block 5 factor end dt=13.4440 n=752406 steps=1424258 bytes=0 B/v=0.0 comps=6 nonlone=6 top=[703133, 3765, 2691, 1678, 782]
+PROBE   23.6291 pairs end
+PROBE   24.1794 levels end
+PROBE   24.1844 weights end
+PROBE   24.1845 additive start
+PROBE   24.2005 additive end
+PROBE   24.2006 ladder end
+RESULT n=16000000 total=24.201s us/obs=1.513 nrows=1504822

@@ -1,0 +1,62 @@
+PROBE    0.0000 design start
+PROBE    0.0337 design end
+PROBE    0.0337 reduce start
+PROBE    1.0583 reduce end
+PROBE    1.0584 schwarz start n=1504822
+PROBE    1.1669 block 0 form start pair=ChannelPair { rows: Channel { term: 1, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=752416 kept
+PROBE    1.2605   sgdd reduce end
+PROBE    1.2606 block 0 form end
+PROBE    1.2606 block 1 form start pair=ChannelPair { rows: Channel { term: 1, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=752416 kept
+PROBE    1.3046 block 0 factor end dt=0.0440 n=752416 steps=752415 comps=1 nonlone=1 top=[752416]
+PROBE    1.5215   sgdd reduce end
+PROBE    1.5216 block 1 form end
+PROBE    1.5216 block 2 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 0 } } nv=752406 complement
+PROBE    1.5940 block 1 factor end dt=0.0724 n=752416 steps=712139 comps=5199 nonlone=1 top=[706941, 1, 1, 1, 1]
+PROBE    1.7063   complement reduce end
+PROBE    1.8588 block 2 form end
+PROBE    1.8589 block 3 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 0 } } nv=752406 complement
+PROBE    2.7146   complement reduce end
+PROBE    3.2020 block 3 form end
+PROBE    3.2021 block 4 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 1 } } nv=752406 complement
+PROBE    3.9356   complement reduce end
+PROBE    4.5551 block 4 form end
+PROBE    4.5552 block 5 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 1 } } nv=752406 complement
+PROBE    8.4460   complement reduce end
+PROBE    9.5926 block 5 form end
+PROBE    9.5927 block 6 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    9.6791   complement reduce end
+PROBE    9.8677 block 6 form end
+PROBE    9.8679 block 7 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE   10.2305   complement reduce end
+PROBE   10.4053 block 7 form end
+PROBE   10.4054 block 7 factor end dt=0.0000 n=10 steps=9 comps=1 nonlone=1 top=[10]
+PROBE   10.4054 block 6 factor end dt=0.0000 n=10 steps=9 comps=1 nonlone=1 top=[10]
+PROBE   11.7354 block 3 factor end dt=8.5333 n=752406 steps=1504812 comps=6 nonlone=6 top=[742579, 4156, 2917, 1823, 847]
+PROBE   11.7360 block 2 factor end dt=9.8771 n=752406 steps=752400 comps=6 nonlone=6 top=[742579, 4156, 2917, 1823, 847]
+PROBE   12.4117 block 4 factor end dt=7.8565 n=752406 steps=1424254 comps=10 nonlone=6 top=[703129, 3765, 2691, 1678, 782]
+PROBE   23.9263 block 5 factor end dt=13.5208 n=752406 steps=1424258 comps=6 nonlone=6 top=[703133, 3765, 2691, 1678, 782]
+PROBE   23.9264 pairs end
+PROBE   24.4836 levels end
+PROBE   24.4871 weights end
+PROBE   24.4872 additive start
+PROBE   24.5047 additive end
+PROBE   24.5048 ladder end
+RESULT n=16000000 total=24.505s us/obs=1.532 nrows=1504822
+       24.69 real        54.63 user         2.37 sys
+         11561418752  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1401192  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   2  voluntary context switches
+                2969  involuntary context switches
+        394254202194  instructions retired
+        191534036643  cycles elapsed
+         11153925360  peak memory footprint

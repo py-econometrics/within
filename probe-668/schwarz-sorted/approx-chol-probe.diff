@@ -1,0 +1,42 @@
+diff --color -ru /Users/kristof/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/approx-chol-0.9.0/src/factor/cholesky/approximate.rs /private/tmp/claude-501/s/136331568127/scratchpad/approx-chol-0.9.0/src/factor/cholesky/approximate.rs
+--- /Users/kristof/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/approx-chol-0.9.0/src/factor/cholesky/approximate.rs	2006-07-24 03:21:28
++++ /private/tmp/claude-501/s/136331568127/scratchpad/approx-chol-0.9.0/src/factor/cholesky/approximate.rs	2026-12-05 20:13:01
+@@ -80,9 +80,12 @@
+         let never = ground.or(gauge);
+         let room = EliminationGraph::<T, I, C>::room(&m);
+         let n = room.len();
++        let __t = std::time::Instant::now();
++        let __in_ends: usize = room.iter().map(|&r| r as usize - 1).sum();
+         let first = (n > PHASED_FROM)
+             .then(|| LocalMinima::of(&m, &room, never))
+             .flatten();
++        let first_used = first.is_some();
+         let (mut steps, left) = match first {
+             None => {
+                 self.graph.load(&m, &room, self.copies);
+@@ -107,6 +110,11 @@
+                 (steps, vertices[left].index())
+             }
+         };
++        if n > 1000 && std::env::var_os("AC_PROBE").is_some() {
++            let (sd, mx, np) = PROBE.with(|p| p.take());
++            eprintln!("ACPROBE n={n} phased={} in_ends={__in_ends} ends/v={:.1} mindeg_pivots={np} sum_deg={sd} deg/pivot={:.1} max_deg={mx} factor_entries={} entries/v={:.1} secs={:.4}",
++                first_used, __in_ends as f64 / n as f64, sd as f64 / np.max(1) as f64, steps.neighbors.len(), steps.neighbors.len() as f64 / n as f64, __t.elapsed().as_secs_f64());
++        }
+         // Doubling past the estimate otherwise retains up to 2x the entries (+30% on grids).
+         steps.neighbors.shrink_to_fit();
+         steps.coefficients.shrink_to_fit();
+@@ -160,6 +168,7 @@
+             fill.clear();
+             let row = graph.neighbors(v);
+             let entries = row.len() as u32;
++            PROBE.with(|p| { let (a, b, c) = p.get(); p.set((a + entries as u64, b.max(entries as u64), c + 1)); });
+             let column = clique.eliminate(draws, row, fill, sign);
+             steps.push(v, column, slots);
+             graph.eliminate_vertex(v);
+@@ -1298,3 +1307,5 @@
+         assert!(defects.is_empty(), "{defects:#?}");
+     }
+ }
++
++thread_local! { static PROBE: std::cell::Cell<(u64, u64, u64)> = const { std::cell::Cell::new((0, 0, 0)) }; }

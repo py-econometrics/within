@@ -1,0 +1,48 @@
+PROBE    0.0000 design start
+PROBE    0.0375 design end
+PROBE    0.0376 reduce start
+PROBE    0.6441 reduce end
+PROBE    0.6441 schwarz start n=838792
+PROBE    0.7528 block 0 form start pair=ChannelPair { rows: Channel { term: 1, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=419401 kept
+PROBE    0.7994   sgdd reduce end
+PROBE    0.7995 block 0 form end
+PROBE    0.7996 block 1 form start pair=ChannelPair { rows: Channel { term: 1, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=419401 kept
+PROBE    0.8258 block 0 factor end dt=0.0263 n=419401 steps=419400 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[419401]
+PROBE    0.9783   sgdd reduce end
+PROBE    0.9784 block 1 form end
+PROBE    0.9784 block 2 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 0 } } nv=419391 complement
+PROBE    1.0078 block 1 factor end dt=0.0294 n=419401 steps=400186 bytes=0 B/v=0.0 comps=223 nonlone=1 top=[399964, 1, 1, 1, 1]
+PROBE    1.0656   complement reduce end
+PROBE    1.0984 block 2 form end
+PROBE    1.0985 block 3 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 0 } } nv=419391 complement
+ACPROBE n=272579 phased=true in_ends=1044962 ends/v=3.8 mindeg_pivots=71689 sum_deg=853653 deg/pivot=11.9 max_deg=5221 factor_entries=749113 entries/v=2.7 secs=0.0645
+PROBE    1.1668 block 2 factor end dt=0.0678 n=419391 steps=288522 bytes=0 B/v=0.0 comps=130869 nonlone=13837 top=[272579, 9, 8, 7, 7]
+PROBE    1.3607   complement reduce end
+PROBE    1.3935 block 3 form end
+PROBE    1.3936 block 4 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 1, column: 1 } } nv=419391 complement
+ACPROBE n=541987 phased=true in_ends=1869442 ends/v=3.4 mindeg_pivots=98453 sum_deg=328878 deg/pivot=3.3 max_deg=10083 factor_entries=403157 entries/v=0.7 secs=0.0481
+PROBE    1.4465 block 3 factor end dt=0.0526 n=419391 steps=690384 bytes=0 B/v=0.0 comps=132195 nonlone=14076 top=[270993, 9, 8, 7, 7]
+PROBE    1.7340   complement reduce end
+PROBE    1.7984 block 4 form end
+PROBE    1.7985 block 5 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 1, column: 1 } } nv=419391 complement
+ACPROBE n=403701 phased=true in_ends=1266244 ends/v=3.1 mindeg_pivots=54731 sum_deg=205297 deg/pivot=3.8 max_deg=6708 factor_entries=234322 entries/v=0.6 secs=0.0313
+PROBE    1.8346 block 4 factor end dt=0.0356 n=419391 steps=602026 bytes=0 B/v=0.0 comps=192380 nonlone=5276 top=[201850, 6, 6, 6, 6]
+PROBE    2.9371   complement reduce end
+PROBE    3.0055 block 5 form end
+PROBE    3.0056 block 6 form start pair=ChannelPair { rows: Channel { term: 0, column: 0 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    3.0647   complement reduce end
+PROBE    3.1633 block 6 form end
+PROBE    3.1634 block 7 form start pair=ChannelPair { rows: Channel { term: 0, column: 1 }, cols: Channel { term: 2, column: 0 } } nv=10 complement
+PROBE    3.1634 block 6 factor end dt=0.0000 n=10 steps=9 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[10]
+ACPROBE n=511483 phased=true in_ends=3026456 ends/v=5.9 mindeg_pivots=129079 sum_deg=1861415 deg/pivot=14.4 max_deg=23864 factor_entries=1356964 entries/v=2.7 secs=0.1849
+PROBE    3.1968 block 5 factor end dt=0.1908 n=419391 steps=655917 bytes=0 B/v=0.0 comps=130869 nonlone=11954 top=[255741, 7, 7, 7, 6]
+PROBE    3.4658   complement reduce end
+PROBE    3.5440 block 7 form end
+PROBE    3.5441 block 7 factor end dt=0.0000 n=10 steps=9 bytes=0 B/v=0.0 comps=1 nonlone=1 top=[10]
+PROBE    3.5442 pairs end
+PROBE    3.9966 levels end
+PROBE    3.9993 weights end
+PROBE    3.9993 additive start
+PROBE    4.0094 additive end
+PROBE    4.0095 ladder end
+RESULT n=16000000 total=4.010s us/obs=0.251 nrows=838792

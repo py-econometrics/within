@@ -1,0 +1,175 @@
+diff --git a/crates/within/src/lib.rs b/crates/within/src/lib.rs
+index a805cf15..c86dfc72 100644
+--- a/crates/within/src/lib.rs
++++ b/crates/within/src/lib.rs
+@@ -27,6 +27,8 @@ pub mod config;
+ pub mod error;
+ 
+ pub(crate) mod design;
++#[doc(hidden)]
++pub mod probe;
+ pub(crate) mod linalg;
+ pub(crate) mod precond;
+ pub(crate) mod solver;
+diff --git a/crates/within/src/precond/schwarz.rs b/crates/within/src/precond/schwarz.rs
+index 11ee22c2..8877c8c7 100644
+--- a/crates/within/src/precond/schwarz.rs
++++ b/crates/within/src/precond/schwarz.rs
+@@ -48,11 +48,15 @@ pub(super) fn build(
+     gramian: Gramian<'_>,
+     config: &LocalSolverConfig,
+ ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
++    crate::probe!("schwarz start n={}", gramian.n());
+     let (domains, warnings) = build_local_domains(gramian, config)?;
+     if domains.is_empty() {
+         return Ok((None, warnings));
+     }
+-    Ok((Some(build_additive(domains, gramian.n())?), warnings))
++    crate::probe!("additive start");
++    let out = build_additive(domains, gramian.n())?;
++    crate::probe!("additive end");
++    Ok((Some(out), warnings))
+ }
+ 
+ /// `n_dofs` may exceed the span of subdomain indices; an uncovered column resolves to `0`.
+@@ -90,26 +94,52 @@ fn build_local_domains(
+     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
+     let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
+     // The largest block forms first, so its factor, the longest, runs beside the others' forming.
++    if std::env::var_os("PROBE_TIES_REVERSED").is_some() {
++        // Experiment: among blocks of one size, the last listed (both slope channels) first.
++        queue.reverse();
++    }
+     queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
+     // One block forms at a time, so only one block's forming transients are held at once.
+     rayon::scope(|scope| {
+-        for ((domain_slot, pair_warnings), block) in queue {
++        for (bi, ((domain_slot, pair_warnings), block)) in queue.into_iter().enumerate() {
+             let pair = block.pair;
++            crate::probe!("block {bi} form start pair={pair:?} nv={} {}", block.n_vertices(), block.kind());
+             let formed = block.form(approx, scaling, |clamps| {
+                 *pair_warnings = unscalable(pair, clamps, on_failure)?;
+                 Ok(())
+             })?;
+-            scope.spawn(move |_| *domain_slot = domain(formed));
++            crate::probe!("block {bi} form end");
++            scope.spawn(move |_| {
++                let t = crate::probe::now();
++                *domain_slot = domain(formed);
++                if crate::probe::on() {
++                    let dt = crate::probe::now() - t;
++                    match domain_slot {
++                        Some(LocalDomain { solver: BlockSolver::Pair { inverse }, .. }) => {
++                            let mut sizes: Vec<usize> = inverse.components().map(|c| c.vertices().len()).collect();
++                            sizes.sort_unstable_by(|a, b| b.cmp(a));
++                            let ncomp = sizes.len();
++                            let big1 = sizes.iter().filter(|&&s| s > 1).count();
++                            let bytes = if std::env::var_os("PROBE_BYTES").is_some() { postcard::to_stdvec(inverse).map(|v| v.len()).unwrap_or(0) } else { 0 };
++                            crate::probe!("block {bi} factor end dt={dt:.4} n={} steps={} bytes={bytes} B/v={:.1} comps={ncomp} nonlone={big1} top={:?}", inverse.n(), inverse.n_steps(), bytes as f64 / inverse.n() as f64, &sizes[..sizes.len().min(5)]);
++                        }
++                        _ => crate::probe!("block {bi} factor end dt={dt:.4} none"),
++                    }
++                }
++            });
+         }
+         Ok::<(), BuildError>(())
+     })?;
+     let mut domains: Vec<LocalDomain> = domains.into_iter().flatten().collect();
+     let warnings = warnings.into_iter().flatten().collect();
+ 
++    crate::probe!("pairs end");
+     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
+     domains.extend(level_domain(|block| gramian.level_blocks(block)));
++    crate::probe!("levels end");
+ 
+     compute_partition_weights(&mut domains, gramian.n());
++    crate::probe!("weights end");
+ 
+     Ok((domains, warnings))
+ }
+diff --git a/crates/within/src/probe.rs b/crates/within/src/probe.rs
+new file mode 100644
+index 00000000..8400eb00
+--- /dev/null
++++ b/crates/within/src/probe.rs
+@@ -0,0 +1,25 @@
++//! Throwaway build probe (not for landing): WITHIN_PROBE=1 prints phase laps to stderr.
++use std::sync::OnceLock;
++use std::time::Instant;
++
++static T0: OnceLock<Instant> = OnceLock::new();
++static ON: OnceLock<bool> = OnceLock::new();
++
++pub fn on() -> bool {
++    *ON.get_or_init(|| std::env::var_os("WITHIN_PROBE").is_some())
++}
++
++/// Seconds since the first probe call.
++pub fn now() -> f64 {
++    T0.get_or_init(Instant::now).elapsed().as_secs_f64()
++}
++
++#[macro_export]
++#[doc(hidden)]
++macro_rules! probe {
++    ($($t:tt)*) => {
++        if $crate::probe::on() {
++            eprintln!("PROBE {:9.4} {}", $crate::probe::now(), format!($($t)*));
++        }
++    };
++}
+diff --git a/crates/within/src/solver.rs b/crates/within/src/solver.rs
+index 473a0984..a27ee873 100644
+--- a/crates/within/src/solver.rs
++++ b/crates/within/src/solver.rs
+@@ -331,13 +331,16 @@ impl<'a> Solver<'a> {
+     ) -> Result<Self, BuildError> {
+         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
+         // reads them.
++        crate::probe!("reduce start");
+         let design = design.into_design()?.reduce(weights)?;
++        crate::probe!("reduce end");
+         let gramian = Gramian::new(&design);
+         let ladder = match preconditioner.into() {
+             PreconditionerInput::Default => Ladder::new(gramian, PreconditionerConfig::default())?,
+             PreconditionerInput::Config(c) => Ladder::new(gramian, c)?,
+             PreconditionerInput::Prebuilt(p) => Ladder::resume(gramian, p)?,
+         };
++        crate::probe!("ladder end");
+         Ok(Self { design, ladder })
+     }
+ 
+diff --git a/crates/within/src/system/gramian.rs b/crates/within/src/system/gramian.rs
+index 655c8a1a..7eeff241 100644
+--- a/crates/within/src/system/gramian.rs
++++ b/crates/within/src/system/gramian.rs
+@@ -40,6 +40,14 @@ impl PairBlock<'_> {
+         }
+     }
+ 
++    #[doc(hidden)]
++    pub(crate) fn kind(&self) -> &'static str {
++        match &self.shape {
++            BlockShape::Kept { .. } => "kept",
++            BlockShape::Complement { .. } => "complement",
++        }
++    }
++
+     /// `G`'s block brought, on every thread, to where only its factor is left: reduced to
+     /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
+     /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed.
+@@ -53,12 +61,14 @@ impl PairBlock<'_> {
+         let stage = match &self.shape {
+             BlockShape::Kept { .. } => {
+                 let reduced = Sgdd::reduce(self.factor, scaling, Threads::All).map_err(failed)?;
++                crate::probe!("  sgdd reduce end");
+                 admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                 Stage::Kept(reduced, approx)
+             }
+             BlockShape::Complement { side, .. } => {
+                 let reduced = Complement::reduce_onto(self.factor, *side, scaling, Threads::All)
+                     .map_err(failed)?;
++                crate::probe!("  complement reduce end");
+                 admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+                 Stage::Complement(reduced.form(approx, Threads::All))
+             }

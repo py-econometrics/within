@@ -74,8 +74,10 @@ A hub rule that keeps only separators (a hub touching ≥ 2 islands or windows) 
   observations per observation, condensed 1.15 → 0.31, and the strength graph scans 6.4 → 7.1
   entries per observation (`q3_sz_diag.txt`). The time per unit of work grows, and within's own Schwarz build on the same cells
   grows alike (0.52 → 1.53 µs/obs on ns, 0.27 → 0.69 on et), as does θmax (12 Schwarz applies,
-  0.12 → 0.22). On the mobility cells none of them grows. So it is the sorted structure in
-  memory, shared with main, not a cost of the spike's own. The one spike-side saving: the hub S·Z
+  0.12 → 0.22). On the mobility cells none of them grows. The cause is in main: approx-chol's
+  factor of the firm-side complements (workers eliminated), one giant component per pair factored on
+  one thread, whose cost per firm grows 5.7× over 64× (input degree ×1.6 from the generator, pivot
+  degree ×1.66 ∝ log n, time per unit ×2.15). Per-phase probe: `schwarz-sorted/`. The one spike-side saving: the hub S·Z
   pass rescans each worker once per hub unit column; a pass per worker would cut that work by
   a constant factor.
 - Heap and RSS per observation fall with n on the mobility cells; the solve's LSMR vectors set
