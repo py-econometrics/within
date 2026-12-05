@@ -42,6 +42,60 @@ fn env_u(k: &str, d: usize) -> usize {
 fn env_s(k: &str, d: &str) -> String {
     std::env::var(k).unwrap_or_else(|_| d.to_string())
 }
+// HEAP (scratch probe, #668 Q2): a counting allocator over every heap byte of the process, within's
+// included. Each lap prints the bytes live after its phase and the peak reached during it.
+struct Counting;
+static HEAP_NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static HEAP_PHASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static HEAP_MAX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 {
+        let p = std::alloc::System.alloc(l);
+        if !p.is_null() {
+            heap_add(l.size());
+        }
+        p
+    }
+    unsafe fn alloc_zeroed(&self, l: std::alloc::Layout) -> *mut u8 {
+        let p = std::alloc::System.alloc_zeroed(l);
+        if !p.is_null() {
+            heap_add(l.size());
+        }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
+        std::alloc::System.dealloc(p, l);
+        HEAP_NOW.fetch_sub(l.size(), std::sync::atomic::Ordering::Relaxed);
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: std::alloc::Layout, new: usize) -> *mut u8 {
+        let q = std::alloc::System.realloc(p, l, new);
+        if !q.is_null() {
+            HEAP_NOW.fetch_sub(l.size(), std::sync::atomic::Ordering::Relaxed);
+            heap_add(new);
+        }
+        q
+    }
+}
+fn heap_add(n: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let now = HEAP_NOW.fetch_add(n, Relaxed) + n;
+    HEAP_PHASE.fetch_max(now, Relaxed);
+    HEAP_MAX.fetch_max(now, Relaxed);
+}
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+/// "HEAP <label>: live <MB> after, phase peak <MB>", then the phase peak restarts from what is live.
+fn heap_mark(label: &str) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let now = HEAP_NOW.load(Relaxed);
+    let phase = HEAP_PHASE.swap(now, Relaxed);
+    eprintln!(
+        "HEAP {label}: live {:.1} MB after, phase peak {:.1} MB, process peak {:.1} MB",
+        now as f64 / 1e6,
+        phase as f64 / 1e6,
+        HEAP_MAX.load(Relaxed) as f64 / 1e6
+    );
+}
 fn maxrss_gb() -> f64 {
     let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut ru) };
@@ -52,6 +106,7 @@ impl Clock {
     fn lap(&mut self, what: &str) -> f64 {
         let t = self.0.elapsed().as_secs_f64();
         eprintln!("  [{t:7.3}s, peak {:5.2} GB] {what}", maxrss_gb());
+        heap_mark(what);
         self.0 = Instant::now();
         t
     }
@@ -1590,6 +1645,7 @@ fn main() {
         } else {
             lsmr(&s, &yv, &|x, y| one.apply(x, y), maxit)
         };
+        heap_mark("solve");
         eprintln!(
             "RESULT {one_kind} alone  LSMR 1e-5/6/7/8: {its}  (solve {:.3}s)  build {t_within:.3}s  total {:.3}s  peak {:.2} GB",
             t.elapsed().as_secs_f64(),
@@ -2553,6 +2609,7 @@ fn main() {
     } else {
         lsmr(&s, &yv, &|x, y| two.apply(x, y), maxit)
     };
+    heap_mark("solve");
     eprintln!(
         "RESULT {one_kind}+patch coarse {m}  LSMR 1e-5/6/7/8: {its}  (solve {:.3}s)  build {:.3}s  total {:.3}s  peak {:.2} GB",
         t.elapsed().as_secs_f64(),

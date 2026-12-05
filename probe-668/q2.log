@@ -1,0 +1,172 @@
+##### m001_ns schwarz
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+HEAP spike system, level blocks: live 115.7 MB after, phase peak 123.8 MB, process peak 123.8 MB
+HEAP solve: live 116.4 MB after, phase peak 151.1 MB, process peak 151.1 MB
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 7.421s)  build 0.264s  total 7.747s  peak 0.19 GB
+           194084864  maximum resident set size
+##### m001_ns cand
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+HEAP spike system, level blocks: live 115.7 MB after, phase peak 123.8 MB, process peak 123.8 MB
+HEAP θmax(M1 S) ≈ 1.500 (12 Lanczos steps): live 116.4 MB after, phase peak 126.4 MB, process peak 126.4 MB
+HEAP components (union-find over the eliminated levels): live 116.7 MB after, phase peak 116.7 MB, process peak 126.4 MB
+HEAP member lists: 100000 eliminated levels stored (66083 entries), ≤ 0 capped at 64: live 121.7 MB after, phase peak 121.7 MB, process peak 126.4 MB
+HEAP hubs 30 (of 30 candidates, > 8× mean 50.5 eliminated levels); strength graph 836 pairs, 830 strong, 0.07 entries scanned per obs; components 21363, largest 15: live 122.7 MB after, phase peak 125.2 MB, process peak 126.4 MB
+HEAP windows: 0 (levels mean 0.0 max 0): live 122.7 MB after, phase peak 122.9 MB, process peak 126.4 MB
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+HEAP global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components: live 126.4 MB after, phase peak 129.8 MB, process peak 129.8 MB
+HEAP Z, SZ: 22581 columns (0 null dropped), nnz(Z) 30266, nnz(SZ) 489167: live 137.8 MB after, phase peak 140.5 MB, process peak 140.5 MB
+HEAP S₀: 255013 lower nonzeros (11.3/column): live 141.8 MB after, phase peak 148.1 MB, process peak 148.1 MB
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+HEAP solve: live 141.3 MB after, phase peak 176.1 MB, process peak 176.1 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.383s  total 0.683s  peak 0.24 GB
+           240304128  maximum resident set size
+##### m001_ns isl0.1
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+HEAP spike system, level blocks: live 115.7 MB after, phase peak 123.8 MB, process peak 123.8 MB
+HEAP θmax(M1 S) ≈ 1.500 (12 Lanczos steps): live 116.4 MB after, phase peak 126.4 MB, process peak 126.4 MB
+HEAP components (union-find over the eliminated levels): live 116.7 MB after, phase peak 116.7 MB, process peak 126.4 MB
+HEAP member lists: 100000 eliminated levels stored (66083 entries), ≤ 0 capped at 64: live 121.7 MB after, phase peak 121.7 MB, process peak 126.4 MB
+HEAP hubs 30 (of 30 candidates, > 8× mean 50.5 eliminated levels); strength graph 836 pairs, 830 strong, 0.07 entries scanned per obs; components 21363, largest 15: live 122.7 MB after, phase peak 125.2 MB, process peak 126.4 MB
+HEAP windows: 0 (levels mean 0.0 max 0): live 122.7 MB after, phase peak 122.9 MB, process peak 126.4 MB
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+HEAP global columns: hub units 50, rigid 0, condensed 256 from 21363 small components: live 132.6 MB after, phase peak 134.0 MB, process peak 134.0 MB
+HEAP Z, SZ: 306 columns (0 null dropped), nnz(Z) 1637, nnz(SZ) 235007: live 139.8 MB after, phase peak 141.7 MB, process peak 141.7 MB
+HEAP S₀: 3779 lower nonzeros (12.3/column): live 138.7 MB after, phase peak 142.6 MB, process peak 142.6 MB
+HEAP LDLᵀ of S₀: 3996 values (13.1/column): live 138.7 MB after, phase peak 138.8 MB, process peak 142.6 MB
+HEAP solve: live 138.7 MB after, phase peak 173.5 MB, process peak 173.5 MB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 2.9e-10  (solve 0.425s)  build 0.443s  total 1.137s  peak 0.22 GB
+           220282880  maximum resident set size
+##### m05_ns schwarz
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+HEAP spike system, level blocks: live 117.0 MB after, phase peak 125.0 MB, process peak 125.0 MB
+HEAP solve: live 117.9 MB after, phase peak 153.3 MB, process peak 153.3 MB
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10  (solve 15.922s)  build 0.253s  total 16.229s  peak 0.22 GB
+           215138304  maximum resident set size
+##### m05_ns cand
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+HEAP spike system, level blocks: live 117.0 MB after, phase peak 125.0 MB, process peak 125.0 MB
+HEAP θmax(M1 S) ≈ 1.888 (12 Lanczos steps): live 117.9 MB after, phase peak 128.5 MB, process peak 128.5 MB
+HEAP components (union-find over the eliminated levels): live 118.3 MB after, phase peak 118.4 MB, process peak 128.5 MB
+HEAP member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64: live 124.3 MB after, phase peak 124.3 MB, process peak 128.5 MB
+HEAP hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 19042 strong, 0.13 entries scanned per obs; components 13006, largest 11794: live 126.4 MB after, phase peak 129.3 MB, process peak 129.3 MB
+HEAP windows: 2088 (levels mean 4.4 max 61): live 126.6 MB after, phase peak 126.8 MB, process peak 129.3 MB
+HEAP local spectral test: 2298 columns; windows gathered 0.34 obs per obs: live 144.3 MB after, phase peak 147.3 MB, process peak 147.3 MB
+HEAP global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components: live 147.7 MB after, phase peak 149.8 MB, process peak 149.8 MB
+HEAP Z, SZ: 23874 columns (0 null dropped), nnz(Z) 131518, nnz(SZ) 995504: live 166.7 MB after, phase peak 174.8 MB, process peak 174.8 MB
+HEAP S₀: 351389 lower nonzeros (14.7/column): live 172.0 MB after, phase peak 182.4 MB, process peak 182.4 MB
+HEAP LDLᵀ of S₀: 424773 values (17.8/column): live 176.2 MB after, phase peak 185.5 MB, process peak 185.5 MB
+HEAP solve: live 176.2 MB after, phase peak 211.6 MB, process peak 211.6 MB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.359s)  build 0.487s  total 1.094s  peak 0.27 GB
+           268812288  maximum resident set size
+##### m05_ns isl0.1
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+HEAP spike system, level blocks: live 117.0 MB after, phase peak 125.0 MB, process peak 125.0 MB
+HEAP θmax(M1 S) ≈ 1.888 (12 Lanczos steps): live 117.9 MB after, phase peak 128.5 MB, process peak 128.5 MB
+HEAP components (union-find over the eliminated levels): live 118.3 MB after, phase peak 118.4 MB, process peak 128.5 MB
+HEAP member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64: live 124.3 MB after, phase peak 124.3 MB, process peak 128.5 MB
+HEAP hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 19042 strong, 0.13 entries scanned per obs; components 13006, largest 11794: live 126.4 MB after, phase peak 129.3 MB, process peak 129.3 MB
+HEAP windows: 2088 (levels mean 4.4 max 61): live 126.6 MB after, phase peak 126.8 MB, process peak 129.3 MB
+HEAP local spectral test: 2298 columns; windows gathered 0.34 obs per obs: live 144.3 MB after, phase peak 147.7 MB, process peak 147.7 MB
+HEAP global columns: hub units 78, rigid 2, condensed 1498 from 13005 small components: live 145.6 MB after, phase peak 147.0 MB, process peak 147.7 MB
+HEAP Z, SZ: 3876 columns (0 null dropped), nnz(Z) 84658, nnz(SZ) 720845: live 159.9 MB after, phase peak 167.6 MB, process peak 167.6 MB
+HEAP S₀: 88664 lower nonzeros (22.9/column): live 159.3 MB after, phase peak 164.0 MB, process peak 167.6 MB
+HEAP LDLᵀ of S₀: 246998 values (63.7/column): live 164.5 MB after, phase peak 168.2 MB, process peak 168.2 MB
+HEAP solve: live 164.5 MB after, phase peak 200.0 MB, process peak 200.0 MB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: within-lsmr 63 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 8.7e-10  (solve 0.546s)  build 0.529s  total 1.343s  peak 0.27 GB
+           267386880  maximum resident set size
+##### m05_ns win1e-2
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+HEAP spike system, level blocks: live 117.0 MB after, phase peak 125.0 MB, process peak 125.0 MB
+HEAP θmax(M1 S) ≈ 1.888 (12 Lanczos steps): live 117.9 MB after, phase peak 128.5 MB, process peak 128.5 MB
+HEAP components (union-find over the eliminated levels): live 118.3 MB after, phase peak 118.4 MB, process peak 128.5 MB
+HEAP member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64: live 124.3 MB after, phase peak 124.3 MB, process peak 128.5 MB
+HEAP hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 19042 strong, 0.13 entries scanned per obs; components 13006, largest 11794: live 126.4 MB after, phase peak 129.3 MB, process peak 129.3 MB
+HEAP windows: 2088 (levels mean 4.4 max 61): live 126.6 MB after, phase peak 126.8 MB, process peak 129.3 MB
+HEAP local spectral test: 417 columns; windows gathered 0.34 obs per obs: live 143.7 MB after, phase peak 147.0 MB, process peak 147.0 MB
+HEAP global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components: live 147.3 MB after, phase peak 149.2 MB, process peak 149.2 MB
+HEAP Z, SZ: 21993 columns (0 null dropped), nnz(Z) 96023, nnz(SZ) 886829: live 164.1 MB after, phase peak 172.6 MB, process peak 172.6 MB
+HEAP S₀: 293808 lower nonzeros (13.4/column): live 167.5 MB after, phase peak 177.0 MB, process peak 177.0 MB
+HEAP LDLᵀ of S₀: 295794 values (13.4/column): live 166.9 MB after, phase peak 174.8 MB, process peak 177.0 MB
+HEAP solve: live 166.9 MB after, phase peak 202.4 MB, process peak 202.4 MB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.8e-10  (solve 0.582s)  build 0.451s  total 1.290s  peak 0.28 GB
+           275021824  maximum resident set size
+##### m05_et schwarz
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+HEAP spike system, level blocks: live 115.8 MB after, phase peak 123.7 MB, process peak 123.7 MB
+HEAP solve: live 116.6 MB after, phase peak 152.1 MB, process peak 152.1 MB
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10  (solve 1.508s)  build 0.215s  total 1.779s  peak 0.21 GB
+           213958656  maximum resident set size
+##### m05_et cand
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+HEAP spike system, level blocks: live 115.8 MB after, phase peak 123.7 MB, process peak 123.7 MB
+HEAP θmax(M1 S) ≈ 1.787 (12 Lanczos steps): live 116.6 MB after, phase peak 127.2 MB, process peak 127.2 MB
+HEAP components (union-find over the eliminated levels): live 117.0 MB after, phase peak 117.1 MB, process peak 127.2 MB
+HEAP member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64: live 123.0 MB after, phase peak 123.0 MB, process peak 127.2 MB
+HEAP hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 18212 strong, 0.13 entries scanned per obs; components 13006, largest 11794: live 125.1 MB after, phase peak 128.1 MB, process peak 128.1 MB
+HEAP windows: 2225 (levels mean 4.1 max 37): live 125.3 MB after, phase peak 125.5 MB, process peak 128.1 MB
+HEAP local spectral test: 1964 columns; windows gathered 0.33 obs per obs: live 142.7 MB after, phase peak 144.8 MB, process peak 144.8 MB
+HEAP global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components: live 145.2 MB after, phase peak 146.7 MB, process peak 146.7 MB
+HEAP Z, SZ: 14496 columns (0 null dropped), nnz(Z) 102797, nnz(SZ) 773284: live 161.7 MB after, phase peak 169.5 MB, process peak 169.5 MB
+HEAP S₀: 225659 lower nonzeros (15.6/column): live 164.1 MB after, phase peak 172.1 MB, process peak 172.1 MB
+HEAP LDLᵀ of S₀: 247272 values (17.1/column): live 163.8 MB after, phase peak 169.8 MB, process peak 172.1 MB
+HEAP solve: live 163.8 MB after, phase peak 199.3 MB, process peak 199.3 MB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.300s)  build 0.420s  total 0.949s  peak 0.27 GB
+           267599872  maximum resident set size
+##### s1e4_ns schwarz
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 161.8 MB after, phase peak 376.3 MB, process peak 376.3 MB
+HEAP spike system, level blocks: live 203.6 MB after, phase peak 210.9 MB, process peak 376.3 MB
+HEAP solve: live 205.1 MB after, phase peak 244.4 MB, process peak 376.3 MB
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11  (solve 5.698s)  build 0.768s  total 6.521s  peak 0.61 GB
+           609157120  maximum resident set size
+##### s1e4_ns cand
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 161.8 MB after, phase peak 390.3 MB, process peak 390.3 MB
+HEAP spike system, level blocks: live 203.6 MB after, phase peak 210.9 MB, process peak 390.3 MB
+HEAP θmax(M1 S) ≈ 2.932 (12 Lanczos steps): live 205.1 MB after, phase peak 218.1 MB, process peak 390.3 MB
+HEAP components (union-find over the eliminated levels): live 205.8 MB after, phase peak 206.0 MB, process peak 390.3 MB
+HEAP member lists: 100000 eliminated levels stored (753311 entries), ≤ 0 capped at 64: live 238.3 MB after, phase peak 238.3 MB, process peak 390.3 MB
+HEAP hubs 190 (of 190 candidates, > 8× mean 39.6 eliminated levels); strength graph 3707228 pairs, 778 strong, 6.44 entries scanned per obs; components 44, largest 45902: live 240.5 MB after, phase peak 245.8 MB, process peak 390.3 MB
+HEAP windows: 375 (levels mean 2.0 max 3): live 240.5 MB after, phase peak 241.0 MB, process peak 390.3 MB
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 390.3 MB
+HEAP global columns: hub units 370, rigid 10, condensed 122 from 39 small components: live 243.8 MB after, phase peak 245.6 MB, process peak 390.3 MB
+HEAP Z, SZ: 500 columns (2 null dropped), nnz(Z) 143970, nnz(SZ) 1444231: live 271.2 MB after, phase peak 277.2 MB, process peak 390.3 MB
+HEAP S₀: 14762 lower nonzeros (29.5/column): live 265.2 MB after, phase peak 272.2 MB, process peak 390.3 MB
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 390.3 MB
+HEAP solve: live 265.2 MB after, phase peak 305.1 MB, process peak 390.3 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 3.4e-8, true rel 9.0e-10  (solve 2.769s)  build 0.583s  total 4.135s  peak 0.72 GB
+           715374592  maximum resident set size
+##### s1e4_et schwarz
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 104.6 MB after, phase peak 297.8 MB, process peak 297.8 MB
+HEAP spike system, level blocks: live 146.5 MB after, phase peak 153.8 MB, process peak 297.8 MB
+HEAP solve: live 148.0 MB after, phase peak 186.0 MB, process peak 297.8 MB
+RESULT schwarz alone  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10  (solve 0.273s)  build 0.369s  total 0.696s  peak 0.38 GB
+           375275520  maximum resident set size
+##### s1e4_et cand
+HEAP read: live 36.0 MB after, phase peak 44.0 MB, process peak 44.0 MB
+HEAP within schwarz build: live 104.6 MB after, phase peak 272.9 MB, process peak 272.9 MB
+HEAP spike system, level blocks: live 146.5 MB after, phase peak 153.8 MB, process peak 272.9 MB
+HEAP θmax(M1 S) ≈ 2.960 (12 Lanczos steps): live 148.0 MB after, phase peak 160.5 MB, process peak 272.9 MB
+HEAP components (union-find over the eliminated levels): live 148.6 MB after, phase peak 148.8 MB, process peak 272.9 MB
+HEAP member lists: 100000 eliminated levels stored (753311 entries), ≤ 0 capped at 64: live 181.2 MB after, phase peak 181.2 MB, process peak 272.9 MB
+HEAP hubs 190 (of 190 candidates, > 8× mean 39.6 eliminated levels); strength graph 3702372 pairs, 0 strong, 6.44 entries scanned per obs; components 44, largest 45902: live 183.3 MB after, phase peak 188.5 MB, process peak 272.9 MB
+HEAP windows: 0 (levels mean 0.0 max 0): live 183.3 MB after, phase peak 183.7 MB, process peak 272.9 MB
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 272.9 MB
+HEAP global columns: hub units 370, rigid 5, condensed 80 from 39 small components: live 189.1 MB after, phase peak 189.5 MB, process peak 272.9 MB
+HEAP Z, SZ: 273 columns (182 null dropped), nnz(Z) 48099, nnz(SZ) 600979: live 209.2 MB after, phase peak 220.3 MB, process peak 272.9 MB
+HEAP S₀: 5381 lower nonzeros (19.7/column): live 205.2 MB after, phase peak 216.5 MB, process peak 272.9 MB
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 272.9 MB
+HEAP solve: live 205.2 MB after, phase peak 243.2 MB, process peak 272.9 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.309s)  build 0.504s  total 1.187s  peak 0.46 GB
+           461864960  maximum resident set size
+DONE
