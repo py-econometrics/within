@@ -1,0 +1,34 @@
+  [  0.028s, peak  0.03 GB] read
+  within rung Some(Schwarz), warnings []
+  [  0.771s, peak  0.33 GB] within schwarz build
+  N 1000000 eliminated term 0 (77797 levels, 1 channels); kept 50000×1 + 20000×1; unknowns 70000, live 70000
+  [  0.019s, peak  0.35 GB] spike system, level blocks
+  [  0.176s, peak  0.38 GB] θmax(M1 S) ≈ 23.603 (12 Lanczos steps)
+  [  0.057s, peak  0.38 GB] hubs 0 (of 0 candidates, > 8× mean 5.3 eliminated levels); eliminated hubs 1 (of 1, > 8× mean 4.8 kept levels, 850002 obs); strength graph 2827930 edges, 0 strong; components 1, largest 70000
+  [  0.000s, peak  0.38 GB] windows: 0 (levels mean 0.0 max 0)
+  [  0.000s, peak  0.38 GB] local spectral test: 0 columns
+  [  0.002s, peak  0.38 GB] global columns: hub units 0, rigid 2, condensed 0 from 0 small components
+  no local or condensed columns: plain one-level map
+  [  0.012s, peak  0.38 GB] Z, SZ: 0 columns (2 null dropped), nnz(Z) 0, nnz(SZ) 0
+  [  0.000s, peak  0.38 GB] S₀: 0 lower nonzeros (0.0/column)
+  [  0.000s, peak  0.38 GB] LDLᵀ of S₀: 0 values (0.0/column)
+BUILD total 0.27s = system+blocks 0.02 + θmax 0.18 + graph 0.06 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.38 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 36 / 44 / 51 / 57  [min rel 9.4e-9 at 57]  (solve 1.4s)  build 0.27s  total 2.5s  peak 0.41 GB
+        2.45 real         3.34 user         0.12 sys
+           405127168  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               31111  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   4  voluntary context switches
+                5636  involuntary context switches
+         41475909984  instructions retired
+         11598584836  cycles elapsed
+           401654528  peak memory footprint

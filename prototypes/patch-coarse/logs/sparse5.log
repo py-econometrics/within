@@ -1,0 +1,3 @@
+=== n_obs 250000 mobility 0.05 ns: firms 8063, unknowns 16136, live 13789, nnz(S) 422010  (0s)
+    V1 Schwarz + level domains (PoU)             coarse     0  PCG 1e-5/6/7/8: >3000 / >3000 / >3000 / >3000  (solve 2s)
+    θmax(M1 S) ≈ 1.516

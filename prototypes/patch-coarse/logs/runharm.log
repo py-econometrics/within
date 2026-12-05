@@ -1,0 +1,48 @@
+##### 50000 0.05 ns HARM=0
+      coarse solve: 677 columns, border 35, blocks 502 (max 5), dropped 2, build 0.04s
+    strong θ=0.5 τ=1e-02                         coarse   677  PCG 1e-5/6/7/8: 73 / 87 / 99 / 109  (solve 0s)  build 0.15s (windows 176, firms mean 7 max 96)
+##### 50000 0.05 ns HARM=1 BUFCAP=32
+      coarse solve: 678 columns, border 71, blocks 474 (max 5), dropped 2, build 0.04s
+    strong θ=0.5 τ=1e-02                         coarse   678  PCG 1e-5/6/7/8: 53 / 63 / 75 / 87  (solve 0s)  build 0.18s (windows 176, firms mean 7 max 96)
+##### 50000 0.05 ns HARM=1 BUFCAP=64
+      coarse solve: 678 columns, border 71, blocks 474 (max 5), dropped 2, build 0.05s
+    strong θ=0.5 τ=1e-02                         coarse   678  PCG 1e-5/6/7/8: 53 / 63 / 75 / 87  (solve 0s)  build 0.19s (windows 176, firms mean 7 max 96)
+##### 50000 0.05 ns HARM=2 BUFCAP=128
+      coarse solve: 679 columns, border 72, blocks 474 (max 5), dropped 2, build 0.05s
+    strong θ=0.5 τ=1e-02                         coarse   679  PCG 1e-5/6/7/8: 48 / 60 / 71 / 82  (solve 0s)  build 0.61s (windows 176, firms mean 7 max 96)
+##### 250000 0.05 ns HARM=0
+      coarse solve: 3185 columns, border 87, blocks 2421 (max 24), dropped 3, build 0.18s
+    strong θ=0.5 τ=1e-02                         coarse  3185  PCG 1e-5/6/7/8: 77 / 161 / 238 / 251  (solve 1s)  build 0.57s (windows 799, firms mean 6 max 88)
+##### 250000 0.05 ns HARM=1 BUFCAP=32
+      coarse solve: 3189 columns, border 268, blocks 2295 (max 11), dropped 3, build 0.29s
+    strong θ=0.5 τ=1e-02                         coarse  3189  PCG 1e-5/6/7/8: 58 / 73 / 88 / 102  (solve 0s)  build 0.73s (windows 799, firms mean 6 max 88)
+##### 250000 0.05 ns HARM=1 BUFCAP=64
+      coarse solve: 3190 columns, border 269, blocks 2295 (max 11), dropped 3, build 0.36s
+    strong θ=0.5 τ=1e-02                         coarse  3190  PCG 1e-5/6/7/8: 58 / 71 / 83 / 96  (solve 0s)  build 0.75s (windows 799, firms mean 6 max 88)
+##### 250000 0.05 ns HARM=2 BUFCAP=128
+      coarse solve: 3192 columns, border 271, blocks 2295 (max 11), dropped 3, build 0.38s
+    strong θ=0.5 τ=1e-02                         coarse  3192  PCG 1e-5/6/7/8: 52 / 63 / 75 / 88  (solve 0s)  build 3.61s (windows 799, firms mean 6 max 88)
+##### 50000 0.05 et HARM=0
+      coarse solve: 255 columns, border 21, blocks 76 (max 24), dropped 71, build 0.02s
+    strong θ=0.5 τ=1e-02                         coarse   255  PCG 1e-5/6/7/8: 37 / 48 / 58 / 70  (solve 0s)  build 0.13s (windows 173, firms mean 7 max 88)
+##### 50000 0.05 et HARM=1 BUFCAP=32
+      coarse solve: 256 columns, border 60, blocks 63 (max 5), dropped 71, build 0.02s
+    strong θ=0.5 τ=1e-02                         coarse   256  PCG 1e-5/6/7/8: 37 / 48 / 58 / 70  (solve 0s)  build 0.16s (windows 173, firms mean 7 max 88)
+##### 50000 0.05 et HARM=1 BUFCAP=64
+      coarse solve: 256 columns, border 60, blocks 63 (max 5), dropped 71, build 0.03s
+    strong θ=0.5 τ=1e-02                         coarse   256  PCG 1e-5/6/7/8: 37 / 48 / 58 / 70  (solve 0s)  build 0.17s (windows 173, firms mean 7 max 88)
+##### 50000 0.05 et HARM=2 BUFCAP=128
+      coarse solve: 256 columns, border 60, blocks 63 (max 5), dropped 71, build 0.03s
+    strong θ=0.5 τ=1e-02                         coarse   256  PCG 1e-5/6/7/8: 37 / 48 / 58 / 70  (solve 0s)  build 0.62s (windows 173, firms mean 7 max 88)
+##### 250000 0.05 et HARM=0
+      coarse solve: 1031 columns, border 14, blocks 326 (max 65), dropped 319, build 0.08s
+    strong θ=0.5 τ=1e-02                         coarse  1031  PCG 1e-5/6/7/8: 50 / 64 / 77 / 88  (solve 0s)  build 0.53s (windows 785, firms mean 6 max 75)
+##### 250000 0.05 et HARM=1 BUFCAP=32
+      coarse solve: 1036 columns, border 139, blocks 272 (max 11), dropped 319, build 0.14s
+    strong θ=0.5 τ=1e-02                         coarse  1036  PCG 1e-5/6/7/8: 33 / 46 / 57 / 69  (solve 0s)  build 0.67s (windows 785, firms mean 6 max 75)
+##### 250000 0.05 et HARM=1 BUFCAP=64
+      coarse solve: 1036 columns, border 139, blocks 272 (max 11), dropped 319, build 0.17s
+    strong θ=0.5 τ=1e-02                         coarse  1036  PCG 1e-5/6/7/8: 33 / 46 / 57 / 69  (solve 0s)  build 0.69s (windows 785, firms mean 6 max 75)
+##### 250000 0.05 et HARM=2 BUFCAP=128
+      coarse solve: 1037 columns, border 140, blocks 272 (max 11), dropped 319, build 0.18s
+    strong θ=0.5 τ=1e-02                         coarse  1037  PCG 1e-5/6/7/8: 33 / 46 / 57 / 69  (solve 0s)  build 3.30s (windows 785, firms mean 6 max 75)

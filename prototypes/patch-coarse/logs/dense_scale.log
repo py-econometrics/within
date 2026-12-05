@@ -1,0 +1,33 @@
+##### dense_1000000 generic_old
+  [  0.407s, peak  0.42 GB] within schwarz build
+  [  0.528s, peak  0.45 GB] hubs 0 (of 0 candidates, > 8× mean 328.4 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 98.5 kept levels, 0 obs); strength graph 32545548 edges, 0 strong; components 1, largest 6000
+BUILD total 0.61s = system+blocks 0.02 + θmax 0.07 + graph 0.53 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.45 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 8  [min rel 2.7e-9 at 8]  (solve 0.1s)  build 0.61s  total 1.1s  peak 0.48 GB
+##### dense_1000000 generic
+  [  0.397s, peak  0.43 GB] within schwarz build
+  [  0.027s, peak  0.56 GB] member lists: 19907 eliminated levels stored (1274048 entries), ≤ 19907 capped at 64
+  [  0.399s, peak  0.56 GB] hubs 0 (of 0 candidates, > 8× mean 328.4 eliminated levels); strength graph 29519150 pairs, 0 strong, 81.71 entries scanned per obs; components 1, largest 6000
+BUILD total 0.54s = system+blocks 0.02 + θmax 0.07 + graph 0.43 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.56 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 8  [min rel 2.7e-9 at 8]  (solve 0.1s)  build 0.54s  total 1.0s  peak 0.59 GB
+##### dense_3000000 generic_old
+  [  0.859s, peak  0.81 GB] within schwarz build
+  [  2.602s, peak  0.86 GB] hubs 0 (of 0 candidates, > 8× mean 956.7 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 287.0 kept levels, 0 obs); strength graph 35994000 edges, 0 strong; components 1, largest 6000
+BUILD total 2.83s = system+blocks 0.05 + θmax 0.16 + graph 2.60 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.86 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 8  [min rel 1.9e-9 at 8]  (solve 0.3s)  build 2.83s  total 4.0s  peak 0.95 GB
+##### dense_3000000 generic
+  [  0.854s, peak  0.81 GB] within schwarz build
+  [  0.062s, peak  1.16 GB] member lists: 20000 eliminated levels stored (1280000 entries), ≤ 20000 capped at 64
+  [  0.408s, peak  1.16 GB] hubs 0 (of 0 candidates, > 8× mean 956.7 eliminated levels); strength graph 14645742 pairs, 0 strong, 27.31 entries scanned per obs; components 1, largest 6000
+BUILD total 0.78s = system+blocks 0.05 + θmax 0.18 + graph 0.49 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.06 + S₀ 0.00 + factor 0.00; peak 1.16 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 8  [min rel 1.9e-9 at 8]  (solve 0.3s)  build 0.78s  total 1.9s  peak 1.25 GB
+##### dense_10000000 generic_old
+  [  1.702s, peak  1.78 GB] within schwarz build
+  [ 19.951s, peak  1.89 GB] hubs 0 (of 0 candidates, > 8× mean 2897.6 eliminated levels); eliminated hubs 0 (of 0, > 8× mean 869.3 kept levels, 0 obs); strength graph 35994000 edges, 0 strong; components 1, largest 6000
+BUILD total 20.84s = system+blocks 0.21 + θmax 0.60 + graph 19.95 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.08 + S₀ 0.00 + factor 0.00; peak 1.89 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 7  [min rel 8.2e-9 at 7]  (solve 1.0s)  build 20.84s  total 23.5s  peak 2.21 GB
+##### dense_10000000 generic
+  [  1.744s, peak  1.78 GB] within schwarz build
+  [  0.162s, peak  2.82 GB] member lists: 20000 eliminated levels stored (1280000 entries), ≤ 20000 capped at 64
+  [  0.891s, peak  2.82 GB] hubs 0 (of 0 candidates, > 8× mean 2897.6 eliminated levels); strength graph 22278832 pairs, 0 strong, 8.19 entries scanned per obs; components 1, largest 6000
+BUILD total 2.18s = system+blocks 0.24 + θmax 0.60 + graph 1.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.22 + S₀ 0.00 + factor 0.00; peak 2.82 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 5 / 6 / 7 / 7  [min rel 8.2e-9 at 7]  (solve 0.9s)  build 2.18s  total 4.9s  peak 3.14 GB

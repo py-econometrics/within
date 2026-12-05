@@ -1,0 +1,57 @@
+##### SOLVER=lsmr,pcg | 1000000 0.05 ns
+=== n_obs 1000000 mobility 0.05 ns: firms 29770, unknowns 59550, live 46609, nnz(S) 1564574; Schwarz Solver build 0.196s  (1s)
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 2, build 2.40s
+    strong θ=0.5 τ=1e-02           coarse  8083  LSMR 1e-5/6/7/8: 55 / 69 / 81 / 93  [min rel 8.4e-09 at 93]  (solve 5s)  build 2.78s (windows 3052, firms mean 5 max 84)
+    strong θ=0.5 τ=1e-02           coarse  8083  PCG  1e-5/6/7/8: 60 / 73 / 85 / >1500  [min rel 4.2e-08 at 115, true final 1.6e-03]  (solve 44s)  build 2.78s (windows 3052, firms mean 5 max 84)
+##### SOLVER=lsmr BENCH=1 | 1000000 0.001 ns
+=== n_obs 1000000 mobility 0.001 ns: firms 21801, unknowns 43612, live 12841, nnz(S) 755123; Schwarz Solver build 0.157s  (1s)
+      coarse solve: 11578 columns, border 10, blocks 11022 (max 20), dropped 2, build 0.89s
+    strong θ=0.5 τ=1e-02           coarse 11578  LSMR 1e-5/6/7/8: 6 / 12 / 22 / 32  [min rel 9.1e-09 at 32]  (solve 1s)  build 0.05s (windows 54, firms mean 6 max 43)
+##### SOLVER=lsmr BENCH=1 | 1000000 0.001 et
+=== n_obs 1000000 mobility 0.001 et: firms 21801, unknowns 43612, live 2060, nnz(S) 750329; Schwarz Solver build 0.145s  (1s)
+      coarse solve: 795 columns, border 10, blocks 241 (max 18), dropped 289, build 0.30s
+    strong θ=0.5 τ=1e-02           coarse   795  LSMR 1e-5/6/7/8: 7 / 14 / 26 / 34  [min rel 9.4e-09 at 34]  (solve 1s)  build 0.06s (windows 55, firms mean 6 max 36)
+##### SOLVER=lsmr BENCH=1 | 1000000 0.05 ns
+=== n_obs 1000000 mobility 0.05 ns: firms 26963, unknowns 53936, live 41721, nnz(S) 1402008; Schwarz Solver build 0.192s  (1s)
+      coarse solve: 7023 columns, border 717, blocks 4500 (max 9), dropped 2, build 2.87s
+    strong θ=0.5 τ=1e-02           coarse  7023  LSMR 1e-5/6/7/8: 21 / 25 / 41 / 50  [min rel 8.6e-09 at 50]  (solve 2s)  build 2.46s (windows 2885, firms mean 4 max 61)
+##### SOLVER=lsmr BENCH=1 | 1000000 0.05 et
+=== n_obs 1000000 mobility 0.05 et: firms 26963, unknowns 53936, live 38040, nnz(S) 1400018; Schwarz Solver build 0.169s  (1s)
+      coarse solve: 3044 columns, border 380, blocks 858 (max 9), dropped 941, build 1.57s
+    strong θ=0.5 τ=1e-02           coarse  3044  LSMR 1e-5/6/7/8: 16 / 26 / 36 / 46  [min rel 8.6e-09 at 46]  (solve 2s)  build 2.51s (windows 3017, firms mean 4 max 37)
+##### SOLVER=lsmr BENCH=1 | 1000000 1.0 ns
+=== n_obs 1000000 mobility 1.0 ns: firms 48705, unknowns 97420, live 93608, nnz(S) 18370280; Schwarz Solver build 0.513s  (3s)
+Traceback (most recent call last):
+ValueError: need at least one array to concatenate
+##### SOLVER=lsmr BENCH=1 | 1000000 1.0 et
+=== n_obs 1000000 mobility 1.0 et: firms 48705, unknowns 97420, live 48715, nnz(S) 5132499; Schwarz Solver build 0.296s  (2s)
+Traceback (most recent call last):
+ValueError: need at least one array to concatenate
+##### SOLVER=lsmr EPS=1e-2 | 250000 0.05 ns
+=== n_obs 250000 mobility 0.05 ns: firms 8063, unknowns 16136, live 13806, nnz(S) 421994; Schwarz Solver build 0.049s  (0s)
+      coarse solve: 3207 columns, border 269, blocks 2312 (max 11), dropped 3, build 0.31s
+    strong θ=0.5 τ=1e-02           coarse  3207  LSMR 1e-5/6/7/8: 55 / 69 / 83 / 96  [min rel 9.0e-09 at 96]  (solve 1s)  build 0.73s (windows 799, firms mean 6 max 88)
+##### SOLVER=lsmr EPS=1e-4 | 250000 0.05 ns
+=== n_obs 250000 mobility 0.05 ns: firms 8063, unknowns 16136, live 11766, nnz(S) 422008; Schwarz Solver build 0.049s  (0s)
+      coarse solve: 1166 columns, border 268, blocks 272 (max 11), dropped 3, build 0.21s
+    strong θ=0.5 τ=1e-02           coarse  1166  LSMR 1e-5/6/7/8: 55 / 68 / 83 / 96  [min rel 8.9e-09 at 96]  (solve 1s)  build 0.72s (windows 799, firms mean 6 max 88)
+##### SOLVER=lsmr SEED=8 | 250000 0.05 ns
+=== n_obs 250000 mobility 0.05 ns: firms 8028, unknowns 16066, live 13727, nnz(S) 419559; Schwarz Solver build 0.048s  (0s)
+      coarse solve: 3104 columns, border 282, blocks 2240 (max 8), dropped 3, build 0.33s
+    strong θ=0.5 τ=1e-02           coarse  3104  LSMR 1e-5/6/7/8: 58 / 78 / 93 / 104  [min rel 9.7e-09 at 104]  (solve 1s)  build 0.68s (windows 779, firms mean 6 max 86)
+##### SOLVER=lsmr SEED=8 | 250000 0.05 et
+=== n_obs 250000 mobility 0.05 et: firms 8028, unknowns 16066, live 11730, nnz(S) 418865; Schwarz Solver build 0.043s  (0s)
+      coarse solve: 1000 columns, border 162, blocks 257 (max 7), dropped 280, build 0.17s
+    strong θ=0.5 τ=1e-02           coarse  1000  LSMR 1e-5/6/7/8: 29 / 43 / 61 / 73  [min rel 9.1e-09 at 73]  (solve 1s)  build 0.68s (windows 817, firms mean 5 max 78)
+##### SOLVER=lsmr SEED=9 | 250000 0.05 ns
+=== n_obs 250000 mobility 0.05 ns: firms 8299, unknowns 16608, live 14243, nnz(S) 433943; Schwarz Solver build 0.046s  (0s)
+      coarse solve: 3178 columns, border 312, blocks 2275 (max 9), dropped 3, build 0.31s
+    strong θ=0.5 τ=1e-02           coarse  3178  LSMR 1e-5/6/7/8: 48 / 60 / 72 / 83  [min rel 9.1e-09 at 83]  (solve 1s)  build 0.77s (windows 818, firms mean 6 max 93)
+##### SOLVER=lsmr SEED=9 | 250000 0.05 et
+=== n_obs 250000 mobility 0.05 et: firms 8299, unknowns 16608, live 12219, nnz(S) 433083; Schwarz Solver build 0.044s  (0s)
+      coarse solve: 1026 columns, border 167, blocks 269 (max 9), dropped 298, build 0.16s
+    strong θ=0.5 τ=1e-02           coarse  1026  LSMR 1e-5/6/7/8: 31 / 43 / 55 / 67  [min rel 8.8e-09 at 67]  (solve 1s)  build 0.75s (windows 812, firms mean 6 max 87)
+##### baseline schwarz 1.0 near_shared_year
+{"mobility": 1.0, "spec": "near_shared_year", "n_obs": 1000000, "n_levels": [100000, 48705, 10], "config": "schwarz", "iterations": 33, "converged": true, "setup_s": 0.523, "solve_s": 0.188, "gen_s": 0.5, "peak_mb": 664}
+##### baseline schwarz 1.0 experience_tenure
+{"mobility": 1.0, "spec": "experience_tenure", "n_obs": 1000000, "n_levels": [100000, 48705, 10], "config": "schwarz", "iterations": 24, "converged": true, "setup_s": 0.286, "solve_s": 0.105, "gen_s": 0.5, "peak_mb": 409}

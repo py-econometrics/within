@@ -1,0 +1,16 @@
+#####  | 250000 0.05 ns
+=== n_obs 250000 mobility 0.05 ns: firms 8063, unknowns 16136, live 13789, nnz(S) 422010; Schwarz Solver build 0.057s  (0s)
+    GenEO: 168 subdomains (core ≈48 firms), overlapped firms mean 107 max 767; multiplicity mean 2.23 max 129; partition 0.08s, local 5.28s
+      coarse solve: 3661 columns, border 3661, blocks 0 (max 0), dropped 591, build 20.10s
+    GenEO τ=0.1 one=as             coarse  3661  LSMR 1e-5/6/7/8: 30 / 36 / 42 / 47  [min rel 9.0e-09 at 47]  (solve 3s)  local cols 3651, build 5.36s
+#####  | 250000 0.05 et
+=== n_obs 250000 mobility 0.05 et: firms 8063, unknowns 16136, live 11758, nnz(S) 421521; Schwarz Solver build 0.046s  (0s)
+    GenEO: 168 subdomains (core ≈48 firms), overlapped firms mean 107 max 767; multiplicity mean 2.23 max 129; partition 0.08s, local 5.05s
+      coarse solve: 3439 columns, border 3439, blocks 0 (max 0), dropped 687, build 18.43s
+    GenEO τ=0.1 one=as             coarse  3439  LSMR 1e-5/6/7/8: 24 / 29 / 36 / 42  [min rel 9.6e-09 at 42]  (solve 2s)  local cols 3429, build 5.12s
+#####  | 50000 0.05 et
+=== n_obs 50000 mobility 0.05 et: firms 1746, unknowns 3502, live 2615, nnz(S) 90825; Schwarz Solver build 0.013s  (0s)
+    GenEO: 37 subdomains (core ≈48 firms), overlapped firms mean 88 max 139; multiplicity mean 1.86 max 27; partition 0.01s, local 0.29s
+      coarse solve: 623 columns, border 623, blocks 0 (max 0), dropped 63, build 0.38s
+    GenEO τ=0.1 one=as             coarse   623  LSMR 1e-5/6/7/8: 22 / 27 / 31 / 36  [min rel 9.0e-09 at 36]  (solve 0s)  local cols 613, build 0.30s
+#####  | 1000000 0.05 ns

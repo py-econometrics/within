@@ -1,0 +1,4 @@
+# Research scripts kept as they ran (they share globals across exec-ed files),
+# so the repo lint rules they break are relaxed here only.
+[lint]
+ignore = ["E731", "E741", "F401", "F541", "F821", "F841"]

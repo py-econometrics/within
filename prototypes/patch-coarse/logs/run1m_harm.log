@@ -1,0 +1,14 @@
+##### 1M ns
+## HARM=0
+      coarse solve: 8073 columns, border 45, blocks 5556 (max 303), dropped 2, build 0.53s
+    strong θ=0.5 τ=1e-02                         coarse  8073  PCG 1e-5/6/7/8: 108 / 183 / 195 / >1000  [min rel 4.2e-08 at 227, true final 3.1e-06]  (solve 12s)  build 2.14s (windows 3052, firms mean 5 max 84)
+## HARM=1 BUFCAP=32
+      coarse solve: 8083 columns, border 984, blocks 4995 (max 11), dropped 2, build 2.32s
+    strong θ=0.5 τ=1e-02                         coarse  8083  PCG 1e-5/6/7/8: 60 / 73 / 85 / >1000  [min rel 4.2e-08 at 115, true final 1.9e-03]  (solve 30s)  build 2.77s (windows 3052, firms mean 5 max 84)
+##### 1M et
+## HARM=0
+      coarse solve: 3556 columns, border 12, blocks 1297 (max 129), dropped 1079, build 0.30s
+    strong θ=0.5 τ=1e-02                         coarse  3556  PCG 1e-5/6/7/8: 40 / 62 / 88 / 105  [min rel 9.9e-09 at 105, true final 9.9e-09]  (solve 1s)  build 2.11s (windows 3166, firms mean 4 max 74)
+## HARM=1 BUFCAP=32
+      coarse solve: 3571 columns, border 494, blocks 973 (max 11), dropped 1079, build 1.20s
+    strong θ=0.5 τ=1e-02                         coarse  3571  PCG 1e-5/6/7/8: >1000 / >1000 / >1000 / >1000  [min rel 3.7e-04 at 23, true final 3.7e-01]  (solve 18s)  build 2.85s (windows 3166, firms mean 4 max 74)

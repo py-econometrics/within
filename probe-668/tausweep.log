@@ -1,0 +1,441 @@
+##### m001_ns condtau -1 tau 1e-2
+  [  0.188s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.011s, peak  0.19 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.32s  total 0.5s  peak 0.25 GB
+           247037952  maximum resident set size
+##### m001_ns condtau 1e30 tau 1e-2
+  [  0.192s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.018s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+  [  0.012s, peak  0.22 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.33s  total 0.6s  peak 0.26 GB
+           258441216  maximum resident set size
+##### m001_ns condtau 1 tau 1e-2
+  [  0.189s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.020s, peak  0.19 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+  [  0.016s, peak  0.22 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.16 + S₀ 0.01 + factor 0.02; peak 0.22 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.33s  total 0.6s  peak 0.26 GB
+           261423104  maximum resident set size
+##### m001_ns condtau 0.3 tau 1e-2
+  [  0.192s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.017s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1449 from 21363 small components
+  [  0.001s, peak  0.19 GB] LDLᵀ of S₀: 20122 values (13.4/column)
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 1499  LSMR 1e-5/6/7/8: 5 / 10 / 19 / 27  [min rel 8.6e-9 at 27]  (solve 0.4s)  build 0.31s  total 0.9s  peak 0.24 GB
+           236437504  maximum resident set size
+##### m001_ns condtau 0.1 tau 1e-2
+  [  0.190s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.017s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 256 from 21363 small components
+  [  0.000s, peak  0.19 GB] LDLᵀ of S₀: 3996 values (13.1/column)
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.14 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 306  LSMR 1e-5/6/7/8: 6 / 11 / 20 / 32  [min rel 9.7e-9 at 32]  (solve 0.4s)  build 0.28s  total 0.9s  peak 0.23 GB
+           228638720  maximum resident set size
+##### m001_ns condtau 0.03 tau 1e-2
+  [  0.188s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.016s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 220 from 21363 small components
+  [  0.000s, peak  0.19 GB] LDLᵀ of S₀: 3413 values (12.6/column)
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: 6 / 11 / 22 / 35  [min rel 8.4e-9 at 35]  (solve 0.5s)  build 0.27s  total 0.9s  peak 0.23 GB
+           228884480  maximum resident set size
+##### m001_ns condtau 0.01 tau 1e-2
+  [  0.192s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.019s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 208 from 21363 small components
+  [  0.000s, peak  0.19 GB] LDLᵀ of S₀: 3158 values (12.2/column)
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 258  LSMR 1e-5/6/7/8: 6 / 13 / 23 / 36  [min rel 9.7e-9 at 36]  (solve 0.5s)  build 0.27s  total 0.9s  peak 0.23 GB
+           232767488  maximum resident set size
+##### m001_ns condtau 0.003 tau 1e-2
+  [  0.193s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.018s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 206 from 21363 small components
+  [  0.000s, peak  0.19 GB] LDLᵀ of S₀: 3124 values (12.2/column)
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 256  LSMR 1e-5/6/7/8: 6 / 13 / 24 / 39  [min rel 9.2e-9 at 39]  (solve 0.5s)  build 0.27s  total 1.0s  peak 0.23 GB
+           231047168  maximum resident set size
+##### m001_ns condtau 0.001 tau 1e-2
+  [  0.186s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.017s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 202 from 21363 small components
+  [  0.000s, peak  0.19 GB] LDLᵀ of S₀: 3054 values (12.1/column)
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.02 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 252  LSMR 1e-5/6/7/8: 6 / 13 / 24 / 51  [min rel 9.9e-9 at 51]  (solve 0.6s)  build 0.30s  total 1.1s  peak 0.23 GB
+           227753984  maximum resident set size
+##### m001_et condtau -1 tau 1e-2
+  [  0.179s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.30s  total 0.5s  peak 0.21 GB
+           212975616  maximum resident set size
+##### m001_et condtau 1e30 tau 1e-2
+  [  0.180s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1409 from 21363 small components
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.29s  total 0.5s  peak 0.22 GB
+           223690752  maximum resident set size
+##### m001_et condtau 1 tau 1e-2
+  [  0.176s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1409 from 21363 small components
+  [  0.001s, peak  0.19 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.29s  total 0.5s  peak 0.23 GB
+           225312768  maximum resident set size
+##### m001_et condtau 0.3 tau 1e-2
+  [  0.174s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 530 from 21363 small components
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 9247 values (16.0/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 577  LSMR 1e-5/6/7/8: 3 / 8 / 12 / 26  [min rel 9.0e-9 at 26]  (solve 0.3s)  build 0.29s  total 0.8s  peak 0.22 GB
+           220774400  maximum resident set size
+##### m001_et condtau 0.1 tau 1e-2
+  [  0.181s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 64 from 21363 small components
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 1857 values (16.7/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 111  LSMR 1e-5/6/7/8: 6 / 9 / 17 / 34  [min rel 9.4e-9 at 34]  (solve 0.4s)  build 0.29s  total 0.9s  peak 0.22 GB
+           223526912  maximum resident set size
+##### m001_et condtau 0.03 tau 1e-2
+  [  0.180s, peak  0.17 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 27 from 21363 small components
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 1045 values (14.1/column)
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.14 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 74  LSMR 1e-5/6/7/8: 6 / 9 / 19 / 36  [min rel 9.1e-9 at 36]  (solve 0.5s)  build 0.27s  total 0.9s  peak 0.22 GB
+           221986816  maximum resident set size
+##### m001_et condtau 0.01 tau 1e-2
+  [  0.175s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 15 from 21363 small components
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 848 values (13.7/column)
+BUILD total 0.25s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.12 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 62  LSMR 1e-5/6/7/8: 6 / 11 / 20 / 36  [min rel 1.0e-8 at 36]  (solve 0.5s)  build 0.25s  total 0.9s  peak 0.22 GB
+           221708288  maximum resident set size
+##### m001_et condtau 0.003 tau 1e-2
+  [  0.174s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 7 from 21363 small components
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 723 values (13.4/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 54  LSMR 1e-5/6/7/8: 6 / 11 / 22 / 42  [min rel 9.4e-9 at 42]  (solve 0.6s)  build 0.29s  total 1.0s  peak 0.22 GB
+           223281152  maximum resident set size
+##### m001_et condtau 0.001 tau 1e-2
+  [  0.172s, peak  0.16 GB] within schwarz build
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 3 from 21363 small components
+  [  0.000s, peak  0.18 GB] LDLᵀ of S₀: 671 values (13.4/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 50  LSMR 1e-5/6/7/8: 6 / 11 / 23 / 49  [min rel 9.1e-9 at 49]  (solve 0.7s)  build 0.29s  total 1.2s  peak 0.22 GB
+           220233728  maximum resident set size
+##### m05_ns condtau -1 tau 1e-2
+  [  0.228s, peak  0.18 GB] within schwarz build
+  [  0.032s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.006s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+  [  0.020s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.8s)  build 0.39s  total 1.5s  peak 0.29 GB
+           288178176  maximum resident set size
+##### m05_ns condtau 1e30 tau 1e-2
+  [  0.234s, peak  0.17 GB] within schwarz build
+  [  0.027s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+  [  0.020s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.8s)  build 0.39s  total 1.4s  peak 0.28 GB
+           282656768  maximum resident set size
+##### m05_ns condtau 1 tau 1e-2
+  [  0.228s, peak  0.18 GB] within schwarz build
+  [  0.027s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.016s, peak  0.22 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+  [  0.020s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+BUILD total 0.40s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.8s)  build 0.40s  total 1.4s  peak 0.29 GB
+           285835264  maximum resident set size
+##### m05_ns condtau 0.3 tau 1e-2
+  [  0.225s, peak  0.17 GB] within schwarz build
+  [  0.026s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.016s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 14812 from 13005 small components
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 197553 values (12.9/column)
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.16 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 15309  LSMR 1e-5/6/7/8: 14 / 25 / 36 / 52  [min rel 7.2e-9 at 52]  (solve 0.8s)  build 0.37s  total 1.4s  peak 0.28 GB
+           278626304  maximum resident set size
+##### m05_ns condtau 0.1 tau 1e-2
+  [  0.227s, peak  0.17 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 1498 from 13005 small components
+  [  0.002s, peak  0.23 GB] LDLᵀ of S₀: 33069 values (16.6/column)
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1995  LSMR 1e-5/6/7/8: 16 / 25 / 36 / 51  [min rel 9.4e-9 at 51]  (solve 0.8s)  build 0.33s  total 1.3s  peak 0.26 GB
+           257835008  maximum resident set size
+##### m05_ns condtau 0.03 tau 1e-2
+  [  0.230s, peak  0.18 GB] within schwarz build
+  [  0.032s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.014s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 1155 from 13005 small components
+  [  0.002s, peak  0.23 GB] LDLᵀ of S₀: 28055 values (17.0/column)
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1652  LSMR 1e-5/6/7/8: 16 / 25 / 36 / 51  [min rel 9.4e-9 at 51]  (solve 0.7s)  build 0.37s  total 1.3s  peak 0.26 GB
+           261341184  maximum resident set size
+##### m05_ns condtau 0.01 tau 1e-2
+  [  0.228s, peak  0.18 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 995 from 13005 small components
+  [  0.002s, peak  0.23 GB] LDLᵀ of S₀: 25839 values (17.3/column)
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1492  LSMR 1e-5/6/7/8: 16 / 25 / 36 / 52  [min rel 7.3e-9 at 52]  (solve 0.8s)  build 0.33s  total 1.4s  peak 0.26 GB
+           259014656  maximum resident set size
+##### m05_ns condtau 0.003 tau 1e-2
+  [  0.234s, peak  0.18 GB] within schwarz build
+  [  0.026s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 896 from 13005 small components
+  [  0.002s, peak  0.22 GB] LDLᵀ of S₀: 24463 values (17.6/column)
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1393  LSMR 1e-5/6/7/8: 16 / 25 / 43 / 63  [min rel 8.9e-9 at 63]  (solve 0.9s)  build 0.38s  total 1.6s  peak 0.26 GB
+           259145728  maximum resident set size
+##### m05_ns condtau 0.001 tau 1e-2
+  [  0.230s, peak  0.17 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 837 from 13005 small components
+  [  0.002s, peak  0.22 GB] LDLᵀ of S₀: 23659 values (17.7/column)
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1334  LSMR 1e-5/6/7/8: 16 / 25 / 50 / 79  [min rel 8.0e-9 at 79]  (solve 1.2s)  build 0.38s  total 1.8s  peak 0.26 GB
+           259932160  maximum resident set size
+##### m05_et condtau -1 tau 1e-2
+  [  0.207s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.7s)  build 0.38s  total 1.3s  peak 0.27 GB
+           271532032  maximum resident set size
+##### m05_et condtau 1e30 tau 1e-2
+  [  0.209s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.011s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.7s)  build 0.38s  total 1.3s  peak 0.27 GB
+           274661376  maximum resident set size
+##### m05_et condtau 1 tau 1e-2
+  [  0.209s, peak  0.17 GB] within schwarz build
+  [  0.023s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.011s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.7s)  build 0.39s  total 1.3s  peak 0.27 GB
+           269729792  maximum resident set size
+##### m05_et condtau 0.3 tau 1e-2
+  [  0.208s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 5132 from 13005 small components
+  [  0.006s, peak  0.23 GB] LDLᵀ of S₀: 79781 values (14.7/column)
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.20 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 5433  LSMR 1e-5/6/7/8: 12 / 21 / 33 / 43  [min rel 8.3e-9 at 43]  (solve 0.7s)  build 0.39s  total 1.3s  peak 0.26 GB
+           258719744  maximum resident set size
+##### m05_et condtau 0.1 tau 1e-2
+  [  0.210s, peak  0.18 GB] within schwarz build
+  [  0.022s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 631 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 16734 values (18.0/column)
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 932  LSMR 1e-5/6/7/8: 12 / 21 / 33 / 43  [min rel 8.4e-9 at 43]  (solve 0.6s)  build 0.35s  total 1.2s  peak 0.26 GB
+           255803392  maximum resident set size
+##### m05_et condtau 0.03 tau 1e-2
+  [  0.208s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 300 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 11875 values (19.8/column)
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.11 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 601  LSMR 1e-5/6/7/8: 12 / 21 / 33 / 43  [min rel 8.4e-9 at 43]  (solve 0.6s)  build 0.29s  total 1.1s  peak 0.26 GB
+           255508480  maximum resident set size
+##### m05_et condtau 0.01 tau 1e-2
+  [  0.208s, peak  0.17 GB] within schwarz build
+  [  0.023s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 145 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 9755 values (21.9/column)
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 446  LSMR 1e-5/6/7/8: 12 / 21 / 33 / 43  [min rel 8.9e-9 at 43]  (solve 0.6s)  build 0.33s  total 1.2s  peak 0.25 GB
+           253853696  maximum resident set size
+##### m05_et condtau 0.003 tau 1e-2
+  [  0.209s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 57 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 8574 values (23.9/column)
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 358  LSMR 1e-5/6/7/8: 12 / 26 / 38 / 60  [min rel 9.1e-9 at 60]  (solve 0.9s)  build 0.32s  total 1.4s  peak 0.26 GB
+           258228224  maximum resident set size
+##### m05_et condtau 0.001 tau 1e-2
+  [  0.207s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 3 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 7842 values (25.8/column)
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.12 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 304  LSMR 1e-5/6/7/8: 12 / 26 / 48 / 82  [min rel 9.2e-9 at 82]  (solve 1.2s)  build 0.30s  total 1.7s  peak 0.25 GB
+           248709120  maximum resident set size
+##### s1e4_ns condtau -1 tau 1e-2
+  [  0.783s, peak  0.59 GB] within schwarz build
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.64 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+  [  0.001s, peak  0.67 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 120  [min rel 9.8e-9 at 120]  (solve 2.6s)  build 0.51s  total 3.9s  peak 0.71 GB
+           706166784  maximum resident set size
+##### s1e4_ns condtau 1e30 tau 1e-2
+  [  0.781s, peak  0.60 GB] within schwarz build
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.005s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+  [  0.001s, peak  0.67 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+BUILD total 0.53s = system+blocks 0.05 + θmax 0.14 + graph 0.14 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.67 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 120  [min rel 9.7e-9 at 120]  (solve 2.6s)  build 0.53s  total 4.0s  peak 0.71 GB
+           706035712  maximum resident set size
+##### s1e4_ns condtau 1 tau 1e-2
+  [  0.804s, peak  0.61 GB] within schwarz build
+  [  0.002s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.005s, peak  0.66 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+  [  0.001s, peak  0.69 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.14 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.7e-9 at 122]  (solve 2.6s)  build 0.51s  total 3.9s  peak 0.73 GB
+           731430912  maximum resident set size
+##### s1e4_ns condtau 0.3 tau 1e-2
+  [  0.779s, peak  0.60 GB] within schwarz build
+  [  0.002s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.005s, peak  0.66 GB] global columns: hub units 370, rigid 10, condensed 51 from 39 small components
+  [  0.001s, peak  0.69 GB] LDLᵀ of S₀: 10250 values (23.9/column)
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 429  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 241  [min rel 9.3e-9 at 241]  (solve 5.2s)  build 0.51s  total 6.5s  peak 0.72 GB
+           722780160  maximum resident set size
+##### s1e4_ns condtau 0.1 tau 1e-2
+  [  0.746s, peak  0.58 GB] within schwarz build
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+  [  0.000s, peak  0.69 GB] LDLᵀ of S₀: 7386 values (19.5/column)
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.69 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.2e-9 at 122]  (solve 2.5s)  build 0.50s  total 3.8s  peak 0.72 GB
+           715374592  maximum resident set size
+##### s1e4_ns condtau 0.03 tau 1e-2
+  [  0.744s, peak  0.59 GB] within schwarz build
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+  [  0.000s, peak  0.68 GB] LDLᵀ of S₀: 7386 values (19.5/column)
+BUILD total 0.50s = system+blocks 0.04 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.2e-9 at 122]  (solve 2.6s)  build 0.50s  total 3.8s  peak 0.71 GB
+           707690496  maximum resident set size
+##### s1e4_ns condtau 0.01 tau 1e-2
+  [  0.766s, peak  0.59 GB] within schwarz build
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.64 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+  [  0.000s, peak  0.66 GB] LDLᵀ of S₀: 7386 values (19.5/column)
+BUILD total 0.52s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.19 + S₀ 0.02 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.2e-9 at 122]  (solve 2.6s)  build 0.52s  total 3.9s  peak 0.70 GB
+           698597376  maximum resident set size
+##### s1e4_ns condtau 0.003 tau 1e-2
+  [  0.759s, peak  0.59 GB] within schwarz build
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+  [  0.000s, peak  0.68 GB] LDLᵀ of S₀: 7386 values (19.5/column)
+BUILD total 0.51s = system+blocks 0.04 + θmax 0.13 + graph 0.14 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.3e-9 at 122]  (solve 2.6s)  build 0.51s  total 3.9s  peak 0.71 GB
+           709443584  maximum resident set size
+##### s1e4_ns condtau 0.001 tau 1e-2
+  [  0.764s, peak  0.59 GB] within schwarz build
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.004s, peak  0.64 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+  [  0.000s, peak  0.66 GB] LDLᵀ of S₀: 7386 values (19.5/column)
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.3e-9 at 122]  (solve 2.6s)  build 0.50s  total 3.8s  peak 0.70 GB
+           698204160  maximum resident set size
+##### m05_ns condtau 0.3 tau 0.3
+  [  0.228s, peak  0.18 GB] within schwarz build
+  [  0.029s, peak  0.21 GB] local spectral test: 11208 columns; windows gathered 0.34 obs per obs
+  [  0.016s, peak  0.22 GB] global columns: hub units 78, rigid 2, condensed 14812 from 13005 small components
+  [  0.546s, peak  0.52 GB] LDLᵀ of S₀: 8853873 values (339.2/column)
+BUILD total 0.87s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.11 + S₀ 0.03 + factor 0.55; peak 0.52 GB
+RESULT schwarz+patch coarse 26100  LSMR 1e-5/6/7/8: 9 / 13 / 20 / 24  [min rel 6.6e-9 at 24]  (solve 0.6s)  build 0.87s  total 1.7s  peak 0.56 GB
+           555565056  maximum resident set size
+##### m05_ns condtau 0.1 tau 0.1
+  [  0.225s, peak  0.17 GB] within schwarz build
+  [  0.025s, peak  0.20 GB] local spectral test: 2298 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 1498 from 13005 small components
+  [  0.010s, peak  0.23 GB] LDLᵀ of S₀: 246998 values (63.7/column)
+BUILD total 0.34s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.14 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 3876  LSMR 1e-5/6/7/8: 12 / 18 / 24 / 29  [min rel 9.0e-9 at 29]  (solve 0.4s)  build 0.34s  total 1.0s  peak 0.27 GB
+           273252352  maximum resident set size
+##### m05_ns condtau 0.03 tau 0.03
+  [  0.225s, peak  0.17 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 750 columns; windows gathered 0.34 obs per obs
+  [  0.016s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 1155 from 13005 small components
+  [  0.003s, peak  0.22 GB] LDLᵀ of S₀: 38637 values (19.5/column)
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.15 + S₀ 0.02 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1985  LSMR 1e-5/6/7/8: 14 / 18 / 27 / 38  [min rel 9.7e-9 at 38]  (solve 0.6s)  build 0.35s  total 1.1s  peak 0.25 GB
+           253526016  maximum resident set size
+##### m05_ns condtau 0.003 tau 0.003
+  [  0.228s, peak  0.18 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 258 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 896 from 13005 small components
+  [  0.001s, peak  0.22 GB] LDLᵀ of S₀: 19267 values (15.6/column)
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.15 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 1234  LSMR 1e-5/6/7/8: 16 / 27 / 45 / 65  [min rel 8.8e-9 at 65]  (solve 1.0s)  build 0.35s  total 1.6s  peak 0.26 GB
+           260997120  maximum resident set size
+##### m05_ns condtau 0.001 tau 0.001
+  [  0.227s, peak  0.17 GB] within schwarz build
+  [  0.032s, peak  0.20 GB] local spectral test: 181 columns; windows gathered 0.34 obs per obs
+  [  0.015s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 837 from 13005 small components
+  [  0.001s, peak  0.23 GB] LDLᵀ of S₀: 16404 values (14.9/column)
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.11 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 1098  LSMR 1e-5/6/7/8: 16 / 27 / 52 / 88  [min rel 8.5e-9 at 88]  (solve 1.3s)  build 0.31s  total 1.8s  peak 0.26 GB
+           262275072  maximum resident set size
+##### m05_et condtau 0.3 tau 0.3
+  [  0.203s, peak  0.17 GB] within schwarz build
+  [  0.022s, peak  0.20 GB] local spectral test: 9276 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 5132 from 13005 small components
+  [  0.163s, peak  0.33 GB] LDLᵀ of S₀: 3554522 values (245.3/column)
+BUILD total 0.48s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.12 + S₀ 0.03 + factor 0.16; peak 0.33 GB
+RESULT schwarz+patch coarse 14488  LSMR 1e-5/6/7/8: 10 / 14 / 18 / 23  [min rel 6.9e-9 at 23]  (solve 0.4s)  build 0.48s  total 1.1s  peak 0.36 GB
+           364118016  maximum resident set size
+##### m05_et condtau 0.1 tau 0.1
+  [  0.203s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 1964 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 631 from 13005 small components
+  [  0.006s, peak  0.23 GB] LDLᵀ of S₀: 79421 values (29.7/column)
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 2675  LSMR 1e-5/6/7/8: 12 / 16 / 21 / 27  [min rel 6.9e-9 at 27]  (solve 0.4s)  build 0.38s  total 1.0s  peak 0.26 GB
+           262635520  maximum resident set size
+##### m05_et condtau 0.03 tau 0.03
+  [  0.203s, peak  0.17 GB] within schwarz build
+  [  0.020s, peak  0.20 GB] local spectral test: 537 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 300 from 13005 small components
+  [  0.001s, peak  0.23 GB] LDLᵀ of S₀: 19520 values (21.3/column)
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.10 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 917  LSMR 1e-5/6/7/8: 12 / 21 / 28 / 38  [min rel 6.9e-9 at 38]  (solve 0.5s)  build 0.28s  total 1.0s  peak 0.26 GB
+           258342912  maximum resident set size
+##### m05_et condtau 0.003 tau 0.003
+  [  0.204s, peak  0.17 GB] within schwarz build
+  [  0.021s, peak  0.20 GB] local spectral test: 77 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 57 from 13005 small components
+  [  0.000s, peak  0.22 GB] LDLᵀ of S₀: 5466 values (25.5/column)
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.12 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 214  LSMR 1e-5/6/7/8: 12 / 26 / 43 / 62  [min rel 8.9e-9 at 62]  (solve 0.9s)  build 0.31s  total 1.4s  peak 0.25 GB
+           252919808  maximum resident set size
+##### m05_et condtau 0.001 tau 0.001
+  [  0.204s, peak  0.17 GB] within schwarz build
+  [  0.020s, peak  0.20 GB] local spectral test: 9 columns; windows gathered 0.33 obs per obs
+  [  0.010s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 3 from 13005 small components
+  [  0.000s, peak  0.22 GB] LDLᵀ of S₀: 3280 values (35.7/column)
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 92  LSMR 1e-5/6/7/8: 12 / 26 / 53 / 84  [min rel 1.0e-8 at 84]  (solve 1.2s)  build 0.32s  total 1.7s  peak 0.26 GB
+           256376832  maximum resident set size
+DONE

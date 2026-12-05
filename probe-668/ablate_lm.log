@@ -1,0 +1,325 @@
+##### m001_ns all
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.011s, peak  0.19 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.32s  total 0.5s  peak 0.25 GB
+           250347520  maximum resident set size
+##### m001_ns only_hub
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 50  LSMR 1e-5/6/7/8: 6 / 13 / 24 / 55  [min rel 9.4e-9 at 55]  (solve 0.7s)  build 0.29s  total 1.2s  peak 0.22 GB
+           223363072  maximum resident set size
+##### m001_ns only_rigid
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.14s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 20 / 37 / 142  [min rel 9.4e-9 at 142]  (solve 1.9s)  build 0.14s  total 2.2s  peak 0.22 GB
+           215973888  maximum resident set size
+##### m001_ns only_condensed
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+BUILD total 0.16s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.20 GB
+RESULT schwarz+patch coarse 22531  LSMR 1e-5/6/7/8: 9 / 10 / 22 / 25  [min rel 6.0e-9 at 25]  (solve 0.3s)  build 0.16s  total 0.7s  peak 0.23 GB
+           232931328  maximum resident set size
+##### m001_ns only_patch
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.14s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 20 / 37 / 142  [min rel 9.4e-9 at 142]  (solve 1.8s)  build 0.14s  total 2.1s  peak 0.22 GB
+           215695360  maximum resident set size
+##### m001_ns drop_hub
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+BUILD total 0.16s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.20 GB
+RESULT schwarz+patch coarse 22531  LSMR 1e-5/6/7/8: 9 / 10 / 22 / 25  [min rel 6.0e-9 at 25]  (solve 0.3s)  build 0.16s  total 0.7s  peak 0.23 GB
+           233635840  maximum resident set size
+##### m001_ns drop_rigid
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.31s  total 0.5s  peak 0.24 GB
+           241336320  maximum resident set size
+##### m001_ns drop_condensed
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.19 GB
+RESULT schwarz+patch coarse 50  LSMR 1e-5/6/7/8: 6 / 13 / 24 / 55  [min rel 9.4e-9 at 55]  (solve 0.7s)  build 0.28s  total 1.2s  peak 0.23 GB
+           227147776  maximum resident set size
+##### m001_ns drop_patch
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.010s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.7e-13 at 1]  (solve 0.0s)  build 0.31s  total 0.5s  peak 0.24 GB
+           242892800  maximum resident set size
+##### m001_et all
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.29s  total 0.5s  peak 0.21 GB
+           211009536  maximum resident set size
+##### m001_et only_hub
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 50  LSMR 1e-5/6/7/8: 6 / 11 / 23 / 49  [min rel 9.1e-9 at 49]  (solve 0.6s)  build 0.28s  total 1.1s  peak 0.21 GB
+           207323136  maximum resident set size
+##### m001_et only_rigid
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.13s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 22 / 44 / 75  [min rel 8.0e-9 at 75]  (solve 0.9s)  build 0.13s  total 1.3s  peak 0.21 GB
+           209485824  maximum resident set size
+##### m001_et only_condensed
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+BUILD total 0.14s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1406  LSMR 1e-5/6/7/8: 8 / 12 / 25 / 31  [min rel 8.4e-9 at 31]  (solve 0.4s)  build 0.14s  total 0.7s  peak 0.21 GB
+           210026496  maximum resident set size
+##### m001_et only_patch
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.13s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 22 / 44 / 75  [min rel 8.0e-9 at 75]  (solve 1.0s)  build 0.13s  total 1.3s  peak 0.21 GB
+           209813504  maximum resident set size
+##### m001_et drop_hub
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+BUILD total 0.14s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1406  LSMR 1e-5/6/7/8: 8 / 12 / 25 / 31  [min rel 8.4e-9 at 31]  (solve 0.4s)  build 0.14s  total 0.7s  peak 0.21 GB
+           211533824  maximum resident set size
+##### m001_et drop_rigid
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.29s  total 0.5s  peak 0.21 GB
+           210157568  maximum resident set size
+##### m001_et drop_condensed
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 0 from 21363 small components
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.00 + factor 0.00; peak 0.17 GB
+RESULT schwarz+patch coarse 50  LSMR 1e-5/6/7/8: 6 / 11 / 23 / 49  [min rel 9.1e-9 at 49]  (solve 0.6s)  build 0.28s  total 1.1s  peak 0.21 GB
+           209387520  maximum resident set size
+##### m001_et drop_patch
+  [  0.000s, peak  0.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.17 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.29s  total 0.5s  peak 0.21 GB
+           214286336  maximum resident set size
+##### m05_ns all
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.006s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.8s)  build 0.39s  total 1.4s  peak 0.29 GB
+           287506432  maximum resident set size
+##### m05_ns only_hub
+  [  0.028s, peak  0.21 GB] local spectral test: 0 columns; windows gathered 0.34 obs per obs
+  [  0.008s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 0 from 13005 small components
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.09 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.00 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 78  LSMR 1e-5/6/7/8: 16 / 27 / 54 / 109  [min rel 1.0e-8 at 109]  (solve 1.7s)  build 0.35s  total 2.2s  peak 0.26 GB
+           257261568  maximum resident set size
+##### m05_ns only_rigid
+  [  0.032s, peak  0.21 GB] local spectral test: 0 columns; windows gathered 0.34 obs per obs
+  [  0.018s, peak  0.22 GB] global columns: hub units 78, rigid 2, condensed 0 from 13005 small components
+BUILD total 0.20s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 2  LSMR 1e-5/6/7/8: 23 / 43 / 70 / 138  [min rel 9.9e-9 at 138]  (solve 2.0s)  build 0.20s  total 2.4s  peak 0.26 GB
+           257916928  maximum resident set size
+##### m05_ns only_condensed
+  [  0.025s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.34 obs per obs
+  [  0.007s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 21496 from 13005 small components
+BUILD total 0.19s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.01 + S₀ 0.00 + factor 0.01; peak 0.22 GB
+RESULT schwarz+patch coarse 21496  LSMR 1e-5/6/7/8: 21 / 39 / 65 / 100  [min rel 9.6e-9 at 100]  (solve 1.4s)  build 0.19s  total 1.9s  peak 0.26 GB
+           263913472  maximum resident set size
+##### m05_ns only_patch
+  [  0.033s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.008s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 0 from 13005 small components
+BUILD total 0.18s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 417  LSMR 1e-5/6/7/8: 21 / 39 / 63 / 97  [min rel 8.4e-9 at 97]  (solve 1.3s)  build 0.18s  total 1.7s  peak 0.25 GB
+           251658240  maximum resident set size
+##### m05_ns drop_hub
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.007s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+BUILD total 0.21s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.02 + S₀ 0.01 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 21915  LSMR 1e-5/6/7/8: 21 / 30 / 46 / 60  [min rel 7.2e-9 at 60]  (solve 0.9s)  build 0.21s  total 1.3s  peak 0.26 GB
+           263716864  maximum resident set size
+##### m05_ns drop_rigid
+  [  0.033s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.007s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 21496 from 13005 small components
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21991  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.8s)  build 0.39s  total 1.5s  peak 0.29 GB
+           286703616  maximum resident set size
+##### m05_ns drop_condensed
+  [  0.027s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.008s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 0 from 13005 small components
+BUILD total 0.33s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.13 + S₀ 0.02 + factor 0.00; peak 0.23 GB
+RESULT schwarz+patch coarse 497  LSMR 1e-5/6/7/8: 16 / 25 / 50 / 81  [min rel 9.3e-9 at 81]  (solve 1.2s)  build 0.33s  total 1.8s  peak 0.26 GB
+           259850240  maximum resident set size
+##### m05_ns drop_patch
+  [  0.033s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.34 obs per obs
+  [  0.007s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+BUILD total 0.41s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.19 + S₀ 0.02 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 21576  LSMR 1e-5/6/7/8: 12 / 27 / 51 / 93  [min rel 9.9e-9 at 93]  (solve 1.5s)  build 0.41s  total 2.2s  peak 0.28 GB
+           280952832  maximum resident set size
+##### m05_et all
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+BUILD total 0.39s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.7s)  build 0.39s  total 1.3s  peak 0.27 GB
+           266993664  maximum resident set size
+##### m05_et only_hub
+  [  0.022s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 0, condensed 0 from 13005 small components
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.14 + S₀ 0.00 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 78  LSMR 1e-5/6/7/8: 12 / 26 / 55 / 96  [min rel 9.7e-9 at 96]  (solve 1.6s)  build 0.32s  total 2.1s  peak 0.25 GB
+           249413632  maximum resident set size
+##### m05_et only_rigid
+  [  0.021s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 0 from 13005 small components
+BUILD total 0.18s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 2  LSMR 1e-5/6/7/8: 19 / 36 / 63 / 108  [min rel 9.8e-9 at 108]  (solve 1.5s)  build 0.18s  total 1.9s  peak 0.24 GB
+           242139136  maximum resident set size
+##### m05_et only_condensed
+  [  0.021s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 0, condensed 12452 from 13005 small components
+BUILD total 0.18s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 12452  LSMR 1e-5/6/7/8: 17 / 32 / 60 / 104  [min rel 9.7e-9 at 104]  (solve 1.5s)  build 0.18s  total 1.9s  peak 0.25 GB
+           253231104  maximum resident set size
+##### m05_et only_patch
+  [  0.021s, peak  0.21 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 0 from 13005 small components
+BUILD total 0.17s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.21 GB
+RESULT schwarz+patch coarse 221  LSMR 1e-5/6/7/8: 19 / 31 / 61 / 95  [min rel 9.8e-9 at 95]  (solve 1.3s)  build 0.17s  total 1.7s  peak 0.25 GB
+           248299520  maximum resident set size
+##### m05_et drop_hub
+  [  0.022s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+BUILD total 0.20s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 12675  LSMR 1e-5/6/7/8: 17 / 27 / 39 / 47  [min rel 9.1e-9 at 47]  (solve 0.7s)  build 0.20s  total 1.1s  peak 0.26 GB
+           256491520  maximum resident set size
+##### m05_et drop_rigid
+  [  0.022s, peak  0.21 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.21 GB] global columns: hub units 78, rigid 0, condensed 12452 from 13005 small components
+BUILD total 0.38s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.01 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12751  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 43  [min rel 8.2e-9 at 43]  (solve 0.7s)  build 0.38s  total 1.3s  peak 0.27 GB
+           270778368  maximum resident set size
+##### m05_et drop_condensed
+  [  0.019s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.004s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 0 from 13005 small components
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.11 + S₀ 0.01 + factor 0.00; peak 0.22 GB
+RESULT schwarz+patch coarse 301  LSMR 1e-5/6/7/8: 12 / 26 / 48 / 84  [min rel 9.2e-9 at 84]  (solve 1.2s)  build 0.27s  total 1.7s  peak 0.26 GB
+           257753088  maximum resident set size
+##### m05_et drop_patch
+  [  0.019s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.33 obs per obs
+  [  0.004s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.01; peak 0.24 GB
+RESULT schwarz+patch coarse 12532  LSMR 1e-5/6/7/8: 15 / 25 / 50 / 91  [min rel 9.4e-9 at 91]  (solve 1.4s)  build 0.36s  total 2.0s  peak 0.27 GB
+           273268736  maximum resident set size
+##### s1e4_ns all
+  [  0.002s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.66 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.7e-9 at 122]  (solve 2.6s)  build 0.50s  total 3.9s  peak 0.71 GB
+           706412544  maximum resident set size
+##### s1e4_ns only_hub
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 0, condensed 0 from 39 small components
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.14 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 370  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.6e-9 at 122]  (solve 2.5s)  build 0.50s  total 3.8s  peak 0.69 GB
+           694829056  maximum resident set size
+##### s1e4_ns only_rigid
+  [  0.002s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.66 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 8  LSMR 1e-5/6/7/8: 23 / 42 / 75 / 127  [min rel 9.9e-9 at 127]  (solve 2.4s)  build 0.32s  total 3.5s  peak 0.68 GB
+           681639936  maximum resident set size
+##### s1e4_ns only_condensed
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 0, condensed 122 from 39 small components
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.65 GB
+RESULT schwarz+patch coarse 122  LSMR 1e-5/6/7/8: 23 / 42 / 75 / 152  [min rel 9.9e-9 at 152]  (solve 2.9s)  build 0.30s  total 3.9s  peak 0.67 GB
+           671498240  maximum resident set size
+##### s1e4_ns only_patch
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 0, condensed 0 from 39 small components
+BUILD total 0.30s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.65 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 23 / 42 / 75 / 123  [min rel 9.9e-9 at 123]  (solve 2.4s)  build 0.30s  total 3.4s  peak 0.67 GB
+           674512896  maximum resident set size
+##### s1e4_ns drop_hub
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+BUILD total 0.32s = system+blocks 0.05 + θmax 0.13 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.65 GB
+RESULT schwarz+patch coarse 130  LSMR 1e-5/6/7/8: 23 / 42 / 75 / 147  [min rel 9.9e-9 at 147]  (solve 2.9s)  build 0.32s  total 3.9s  peak 0.68 GB
+           681459712  maximum resident set size
+##### s1e4_ns drop_rigid
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 0, condensed 122 from 39 small components
+BUILD total 0.47s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.01 + factor 0.00; peak 0.66 GB
+RESULT schwarz+patch coarse 492  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.9e-9 at 122]  (solve 2.5s)  build 0.47s  total 3.7s  peak 0.68 GB
+           682590208  maximum resident set size
+##### s1e4_ns drop_condensed
+  [  0.002s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 0 from 39 small components
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.13 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 378  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 9.3e-9 at 122]  (solve 2.6s)  build 0.50s  total 3.9s  peak 0.70 GB
+           700448768  maximum resident set size
+##### s1e4_ns drop_patch
+  [  0.002s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.003s, peak  0.65 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+BUILD total 0.51s = system+blocks 0.05 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.7e-9 at 122]  (solve 2.5s)  build 0.51s  total 3.8s  peak 0.70 GB
+           699416576  maximum resident set size
+##### s1e4_et all
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 5, condensed 80 from 39 small components
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.44s  total 1.2s  peak 0.47 GB
+           466780160  maximum resident set size
+##### s1e4_et only_hub
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 0, condensed 0 from 39 small components
+BUILD total 0.45s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 190  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.45s  total 1.3s  peak 0.46 GB
+           462864384  maximum resident set size
+##### s1e4_et only_rigid
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 5, condensed 0 from 39 small components
+BUILD total 0.29s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.41 GB
+RESULT schwarz+patch coarse 3  LSMR 1e-5/6/7/8: 11 / 15 / 19 / 23  [min rel 7.7e-9 at 23]  (solve 0.4s)  build 0.29s  total 1.1s  peak 0.44 GB
+           443531264  maximum resident set size
+##### s1e4_et only_condensed
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 0, condensed 80 from 39 small components
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.40 GB
+RESULT schwarz+patch coarse 80  LSMR 1e-5/6/7/8: 11 / 15 / 19 / 23  [min rel 8.4e-9 at 23]  (solve 0.4s)  build 0.28s  total 1.1s  peak 0.44 GB
+           443416576  maximum resident set size
+##### s1e4_et only_patch
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 0, condensed 0 from 39 small components
+BUILD total 0.27s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.40 GB
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: 11 / 15 / 19 / 23  [min rel 8.4e-9 at 23]  (solve 0.4s)  build 0.27s  total 1.1s  peak 0.44 GB
+           441466880  maximum resident set size
+##### s1e4_et drop_hub
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 5, condensed 80 from 39 small components
+BUILD total 0.28s = system+blocks 0.05 + θmax 0.11 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.01 + S₀ 0.00 + factor 0.00; peak 0.41 GB
+RESULT schwarz+patch coarse 83  LSMR 1e-5/6/7/8: 11 / 15 / 19 / 23  [min rel 7.8e-9 at 23]  (solve 0.4s)  build 0.28s  total 1.1s  peak 0.44 GB
+           443547648  maximum resident set size
+##### s1e4_et drop_rigid
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 0, condensed 80 from 39 small components
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 270  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.44s  total 1.3s  peak 0.46 GB
+           460718080  maximum resident set size
+##### s1e4_et drop_condensed
+  [  0.000s, peak  0.39 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.39 GB] global columns: hub units 370, rigid 5, condensed 0 from 39 small components
+BUILD total 0.45s = system+blocks 0.05 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.42 GB
+RESULT schwarz+patch coarse 193  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.45s  total 1.3s  peak 0.46 GB
+           463699968  maximum resident set size
+##### s1e4_et drop_patch
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 5, condensed 80 from 39 small components
+BUILD total 0.46s = system+blocks 0.05 + θmax 0.10 + graph 0.12 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.46s  total 1.3s  peak 0.47 GB
+           468434944  maximum resident set size
+DONE

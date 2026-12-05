@@ -1,0 +1,152 @@
+##### akm1m_ns
+  [  0.008s, peak  0.06 GB] read
+  [  0.203s, peak  0.18 GB] within schwarz build
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 41721
+  [  0.045s, peak  0.19 GB] spike system, level blocks
+  [  0.063s, peak  0.19 GB] θmax(M1 S) ≈ 1.884 (12 Lanczos steps)
+  [  0.005s, peak  0.19 GB] components (union-find over the eliminated levels)
+  [  0.005s, peak  0.20 GB] member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64
+  [  0.006s, peak  0.20 GB] hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 19042 strong, 0.13 entries scanned per obs; components 13006, largest 11794
+  [  0.002s, peak  0.20 GB] windows: 2088 (levels mean 4.4 max 61)
+  [  0.032s, peak  0.20 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+  [  0.005s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 17819 from 13005 small components
+  [  0.170s, peak  0.22 GB] Z, SZ: 18316 columns (0 null dropped), nnz(Z) 92346, nnz(SZ) 821110
+  [  0.025s, peak  0.23 GB] S₀: 253361 lower nonzeros (13.8/column)
+  FILLSPLIT local block 18236 columns: S₀ 33621 lower (1.8/col), LDLᵀ 33753 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 219740
+  [  0.018s, peak  0.24 GB] LDLᵀ of S₀: 255347 values (13.9/column)
+BUILD total 0.38s = system+blocks 0.04 + θmax 0.06 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.17 + S₀ 0.02 + factor 0.02; peak 0.24 GB
+RESULT schwarz+patch coarse 18316  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.7s)  build 0.38s  total 1.3s  peak 0.28 GB
+           283803648  maximum resident set size
+##### akm1m_et
+  [  0.009s, peak  0.06 GB] read
+  [  0.213s, peak  0.17 GB] within schwarz build
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 38040
+  [  0.048s, peak  0.19 GB] spike system, level blocks
+  [  0.065s, peak  0.19 GB] θmax(M1 S) ≈ 1.788 (12 Lanczos steps)
+  [  0.006s, peak  0.19 GB] components (union-find over the eliminated levels)
+  [  0.006s, peak  0.20 GB] member lists: 100000 eliminated levels stored (90603 entries), ≤ 0 capped at 64
+  [  0.006s, peak  0.20 GB] hubs 44 (of 44 candidates, > 8× mean 42.4 eliminated levels); strength graph 42068 pairs, 18212 strong, 0.13 entries scanned per obs; components 13006, largest 11794
+  [  0.002s, peak  0.20 GB] windows: 2225 (levels mean 4.1 max 37)
+  [  0.021s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+  [  0.005s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+  [  0.170s, peak  0.22 GB] Z, SZ: 12753 columns (0 null dropped), nnz(Z) 77630, nnz(SZ) 705718
+  [  0.020s, peak  0.23 GB] S₀: 183965 lower nonzeros (14.4/column)
+  FILLSPLIT local block 12673 columns: S₀ 24125 lower (1.9/col), LDLᵀ 24127 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 159840
+  [  0.012s, peak  0.23 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.36s = system+blocks 0.05 + θmax 0.07 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.17 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.6s)  build 0.36s  total 1.2s  peak 0.27 GB
+           273760256  maximum resident set size
+##### akm3m_ns
+  [  0.021s, peak  0.17 GB] read
+  [  0.628s, peak  0.55 GB] within schwarz build
+  N 3000000 eliminated term 0 (300000 levels, 2 channels); kept 85091×2 + 10×1; unknowns 170192, live 120324
+  [  0.151s, peak  0.58 GB] spike system, level blocks
+  [  0.215s, peak  0.60 GB] θmax(M1 S) ≈ 2.039 (12 Lanczos steps)
+  [  0.019s, peak  0.60 GB] components (union-find over the eliminated levels)
+  [  0.013s, peak  0.62 GB] member lists: 300000 eliminated levels stored (293212 entries), ≤ 0 capped at 64
+  [  0.027s, peak  0.63 GB] hubs 106 (of 106 candidates, > 8× mean 40.4 eliminated levels); strength graph 151034 pairs, 68246 strong, 0.15 entries scanned per obs; components 37394, largest 41571
+  [  0.007s, peak  0.63 GB] windows: 6812 (levels mean 5.0 max 73)
+  [  0.116s, peak  0.63 GB] local spectral test: 1870 columns; windows gathered 0.40 obs per obs
+  [  0.012s, peak  0.64 GB] global columns: hub units 202, rigid 2, condensed 36318 from 37393 small components
+  [  0.274s, peak  0.67 GB] Z, SZ: 38392 columns (0 null dropped), nnz(Z) 283883, nnz(SZ) 2295024
+  [  0.051s, peak  0.69 GB] S₀: 573343 lower nonzeros (14.9/column)
+  FILLSPLIT local block 38188 columns: S₀ 79973 lower (2.1/col), LDLᵀ 89107 values (2.3/col) in 0.01s; border 204 columns, border nnz of S₀ 493370
+  [  0.045s, peak  0.69 GB] LDLᵀ of S₀: 623050 values (16.2/column)
+BUILD total 0.93s = system+blocks 0.15 + θmax 0.21 + graph 0.06 + windows 0.01 + local 0.12 + global 0.01 + SZ 0.27 + S₀ 0.05 + factor 0.05; peak 0.69 GB
+RESULT schwarz+patch coarse 38392  LSMR 1e-5/6/7/8: 11 / 23 / 38 / 51  [min rel 9.1e-9 at 51]  (solve 2.3s)  build 0.93s  total 3.8s  peak 0.77 GB
+           768196608  maximum resident set size
+##### akm3m_et
+  [  0.022s, peak  0.17 GB] read
+  [  0.539s, peak  0.54 GB] within schwarz build
+  N 3000000 eliminated term 0 (300000 levels, 2 channels); kept 85091×2 + 10×1; unknowns 170192, live 120112
+  [  0.159s, peak  0.58 GB] spike system, level blocks
+  [  0.212s, peak  0.60 GB] θmax(M1 S) ≈ 1.908 (12 Lanczos steps)
+  [  0.017s, peak  0.60 GB] components (union-find over the eliminated levels)
+  [  0.014s, peak  0.62 GB] member lists: 300000 eliminated levels stored (293212 entries), ≤ 0 capped at 64
+  [  0.026s, peak  0.62 GB] hubs 106 (of 106 candidates, > 8× mean 40.4 eliminated levels); strength graph 151034 pairs, 65258 strong, 0.15 entries scanned per obs; components 37394, largest 41571
+  [  0.007s, peak  0.62 GB] windows: 7302 (levels mean 4.5 max 76)
+  [  0.095s, peak  0.63 GB] local spectral test: 1046 columns; windows gathered 0.38 obs per obs
+  [  0.012s, peak  0.63 GB] global columns: hub units 202, rigid 2, condensed 31120 from 37393 small components
+  [  0.401s, peak  0.67 GB] Z, SZ: 32370 columns (0 null dropped), nnz(Z) 242784, nnz(SZ) 2155175
+  [  0.069s, peak  0.68 GB] S₀: 476041 lower nonzeros (14.7/column)
+  FILLSPLIT local block 32166 columns: S₀ 60737 lower (1.9/col), LDLᵀ 60820 values (1.9/col) in 0.00s; border 204 columns, border nnz of S₀ 415304
+  [  0.034s, peak  0.68 GB] LDLᵀ of S₀: 489962 values (15.1/column)
+BUILD total 1.05s = system+blocks 0.16 + θmax 0.21 + graph 0.06 + windows 0.01 + local 0.09 + global 0.01 + SZ 0.40 + S₀ 0.07 + factor 0.03; peak 0.68 GB
+RESULT schwarz+patch coarse 32370  LSMR 1e-5/6/7/8: 12 / 23 / 32 / 50  [min rel 8.4e-9 at 50]  (solve 2.2s)  build 1.05s  total 3.8s  peak 0.75 GB
+           748683264  maximum resident set size
+##### akm10m_ns
+  [  0.065s, peak  0.56 GB] read
+  [  2.183s, peak  1.43 GB] within schwarz build
+  N 10000000 eliminated term 0 (1000000 levels, 2 channels); kept 279639×2 + 10×1; unknowns 559288, live 394856
+  [  0.497s, peak  1.76 GB] spike system, level blocks
+  [  0.799s, peak  1.77 GB] θmax(M1 S) ≈ 2.065 (12 Lanczos steps)
+  [  0.064s, peak  1.77 GB] components (union-find over the eliminated levels)
+  [  0.040s, peak  1.83 GB] member lists: 1000000 eliminated levels stored (961988 entries), ≤ 0 capped at 64
+  [  0.110s, peak  1.84 GB] hubs 256 (of 294 candidates, > 8× mean 40.9 eliminated levels); strength graph 488772 pairs, 219978 strong, 0.15 entries scanned per obs; components 124773, largest 133933
+  [  0.027s, peak  1.84 GB] windows: 21970 (levels mean 4.9 max 83)
+  [  0.435s, peak  1.86 GB] local spectral test: 5970 columns; windows gathered 0.38 obs per obs
+  [  0.040s, peak  1.89 GB] global columns: hub units 502, rigid 2, condensed 124116 from 124772 small components
+  [  1.548s, peak  2.02 GB] Z, SZ: 130590 columns (0 null dropped), nnz(Z) 944337, nnz(SZ) 7649276
+  [  0.250s, peak  2.07 GB] S₀: 1970504 lower nonzeros (15.1/column)
+  FILLSPLIT local block 130086 columns: S₀ 276698 lower (2.1/col), LDLᵀ 359620 values (2.8/col) in 0.02s; border 504 columns, border nnz of S₀ 1693806
+  [  0.168s, peak  2.07 GB] LDLᵀ of S₀: 3023138 values (23.1/column)
+BUILD total 3.98s = system+blocks 0.50 + θmax 0.80 + graph 0.21 + windows 0.03 + local 0.44 + global 0.04 + SZ 1.55 + S₀ 0.25 + factor 0.17; peak 2.07 GB
+RESULT schwarz+patch coarse 130590  LSMR 1e-5/6/7/8: 13 / 26 / 36 / 65  [min rel 8.0e-9 at 65]  (solve 10.4s)  build 3.98s  total 16.6s  peak 2.46 GB
+          2464759808  maximum resident set size
+##### akm10m_et
+  [  0.063s, peak  0.56 GB] read
+  [  1.863s, peak  1.75 GB] within schwarz build
+  N 10000000 eliminated term 0 (1000000 levels, 2 channels); kept 279639×2 + 10×1; unknowns 559288, live 394408
+  [  0.462s, peak  2.00 GB] spike system, level blocks
+  [  0.776s, peak  2.00 GB] θmax(M1 S) ≈ 1.985 (12 Lanczos steps)
+  [  0.062s, peak  2.00 GB] components (union-find over the eliminated levels)
+  [  0.040s, peak  2.06 GB] member lists: 1000000 eliminated levels stored (961988 entries), ≤ 0 capped at 64
+  [  0.107s, peak  2.09 GB] hubs 256 (of 294 candidates, > 8× mean 40.9 eliminated levels); strength graph 488772 pairs, 211376 strong, 0.15 entries scanned per obs; components 124773, largest 133933
+  [  0.022s, peak  2.09 GB] windows: 23248 (levels mean 4.5 max 72)
+  [  0.308s, peak  2.10 GB] local spectral test: 3457 columns; windows gathered 0.37 obs per obs
+  [  0.044s, peak  2.13 GB] global columns: hub units 502, rigid 2, condensed 107084 from 124772 small components
+  [  1.350s, peak  2.13 GB] Z, SZ: 111045 columns (0 null dropped), nnz(Z) 811467, nnz(SZ) 7193758
+  [  0.188s, peak  2.13 GB] S₀: 1649779 lower nonzeros (14.9/column)
+  FILLSPLIT local block 110541 columns: S₀ 212709 lower (1.9/col), LDLᵀ 213526 values (1.9/col) in 0.01s; border 504 columns, border nnz of S₀ 1437070
+  [  0.120s, peak  2.13 GB] LDLᵀ of S₀: 2032229 values (18.3/column)
+BUILD total 3.48s = system+blocks 0.46 + θmax 0.78 + graph 0.21 + windows 0.02 + local 0.31 + global 0.04 + SZ 1.35 + S₀ 0.19 + factor 0.12; peak 2.13 GB
+RESULT schwarz+patch coarse 111045  LSMR 1e-5/6/7/8: 15 / 24 / 30 / 47  [min rel 6.2e-9 at 47]  (solve 7.4s)  build 3.48s  total 12.8s  peak 2.39 GB
+          2393292800  maximum resident set size
+##### akm30m_ns
+  [  0.183s, peak  1.68 GB] read
+  [  7.091s, peak  4.32 GB] within schwarz build
+  N 30000000 eliminated term 0 (3000000 levels, 2 channels); kept 846994×2 + 10×1; unknowns 1693998, live 1195440
+  [  1.427s, peak  5.33 GB] spike system, level blocks
+  [  2.524s, peak  5.35 GB] θmax(M1 S) ≈ 2.127 (12 Lanczos steps)
+  [  0.185s, peak  5.35 GB] components (union-find over the eliminated levels)
+  [  0.123s, peak  5.54 GB] member lists: 3000000 eliminated levels stored (3168174 entries), ≤ 0 capped at 64
+  [  0.382s, peak  5.58 GB] hubs 256 (of 832 candidates, > 8× mean 40.5 eliminated levels); strength graph 1767094 pairs, 682678 strong, 0.16 entries scanned per obs; components 345825, largest 447329
+  [  0.085s, peak  5.58 GB] windows: 71793 (levels mean 4.9 max 87)
+  [  1.675s, peak  5.63 GB] local spectral test: 21448 columns; windows gathered 0.39 obs per obs
+  [  0.103s, peak  5.70 GB] global columns: hub units 502, rigid 2, condensed 295311 from 345824 small components
+  [  7.842s, peak  6.05 GB] Z, SZ: 317263 columns (0 null dropped), nnz(Z) 2790068, nnz(SZ) 21668897
+  [  0.835s, peak  6.05 GB] S₀: 4679270 lower nonzeros (14.7/column)
+  FILLSPLIT local block 316759 columns: S₀ 675723 lower (2.1/col), LDLᵀ 3040754 values (9.6/col) in 0.08s; border 504 columns, border nnz of S₀ 4003547
+  [  0.559s, peak  6.05 GB] LDLᵀ of S₀: 9513208 values (30.0/column)
+BUILD total 15.74s = system+blocks 1.43 + θmax 2.52 + graph 0.69 + windows 0.08 + local 1.68 + global 0.10 + SZ 7.84 + S₀ 0.84 + factor 0.56; peak 6.05 GB
+RESULT schwarz+patch coarse 317263  LSMR 1e-5/6/7/8: 19 / 28 / 38 / 50  [min rel 9.9e-9 at 50]  (solve 24.9s)  build 15.74s  total 47.9s  peak 7.30 GB
+          7304314880  maximum resident set size
+##### akm30m_et
+  [  0.186s, peak  1.68 GB] read
+  [  5.852s, peak  3.81 GB] within schwarz build
+  N 30000000 eliminated term 0 (3000000 levels, 2 channels); kept 846994×2 + 10×1; unknowns 1693998, live 1194032
+  [  1.451s, peak  4.79 GB] spike system, level blocks
+  [  2.624s, peak  4.93 GB] θmax(M1 S) ≈ 2.115 (12 Lanczos steps)
+  [  0.198s, peak  4.93 GB] components (union-find over the eliminated levels)
+  [  0.127s, peak  5.13 GB] member lists: 3000000 eliminated levels stored (3168174 entries), ≤ 0 capped at 64
+  [  0.413s, peak  5.22 GB] hubs 256 (of 832 candidates, > 8× mean 40.5 eliminated levels); strength graph 1767094 pairs, 655736 strong, 0.16 entries scanned per obs; components 345825, largest 447329
+  [  0.087s, peak  5.23 GB] windows: 75947 (levels mean 4.5 max 91)
+  [  1.087s, peak  5.27 GB] local spectral test: 12714 columns; windows gathered 0.38 obs per obs
+  [  0.100s, peak  5.32 GB] global columns: hub units 502, rigid 2, condensed 248184 from 345824 small components
+  [  5.975s, peak  5.71 GB] Z, SZ: 261402 columns (0 null dropped), nnz(Z) 2367520, nnz(SZ) 20262482
+  [  0.619s, peak  5.80 GB] S₀: 3767411 lower nonzeros (14.4/column)
+  FILLSPLIT local block 260898 columns: S₀ 487114 lower (1.9/col), LDLᵀ 503248 values (1.9/col) in 0.03s; border 504 columns, border nnz of S₀ 3280297
+  [  0.344s, peak  5.80 GB] LDLᵀ of S₀: 4618272 values (17.7/column)
+BUILD total 13.02s = system+blocks 1.45 + θmax 2.62 + graph 0.74 + windows 0.09 + local 1.09 + global 0.10 + SZ 5.98 + S₀ 0.62 + factor 0.34; peak 5.80 GB
+RESULT schwarz+patch coarse 261402  LSMR 1e-5/6/7/8: 13 / 17 / 35 / 52  [min rel 8.3e-9 at 52]  (solve 25.3s)  build 13.02s  total 44.4s  peak 7.03 GB
+          7030669312  maximum resident set size
