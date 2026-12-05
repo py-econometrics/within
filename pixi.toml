@@ -39,8 +39,14 @@ within-py = { path = ".", editable = true }
 [feature.audit.dependencies]
 abi3audit = ">=0.0.26"
 
+# R-against-Python parity (tests/test_withinr_parity.py): rpy2 drives the R on
+# PATH, which must have withinr installed. Without either, the tests skip.
+[feature.r.pypi-dependencies]
+rpy2 = ">=3.5"
+
 [environments]
 default = { features = ["build", "test", "dev"], solve-group = "default" }
+r = { features = ["build", "test", "dev", "r"], solve-group = "default" }
 ci = { features = ["build", "test"], solve-group = "default" }
 audit = { features = ["audit"] }
 
@@ -50,6 +56,9 @@ develop = "maturin develop --uv --release"
 coverage-rust = "cargo llvm-cov --workspace --all-features --summary-only"
 coverage = "./scripts/coverage-with-python.sh"
 mutants = "cargo mutants -C --locked"
+
+[feature.r.tasks]
+test-r = "maturin develop --uv --locked && pytest tests/test_withinr_parity.py -v"
 
 [feature.audit.tasks]
 abi3audit = "abi3audit --strict"
