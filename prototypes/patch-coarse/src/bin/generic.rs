@@ -2798,7 +2798,6 @@ fn main() {
             &ritz(&s, &|x, y| two.apply(x, y), kappa),
         );
     }
-    let t = Instant::now();
     if let Ok(rules) = std::env::var("HANDOFF") {
         // one Schwarz-alone run for the record, then each rule
         eprintln!(
@@ -2820,6 +2819,7 @@ fn main() {
             );
         }
     }
+    let t = Instant::now();
     let its = if env_u("WLSMR", 0) == 1 {
         within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| two.apply(x, y), maxit, "coarse")
     } else {

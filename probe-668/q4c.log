@@ -1,0 +1,111 @@
+##### hard_disconnected_c0
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.0e-12, true rel 2.1e-12  (solve 0.001s)  build 0.010s  total 0.022s  peak 0.01 GB
+##### hard_disconnected_c1
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.4e-13, true rel 2.5e-13  (solve 0.001s)  build 0.009s  total 0.019s  peak 0.01 GB
+##### hard_disconnected_c2
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 1.5e-12  (solve 0.001s)  build 0.009s  total 0.019s  peak 0.01 GB
+##### hard_duplicate-columns_c0
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.4e-10  (solve 0.095s)  build 0.013s  total 0.120s  peak 0.01 GB
+##### hard_duplicate-columns_c1
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 6.4e-10  (solve 0.095s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_duplicate-columns_c2
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.0e-10  (solve 0.096s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_duplicate-columns_c3
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 6.3e-9, true rel 5.8e-10  (solve 0.061s)  build 0.013s  total 0.086s  peak 0.01 GB
+##### hard_extreme-scales_c0
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.0e-10  (solve 0.093s)  build 0.013s  total 0.118s  peak 0.01 GB
+##### hard_extreme-scales_c1
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.9e-10  (solve 0.095s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_extreme-scales_c2
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.9e-10  (solve 0.096s)  build 0.013s  total 0.122s  peak 0.01 GB
+##### hard_k13_c0
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.4e-9, true rel 6.1e-10  (solve 0.095s)  build 0.014s  total 0.122s  peak 0.01 GB
+##### hard_k13_c1
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 2.9e-9, true rel 2.4e-10  (solve 0.095s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_k13_c10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.9e-10  (solve 0.094s)  build 0.013s  total 0.119s  peak 0.01 GB
+##### hard_k13_c11
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 6.5e-9, true rel 1.2e-9  (solve 0.093s)  build 0.013s  total 0.120s  peak 0.01 GB
+##### hard_k13_c12
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 87 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.0e-10  (solve 0.060s)  build 0.013s  total 0.086s  peak 0.01 GB
+##### hard_k13_c2
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 4.1e-10  (solve 0.093s)  build 0.013s  total 0.119s  peak 0.01 GB
+##### hard_k13_c3
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.9e-10  (solve 0.094s)  build 0.013s  total 0.120s  peak 0.02 GB
+##### hard_k13_c4
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.0e-9, true rel 6.0e-10  (solve 0.095s)  build 0.013s  total 0.122s  peak 0.01 GB
+##### hard_k13_c5
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.3e-9, true rel 8.0e-10  (solve 0.094s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_k13_c6
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 5.0e-10  (solve 0.094s)  build 0.013s  total 0.123s  peak 0.01 GB
+##### hard_k13_c7
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 3.4e-9, true rel 4.6e-10  (solve 0.094s)  build 0.013s  total 0.119s  peak 0.02 GB
+##### hard_k13_c8
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 136 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 7.0e-10  (solve 0.092s)  build 0.013s  total 0.117s  peak 0.01 GB
+##### hard_k13_c9
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 136 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 7.0e-10  (solve 0.091s)  build 0.013s  total 0.117s  peak 0.01 GB
+##### hard_mixed-batch_c0
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.3e-10  (solve 0.094s)  build 0.014s  total 0.120s  peak 0.01 GB
+##### hard_mixed-batch_c1
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.001s)  build 0.013s  total 0.029s  peak 0.01 GB
+##### hard_mixed-batch_c2
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 150 its, stop ResidualTolerance, M-metric rel 1.5e-10, true rel 4.1e-11  (solve 0.101s)  build 0.013s  total 0.127s  peak 0.01 GB
+##### hard_mixed-batch_c3
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.001s)  build 0.015s  total 0.028s  peak 0.01 GB
+##### hard_near-shared-tight_c0
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 93 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 6.1e-10  (solve 0.060s)  build 0.013s  total 0.085s  peak 0.01 GB
+##### hard_near-shared-tight_c1
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 89 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.0e-10  (solve 0.057s)  build 0.012s  total 0.083s  peak 0.01 GB
+##### hard_near-shared-tight_c2
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 5.3e-9, true rel 5.8e-10  (solve 0.059s)  build 0.013s  total 0.084s  peak 0.01 GB
+##### hard_one-column_c0
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.1e-10  (solve 0.095s)  build 0.013s  total 0.121s  peak 0.01 GB
+##### hard_singletons_c0
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.004s  peak 0.01 GB
+##### hard_singletons_c1
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.004s  peak 0.01 GB
+##### hard_singletons_c2
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.004s  peak 0.01 GB
+##### hard_weighted-spread_c0
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1156 its, stop NormalEquationTolerance, M-metric rel 2.6e-9, true rel 3.7e-10  (solve 0.933s)  build 0.038s  total 0.984s  peak 0.02 GB
+##### hard_weighted-spread_c1
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1420 its, stop NormalEquationTolerance, M-metric rel 2.7e-9, true rel 3.0e-10  (solve 1.151s)  build 0.040s  total 1.205s  peak 0.02 GB
+##### hard_weighted-spread_c2
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1423 its, stop NormalEquationTolerance, M-metric rel 1.9e-9, true rel 7.9e-11  (solve 1.151s)  build 0.039s  total 1.204s  peak 0.02 GB
+##### m001_ns_250000
+RESULT schwarz+patch coarse 5354  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.4e-11, true rel 1.6e-13  (solve 0.008s)  build 0.091s  total 0.165s  peak 0.06 GB
+##### m001_et_250000
+RESULT schwarz+patch coarse 342  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.0e-13, true rel 2.0e-13  (solve 0.007s)  build 0.076s  total 0.138s  peak 0.05 GB
+##### m05_ns_250000
+RESULT schwarz+patch coarse 5216  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 4.5e-8, true rel 6.9e-10  (solve 0.141s)  build 0.110s  total 0.313s  peak 0.07 GB
+##### m05_et_250000
+RESULT schwarz+patch coarse 3050  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 7.5e-10  (solve 0.154s)  build 0.100s  total 0.310s  peak 0.06 GB
+##### s1e4_ns_250000
+RESULT schwarz+patch coarse 190  LSMR 1e-5/6/7/8: within-lsmr 169 its, stop NormalEquationTolerance, M-metric rel 1.6e-8, true rel 6.9e-10  (solve 0.524s)  build 0.121s  total 0.785s  peak 0.14 GB
+##### s1e4_et_250000
+RESULT schwarz+patch coarse 103  LSMR 1e-5/6/7/8: within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 9.3e-9, true rel 5.1e-10  (solve 0.065s)  build 0.114s  total 0.251s  peak 0.10 GB
+##### m001_ns_1000000
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.392s  total 0.703s  peak 0.23 GB
+##### m001_et_1000000
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.319s  total 0.586s  peak 0.21 GB
+##### m05_ns_1000000
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.7e-10  (solve 0.584s)  build 0.455s  total 1.292s  peak 0.27 GB
+##### m05_et_1000000
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.491s)  build 0.419s  total 1.137s  peak 0.26 GB
+##### s1e4_ns_1000000
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.9e-10  (solve 2.716s)  build 0.587s  total 4.068s  peak 0.72 GB
+##### s1e4_et_1000000
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.309s)  build 0.518s  total 1.208s  peak 0.46 GB
+##### m001_ns_4000000
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.140s)  build 1.740s  total 3.181s  peak 0.89 GB
+##### m001_et_4000000
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.130s)  build 1.397s  total 2.530s  peak 0.75 GB
+##### m05_ns_4000000
+RESULT schwarz+patch coarse 82203  LSMR 1e-5/6/7/8: within-lsmr 168 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 6.160s)  build 1.838s  total 9.134s  peak 0.97 GB
+##### m05_et_4000000
+RESULT schwarz+patch coarse 43189  LSMR 1e-5/6/7/8: within-lsmr 81 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.4e-10  (solve 2.839s)  build 1.804s  total 5.572s  peak 0.92 GB
+##### s1e4_ns_4000000
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.2e-10  (solve 14.456s)  build 2.723s  total 21.413s  peak 3.24 GB
+##### s1e4_et_4000000
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.519s)  build 2.379s  total 5.843s  peak 1.90 GB
+DONE

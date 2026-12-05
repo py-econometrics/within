@@ -1,0 +1,163 @@
+## Model (replay) against real handoffs
+
+| run | Schwarz its | coarse its | best fixed | stale:4:0.7 | stale:8:0.8 | stale:16:0.9 | stale:32:0.95 | rem:10:50 | rem:10:100 | rem:20:100 | rem:20:200 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| m001_ns_250000 | 606 | 1 | 0.10s | 10: 1.17 (1.17) | 20: 1.31 (1.31) | 47: 1.70 (1.70) | 70: 2.03 (2.02) | 19: 1.30 (1.30) | 40: 1.60 (1.61) | 47: 1.70 (1.71) | 50: 1.74 (1.75) |
+| m001_et_250000 | 79 | 1 | 0.08s | 9: 1.18 (1.13) | 27: 1.49 (1.45) | –: 1.42 (1.45) | –: 1.42 (1.45) | 26: 1.48 (1.43) | 31: 1.56 (1.52) | –: 1.42 (1.46) | –: 1.42 (1.45) |
+| m05_ns_250000 | 1480 | 56 | 0.25s | 13: 1.09 (0.98) | 20: 1.13 (0.96) | 40: 1.25 (0.99) | 103: 1.64 (1.28) | 20: 1.13 (0.96) | 54: 1.34 (1.03) | 79: 1.49 (1.14) | 90: 1.56 (1.20) |
+| m05_et_250000 | 140 | 65 | 0.22s | 13: 1.26 (1.15) | 20: 1.31 (1.12) | 43: 1.48 (1.12) | –: 1.00 (1.01) | 20: 1.31 (1.12) | 35: 1.42 (1.12) | 46: 1.50 (1.15) | –: 1.00 (1.01) |
+| s1e4_ns_250000 | 293 | 169 | 0.65s | 10: 1.04 (1.01) | 17: 1.07 (1.00) | 54: 1.20 (1.00) | 151: 1.56 (1.05) | 16: 1.06 (0.99) | 47: 1.18 (0.99) | 53: 1.20 (1.00) | 175: 1.65 (0.96) |
+| s1e4_et_250000 | 26 | 26 | 0.05s | –: 1.00 (1.06) | –: 1.00 (1.04) | –: 1.00 (1.06) | –: 1.00 (1.06) | –: 1.00 (1.04) | –: 1.00 (1.04) | –: 1.00 (1.04) | –: 1.00 (1.04) |
+| m001_ns_1000000 | 1256 | 1 | 0.42s | 11: 1.17 (1.12) | 23: 1.34 (1.29) | 42: 1.61 (1.56) | 66: 1.95 (1.89) | 24: 1.36 (1.30) | 35: 1.51 (1.45) | 42: 1.61 (1.55) | 52: 1.76 (1.69) |
+| m001_et_1000000 | 109 | 1 | 0.35s | 9: 1.18 (1.15) | 22: 1.41 (1.37) | 47: 1.84 (1.81) | –: 1.92 (1.95) | 23: 1.42 (1.39) | 43: 1.77 (1.73) | 51: 1.91 (1.88) | –: 1.92 (1.95) |
+| m05_ns_1000000 | 2509 | 65 | 1.04s | 13: 1.09 (0.91) | 20: 1.13 (0.93) | 43: 1.27 (0.97) | 100: 1.62 (1.21) | 20: 1.13 (0.94) | 34: 1.22 (0.97) | 65: 1.41 (1.04) | 90: 1.56 (1.15) |
+| m05_et_1000000 | 234 | 57 | 0.91s | 13: 1.10 (0.98) | 20: 1.15 (0.98) | 41: 1.30 (1.03) | 114: 1.81 (1.37) | 19: 1.14 (0.98) | 34: 1.25 (1.00) | 42: 1.31 (1.02) | 121: 1.86 (1.42) |
+| s1e4_ns_1000000 | 510 | 201 | 3.30s | 12: 1.04 (0.86) | 27: 1.10 (0.86) | 41: 1.16 (0.89) | 127: 1.46 (0.88) | 26: 1.09 (0.86) | 33: 1.13 (0.86) | 43: 1.17 (0.89) | 126: 1.46 (0.88) |
+| s1e4_et_1000000 | 28 | 28 | 0.26s | –: 1.00 (1.04) | –: 1.00 (1.05) | –: 1.00 (1.05) | –: 1.00 (1.03) | –: 1.00 (1.05) | –: 1.00 (1.04) | –: 1.00 (1.05) | –: 1.00 (1.02) |
+| m001_ns_4000000 | 2247 | 1 | 1.88s | 12: 1.19 | 19: 1.29 | 39: 1.58 | 76: 2.11 | 20: 1.31 | 33: 1.49 | 41: 1.61 | 59: 1.86 |
+| m001_et_4000000 | 181 | 1 | 1.53s | 10: 1.20 | 20: 1.37 | 44: 1.79 | 75: 2.34 | 18: 1.34 | 41: 1.74 | 47: 1.85 | –: 3.18 |
+| m05_ns_4000000 | 3763 | 168 | 8.00s | 11: 1.04 | 20: 1.07 | 40: 1.14 | 103: 1.36 | 18: 1.07 | 32: 1.12 | 39: 1.14 | 92: 1.32 |
+| m05_et_4000000 | 414 | 81 | 4.64s | 12: 1.08 | 20: 1.13 | 42: 1.26 | 93: 1.57 | 18: 1.12 | 33: 1.21 | 41: 1.26 | 131: 1.80 |
+| s1e4_ns_4000000 | 328 | 223 | 17.18s | 13: 1.05 | 21: 1.07 | 36: 1.12 | 121: 1.40 | 22: 1.08 | 29: 1.10 | 38: 1.13 | 154: 1.51 |
+| s1e4_et_4000000 | 30 | 29 | 1.31s | –: 1.00 | –: 1.00 | –: 1.00 | –: 1.00 | –: 1.00 | –: 1.00 | –: 1.00 | –: 1.00 |
+
+Cell: firing iteration (– none): modelled regret (real handoff's regret).
+
+Worst modelled regret per rule: stale:4:0.7 1.26, stale:8:0.8 1.49, stale:16:0.9 1.84, stale:32:0.95 2.34, rem:10:50 1.48, rem:10:100 1.77, rem:20:100 1.91, rem:20:200 3.18
+Replayed vs real firing iteration, max |gap|: 0
+
+## Hard cases
+
+37 hard cases. Climbs per rule: stale:4:0.7 29, stale:8:0.8 29, stale:16:0.9 26, stale:32:0.95 26, rem:10:50 28, rem:10:100 26, rem:20:100 26, rem:20:200 25
+Uncertified, or more iterations than both Schwarz alone and coarse from the start: 90
+   ('hard_duplicate-columns_c0', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c0', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c0', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c0', 'rem:20:200', 192, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c1', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c1', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c1', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c1', 'rem:20:200', 192, 'NormalEquationTolerance', 178, 141)
+   ('hard_duplicate-columns_c2', 'stale:32:0.95', 206, 'NormalEquationTolerance', 179, 141)
+   ('hard_duplicate-columns_c2', 'rem:10:100', 180, 'NormalEquationTolerance', 179, 141)
+   ('hard_duplicate-columns_c2', 'rem:20:100', 188, 'NormalEquationTolerance', 179, 141)
+   ('hard_duplicate-columns_c2', 'rem:20:200', 192, 'NormalEquationTolerance', 179, 141)
+   ('hard_duplicate-columns_c3', 'stale:4:0.7', 149, 'NormalEquationTolerance', 138, 90)
+   ('hard_duplicate-columns_c3', 'stale:32:0.95', 142, 'NormalEquationTolerance', 138, 90)
+   ('hard_extreme-scales_c0', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c0', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c0', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c0', 'rem:20:200', 191, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c1', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c1', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c1', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c1', 'rem:20:200', 192, 'NormalEquationTolerance', 178, 141)
+   ('hard_extreme-scales_c2', 'stale:32:0.95', 206, 'NormalEquationTolerance', 179, 141)
+   ('hard_extreme-scales_c2', 'rem:10:100', 180, 'NormalEquationTolerance', 179, 141)
+   ('hard_extreme-scales_c2', 'rem:20:100', 188, 'NormalEquationTolerance', 179, 141)
+   ('hard_extreme-scales_c2', 'rem:20:200', 192, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c0', 'stale:16:0.9', 185, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c0', 'stale:32:0.95', 211, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c0', 'rem:10:100', 184, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c0', 'rem:20:100', 190, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c0', 'rem:20:200', 196, 'NormalEquationTolerance', 179, 141)
+   ('hard_k13_c1', 'stale:32:0.95', 200, 'NormalEquationTolerance', 175, 142)
+   ('hard_k13_c1', 'rem:10:100', 176, 'NormalEquationTolerance', 175, 142)
+   ('hard_k13_c1', 'rem:20:100', 184, 'NormalEquationTolerance', 175, 142)
+   ('hard_k13_c1', 'rem:20:200', 188, 'NormalEquationTolerance', 175, 142)
+   ('hard_k13_c10', 'stale:16:0.9', 178, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c10', 'stale:32:0.95', 199, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c10', 'rem:20:100', 181, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c10', 'rem:20:200', 185, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c11', 'stale:32:0.95', 194, 'NormalEquationTolerance', 182, 138)
+   ('hard_k13_c11', 'rem:20:200', 183, 'NormalEquationTolerance', 182, 138)
+   ('hard_k13_c2', 'stale:16:0.9', 178, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c2', 'stale:32:0.95', 197, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c2', 'rem:10:100', 177, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c2', 'rem:20:100', 181, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c2', 'rem:20:200', 184, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c3', 'stale:16:0.9', 190, 'NormalEquationTolerance', 178, 140)
+   ('hard_k13_c3', 'stale:32:0.95', 213, 'NormalEquationTolerance', 178, 140)
+   ('hard_k13_c3', 'rem:10:100', 193, 'NormalEquationTolerance', 178, 140)
+   ('hard_k13_c3', 'rem:20:100', 199, 'NormalEquationTolerance', 178, 140)
+   ('hard_k13_c3', 'rem:20:200', 202, 'NormalEquationTolerance', 178, 140)
+   ('hard_k13_c4', 'stale:16:0.9', 188, 'NormalEquationTolerance', 177, 141)
+   ('hard_k13_c4', 'stale:32:0.95', 208, 'NormalEquationTolerance', 177, 141)
+   ('hard_k13_c4', 'rem:10:100', 183, 'NormalEquationTolerance', 177, 141)
+   ('hard_k13_c4', 'rem:20:100', 190, 'NormalEquationTolerance', 177, 141)
+   ('hard_k13_c4', 'rem:20:200', 193, 'NormalEquationTolerance', 177, 141)
+   ('hard_k13_c5', 'stale:32:0.95', 194, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c5', 'rem:20:100', 178, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c5', 'rem:20:200', 181, 'NormalEquationTolerance', 177, 140)
+   ('hard_k13_c6', 'stale:16:0.9', 188, 'NormalEquationTolerance', 178, 139)
+   ('hard_k13_c6', 'stale:32:0.95', 211, 'NormalEquationTolerance', 178, 139)
+   ('hard_k13_c6', 'rem:10:100', 186, 'NormalEquationTolerance', 178, 139)
+   ('hard_k13_c6', 'rem:20:100', 192, 'NormalEquationTolerance', 178, 139)
+   ('hard_k13_c6', 'rem:20:200', 197, 'NormalEquationTolerance', 178, 139)
+   ('hard_k13_c7', 'stale:16:0.9', 177, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c7', 'stale:32:0.95', 200, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c7', 'rem:20:100', 181, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c7', 'rem:20:200', 185, 'NormalEquationTolerance', 176, 139)
+   ('hard_k13_c8', 'stale:16:0.9', 189, 'NormalEquationTolerance', 173, 136)
+   ('hard_k13_c8', 'stale:32:0.95', 209, 'NormalEquationTolerance', 173, 136)
+   ('hard_k13_c8', 'rem:10:100', 187, 'NormalEquationTolerance', 173, 136)
+   ('hard_k13_c8', 'rem:20:100', 195, 'NormalEquationTolerance', 173, 136)
+   ('hard_k13_c8', 'rem:20:200', 198, 'NormalEquationTolerance', 173, 136)
+   ('hard_k13_c9', 'stale:16:0.9', 181, 'NormalEquationTolerance', 175, 136)
+   ('hard_k13_c9', 'stale:32:0.95', 206, 'NormalEquationTolerance', 175, 136)
+   ('hard_k13_c9', 'rem:10:100', 181, 'NormalEquationTolerance', 175, 136)
+   ('hard_k13_c9', 'rem:20:100', 187, 'NormalEquationTolerance', 175, 136)
+   ('hard_k13_c9', 'rem:20:200', 191, 'NormalEquationTolerance', 175, 136)
+   ('hard_mixed-batch_c0', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_mixed-batch_c0', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_mixed-batch_c0', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_mixed-batch_c0', 'rem:20:200', 192, 'NormalEquationTolerance', 178, 141)
+   ('hard_mixed-batch_c2', 'stale:16:0.9', 196, 'ResidualTolerance', 186, 150)
+   ('hard_mixed-batch_c2', 'stale:32:0.95', 226, 'ResidualTolerance', 186, 150)
+   ('hard_mixed-batch_c2', 'rem:10:100', 221, 'ResidualTolerance', 186, 150)
+   ('hard_mixed-batch_c2', 'rem:20:100', 230, 'ResidualTolerance', 186, 150)
+   ('hard_one-column_c0', 'stale:32:0.95', 206, 'NormalEquationTolerance', 178, 141)
+   ('hard_one-column_c0', 'rem:10:100', 180, 'NormalEquationTolerance', 178, 141)
+   ('hard_one-column_c0', 'rem:20:100', 188, 'NormalEquationTolerance', 178, 141)
+   ('hard_one-column_c0', 'rem:20:200', 192, 'NormalEquationTolerance', 178, 141)
+
+| hard case | Schwarz its | coarse its | stale:4:0.7 | stale:8:0.8 | stale:16:0.9 | stale:32:0.95 | rem:10:50 | rem:10:100 | rem:20:100 | rem:20:200 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| disconnected_c0 | 17 | 1 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| disconnected_c1 | 17 | 1 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| disconnected_c2 | 18 | 1 | 18 | 18 | 18 | 18 | 18 | 18 | 18 | 18 |
+| duplicate-columns_c0 | 178 | 141 | 142* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| duplicate-columns_c1 | 178 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| duplicate-columns_c2 | 179 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| duplicate-columns_c3 | 138 | 90 | 149* | 92* | 124* | 142* | 91* | 120* | 128* | 131* |
+| extreme-scales_c0 | 178 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 191* |
+| extreme-scales_c1 | 178 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| extreme-scales_c2 | 179 | 141 | 142* | 143* | 176* | 206* | 142* | 180* | 188* | 192* |
+| k13_c0 | 179 | 141 | 142* | 143* | 185* | 211* | 142* | 184* | 190* | 196* |
+| k13_c1 | 175 | 142 | 142* | 144* | 175* | 200* | 145* | 176* | 184* | 188* |
+| k13_c10 | 177 | 140 | 140* | 143* | 178* | 199* | 145* | 174* | 181* | 185* |
+| k13_c11 | 182 | 138 | 138* | 138* | 172* | 194* | 140* | 173* | 179* | 183* |
+| k13_c12 | 142 | 87 | 86* | 90* | 113* | 139* | 91* | 116* | 124* | 127* |
+| k13_c2 | 176 | 139 | 140* | 142* | 178* | 197* | 141* | 177* | 181* | 184* |
+| k13_c3 | 178 | 140 | 137* | 137* | 190* | 213* | 137* | 193* | 199* | 202* |
+| k13_c4 | 177 | 141 | 142* | 144* | 188* | 208* | 143* | 183* | 190* | 193* |
+| k13_c5 | 177 | 140 | 140* | 141* | 175* | 194* | 141* | 171* | 178* | 181* |
+| k13_c6 | 178 | 139 | 141* | 142* | 188* | 211* | 142* | 186* | 192* | 197* |
+| k13_c7 | 176 | 139 | 139* | 140* | 177* | 200* | 140* | 174* | 181* | 185* |
+| k13_c8 | 173 | 136 | 139* | 140* | 189* | 209* | 139* | 187* | 195* | 198* |
+| k13_c9 | 175 | 136 | 137* | 138* | 181* | 206* | 138* | 181* | 187* | 191* |
+| mixed-batch_c0 | 178 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| mixed-batch_c1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mixed-batch_c2 | 186 | 150 | 151* | 155* | 196* | 226* | 161* | 221* | 230* | 186 |
+| mixed-batch_c3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| near-shared-tight_c0 | 94 | 93 | 92* | 93* | 94 | 94 | 94* | 94 | 94 | 94 |
+| near-shared-tight_c1 | 91 | 89 | 90* | 91* | 91 | 91 | 91 | 91 | 91 | 91 |
+| near-shared-tight_c2 | 92 | 90 | 89* | 91* | 92 | 92 | 90* | 92 | 92 | 92 |
+| one-column_c0 | 178 | 141 | 141* | 143* | 178* | 206* | 142* | 180* | 188* | 192* |
+| singletons_c0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| singletons_c1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| singletons_c2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| weighted-spread_c0 | 5234 | 1156 | 1224* | 1234* | 1247* | 1295* | 1233* | 1242* | 1245* | 1272* |
+| weighted-spread_c1 | 7256 | 1420 | 1408* | 1425* | 1449* | 1474* | 1431* | 1435* | 1447* | 1474* |
+| weighted-spread_c2 | 5338 | 1423 | 1237* | 1235* | 1252* | 1452* | 1406* | 1240* | 1247* | 1269* |
+(* climbed)

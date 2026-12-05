@@ -1,0 +1,723 @@
+##### hard_disconnected_c0
+  [  0.010s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 1.6 MB after, phase peak 2.2 MB, process peak 2.2 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF stale:4:0.7: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF stale:8:0.8: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF stale:16:0.9: no climb; schwarz 17 its 0.007s; model total solve 0.007s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF stale:32:0.95: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF rem:10:50: no climb; schwarz 17 its 0.007s; model total solve 0.007s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF rem:10:100: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF rem:20:100: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+HANDOFF rem:20:200: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 4.8e-10
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.0e-12, true rel 2.1e-12  (solve 0.061s)  build 0.010s  total 0.082s  peak 0.01 GB
+##### hard_disconnected_c1
+  [  0.008s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 1.6 MB after, phase peak 2.2 MB, process peak 2.2 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF stale:4:0.7: no climb; schwarz 17 its 0.005s; model total solve 0.005s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF stale:8:0.8: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF stale:16:0.9: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF stale:32:0.95: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF rem:10:50: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF rem:10:100: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF rem:20:100: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+HANDOFF rem:20:200: no climb; schwarz 17 its 0.006s; model total solve 0.006s; within-lsmr 17 its, stop NormalEquationTolerance, M-metric rel 1.5e-9, true rel 2.7e-10
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.4e-13, true rel 2.5e-13  (solve 0.058s)  build 0.009s  total 0.108s  peak 0.01 GB
+##### hard_disconnected_c2
+  [  0.008s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 1.6 MB after, phase peak 2.2 MB, process peak 2.2 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF stale:4:0.7: no climb; schwarz 18 its 0.006s; model total solve 0.006s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF stale:8:0.8: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF stale:16:0.9: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF stale:32:0.95: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF rem:10:50: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF rem:10:100: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF rem:20:100: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+HANDOFF rem:20:200: no climb; schwarz 18 its 0.007s; model total solve 0.007s; within-lsmr 18 its, stop NormalEquationTolerance, M-metric rel 5.7e-10, true rel 1.8e-10
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 1.5e-12  (solve 0.066s)  build 0.009s  total 0.102s  peak 0.01 GB
+##### hard_duplicate-columns_c0
+  [  0.011s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 131 its 0.089s; schwarz 0.004s; model total solve 0.108s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 5.2e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.082s; schwarz 0.008s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 6.6e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.068s; schwarz 0.028s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.037s; model total solve 0.121s (with coarse build 0.014s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.083s; schwarz 0.007s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.4e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.068s; schwarz 0.029s; model total solve 0.112s (with coarse build 0.014s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.068s; schwarz 0.032s; model total solve 0.114s (with coarse build 0.014s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.068s; schwarz 0.033s; model total solve 0.115s (with coarse build 0.014s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.1e-10  (solve 0.939s)  build 0.014s  total 0.991s  peak 0.02 GB
+##### hard_duplicate-columns_c1
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.086s; schwarz 0.004s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.6e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.080s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.3e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.066s; schwarz 0.028s; model total solve 0.107s (with coarse build 0.013s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.038s; model total solve 0.119s (with coarse build 0.013s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.081s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.5e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.066s; schwarz 0.029s; model total solve 0.108s (with coarse build 0.013s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.067s; schwarz 0.032s; model total solve 0.112s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.068s; schwarz 0.032s; model total solve 0.113s (with coarse build 0.013s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 4.5e-10  (solve 0.929s)  build 0.013s  total 0.983s  peak 0.01 GB
+##### hard_duplicate-columns_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 179 its, stop NormalEquationTolerance, M-metric rel 3.4e-9, true rel 6.2e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.085s; schwarz 0.004s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.079s; schwarz 0.008s; model total solve 0.100s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 6.5e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.068s; schwarz 0.028s; model total solve 0.109s (with coarse build 0.013s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.068s; schwarz 0.038s; model total solve 0.118s (with coarse build 0.013s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.081s; schwarz 0.008s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 6.6e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.067s; schwarz 0.029s; model total solve 0.109s (with coarse build 0.013s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.066s; schwarz 0.032s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.068s; schwarz 0.033s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.6e-10  (solve 0.927s)  build 0.013s  total 0.977s  peak 0.02 GB
+##### hard_duplicate-columns_c3
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 4.9e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 138 its 0.100s; schwarz 0.005s; model total solve 0.119s (with coarse build 0.014s); within-lsmr 149 its, stop NormalEquationTolerance, M-metric rel 2.6e-10, true rel 2.7e-11
+HANDOFF stale:8:0.8: climbed at 19; coarse 73 its 0.051s; schwarz 0.007s; model total solve 0.073s (with coarse build 0.014s); within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 5.1e-10
+HANDOFF stale:16:0.9: climbed at 87; coarse 37 its 0.026s; schwarz 0.032s; model total solve 0.072s (with coarse build 0.014s); within-lsmr 124 its, stop NormalEquationTolerance, M-metric rel 6.1e-9, true rel 5.7e-10
+HANDOFF stale:32:0.95: climbed at 105; coarse 37 its 0.026s; schwarz 0.038s; model total solve 0.079s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 6.2e-9, true rel 5.8e-10
+HANDOFF rem:10:50: climbed at 18; coarse 73 its 0.049s; schwarz 0.006s; model total solve 0.070s (with coarse build 0.014s); within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 7.1e-9, true rel 6.4e-10
+HANDOFF rem:10:100: climbed at 83; coarse 37 its 0.026s; schwarz 0.031s; model total solve 0.071s (with coarse build 0.014s); within-lsmr 120 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 5.6e-10
+HANDOFF rem:20:100: climbed at 91; coarse 37 its 0.026s; schwarz 0.033s; model total solve 0.073s (with coarse build 0.014s); within-lsmr 128 its, stop NormalEquationTolerance, M-metric rel 6.1e-9, true rel 5.7e-10
+HANDOFF rem:20:200: climbed at 94; coarse 37 its 0.026s; schwarz 0.034s; model total solve 0.074s (with coarse build 0.014s); within-lsmr 131 its, stop NormalEquationTolerance, M-metric rel 6.2e-9, true rel 5.8e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.8e-10  (solve 0.635s)  build 0.014s  total 0.693s  peak 0.01 GB
+##### hard_extreme-scales_c0
+  [  0.011s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.2e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.087s; schwarz 0.004s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.5e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.080s; schwarz 0.008s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 6.6e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.068s; schwarz 0.029s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.038s; model total solve 0.120s (with coarse build 0.013s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.082s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.4e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.065s; schwarz 0.029s; model total solve 0.108s (with coarse build 0.013s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.068s; schwarz 0.031s; model total solve 0.112s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 101 its 0.068s; schwarz 0.033s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 191 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 6.6e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 7.3e-10  (solve 0.931s)  build 0.013s  total 0.986s  peak 0.01 GB
+##### hard_extreme-scales_c1
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.086s; schwarz 0.004s; model total solve 0.103s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.081s; schwarz 0.008s; model total solve 0.103s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 7.0e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.068s; schwarz 0.029s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.038s; model total solve 0.120s (with coarse build 0.013s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.081s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 6.5e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.065s; schwarz 0.029s; model total solve 0.107s (with coarse build 0.013s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.068s; schwarz 0.032s; model total solve 0.113s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.070s; schwarz 0.033s; model total solve 0.116s (with coarse build 0.013s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 4.5e-10  (solve 0.933s)  build 0.013s  total 0.989s  peak 0.01 GB
+##### hard_extreme-scales_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 179 its, stop NormalEquationTolerance, M-metric rel 3.0e-9, true rel 5.9e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 131 its 0.087s; schwarz 0.004s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 5.1e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.082s; schwarz 0.008s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 6.3e-10
+HANDOFF stale:16:0.9: climbed at 74; coarse 102 its 0.069s; schwarz 0.027s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 176 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.5e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.038s; model total solve 0.121s (with coarse build 0.013s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.082s; schwarz 0.007s; model total solve 0.103s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.4e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.068s; schwarz 0.029s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 7.0e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.069s; schwarz 0.032s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.069s; schwarz 0.033s; model total solve 0.115s (with coarse build 0.013s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.3e-9, true rel 7.5e-10  (solve 0.936s)  build 0.013s  total 0.991s  peak 0.01 GB
+##### hard_k13_c0
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 179 its, stop NormalEquationTolerance, M-metric rel 3.2e-9, true rel 7.6e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 131 its 0.087s; schwarz 0.004s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 3.5e-9, true rel 6.5e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.080s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.8e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 107 its 0.072s; schwarz 0.029s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 185 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 8.4e-10
+HANDOFF stale:32:0.95: climbed at 103; coarse 108 its 0.072s; schwarz 0.038s; model total solve 0.123s (with coarse build 0.013s); within-lsmr 211 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.6e-10
+HANDOFF rem:10:50: climbed at 19; coarse 123 its 0.081s; schwarz 0.007s; model total solve 0.102s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 6.5e-10
+HANDOFF rem:10:100: climbed at 77; coarse 107 its 0.075s; schwarz 0.028s; model total solve 0.116s (with coarse build 0.013s); within-lsmr 184 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 8.3e-10
+HANDOFF rem:20:100: climbed at 83; coarse 107 its 0.079s; schwarz 0.033s; model total solve 0.124s (with coarse build 0.013s); within-lsmr 190 its, stop NormalEquationTolerance, M-metric rel 6.3e-9, true rel 9.3e-10
+HANDOFF rem:20:200: climbed at 88; coarse 108 its 0.076s; schwarz 0.033s; model total solve 0.122s (with coarse build 0.013s); within-lsmr 196 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 7.4e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 8.4e-10  (solve 0.965s)  build 0.013s  total 1.017s  peak 0.02 GB
+##### hard_k13_c1
+  [  0.011s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 175 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 5.3e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 131 its 0.087s; schwarz 0.004s; model total solve 0.103s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 4.5e-10
+HANDOFF stale:8:0.8: climbed at 26; coarse 118 its 0.083s; schwarz 0.010s; model total solve 0.105s (with coarse build 0.013s); within-lsmr 144 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 5.4e-10
+HANDOFF stale:16:0.9: climbed at 79; coarse 96 its 0.065s; schwarz 0.029s; model total solve 0.107s (with coarse build 0.013s); within-lsmr 175 its, stop NormalEquationTolerance, M-metric rel 3.6e-9, true rel 2.9e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 96 its 0.066s; schwarz 0.037s; model total solve 0.116s (with coarse build 0.013s); within-lsmr 200 its, stop NormalEquationTolerance, M-metric rel 4.3e-9, true rel 4.0e-10
+HANDOFF rem:10:50: climbed at 32; coarse 113 its 0.080s; schwarz 0.012s; model total solve 0.104s (with coarse build 0.013s); within-lsmr 145 its, stop NormalEquationTolerance, M-metric rel 5.8e-9, true rel 4.9e-10
+HANDOFF rem:10:100: climbed at 82; coarse 94 its 0.063s; schwarz 0.030s; model total solve 0.105s (with coarse build 0.013s); within-lsmr 176 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 4.3e-10
+HANDOFF rem:20:100: climbed at 88; coarse 96 its 0.064s; schwarz 0.032s; model total solve 0.109s (with coarse build 0.013s); within-lsmr 184 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.3e-10
+HANDOFF rem:20:200: climbed at 92; coarse 96 its 0.065s; schwarz 0.033s; model total solve 0.110s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.4e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 4.1e-10  (solve 0.922s)  build 0.013s  total 0.956s  peak 0.01 GB
+##### hard_k13_c10
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.6e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 129 its 0.086s; schwarz 0.004s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 6.3e-9, true rel 6.1e-10
+HANDOFF stale:8:0.8: climbed at 23; coarse 120 its 0.080s; schwarz 0.009s; model total solve 0.102s (with coarse build 0.014s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 6.0e-10
+HANDOFF stale:16:0.9: climbed at 71; coarse 107 its 0.072s; schwarz 0.027s; model total solve 0.112s (with coarse build 0.014s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 5.8e-9, true rel 6.1e-10
+HANDOFF stale:32:0.95: climbed at 92; coarse 107 its 0.071s; schwarz 0.034s; model total solve 0.118s (with coarse build 0.014s); within-lsmr 199 its, stop NormalEquationTolerance, M-metric rel 5.3e-9, true rel 5.3e-10
+HANDOFF rem:10:50: climbed at 34; coarse 111 its 0.072s; schwarz 0.013s; model total solve 0.098s (with coarse build 0.014s); within-lsmr 145 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 6.3e-10
+HANDOFF rem:10:100: climbed at 67; coarse 107 its 0.072s; schwarz 0.025s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 174 its, stop NormalEquationTolerance, M-metric rel 6.2e-9, true rel 6.5e-10
+HANDOFF rem:20:100: climbed at 74; coarse 107 its 0.071s; schwarz 0.027s; model total solve 0.112s (with coarse build 0.014s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 5.7e-10
+HANDOFF rem:20:200: climbed at 78; coarse 107 its 0.071s; schwarz 0.028s; model total solve 0.113s (with coarse build 0.014s); within-lsmr 185 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 5.5e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 5.5e-10  (solve 0.922s)  build 0.014s  total 0.977s  peak 0.01 GB
+##### hard_k13_c11
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 182 its, stop NormalEquationTolerance, M-metric rel 3.8e-10, true rel 9.7e-11
+HANDOFF stale:4:0.7: climbed at 11; coarse 127 its 0.084s; schwarz 0.004s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 7.3e-9, true rel 1.2e-9
+HANDOFF stale:8:0.8: climbed at 23; coarse 115 its 0.076s; schwarz 0.009s; model total solve 0.099s (with coarse build 0.014s); within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 8.1e-9, true rel 1.2e-9
+HANDOFF stale:16:0.9: climbed at 82; coarse 90 its 0.067s; schwarz 0.030s; model total solve 0.111s (with coarse build 0.014s); within-lsmr 172 its, stop NormalEquationTolerance, M-metric rel 7.4e-9, true rel 1.2e-9
+HANDOFF stale:32:0.95: climbed at 104; coarse 90 its 0.062s; schwarz 0.039s; model total solve 0.116s (with coarse build 0.014s); within-lsmr 194 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 7.6e-10
+HANDOFF rem:10:50: climbed at 24; coarse 116 its 0.078s; schwarz 0.009s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 8.9e-10
+HANDOFF rem:10:100: climbed at 84; coarse 89 its 0.062s; schwarz 0.032s; model total solve 0.108s (with coarse build 0.014s); within-lsmr 173 its, stop NormalEquationTolerance, M-metric rel 4.5e-9, true rel 9.0e-10
+HANDOFF rem:20:100: climbed at 90; coarse 89 its 0.063s; schwarz 0.035s; model total solve 0.112s (with coarse build 0.014s); within-lsmr 179 its, stop NormalEquationTolerance, M-metric rel 6.8e-9, true rel 1.1e-9
+HANDOFF rem:20:200: climbed at 94; coarse 89 its 0.060s; schwarz 0.034s; model total solve 0.109s (with coarse build 0.014s); within-lsmr 183 its, stop NormalEquationTolerance, M-metric rel 6.5e-9, true rel 9.6e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 6.5e-9, true rel 1.2e-9  (solve 0.915s)  build 0.014s  total 0.971s  peak 0.02 GB
+##### hard_k13_c12
+  [  0.011s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 2.4e-9, true rel 3.5e-10
+HANDOFF stale:4:0.7: climbed at 12; coarse 74 its 0.050s; schwarz 0.005s; model total solve 0.069s (with coarse build 0.015s); within-lsmr 86 its, stop NormalEquationTolerance, M-metric rel 6.7e-9, true rel 5.8e-10
+HANDOFF stale:8:0.8: climbed at 25; coarse 65 its 0.044s; schwarz 0.009s; model total solve 0.068s (with coarse build 0.015s); within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 4.7e-10
+HANDOFF stale:16:0.9: climbed at 77; coarse 36 its 0.025s; schwarz 0.028s; model total solve 0.068s (with coarse build 0.015s); within-lsmr 113 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.3e-10
+HANDOFF stale:32:0.95: climbed at 103; coarse 36 its 0.024s; schwarz 0.037s; model total solve 0.076s (with coarse build 0.015s); within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.3e-10
+HANDOFF rem:10:50: climbed at 41; coarse 50 its 0.034s; schwarz 0.016s; model total solve 0.065s (with coarse build 0.015s); within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 6.8e-9, true rel 5.9e-10
+HANDOFF rem:10:100: climbed at 80; coarse 36 its 0.025s; schwarz 0.029s; model total solve 0.069s (with coarse build 0.015s); within-lsmr 116 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.4e-10
+HANDOFF rem:20:100: climbed at 88; coarse 36 its 0.025s; schwarz 0.032s; model total solve 0.071s (with coarse build 0.015s); within-lsmr 124 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.3e-10
+HANDOFF rem:20:200: climbed at 91; coarse 36 its 0.026s; schwarz 0.033s; model total solve 0.073s (with coarse build 0.015s); within-lsmr 127 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 4.3e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 86 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 5.7e-10  (solve 0.561s)  build 0.015s  total 0.617s  peak 0.01 GB
+##### hard_k13_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 176 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 4.6e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 130 its 0.084s; schwarz 0.004s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.5e-9, true rel 4.8e-10
+HANDOFF stale:8:0.8: climbed at 23; coarse 119 its 0.080s; schwarz 0.009s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 4.8e-10
+HANDOFF stale:16:0.9: climbed at 80; coarse 98 its 0.064s; schwarz 0.029s; model total solve 0.106s (with coarse build 0.013s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 4.5e-10
+HANDOFF stale:32:0.95: climbed at 103; coarse 94 its 0.063s; schwarz 0.038s; model total solve 0.113s (with coarse build 0.013s); within-lsmr 197 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 4.1e-10
+HANDOFF rem:10:50: climbed at 19; coarse 122 its 0.079s; schwarz 0.007s; model total solve 0.099s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.5e-9, true rel 4.8e-10
+HANDOFF rem:10:100: climbed at 79; coarse 98 its 0.065s; schwarz 0.029s; model total solve 0.107s (with coarse build 0.013s); within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 4.8e-10
+HANDOFF rem:20:100: climbed at 85; coarse 96 its 0.065s; schwarz 0.031s; model total solve 0.109s (with coarse build 0.013s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 4.7e-10
+HANDOFF rem:20:200: climbed at 89; coarse 95 its 0.064s; schwarz 0.032s; model total solve 0.109s (with coarse build 0.013s); within-lsmr 184 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.0e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 4.8e-10  (solve 0.903s)  build 0.013s  total 0.958s  peak 0.01 GB
+##### hard_k13_c3
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 5.7e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 126 its 0.080s; schwarz 0.004s; model total solve 0.098s (with coarse build 0.013s); within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 4.3e-9, true rel 6.0e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 117 its 0.078s; schwarz 0.007s; model total solve 0.099s (with coarse build 0.013s); within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 6.6e-10
+HANDOFF stale:16:0.9: climbed at 88; coarse 102 its 0.069s; schwarz 0.032s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 190 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 5.0e-10
+HANDOFF stale:32:0.95: climbed at 112; coarse 101 its 0.068s; schwarz 0.041s; model total solve 0.122s (with coarse build 0.013s); within-lsmr 213 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 5.0e-10
+HANDOFF rem:10:50: climbed at 19; coarse 118 its 0.078s; schwarz 0.007s; model total solve 0.099s (with coarse build 0.013s); within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:100: climbed at 91; coarse 102 its 0.069s; schwarz 0.033s; model total solve 0.115s (with coarse build 0.013s); within-lsmr 193 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.7e-10
+HANDOFF rem:20:100: climbed at 98; coarse 101 its 0.068s; schwarz 0.035s; model total solve 0.116s (with coarse build 0.013s); within-lsmr 199 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 5.1e-10
+HANDOFF rem:20:200: climbed at 101; coarse 101 its 0.068s; schwarz 0.037s; model total solve 0.119s (with coarse build 0.013s); within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 5.0e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.7e-9, true rel 5.5e-10  (solve 0.935s)  build 0.013s  total 0.989s  peak 0.01 GB
+##### hard_k13_c4
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 4.5e-9, true rel 7.9e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 131 its 0.087s; schwarz 0.004s; model total solve 0.105s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 7.3e-10
+HANDOFF stale:8:0.8: climbed at 23; coarse 121 its 0.081s; schwarz 0.009s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 144 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.8e-10
+HANDOFF stale:16:0.9: climbed at 80; coarse 108 its 0.073s; schwarz 0.029s; model total solve 0.115s (with coarse build 0.014s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 6.8e-10
+HANDOFF stale:32:0.95: climbed at 100; coarse 108 its 0.073s; schwarz 0.037s; model total solve 0.123s (with coarse build 0.014s); within-lsmr 208 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.6e-10
+HANDOFF rem:10:50: climbed at 21; coarse 122 its 0.082s; schwarz 0.008s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.8e-9, true rel 7.4e-10
+HANDOFF rem:10:100: climbed at 75; coarse 108 its 0.072s; schwarz 0.027s; model total solve 0.113s (with coarse build 0.014s); within-lsmr 183 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 7.0e-10
+HANDOFF rem:20:100: climbed at 82; coarse 108 its 0.073s; schwarz 0.030s; model total solve 0.117s (with coarse build 0.014s); within-lsmr 190 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 6.7e-10
+HANDOFF rem:20:200: climbed at 85; coarse 108 its 0.072s; schwarz 0.031s; model total solve 0.117s (with coarse build 0.014s); within-lsmr 193 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.5e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 7.5e-10  (solve 0.953s)  build 0.014s  total 1.006s  peak 0.01 GB
+##### hard_k13_c5
+  [  0.011s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 3.1e-9, true rel 8.2e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 129 its 0.085s; schwarz 0.004s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 8.4e-10
+HANDOFF stale:8:0.8: climbed at 19; coarse 122 its 0.081s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 6.3e-10
+HANDOFF stale:16:0.9: climbed at 77; coarse 98 its 0.063s; schwarz 0.029s; model total solve 0.105s (with coarse build 0.014s); within-lsmr 175 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 9.5e-10
+HANDOFF stale:32:0.95: climbed at 95; coarse 99 its 0.066s; schwarz 0.035s; model total solve 0.114s (with coarse build 0.014s); within-lsmr 194 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 9.5e-10
+HANDOFF rem:10:50: climbed at 19; coarse 122 its 0.080s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 6.3e-10
+HANDOFF rem:10:100: climbed at 72; coarse 99 its 0.066s; schwarz 0.026s; model total solve 0.106s (with coarse build 0.014s); within-lsmr 171 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 8.4e-10
+HANDOFF rem:20:100: climbed at 79; coarse 99 its 0.068s; schwarz 0.029s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 8.1e-10
+HANDOFF rem:20:200: climbed at 82; coarse 99 its 0.067s; schwarz 0.030s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 8.9e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 9.7e-10  (solve 0.906s)  build 0.014s  total 0.960s  peak 0.01 GB
+##### hard_k13_c6
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 5.0e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.082s; schwarz 0.004s; model total solve 0.100s (with coarse build 0.013s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.9e-10
+HANDOFF stale:8:0.8: climbed at 21; coarse 121 its 0.080s; schwarz 0.008s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 4.3e-10
+HANDOFF stale:16:0.9: climbed at 81; coarse 107 its 0.071s; schwarz 0.029s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 5.0e-10
+HANDOFF stale:32:0.95: climbed at 103; coarse 108 its 0.073s; schwarz 0.037s; model total solve 0.123s (with coarse build 0.013s); within-lsmr 211 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 3.9e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.080s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.013s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 4.8e-10
+HANDOFF rem:10:100: climbed at 79; coarse 107 its 0.071s; schwarz 0.029s; model total solve 0.114s (with coarse build 0.013s); within-lsmr 186 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 4.8e-10
+HANDOFF rem:20:100: climbed at 85; coarse 107 its 0.072s; schwarz 0.031s; model total solve 0.117s (with coarse build 0.013s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 5.2e-10
+HANDOFF rem:20:200: climbed at 89; coarse 108 its 0.073s; schwarz 0.032s; model total solve 0.119s (with coarse build 0.013s); within-lsmr 197 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 3.9e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.0e-9, true rel 4.5e-10  (solve 0.945s)  build 0.013s  total 1.003s  peak 0.01 GB
+##### hard_k13_c7
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 176 its, stop NormalEquationTolerance, M-metric rel 3.4e-9, true rel 4.7e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 128 its 0.083s; schwarz 0.004s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 6.1e-10
+HANDOFF stale:8:0.8: climbed at 19; coarse 121 its 0.080s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 5.5e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 99 its 0.066s; schwarz 0.029s; model total solve 0.108s (with coarse build 0.014s); within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 6.2e-10
+HANDOFF stale:32:0.95: climbed at 99; coarse 101 its 0.068s; schwarz 0.036s; model total solve 0.118s (with coarse build 0.014s); within-lsmr 200 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 5.5e-10
+HANDOFF rem:10:50: climbed at 19; coarse 121 its 0.080s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.7e-9, true rel 5.2e-10
+HANDOFF rem:10:100: climbed at 75; coarse 99 its 0.066s; schwarz 0.027s; model total solve 0.107s (with coarse build 0.014s); within-lsmr 174 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 6.3e-10
+HANDOFF rem:20:100: climbed at 82; coarse 99 its 0.066s; schwarz 0.030s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.6e-10
+HANDOFF rem:20:200: climbed at 85; coarse 100 its 0.067s; schwarz 0.031s; model total solve 0.112s (with coarse build 0.014s); within-lsmr 185 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 6.1e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 3.5e-9, true rel 4.7e-10  (solve 0.909s)  build 0.014s  total 0.965s  peak 0.01 GB
+##### hard_k13_c8
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 173 its, stop NormalEquationTolerance, M-metric rel 4.9e-9, true rel 7.4e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 129 its 0.086s; schwarz 0.004s; model total solve 0.105s (with coarse build 0.015s); within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.5e-10
+HANDOFF stale:8:0.8: climbed at 24; coarse 116 its 0.078s; schwarz 0.009s; model total solve 0.102s (with coarse build 0.015s); within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 6.9e-10
+HANDOFF stale:16:0.9: climbed at 89; coarse 100 its 0.068s; schwarz 0.033s; model total solve 0.115s (with coarse build 0.015s); within-lsmr 189 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 7.5e-10
+HANDOFF stale:32:0.95: climbed at 109; coarse 100 its 0.067s; schwarz 0.040s; model total solve 0.121s (with coarse build 0.015s); within-lsmr 209 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.8e-10
+HANDOFF rem:10:50: climbed at 21; coarse 118 its 0.079s; schwarz 0.008s; model total solve 0.102s (with coarse build 0.015s); within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 7.2e-10
+HANDOFF rem:10:100: climbed at 87; coarse 100 its 0.066s; schwarz 0.031s; model total solve 0.112s (with coarse build 0.015s); within-lsmr 187 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 7.5e-10
+HANDOFF rem:20:100: climbed at 95; coarse 100 its 0.068s; schwarz 0.035s; model total solve 0.118s (with coarse build 0.015s); within-lsmr 195 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 7.7e-10
+HANDOFF rem:20:200: climbed at 98; coarse 100 its 0.069s; schwarz 0.036s; model total solve 0.120s (with coarse build 0.015s); within-lsmr 198 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 7.8e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 136 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 7.1e-10  (solve 0.935s)  build 0.015s  total 0.992s  peak 0.01 GB
+##### hard_k13_c9
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 175 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.5e-10
+HANDOFF stale:4:0.7: climbed at 14; coarse 123 its 0.083s; schwarz 0.005s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 5.9e-9, true rel 9.2e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 118 its 0.079s; schwarz 0.007s; model total solve 0.101s (with coarse build 0.014s); within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 7.2e-10
+HANDOFF stale:16:0.9: climbed at 74; coarse 107 its 0.072s; schwarz 0.027s; model total solve 0.113s (with coarse build 0.014s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 9.8e-10
+HANDOFF stale:32:0.95: climbed at 99; coarse 107 its 0.071s; schwarz 0.036s; model total solve 0.121s (with coarse build 0.014s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 6.7e-9, true rel 1.0e-9
+HANDOFF rem:10:50: climbed at 20; coarse 118 its 0.080s; schwarz 0.007s; model total solve 0.102s (with coarse build 0.014s); within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 7.4e-10
+HANDOFF rem:10:100: climbed at 74; coarse 107 its 0.073s; schwarz 0.027s; model total solve 0.114s (with coarse build 0.014s); within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 9.8e-10
+HANDOFF rem:20:100: climbed at 80; coarse 107 its 0.072s; schwarz 0.030s; model total solve 0.116s (with coarse build 0.014s); within-lsmr 187 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 9.9e-10
+HANDOFF rem:20:200: climbed at 84; coarse 107 its 0.072s; schwarz 0.031s; model total solve 0.117s (with coarse build 0.014s); within-lsmr 191 its, stop NormalEquationTolerance, M-metric rel 6.5e-9, true rel 1.0e-9
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 136 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 9.0e-10  (solve 0.932s)  build 0.014s  total 0.990s  peak 0.01 GB
+##### hard_mixed-batch_c0
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.087s; schwarz 0.004s; model total solve 0.105s (with coarse build 0.014s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.5e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.081s; schwarz 0.008s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 6.7e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.067s; schwarz 0.028s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.069s; schwarz 0.038s; model total solve 0.120s (with coarse build 0.014s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.081s; schwarz 0.008s; model total solve 0.103s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.2e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.067s; schwarz 0.029s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.069s; schwarz 0.031s; model total solve 0.114s (with coarse build 0.014s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.069s; schwarz 0.033s; model total solve 0.116s (with coarse build 0.014s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10  (solve 0.933s)  build 0.014s  total 0.989s  peak 0.01 GB
+##### hard_mixed-batch_c1
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:4:0.7: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:8:0.8: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:16:0.9: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:32:0.95: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:50: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:200: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.005s)  build 0.013s  total 0.061s  peak 0.01 GB
+##### hard_mixed-batch_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 186 its, stop ResidualTolerance, M-metric rel 1.0e-10, true rel 3.4e-11
+HANDOFF stale:4:0.7: climbed at 11; coarse 140 its 0.093s; schwarz 0.004s; model total solve 0.111s (with coarse build 0.014s); within-lsmr 151 its, stop ResidualTolerance, M-metric rel 1.6e-10, true rel 3.6e-11
+HANDOFF stale:8:0.8: climbed at 24; coarse 131 its 0.087s; schwarz 0.009s; model total solve 0.110s (with coarse build 0.014s); within-lsmr 155 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.7e-11
+HANDOFF stale:16:0.9: climbed at 90; coarse 106 its 0.070s; schwarz 0.033s; model total solve 0.117s (with coarse build 0.014s); within-lsmr 196 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.1e-11
+HANDOFF stale:32:0.95: climbed at 118; coarse 108 its 0.072s; schwarz 0.043s; model total solve 0.129s (with coarse build 0.014s); within-lsmr 226 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.4e-11
+HANDOFF rem:10:50: climbed at 42; coarse 119 its 0.079s; schwarz 0.016s; model total solve 0.109s (with coarse build 0.014s); within-lsmr 161 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.8e-11
+HANDOFF rem:10:100: climbed at 113; coarse 108 its 0.072s; schwarz 0.041s; model total solve 0.128s (with coarse build 0.014s); within-lsmr 221 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.4e-11
+HANDOFF rem:20:100: climbed at 122; coarse 108 its 0.072s; schwarz 0.045s; model total solve 0.131s (with coarse build 0.014s); within-lsmr 230 its, stop ResidualTolerance, M-metric rel 1.7e-10, true rel 3.4e-11
+HANDOFF rem:20:200: no climb; schwarz 186 its 0.068s; model total solve 0.068s; within-lsmr 186 its, stop ResidualTolerance, M-metric rel 1.0e-10, true rel 3.4e-11
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 150 its, stop ResidualTolerance, M-metric rel 1.5e-10, true rel 3.9e-11  (solve 0.979s)  build 0.014s  total 1.029s  peak 0.01 GB
+##### hard_mixed-batch_c3
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:4:0.7: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:8:0.8: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:16:0.9: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:32:0.95: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:50: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:200: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.005s)  build 0.014s  total 0.062s  peak 0.01 GB
+##### hard_near-shared-tight_c0
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 82 its 0.052s; schwarz 0.004s; model total solve 0.069s (with coarse build 0.013s); within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 5.2e-9, true rel 7.8e-10
+HANDOFF stale:8:0.8: climbed at 18; coarse 75 its 0.048s; schwarz 0.007s; model total solve 0.068s (with coarse build 0.013s); within-lsmr 93 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.1e-10
+HANDOFF stale:16:0.9: no climb; schwarz 94 its 0.035s; model total solve 0.035s; within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+HANDOFF stale:32:0.95: no climb; schwarz 94 its 0.035s; model total solve 0.035s; within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+HANDOFF rem:10:50: climbed at 17; coarse 77 its 0.050s; schwarz 0.006s; model total solve 0.069s (with coarse build 0.013s); within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.3e-9, true rel 6.5e-10
+HANDOFF rem:10:100: no climb; schwarz 94 its 0.035s; model total solve 0.035s; within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+HANDOFF rem:20:100: no climb; schwarz 94 its 0.035s; model total solve 0.035s; within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+HANDOFF rem:20:200: no climb; schwarz 94 its 0.035s; model total solve 0.035s; within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 8.3e-10
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 8.2e-10  (solve 0.440s)  build 0.013s  total 0.493s  peak 0.01 GB
+##### hard_near-shared-tight_c1
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 80 its 0.051s; schwarz 0.004s; model total solve 0.070s (with coarse build 0.015s); within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 5.3e-9, true rel 5.6e-10
+HANDOFF stale:8:0.8: climbed at 24; coarse 67 its 0.043s; schwarz 0.009s; model total solve 0.067s (with coarse build 0.015s); within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 6.2e-9, true rel 6.8e-10
+HANDOFF stale:16:0.9: no climb; schwarz 91 its 0.033s; model total solve 0.033s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF stale:32:0.95: no climb; schwarz 91 its 0.034s; model total solve 0.034s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF rem:10:50: no climb; schwarz 91 its 0.034s; model total solve 0.034s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF rem:10:100: no climb; schwarz 91 its 0.034s; model total solve 0.034s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF rem:20:100: no climb; schwarz 91 its 0.034s; model total solve 0.034s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+HANDOFF rem:20:200: no climb; schwarz 91 its 0.034s; model total solve 0.034s; within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 5.6e-10
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 89 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.0e-10  (solve 0.406s)  build 0.015s  total 0.466s  peak 0.01 GB
+##### hard_near-shared-tight_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 78 its 0.050s; schwarz 0.004s; model total solve 0.067s (with coarse build 0.013s); within-lsmr 89 its, stop NormalEquationTolerance, M-metric rel 6.7e-9, true rel 7.3e-10
+HANDOFF stale:8:0.8: climbed at 27; coarse 64 its 0.041s; schwarz 0.010s; model total solve 0.065s (with coarse build 0.013s); within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 5.8e-9, true rel 7.5e-10
+HANDOFF stale:16:0.9: no climb; schwarz 92 its 0.035s; model total solve 0.035s; within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+HANDOFF stale:32:0.95: no climb; schwarz 92 its 0.035s; model total solve 0.035s; within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+HANDOFF rem:10:50: climbed at 21; coarse 69 its 0.044s; schwarz 0.008s; model total solve 0.066s (with coarse build 0.013s); within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.9e-10
+HANDOFF rem:10:100: no climb; schwarz 92 its 0.035s; model total solve 0.035s; within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+HANDOFF rem:20:100: no climb; schwarz 92 its 0.035s; model total solve 0.035s; within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+HANDOFF rem:20:200: no climb; schwarz 92 its 0.035s; model total solve 0.035s; within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.5e-10
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 90 its, stop NormalEquationTolerance, M-metric rel 5.3e-9, true rel 7.5e-10  (solve 0.428s)  build 0.013s  total 0.485s  peak 0.01 GB
+##### hard_one-column_c0
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.1 MB after, phase peak 3.7 MB, process peak 3.7 MB
+BUILD total 0.01s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 4.8e-9, true rel 7.5e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 130 its 0.102s; schwarz 0.005s; model total solve 0.120s (with coarse build 0.014s); within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 6.6e-10
+HANDOFF stale:8:0.8: climbed at 22; coarse 121 its 0.083s; schwarz 0.008s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 143 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.3e-10
+HANDOFF stale:16:0.9: climbed at 78; coarse 100 its 0.071s; schwarz 0.030s; model total solve 0.114s (with coarse build 0.014s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 6.4e-9, true rel 7.2e-10
+HANDOFF stale:32:0.95: climbed at 104; coarse 102 its 0.091s; schwarz 0.046s; model total solve 0.150s (with coarse build 0.014s); within-lsmr 206 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.2e-10
+HANDOFF rem:10:50: climbed at 20; coarse 122 its 0.083s; schwarz 0.007s; model total solve 0.104s (with coarse build 0.014s); within-lsmr 142 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 6.3e-10
+HANDOFF rem:10:100: climbed at 80; coarse 100 its 0.068s; schwarz 0.029s; model total solve 0.111s (with coarse build 0.014s); within-lsmr 180 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 7.1e-10
+HANDOFF rem:20:100: climbed at 87; coarse 101 its 0.071s; schwarz 0.032s; model total solve 0.116s (with coarse build 0.014s); within-lsmr 188 its, stop NormalEquationTolerance, M-metric rel 5.6e-9, true rel 6.3e-10
+HANDOFF rem:20:200: climbed at 90; coarse 102 its 0.071s; schwarz 0.033s; model total solve 0.117s (with coarse build 0.014s); within-lsmr 192 its, stop NormalEquationTolerance, M-metric rel 5.1e-9, true rel 5.7e-10
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.0e-10  (solve 1.010s)  build 0.014s  total 1.067s  peak 0.01 GB
+##### hard_singletons_c0
+  [  0.001s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 0.3 MB after, phase peak 0.9 MB, process peak 0.9 MB
+BUILD total 0.00s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:4:0.7: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:8:0.8: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:16:0.9: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:32:0.95: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:50: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:200: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.002s)  build 0.001s  total 0.024s  peak 0.01 GB
+##### hard_singletons_c1
+  [  0.002s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 0.3 MB after, phase peak 0.9 MB, process peak 0.9 MB
+BUILD total 0.00s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:4:0.7: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:8:0.8: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:16:0.9: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:32:0.95: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:50: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:200: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.002s)  build 0.001s  total 0.017s  peak 0.01 GB
+##### hard_singletons_c2
+  [  0.002s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 0.3 MB after, phase peak 0.9 MB, process peak 0.9 MB
+BUILD total 0.00s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.00 + S₀ 0.00 + factor 0.00; peak 0.01 GB
+RESULT schwarz alone: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:4:0.7: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:8:0.8: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:16:0.9: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF stale:32:0.95: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:50: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:10:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:100: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+HANDOFF rem:20:200: no climb; schwarz 0 its 0.000s; model total solve 0.000s; within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.002s)  build 0.001s  total 0.015s  peak 0.01 GB
+##### hard_weighted-spread_c0
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.5 MB after, phase peak 3.8 MB, process peak 3.8 MB
+BUILD total 0.05s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.02 GB
+RESULT schwarz alone: within-lsmr 5234 its, stop NormalEquationTolerance, M-metric rel 1.4e-9, true rel 2.5e-10
+HANDOFF stale:4:0.7: climbed at 8; coarse 1216 its 0.976s; schwarz 0.004s; model total solve 1.025s (with coarse build 0.045s); within-lsmr 1224 its, stop NormalEquationTolerance, M-metric rel 2.7e-9, true rel 3.7e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 1214 its 0.959s; schwarz 0.008s; model total solve 1.012s (with coarse build 0.045s); within-lsmr 1234 its, stop NormalEquationTolerance, M-metric rel 2.3e-9, true rel 2.1e-10
+HANDOFF stale:16:0.9: climbed at 39; coarse 1208 its 0.971s; schwarz 0.015s; model total solve 1.032s (with coarse build 0.045s); within-lsmr 1247 its, stop NormalEquationTolerance, M-metric rel 2.2e-9, true rel 1.8e-10
+HANDOFF stale:32:0.95: climbed at 90; coarse 1205 its 0.966s; schwarz 0.035s; model total solve 1.046s (with coarse build 0.045s); within-lsmr 1295 its, stop NormalEquationTolerance, M-metric rel 2.2e-9, true rel 1.8e-10
+HANDOFF rem:10:50: climbed at 13; coarse 1220 its 0.984s; schwarz 0.005s; model total solve 1.035s (with coarse build 0.045s); within-lsmr 1233 its, stop NormalEquationTolerance, M-metric rel 2.3e-9, true rel 1.8e-10
+HANDOFF rem:10:100: climbed at 28; coarse 1214 its 0.967s; schwarz 0.011s; model total solve 1.023s (with coarse build 0.045s); within-lsmr 1242 its, stop NormalEquationTolerance, M-metric rel 2.4e-9, true rel 2.3e-10
+HANDOFF rem:20:100: climbed at 35; coarse 1210 its 0.966s; schwarz 0.014s; model total solve 1.025s (with coarse build 0.045s); within-lsmr 1245 its, stop NormalEquationTolerance, M-metric rel 2.3e-9, true rel 2.0e-10
+HANDOFF rem:20:200: climbed at 68; coarse 1204 its 0.958s; schwarz 0.026s; model total solve 1.029s (with coarse build 0.045s); within-lsmr 1272 its, stop NormalEquationTolerance, M-metric rel 2.3e-9, true rel 2.3e-10
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1155 its, stop NormalEquationTolerance, M-metric rel 2.6e-9, true rel 3.7e-10  (solve 10.847s)  build 0.045s  total 10.921s  peak 0.02 GB
+##### hard_weighted-spread_c1
+  [  0.013s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.5 MB after, phase peak 3.8 MB, process peak 3.8 MB
+BUILD total 0.04s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.02 GB
+RESULT schwarz alone: within-lsmr 7256 its, stop NormalEquationTolerance, M-metric rel 1.9e-10, true rel 4.1e-11
+HANDOFF stale:4:0.7: climbed at 8; coarse 1400 its 1.260s; schwarz 0.003s; model total solve 1.302s (with coarse build 0.039s); within-lsmr 1408 its, stop NormalEquationTolerance, M-metric rel 2.4e-9, true rel 3.0e-10
+HANDOFF stale:8:0.8: climbed at 16; coarse 1409 its 1.266s; schwarz 0.007s; model total solve 1.312s (with coarse build 0.039s); within-lsmr 1425 its, stop NormalEquationTolerance, M-metric rel 2.6e-9, true rel 3.2e-10
+HANDOFF stale:16:0.9: climbed at 41; coarse 1408 its 1.117s; schwarz 0.016s; model total solve 1.172s (with coarse build 0.039s); within-lsmr 1449 its, stop NormalEquationTolerance, M-metric rel 2.7e-9, true rel 2.8e-10
+HANDOFF stale:32:0.95: climbed at 93; coarse 1381 its 1.143s; schwarz 0.035s; model total solve 1.217s (with coarse build 0.039s); within-lsmr 1474 its, stop NormalEquationTolerance, M-metric rel 2.5e-9, true rel 3.6e-10
+HANDOFF rem:10:50: climbed at 13; coarse 1418 its 1.131s; schwarz 0.005s; model total solve 1.175s (with coarse build 0.039s); within-lsmr 1431 its, stop NormalEquationTolerance, M-metric rel 2.5e-9, true rel 3.5e-10
+HANDOFF rem:10:100: climbed at 29; coarse 1406 its 1.117s; schwarz 0.011s; model total solve 1.168s (with coarse build 0.039s); within-lsmr 1435 its, stop NormalEquationTolerance, M-metric rel 2.5e-9, true rel 3.3e-10
+HANDOFF rem:20:100: climbed at 36; coarse 1411 its 1.125s; schwarz 0.014s; model total solve 1.178s (with coarse build 0.039s); within-lsmr 1447 its, stop NormalEquationTolerance, M-metric rel 2.7e-9, true rel 3.5e-10
+HANDOFF rem:20:200: climbed at 73; coarse 1401 its 1.103s; schwarz 0.028s; model total solve 1.170s (with coarse build 0.039s); within-lsmr 1474 its, stop NormalEquationTolerance, M-metric rel 2.5e-9, true rel 3.1e-10
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1436 its, stop NormalEquationTolerance, M-metric rel 2.7e-9, true rel 3.4e-10  (solve 13.251s)  build 0.039s  total 13.334s  peak 0.02 GB
+##### hard_weighted-spread_c2
+  [  0.012s, peak  0.01 GB] within schwarz build
+HEAP within schwarz build: live 2.5 MB after, phase peak 3.8 MB, process peak 3.8 MB
+BUILD total 0.04s = system+blocks 0.00 + θmax 0.00 + graph 0.00 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.02 + S₀ 0.00 + factor 0.00; peak 0.02 GB
+RESULT schwarz alone: within-lsmr 5338 its, stop NormalEquationTolerance, M-metric rel 1.8e-9, true rel 2.9e-10
+HANDOFF stale:4:0.7: climbed at 8; coarse 1229 its 0.975s; schwarz 0.003s; model total solve 1.018s (with coarse build 0.040s); within-lsmr 1237 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 7.4e-11
+HANDOFF stale:8:0.8: climbed at 19; coarse 1216 its 0.967s; schwarz 0.008s; model total solve 1.014s (with coarse build 0.040s); within-lsmr 1235 its, stop NormalEquationTolerance, M-metric rel 2.2e-9, true rel 1.2e-10
+HANDOFF stale:16:0.9: climbed at 38; coarse 1214 its 0.966s; schwarz 0.015s; model total solve 1.021s (with coarse build 0.040s); within-lsmr 1252 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 6.5e-11
+HANDOFF stale:32:0.95: climbed at 76; coarse 1376 its 1.102s; schwarz 0.029s; model total solve 1.171s (with coarse build 0.040s); within-lsmr 1452 its, stop NormalEquationTolerance, M-metric rel 2.0e-9, true rel 4.7e-11
+HANDOFF rem:10:50: climbed at 13; coarse 1393 its 1.102s; schwarz 0.005s; model total solve 1.147s (with coarse build 0.040s); within-lsmr 1406 its, stop NormalEquationTolerance, M-metric rel 1.9e-9, true rel 8.7e-11
+HANDOFF rem:10:100: climbed at 27; coarse 1213 its 0.965s; schwarz 0.010s; model total solve 1.015s (with coarse build 0.040s); within-lsmr 1240 its, stop NormalEquationTolerance, M-metric rel 2.2e-9, true rel 1.3e-10
+HANDOFF rem:20:100: climbed at 33; coarse 1214 its 0.970s; schwarz 0.013s; model total solve 1.022s (with coarse build 0.040s); within-lsmr 1247 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 9.7e-11
+HANDOFF rem:20:200: climbed at 59; coarse 1210 its 0.961s; schwarz 0.023s; model total solve 1.023s (with coarse build 0.040s); within-lsmr 1269 its, stop NormalEquationTolerance, M-metric rel 2.1e-9, true rel 9.5e-11
+RESULT schwarz+patch coarse 184  LSMR 1e-5/6/7/8: within-lsmr 1390 its, stop NormalEquationTolerance, M-metric rel 2.0e-9, true rel 3.9e-11  (solve 11.248s)  build 0.040s  total 11.332s  peak 0.02 GB
+##### m001_ns_250000
+  [  0.060s, peak  0.04 GB] within schwarz build
+HEAP within schwarz build: live 18.7 MB after, phase peak 24.4 MB, process peak 24.4 MB
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.01 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz alone: within-lsmr 606 its, stop NormalEquationTolerance, M-metric rel 5.4e-8, true rel 5.0e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 1 its 0.007s; schwarz 0.016s; model total solve 0.116s (with coarse build 0.093s); within-lsmr 11 its, stop NormalEquationTolerance, M-metric rel 9.8e-13, true rel 3.1e-15
+HANDOFF stale:8:0.8: climbed at 20; coarse 1 its 0.007s; schwarz 0.030s; model total solve 0.130s (with coarse build 0.093s); within-lsmr 21 its, stop NormalEquationTolerance, M-metric rel 8.9e-13, true rel 1.0e-15
+HANDOFF stale:16:0.9: climbed at 47; coarse 1 its 0.007s; schwarz 0.068s; model total solve 0.168s (with coarse build 0.093s); within-lsmr 48 its, stop NormalEquationTolerance, M-metric rel 8.5e-13, true rel 4.4e-16
+HANDOFF stale:32:0.95: climbed at 70; coarse 1 its 0.007s; schwarz 0.100s; model total solve 0.200s (with coarse build 0.093s); within-lsmr 71 its, stop NormalEquationTolerance, M-metric rel 8.3e-13, true rel 3.8e-16
+HANDOFF rem:10:50: climbed at 19; coarse 1 its 0.007s; schwarz 0.029s; model total solve 0.129s (with coarse build 0.093s); within-lsmr 20 its, stop NormalEquationTolerance, M-metric rel 9.0e-13, true rel 1.3e-15
+HANDOFF rem:10:100: climbed at 40; coarse 1 its 0.007s; schwarz 0.059s; model total solve 0.159s (with coarse build 0.093s); within-lsmr 41 its, stop NormalEquationTolerance, M-metric rel 8.5e-13, true rel 4.5e-16
+HANDOFF rem:20:100: climbed at 47; coarse 1 its 0.007s; schwarz 0.069s; model total solve 0.169s (with coarse build 0.093s); within-lsmr 48 its, stop NormalEquationTolerance, M-metric rel 8.5e-13, true rel 4.4e-16
+HANDOFF rem:20:200: climbed at 50; coarse 1 its 0.007s; schwarz 0.073s; model total solve 0.173s (with coarse build 0.093s); within-lsmr 51 its, stop NormalEquationTolerance, M-metric rel 8.5e-13, true rel 6.2e-16
+RESULT schwarz+patch coarse 5354  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.4e-11, true rel 1.6e-13  (solve 1.397s)  build 0.093s  total 1.580s  peak 0.06 GB
+##### m001_et_250000
+  [  0.058s, peak  0.04 GB] within schwarz build
+HEAP within schwarz build: live 18.0 MB after, phase peak 23.9 MB, process peak 23.9 MB
+BUILD total 0.07s = system+blocks 0.01 + θmax 0.02 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz alone: within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 1.2e-8, true rel 4.8e-10
+HANDOFF stale:4:0.7: climbed at 9; coarse 1 its 0.006s; schwarz 0.014s; model total solve 0.094s (with coarse build 0.074s); within-lsmr 10 its, stop NormalEquationTolerance, M-metric rel 7.7e-15, true rel 3.4e-16
+HANDOFF stale:8:0.8: climbed at 27; coarse 1 its 0.006s; schwarz 0.041s; model total solve 0.120s (with coarse build 0.074s); within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 5.0e-16, true rel 7.9e-17
+HANDOFF stale:16:0.9: no climb; schwarz 79 its 0.120s; model total solve 0.120s; within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 1.2e-8, true rel 4.8e-10
+HANDOFF stale:32:0.95: no climb; schwarz 79 its 0.120s; model total solve 0.120s; within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 1.2e-8, true rel 4.8e-10
+HANDOFF rem:10:50: climbed at 26; coarse 1 its 0.006s; schwarz 0.039s; model total solve 0.119s (with coarse build 0.074s); within-lsmr 27 its, stop NormalEquationTolerance, M-metric rel 5.3e-16, true rel 1.0e-16
+HANDOFF rem:10:100: climbed at 31; coarse 1 its 0.006s; schwarz 0.046s; model total solve 0.126s (with coarse build 0.074s); within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 3.2e-16, true rel 8.5e-17
+HANDOFF rem:20:100: no climb; schwarz 79 its 0.121s; model total solve 0.121s; within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 1.2e-8, true rel 4.8e-10
+HANDOFF rem:20:200: no climb; schwarz 79 its 0.120s; model total solve 0.120s; within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 1.2e-8, true rel 4.8e-10
+RESULT schwarz+patch coarse 342  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.0e-13, true rel 2.0e-13  (solve 0.792s)  build 0.074s  total 0.956s  peak 0.06 GB
+##### m05_ns_250000
+  [  0.058s, peak  0.04 GB] within schwarz build
+HEAP within schwarz build: live 18.9 MB after, phase peak 25.7 MB, process peak 25.7 MB
+BUILD total 0.11s = system+blocks 0.01 + θmax 0.02 + graph 0.01 + windows 0.00 + local 0.01 + global 0.01 + SZ 0.04 + S₀ 0.01 + factor 0.00; peak 0.06 GB
+RESULT schwarz alone: within-lsmr 1480 its, stop NormalEquationTolerance, M-metric rel 7.4e-8, true rel 4.8e-10
+HANDOFF stale:4:0.7: climbed at 13; coarse 45 its 0.114s; schwarz 0.022s; model total solve 0.245s (with coarse build 0.110s); within-lsmr 58 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.4e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 39 its 0.100s; schwarz 0.033s; model total solve 0.242s (with coarse build 0.110s); within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 5.1e-8, true rel 7.1e-10
+HANDOFF stale:16:0.9: climbed at 40; coarse 29 its 0.076s; schwarz 0.063s; model total solve 0.249s (with coarse build 0.110s); within-lsmr 69 its, stop NormalEquationTolerance, M-metric rel 5.0e-8, true rel 7.0e-10
+HANDOFF stale:32:0.95: climbed at 103; coarse 19 its 0.051s; schwarz 0.160s; model total solve 0.322s (with coarse build 0.110s); within-lsmr 122 its, stop NormalEquationTolerance, M-metric rel 5.6e-8, true rel 7.3e-10
+HANDOFF rem:10:50: climbed at 20; coarse 39 its 0.100s; schwarz 0.032s; model total solve 0.242s (with coarse build 0.110s); within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 5.1e-8, true rel 7.1e-10
+HANDOFF rem:10:100: climbed at 54; coarse 25 its 0.065s; schwarz 0.084s; model total solve 0.259s (with coarse build 0.110s); within-lsmr 79 its, stop NormalEquationTolerance, M-metric rel 5.8e-8, true rel 7.0e-10
+HANDOFF rem:20:100: climbed at 79; coarse 20 its 0.053s; schwarz 0.123s; model total solve 0.286s (with coarse build 0.110s); within-lsmr 99 its, stop NormalEquationTolerance, M-metric rel 5.2e-8, true rel 6.8e-10
+HANDOFF rem:20:200: climbed at 90; coarse 19 its 0.052s; schwarz 0.140s; model total solve 0.302s (with coarse build 0.110s); within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 6.8e-10
+RESULT schwarz+patch coarse 5216  LSMR 1e-5/6/7/8: within-lsmr 56 its, stop NormalEquationTolerance, M-metric rel 4.5e-8, true rel 6.9e-10  (solve 3.704s)  build 0.110s  total 3.884s  peak 0.07 GB
+##### m05_et_250000
+  [  0.052s, peak  0.04 GB] within schwarz build
+HEAP within schwarz build: live 18.7 MB after, phase peak 25.3 MB, process peak 25.3 MB
+BUILD total 0.10s = system+blocks 0.01 + θmax 0.02 + graph 0.01 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz alone: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.6e-8, true rel 6.6e-10
+HANDOFF stale:4:0.7: climbed at 13; coarse 54 its 0.127s; schwarz 0.022s; model total solve 0.252s (with coarse build 0.103s); within-lsmr 67 its, stop NormalEquationTolerance, M-metric rel 6.5e-8, true rel 6.6e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 47 its 0.111s; schwarz 0.032s; model total solve 0.246s (with coarse build 0.103s); within-lsmr 67 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 7.7e-10
+HANDOFF stale:16:0.9: climbed at 43; coarse 30 its 0.073s; schwarz 0.068s; model total solve 0.244s (with coarse build 0.103s); within-lsmr 73 its, stop NormalEquationTolerance, M-metric rel 7.2e-8, true rel 7.2e-10
+HANDOFF stale:32:0.95: no climb; schwarz 140 its 0.221s; model total solve 0.221s; within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.6e-8, true rel 6.6e-10
+HANDOFF rem:10:50: climbed at 20; coarse 47 its 0.111s; schwarz 0.032s; model total solve 0.246s (with coarse build 0.103s); within-lsmr 67 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 7.7e-10
+HANDOFF rem:10:100: climbed at 35; coarse 36 its 0.086s; schwarz 0.056s; model total solve 0.245s (with coarse build 0.103s); within-lsmr 71 its, stop NormalEquationTolerance, M-metric rel 7.4e-8, true rel 6.6e-10
+HANDOFF rem:20:100: climbed at 46; coarse 31 its 0.076s; schwarz 0.073s; model total solve 0.251s (with coarse build 0.103s); within-lsmr 77 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 6.7e-10
+HANDOFF rem:20:200: no climb; schwarz 140 its 0.222s; model total solve 0.222s; within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.6e-8, true rel 6.6e-10
+RESULT schwarz+patch coarse 3050  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.7e-8, true rel 7.5e-10  (solve 1.704s)  build 0.103s  total 1.893s  peak 0.07 GB
+##### s1e4_ns_250000
+  [  0.129s, peak  0.12 GB] within schwarz build
+HEAP within schwarz build: live 34.4 MB after, phase peak 73.0 MB, process peak 73.0 MB
+BUILD total 0.12s = system+blocks 0.01 + θmax 0.03 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.04 + S₀ 0.01 + factor 0.00; peak 0.14 GB
+RESULT schwarz alone: within-lsmr 293 its, stop NormalEquationTolerance, M-metric rel 9.0e-9, true rel 5.3e-10
+HANDOFF stale:4:0.7: climbed at 10; coarse 162 its 0.505s; schwarz 0.026s; model total solve 0.654s (with coarse build 0.123s); within-lsmr 172 its, stop NormalEquationTolerance, M-metric rel 1.8e-8, true rel 6.4e-10
+HANDOFF stale:8:0.8: climbed at 17; coarse 154 its 0.480s; schwarz 0.043s; model total solve 0.647s (with coarse build 0.123s); within-lsmr 171 its, stop NormalEquationTolerance, M-metric rel 1.9e-8, true rel 6.9e-10
+HANDOFF stale:16:0.9: climbed at 54; coarse 124 its 0.388s; schwarz 0.132s; model total solve 0.642s (with coarse build 0.123s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 1.9e-8, true rel 7.1e-10
+HANDOFF stale:32:0.95: climbed at 151; coarse 60 its 0.191s; schwarz 0.363s; model total solve 0.677s (with coarse build 0.123s); within-lsmr 211 its, stop NormalEquationTolerance, M-metric rel 2.1e-8, true rel 7.4e-10
+HANDOFF rem:10:50: climbed at 16; coarse 154 its 0.476s; schwarz 0.041s; model total solve 0.640s (with coarse build 0.123s); within-lsmr 170 its, stop NormalEquationTolerance, M-metric rel 2.0e-8, true rel 7.0e-10
+HANDOFF rem:10:100: climbed at 47; coarse 129 its 0.400s; schwarz 0.114s; model total solve 0.637s (with coarse build 0.123s); within-lsmr 176 its, stop NormalEquationTolerance, M-metric rel 2.0e-8, true rel 7.4e-10
+HANDOFF rem:20:100: climbed at 53; coarse 125 its 0.392s; schwarz 0.128s; model total solve 0.643s (with coarse build 0.123s); within-lsmr 178 its, stop NormalEquationTolerance, M-metric rel 2.0e-8, true rel 7.3e-10
+HANDOFF rem:20:200: climbed at 175; coarse 23 its 0.079s; schwarz 0.419s; model total solve 0.621s (with coarse build 0.123s); within-lsmr 198 its, stop NormalEquationTolerance, M-metric rel 2.2e-8, true rel 7.4e-10
+RESULT schwarz+patch coarse 190  LSMR 1e-5/6/7/8: within-lsmr 169 its, stop NormalEquationTolerance, M-metric rel 1.6e-8, true rel 7.1e-10  (solve 5.431s)  build 0.123s  total 5.695s  peak 0.15 GB
+##### s1e4_et_250000
+  [  0.069s, peak  0.07 GB] within schwarz build
+HEAP within schwarz build: live 23.6 MB after, phase peak 49.4 MB, process peak 49.4 MB
+BUILD total 0.11s = system+blocks 0.01 + θmax 0.02 + graph 0.03 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.09 GB
+RESULT schwarz alone: within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF stale:4:0.7: no climb; schwarz 26 its 0.055s; model total solve 0.055s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF stale:8:0.8: no climb; schwarz 26 its 0.054s; model total solve 0.054s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF stale:16:0.9: no climb; schwarz 26 its 0.055s; model total solve 0.055s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF stale:32:0.95: no climb; schwarz 26 its 0.055s; model total solve 0.055s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF rem:10:50: no climb; schwarz 26 its 0.054s; model total solve 0.054s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF rem:10:100: no climb; schwarz 26 its 0.054s; model total solve 0.054s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF rem:20:100: no climb; schwarz 26 its 0.054s; model total solve 0.054s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+HANDOFF rem:20:200: no climb; schwarz 26 its 0.054s; model total solve 0.054s; within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 5.5e-10
+RESULT schwarz+patch coarse 103  LSMR 1e-5/6/7/8: within-lsmr 26 its, stop NormalEquationTolerance, M-metric rel 9.3e-9, true rel 5.1e-10  (solve 0.578s)  build 0.109s  total 0.792s  peak 0.10 GB
+##### m001_ns_1000000
+  [  0.269s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+BUILD total 0.37s = system+blocks 0.05 + θmax 0.06 + graph 0.04 + windows 0.00 + local 0.00 + global 0.04 + SZ 0.16 + S₀ 0.01 + factor 0.01; peak 0.21 GB
+RESULT schwarz alone: within-lsmr 1256 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10
+HANDOFF stale:4:0.7: climbed at 11; coarse 1 its 0.028s; schwarz 0.073s; model total solve 0.474s (with coarse build 0.374s); within-lsmr 12 its, stop NormalEquationTolerance, M-metric rel 1.6e-12, true rel 1.5e-15
+HANDOFF stale:8:0.8: climbed at 23; coarse 1 its 0.027s; schwarz 0.144s; model total solve 0.544s (with coarse build 0.374s); within-lsmr 24 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 5.4e-16
+HANDOFF stale:16:0.9: climbed at 42; coarse 1 its 0.027s; schwarz 0.257s; model total solve 0.658s (with coarse build 0.374s); within-lsmr 43 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 3.1e-16
+HANDOFF stale:32:0.95: climbed at 66; coarse 1 its 0.027s; schwarz 0.399s; model total solve 0.800s (with coarse build 0.374s); within-lsmr 67 its, stop NormalEquationTolerance, M-metric rel 1.4e-12, true rel 2.8e-16
+HANDOFF rem:10:50: climbed at 24; coarse 1 its 0.026s; schwarz 0.148s; model total solve 0.548s (with coarse build 0.374s); within-lsmr 25 its, stop NormalEquationTolerance, M-metric rel 1.4e-12, true rel 6.8e-16
+HANDOFF rem:10:100: climbed at 35; coarse 1 its 0.027s; schwarz 0.214s; model total solve 0.614s (with coarse build 0.374s); within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 2.0e-12, true rel 3.4e-16
+HANDOFF rem:20:100: climbed at 42; coarse 1 its 0.028s; schwarz 0.255s; model total solve 0.657s (with coarse build 0.374s); within-lsmr 43 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 3.1e-16
+HANDOFF rem:20:200: climbed at 52; coarse 1 its 0.027s; schwarz 0.315s; model total solve 0.716s (with coarse build 0.374s); within-lsmr 53 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 2.6e-16
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 9.661s)  build 0.374s  total 10.319s  peak 0.23 GB
+##### m001_et_1000000
+  [  0.224s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+BUILD total 0.31s = system+blocks 0.05 + θmax 0.06 + graph 0.04 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.16 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz alone: within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10
+HANDOFF stale:4:0.7: climbed at 9; coarse 1 its 0.024s; schwarz 0.061s; model total solve 0.400s (with coarse build 0.314s); within-lsmr 10 its, stop NormalEquationTolerance, M-metric rel 1.3e-12, true rel 1.7e-16
+HANDOFF stale:8:0.8: climbed at 22; coarse 1 its 0.024s; schwarz 0.139s; model total solve 0.477s (with coarse build 0.314s); within-lsmr 23 its, stop NormalEquationTolerance, M-metric rel 2.2e-13, true rel 8.0e-17
+HANDOFF stale:16:0.9: climbed at 47; coarse 1 its 0.024s; schwarz 0.291s; model total solve 0.629s (with coarse build 0.314s); within-lsmr 48 its, stop NormalEquationTolerance, M-metric rel 3.8e-13, true rel 7.9e-17
+HANDOFF stale:32:0.95: no climb; schwarz 109 its 0.678s; model total solve 0.678s; within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10
+HANDOFF rem:10:50: climbed at 23; coarse 1 its 0.024s; schwarz 0.145s; model total solve 0.483s (with coarse build 0.314s); within-lsmr 24 its, stop NormalEquationTolerance, M-metric rel 4.6e-15, true rel 7.0e-17
+HANDOFF rem:10:100: climbed at 43; coarse 1 its 0.023s; schwarz 0.263s; model total solve 0.601s (with coarse build 0.314s); within-lsmr 44 its, stop NormalEquationTolerance, M-metric rel 4.9e-13, true rel 8.3e-17
+HANDOFF rem:20:100: climbed at 51; coarse 1 its 0.024s; schwarz 0.316s; model total solve 0.654s (with coarse build 0.314s); within-lsmr 52 its, stop NormalEquationTolerance, M-metric rel 4.7e-13, true rel 7.8e-17
+HANDOFF rem:20:200: no climb; schwarz 109 its 0.680s; model total solve 0.680s; within-lsmr 109 its, stop NormalEquationTolerance, M-metric rel 5.3e-8, true rel 7.9e-10
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 3.509s)  build 0.314s  total 4.093s  peak 0.20 GB
+##### m05_ns_1000000
+  [  0.248s, peak  0.18 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+BUILD total 0.44s = system+blocks 0.05 + θmax 0.07 + graph 0.05 + windows 0.00 + local 0.03 + global 0.03 + SZ 0.17 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz alone: within-lsmr 2509 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 3.2e-10
+HANDOFF stale:4:0.7: climbed at 13; coarse 46 its 0.419s; schwarz 0.088s; model total solve 0.947s (with coarse build 0.440s); within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 8.6e-8, true rel 6.3e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 44 its 0.399s; schwarz 0.131s; model total solve 0.971s (with coarse build 0.440s); within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 6.0e-10
+HANDOFF stale:16:0.9: climbed at 43; coarse 31 its 0.290s; schwarz 0.281s; model total solve 1.011s (with coarse build 0.440s); within-lsmr 74 its, stop NormalEquationTolerance, M-metric rel 6.2e-8, true rel 4.6e-10
+HANDOFF stale:32:0.95: climbed at 100; coarse 17 its 0.170s; schwarz 0.642s; model total solve 1.252s (with coarse build 0.440s); within-lsmr 117 its, stop NormalEquationTolerance, M-metric rel 6.6e-8, true rel 4.5e-10
+HANDOFF rem:10:50: climbed at 20; coarse 44 its 0.404s; schwarz 0.134s; model total solve 0.978s (with coarse build 0.440s); within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 6.0e-10
+HANDOFF rem:10:100: climbed at 34; coarse 37 its 0.343s; schwarz 0.223s; model total solve 1.006s (with coarse build 0.440s); within-lsmr 71 its, stop NormalEquationTolerance, M-metric rel 7.0e-8, true rel 5.4e-10
+HANDOFF rem:20:100: climbed at 65; coarse 23 its 0.221s; schwarz 0.422s; model total solve 1.083s (with coarse build 0.440s); within-lsmr 88 its, stop NormalEquationTolerance, M-metric rel 6.0e-8, true rel 4.4e-10
+HANDOFF rem:20:200: climbed at 90; coarse 18 its 0.177s; schwarz 0.578s; model total solve 1.195s (with coarse build 0.440s); within-lsmr 108 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.4e-10
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.8e-10  (solve 21.579s)  build 0.440s  total 22.279s  peak 0.27 GB
+##### m05_et_1000000
+  [  0.217s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+BUILD total 0.42s = system+blocks 0.05 + θmax 0.07 + graph 0.05 + windows 0.00 + local 0.03 + global 0.02 + SZ 0.17 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz alone: within-lsmr 234 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 5.1e-10
+HANDOFF stale:4:0.7: climbed at 13; coarse 44 its 0.382s; schwarz 0.089s; model total solve 0.891s (with coarse build 0.419s); within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 9.9e-8, true rel 5.9e-10
+HANDOFF stale:8:0.8: climbed at 20; coarse 39 its 0.343s; schwarz 0.134s; model total solve 0.896s (with coarse build 0.419s); within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 8.1e-8, true rel 4.8e-10
+HANDOFF stale:16:0.9: climbed at 41; coarse 28 its 0.251s; schwarz 0.269s; model total solve 0.939s (with coarse build 0.419s); within-lsmr 69 its, stop NormalEquationTolerance, M-metric rel 7.8e-8, true rel 4.7e-10
+HANDOFF stale:32:0.95: climbed at 114; coarse 10 its 0.103s; schwarz 0.729s; model total solve 1.251s (with coarse build 0.419s); within-lsmr 124 its, stop NormalEquationTolerance, M-metric rel 7.7e-8, true rel 4.5e-10
+HANDOFF rem:10:50: climbed at 19; coarse 40 its 0.346s; schwarz 0.128s; model total solve 0.893s (with coarse build 0.419s); within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 8.4e-8, true rel 4.9e-10
+HANDOFF rem:10:100: climbed at 34; coarse 30 its 0.265s; schwarz 0.222s; model total solve 0.906s (with coarse build 0.419s); within-lsmr 64 its, stop NormalEquationTolerance, M-metric rel 9.0e-8, true rel 5.3e-10
+HANDOFF rem:20:100: climbed at 42; coarse 27 its 0.240s; schwarz 0.270s; model total solve 0.929s (with coarse build 0.419s); within-lsmr 69 its, stop NormalEquationTolerance, M-metric rel 9.2e-8, true rel 5.4e-10
+HANDOFF rem:20:200: climbed at 121; coarse 9 its 0.094s; schwarz 0.776s; model total solve 1.289s (with coarse build 0.419s); within-lsmr 130 its, stop NormalEquationTolerance, M-metric rel 7.5e-8, true rel 4.4e-10
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.8e-10  (solve 6.731s)  build 0.419s  total 7.379s  peak 0.26 GB
+##### s1e4_ns_1000000
+  [  0.762s, peak  0.59 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 376.3 MB, process peak 376.3 MB
+BUILD total 0.56s = system+blocks 0.04 + θmax 0.13 + graph 0.18 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.18 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz alone: within-lsmr 510 its, stop NormalEquationTolerance, M-metric rel 4.7e-10, true rel 1.5e-11
+HANDOFF stale:4:0.7: climbed at 12; coarse 161 its 2.132s; schwarz 0.144s; model total solve 2.841s (with coarse build 0.565s); within-lsmr 173 its, stop NormalEquationTolerance, M-metric rel 4.3e-8, true rel 8.8e-10
+HANDOFF stale:8:0.8: climbed at 27; coarse 147 its 1.957s; schwarz 0.311s; model total solve 2.833s (with coarse build 0.565s); within-lsmr 174 its, stop NormalEquationTolerance, M-metric rel 4.3e-8, true rel 9.1e-10
+HANDOFF stale:16:0.9: climbed at 41; coarse 144 its 1.910s; schwarz 0.465s; model total solve 2.941s (with coarse build 0.565s); within-lsmr 185 its, stop NormalEquationTolerance, M-metric rel 4.1e-8, true rel 8.9e-10
+HANDOFF stale:32:0.95: climbed at 127; coarse 68 its 0.913s; schwarz 1.418s; model total solve 2.896s (with coarse build 0.565s); within-lsmr 195 its, stop NormalEquationTolerance, M-metric rel 4.2e-8, true rel 9.1e-10
+HANDOFF rem:10:50: climbed at 26; coarse 149 its 1.965s; schwarz 0.300s; model total solve 2.830s (with coarse build 0.565s); within-lsmr 175 its, stop NormalEquationTolerance, M-metric rel 4.1e-8, true rel 8.5e-10
+HANDOFF rem:10:100: climbed at 33; coarse 144 its 1.904s; schwarz 0.379s; model total solve 2.848s (with coarse build 0.565s); within-lsmr 177 its, stop NormalEquationTolerance, M-metric rel 4.4e-8, true rel 9.0e-10
+HANDOFF rem:20:100: climbed at 43; coarse 143 its 1.886s; schwarz 0.486s; model total solve 2.937s (with coarse build 0.565s); within-lsmr 186 its, stop NormalEquationTolerance, M-metric rel 4.0e-8, true rel 8.6e-10
+HANDOFF rem:20:200: climbed at 126; coarse 70 its 0.941s; schwarz 1.403s; model total solve 2.909s (with coarse build 0.565s); within-lsmr 196 its, stop NormalEquationTolerance, M-metric rel 3.9e-8, true rel 8.4e-10
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.6e-8, true rel 8.2e-10  (solve 27.055s)  build 0.565s  total 28.395s  peak 0.70 GB
+##### s1e4_et_1000000
+  [  0.378s, peak  0.36 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 286.1 MB, process peak 286.1 MB
+BUILD total 0.50s = system+blocks 0.05 + θmax 0.10 + graph 0.17 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.17 + S₀ 0.01 + factor 0.00; peak 0.44 GB
+RESULT schwarz alone: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF stale:4:0.7: no climb; schwarz 28 its 0.268s; model total solve 0.268s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF stale:8:0.8: no climb; schwarz 28 its 0.271s; model total solve 0.271s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF stale:16:0.9: no climb; schwarz 28 its 0.270s; model total solve 0.270s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF stale:32:0.95: no climb; schwarz 28 its 0.265s; model total solve 0.265s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF rem:10:50: no climb; schwarz 28 its 0.271s; model total solve 0.271s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF rem:10:100: no climb; schwarz 28 its 0.267s; model total solve 0.267s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF rem:20:100: no climb; schwarz 28 its 0.270s; model total solve 0.270s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+HANDOFF rem:20:200: no climb; schwarz 28 its 0.264s; model total solve 0.264s; within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.3e-8, true rel 5.3e-10
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 2.820s)  build 0.498s  total 3.746s  peak 0.47 GB
+##### m001_ns_4000000
+  [  1.248s, peak  0.62 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+BUILD total 1.73s = system+blocks 0.20 + θmax 0.30 + graph 0.24 + windows 0.00 + local 0.00 + global 0.25 + SZ 0.63 + S₀ 0.05 + factor 0.05; peak 0.77 GB
+RESULT schwarz alone: within-lsmr 2247 its, stop NormalEquationTolerance, M-metric rel 1.4e-7, true rel 1.9e-10
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 60.488s)  build 1.727s  total 63.504s  peak 0.91 GB
+##### m001_et_4000000
+  [  1.027s, peak  0.59 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+BUILD total 1.38s = system+blocks 0.19 + θmax 0.29 + graph 0.24 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.63 + S₀ 0.01 + factor 0.00; peak 0.65 GB
+RESULT schwarz alone: within-lsmr 181 its, stop NormalEquationTolerance, M-metric rel 1.4e-7, true rel 6.3e-10
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 5.084s)  build 1.383s  total 7.572s  peak 0.77 GB
+##### m05_ns_4000000
+  [  1.151s, peak  0.71 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+BUILD total 1.83s = system+blocks 0.22 + θmax 0.31 + graph 0.26 + windows 0.01 + local 0.19 + global 0.15 + SZ 0.44 + S₀ 0.15 + factor 0.09; peak 0.91 GB
+RESULT schwarz alone: within-lsmr 3763 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 2.3e-10
+RESULT schwarz+patch coarse 82203  LSMR 1e-5/6/7/8: within-lsmr 168 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.2e-10  (solve 111.389s)  build 1.830s  total 114.411s  peak 0.96 GB
+##### m05_et_4000000
+  [  0.883s, peak  0.68 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+BUILD total 1.79s = system+blocks 0.22 + θmax 0.32 + graph 0.27 + windows 0.01 + local 0.15 + global 0.06 + SZ 0.63 + S₀ 0.09 + factor 0.05; peak 0.86 GB
+RESULT schwarz alone: within-lsmr 414 its, stop NormalEquationTolerance, M-metric rel 1.2e-7, true rel 2.6e-10
+RESULT schwarz+patch coarse 43189  LSMR 1e-5/6/7/8: within-lsmr 81 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.0e-10  (solve 14.588s)  build 1.790s  total 17.301s  peak 0.92 GB
+##### s1e4_ns_4000000
+  [  4.137s, peak  2.83 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1893.4 MB, process peak 1893.4 MB
+BUILD total 2.76s = system+blocks 0.20 + θmax 0.66 + graph 0.99 + windows 0.01 + local 0.03 + global 0.01 + SZ 0.76 + S₀ 0.12 + factor 0.00; peak 3.26 GB
+RESULT schwarz alone: within-lsmr 328 its, stop NormalEquationTolerance, M-metric rel 4.4e-8, true rel 7.8e-10
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.3e-10  (solve 33.184s)  build 2.761s  total 40.121s  peak 3.26 GB
+##### s1e4_et_4000000
+  [  1.925s, peak  1.54 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+BUILD total 2.36s = system+blocks 0.22 + θmax 0.49 + graph 0.86 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.72 + S₀ 0.06 + factor 0.00; peak 1.88 GB
+RESULT schwarz alone: within-lsmr 30 its, stop NormalEquationTolerance, M-metric rel 1.5e-8, true rel 4.5e-10
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 2.942s)  build 2.356s  total 7.298s  peak 1.88 GB
+DONE
