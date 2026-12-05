@@ -3139,6 +3139,12 @@ fn main() {
         "LDLᵀ of S₀: {fill} values ({:.1}/column)",
         fill as f64 / m.max(1) as f64
     ));
+    // Q6d. The factor's fill per observation, and STOPAFTERS0=1 (scratch probe): stop here, for the
+    // outer search over hub prefixes.
+    eprintln!("S0FILLOBS {:.5}", fill as f64 / s.nobs as f64);
+    if env_u("STOPAFTERS0", 0) == 1 {
+        std::process::exit(0);
+    }
     let build = t_build.elapsed().as_secs_f64();
     eprintln!(
         "BUILD total {:.2}s = system+blocks {t_sys:.2} + θmax {t_tmax:.2} + graph {t_graph:.2} + windows {t_windows:.2} + local {t_local:.2} + global {t_global:.2} + SZ {t_sz:.2} + S₀ {t_s0:.2} + factor {t_factor:.2}; peak {:.2} GB",
