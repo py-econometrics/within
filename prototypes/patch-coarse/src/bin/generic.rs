@@ -23,6 +23,7 @@ use faer::sparse::linalg::cholesky::{
     SymmetricOrdering,
 };
 use faer::sparse::{SparseColMat, SymbolicSparseColMat};
+use faer::perm::PermRef;
 use faer::{Conj, Mat, MatMut, Par, Side};
 use rayon::prelude::*;
 use within::{Design, Effect, LocalSolverConfig, PreconditionerConfig, Schwarz, Solver};
@@ -944,7 +945,7 @@ struct Factor {
     scale: Vec<f64>,
 }
 impl Factor {
-    fn new(dim: usize, mut lower: Vec<(u32, u32, f64)>, null_pivot: f64) -> Self {
+    fn new(dim: usize, mut lower: Vec<(u32, u32, f64)>, null_pivot: f64, last: Option<&[bool]>) -> Self {
         lower.par_sort_unstable_by_key(|e| (e.0, e.1));
         let mut diag = vec![0.0; dim];
         for &(c, r, v) in &lower {
@@ -975,6 +976,60 @@ impl Factor {
             .into_iter()
             .map(|k| k as u32)
             .collect();
+        // BORDERLAST=1: AMD on the columns not marked last, then the marked (global) columns
+        let custom: Option<(Vec<u32>, Vec<u32>)> = last
+            .filter(|_| std::env::var("BORDERLAST").is_ok_and(|v| v == "1"))
+            .map(|last| {
+                let mut map = vec![u32::MAX; dim];
+                let mut loc = Vec::new();
+                for j in 0..dim {
+                    if !last[j] {
+                        map[j] = loc.len() as u32;
+                        loc.push(j as u32);
+                    }
+                }
+                let ml = loc.len();
+                let mut lcnt = vec![0usize; ml];
+                let mut lri = Vec::new();
+                for c in 0..dim {
+                    if last[c] {
+                        continue;
+                    }
+                    for k in cp[c] as usize..cp[c + 1] as usize {
+                        let r = ri[k] as usize;
+                        if !last[r] {
+                            lcnt[map[c] as usize] += 1;
+                            lri.push(map[r]);
+                        }
+                    }
+                }
+                let lcp: Vec<u32> = offsets_of(lcnt.into_iter(), ml)
+                    .into_iter()
+                    .map(|k| k as u32)
+                    .collect();
+                let lpat = SymbolicSparseColMat::new_checked(ml, ml, lcp, None, lri);
+                let sym = factorize_symbolic_cholesky(
+                    lpat.as_ref(),
+                    Side::Lower,
+                    SymmetricOrdering::Amd,
+                    CholeskySymbolicParams::default(),
+                )
+                .expect("local symbolic");
+                let mut fwd: Vec<u32> = match sym.perm() {
+                    Some(p) => p.arrays().0.iter().map(|&i| loc[i as usize]).collect(),
+                    None => loc.clone(),
+                };
+                fwd.extend((0..dim as u32).filter(|&j| last[j as usize]));
+                let mut inv = vec![0u32; dim];
+                for (i, &p) in fwd.iter().enumerate() {
+                    inv[p as usize] = i as u32;
+                }
+                (fwd, inv)
+            });
+        let ordering = match &custom {
+            Some((f, i)) => SymmetricOrdering::Custom(PermRef::new_checked(f, i, dim)),
+            None => SymmetricOrdering::Amd,
+        };
         let matrix = SparseColMat::new(
             SymbolicSparseColMat::new_checked(dim, dim, cp, None, ri),
             vals,
@@ -982,7 +1037,7 @@ impl Factor {
         let symbolic = factorize_symbolic_cholesky(
             matrix.symbolic(),
             Side::Lower,
-            SymmetricOrdering::Amd,
+            ordering,
             CholeskySymbolicParams::default(),
         )
         .expect("symbolic");
@@ -2562,7 +2617,7 @@ fn main() {
             .collect();
         let nnz_sub = sub.len();
         let t = Instant::now();
-        let f = Factor::new(ml, sub, null_piv);
+        let f = Factor::new(ml, sub, null_piv, None);
         eprintln!(
             "  FILLSPLIT local block {ml} columns: S₀ {nnz_sub} lower ({:.1}/col), LDLᵀ {} values ({:.1}/col) in {:.2}s; border {} columns, border nnz of S₀ {}",
             nnz_sub as f64 / ml.max(1) as f64,
@@ -2573,7 +2628,7 @@ fn main() {
             lower.len() - nnz_sub
         );
     }
-    let factor = Factor::new(m, lower, null_piv);
+    let factor = Factor::new(m, lower, null_piv, Some(&kglobal_f));
     let fill = factor.l.len();
     let t_factor = clock.lap(&format!(
         "LDLᵀ of S₀: {fill} values ({:.1}/column)",
