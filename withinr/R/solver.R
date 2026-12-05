@@ -44,12 +44,17 @@ Solver <- function(design, weights = NULL, preconditioner = NULL, threads = NULL
     as_design(design), as_weights(weights), as_preconditioner(preconditioner), threads
   ))
   emit_build_warnings(built$warnings)
-  ptr <- built$ptr
+  new_solver(built$ptr, built$n_obs, built$n_dofs)
+}
 
+# Assembled in a frame of its own. The methods are closures: defined inside
+# `Solver()` they would keep its `design` and `weights` alive as long as the
+# solver, next to the native copies.
+new_solver <- function(ptr, n_obs, n_dofs) {
   solver <- new.env(parent = emptyenv())
   solver$ptr <- ptr
-  solver$n_dofs <- built$n_dofs
-  solver$n_obs <- built$n_obs
+  solver$n_dofs <- n_dofs
+  solver$n_obs <- n_obs
   solver$solve <- function(y, options = NULL, threads = NULL) {
     solve_result(native(solver_solve_impl(ptr, as_response(y), options, threads)))
   }

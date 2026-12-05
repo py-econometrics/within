@@ -298,6 +298,11 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_error(withinr::within_solve(unserialize(serialize(withinr::Design(cats_2x2), NULL)), y_simple),
                "rebuild it")
   assert_equal(r$layout$index(1, integer(), 1), integer(), msg = "Zero-length index lookup.")
+  # Arguments of one length, or length one; nothing else is recycled.
+  assert_equal(s1$layout$index(1, 1:2, 1), s1$layout$index(c(1, 1), 1:2, c(1, 1)),
+               msg = "A length-one index argument is not repeated.")
+  assert_error(s1$layout$index(c(1, 2, 1), 1:2, 1), "got 3, 2 and 1")
+  assert_error(s1$layout$index(1:2, integer(), 1), "got 2, 0 and 1")
   empty_batch <- withinr::Solver(cats_2x2)$solve_batch(matrix(0, 4, 0))
   assert_true(!grepl("Inf", printed(empty_batch), fixed = TRUE), "Empty batch print is broken.")
 
@@ -344,6 +349,18 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_equal(solver$solve(y_simple)$demeaned, s1$demeaned, tol = 1e-6, msg = "Persistent solve.")
   assert_equal(solver$solve_batch(Y)$demeaned, b$demeaned, tol = 1e-6, msg = "Persistent batch.")
   assert_error(solver$solve_batch(Y[-1, ]), "rows")
+  # The solver owns native copies; its methods keep no R copy of the inputs.
+  assert_equal(sort(ls(environment(solver$solve), all.names = TRUE)), c("n_dofs", "n_obs", "ptr", "solver"),
+               msg = "Solver methods retain more than the handle.")
+
+  # An empty WITHINR_NUM_THREADS is the default, like an unset one.
+  old_threads <- Sys.getenv("WITHINR_NUM_THREADS", unset = NA)
+  Sys.setenv(WITHINR_NUM_THREADS = "")
+  assert_equal(withinr::within_solve(cats_2x2, y_simple)$demeaned, s1$demeaned, tol = 1e-8,
+               msg = "Empty WITHINR_NUM_THREADS mismatch.")
+  Sys.setenv(WITHINR_NUM_THREADS = "two")
+  assert_error(withinr::within_solve(cats_2x2, y_simple), "WITHINR_NUM_THREADS")
+  if (is.na(old_threads)) Sys.unsetenv("WITHINR_NUM_THREADS") else Sys.setenv(WITHINR_NUM_THREADS = old_threads)
 
   # A built map in place of a configuration.
   assert_equal(withinr::Solver(cats_2x2, preconditioner = p)$solve(y_simple)$demeaned, s1$demeaned,

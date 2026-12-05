@@ -123,6 +123,17 @@ jobs:
           within = { path = "../crates/within" }
           EOF
           R CMD INSTALL withinr
+      - name: Check that withinr was built against the workspace core
+        # Cargo ignores a patch whose version does not match the pinned
+        # dependency (after a version bump on main) and builds the pinned
+        # revision; the comparison would then run two different cores.
+        # Run from `withinr/`, where the patch is configured.
+        shell: bash
+        working-directory: withinr
+        run: |
+          core=$(cargo tree --manifest-path src/rust/Cargo.toml --invert within --depth 0)
+          echo "$core"
+          grep -qF "($GITHUB_WORKSPACE/crates/within)" <<<"$core"
       - name: Compare withinr with within-py
         env:
           WITHINR_PARITY_REQUIRED: "1"

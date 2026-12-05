@@ -39,7 +39,8 @@ factorization.}
 \item{threads}{Run on a pool of this many threads, built on first use and
 kept for later calls with the same count; a count above the available
 parallelism runs on that many. \code{NULL} (the default) uses the count in the
-environment variable \code{WITHINR_NUM_THREADS}, or one thread if it is unset.
+environment variable \code{WITHINR_NUM_THREADS}, or one thread if it is unset
+or empty.
 The result is the same at any count.}
 }
 \value{

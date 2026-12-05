@@ -42,7 +42,8 @@ factorization.}
 \item{threads}{Run on a pool of this many threads, built on first use and
 kept for later calls with the same count; a count above the available
 parallelism runs on that many. \code{NULL} (the default) uses the count in the
-environment variable \code{WITHINR_NUM_THREADS}, or one thread if it is unset.
+environment variable \code{WITHINR_NUM_THREADS}, or one thread if it is unset
+or empty.
 The result is the same at any count.}
 }
 \value{
@@ -75,7 +76,8 @@ for varying slopes) and \eqn{W} is the diagonal weight matrix.
 1-based (columns are the intercept, if present, then the slopes in order);
 levels are your own labels (factor codes for factor input). Methods:
 \code{n_dofs()}, \code{n_terms()}, \code{n_levels(term)}, \code{n_columns(term)},
-\code{index(term, level, column)} (vectorized; the position in \code{x}), and
+\code{index(term, level, column)} (the position in \code{x}; vectorized over
+arguments of one length, an argument of length one is repeated), and
 \code{address(index)} (a data frame of \code{term}, \code{level}, \code{column}).
 }
 

@@ -87,7 +87,8 @@ batch_result <- function(raw, Y) {
 #' @param threads Run on a pool of this many threads, built on first use and
 #'   kept for later calls with the same count; a count above the available
 #'   parallelism runs on that many. `NULL` (the default) uses the count in the
-#'   environment variable `WITHINR_NUM_THREADS`, or one thread if it is unset.
+#'   environment variable `WITHINR_NUM_THREADS`, or one thread if it is unset
+#'   or empty.
 #'   The result is the same at any count.
 #' @return A `within_solve_result`: a list with
 #'   * `x`: coefficients, term-major (column `c` of the level at compact
@@ -108,7 +109,8 @@ batch_result <- function(raw, Y) {
 #' 1-based (columns are the intercept, if present, then the slopes in order);
 #' levels are your own labels (factor codes for factor input). Methods:
 #' `n_dofs()`, `n_terms()`, `n_levels(term)`, `n_columns(term)`,
-#' `index(term, level, column)` (vectorized; the position in `x`), and
+#' `index(term, level, column)` (the position in `x`; vectorized over
+#' arguments of one length, an argument of length one is repeated), and
 #' `address(index)` (a data frame of `term`, `level`, `column`).
 #' @section Warnings and threads:
 #' Non-fatal preconditioner build diagnostics are signalled as warnings of
@@ -231,8 +233,15 @@ new_coefficient_layout <- function(ptr) {
   layout$n_columns <- function(term) info$n_columns[[check_term(term)]]
   layout$index <- function(term, level, column) {
     lengths <- c(length(term), length(level), length(column))
-    if (any(lengths == 0L)) return(integer())
-    n <- max(lengths)
+    common <- unique(lengths[lengths != 1L])
+    if (length(common) > 1L) {
+      abort(sprintf(
+        "`term`, `level` and `column` must have one length, or length 1; got %d, %d and %d",
+        lengths[[1L]], lengths[[2L]], lengths[[3L]]
+      ))
+    }
+    n <- if (length(common)) common else 1L
+    if (n == 0L) return(integer())
     recycle <- function(v, name) rep_len(as_int(v, name), n)
     native(layout_index_impl(
       ptr, recycle(term, "term"), recycle(level, "level"), recycle(column, "column")

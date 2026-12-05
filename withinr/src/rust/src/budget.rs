@@ -32,23 +32,24 @@ static POOLS: Mutex<Pools> = Mutex::new(Pools {
     by_count: BTreeMap::new(),
 });
 
-/// Worker count from `WITHINR_NUM_THREADS`, defaulting to one.
+/// Worker count from `WITHINR_NUM_THREADS`; one if it is unset or empty.
 fn default_threads() -> Result<usize> {
-    match std::env::var("WITHINR_NUM_THREADS") {
-        Ok(value) => value
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or_else(|| {
-                err(format!(
-                    "WITHINR_NUM_THREADS must be a positive integer, got \"{value}\""
-                ))
-            }),
+    let value = std::env::var("WITHINR_NUM_THREADS").unwrap_or_default();
+    if value.trim().is_empty() {
         // Adaptive can create a second, equally sized isolation pool.
         // One worker here bounds the combined pools to CRAN's two cores.
-        Err(_) => Ok(1),
+        return Ok(1);
     }
+    value
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or_else(|| {
+            err(format!(
+                "WITHINR_NUM_THREADS must be a positive integer, got \"{value}\""
+            ))
+        })
 }
 
 /// The R `threads` argument: a whole number of at least one.
