@@ -301,6 +301,24 @@ withinr_run_tests <- function(verbose = TRUE) {
   empty_batch <- withinr::Solver(cats_2x2)$solve_batch(matrix(0, 4, 0))
   assert_true(!grepl("Inf", printed(empty_batch), fixed = TRUE), "Empty batch print is broken.")
 
+  # Native code reads fields from the list itself: R's `$`, and so a method
+  # for it, never runs during a call, and a malformed object prints nothing.
+  dollar_calls <- 0L
+  registerS3method("$", "withinr_test_probe", function(x, name) {
+    dollar_calls <<- dollar_calls + 1L
+    .subset2(x, name)
+  })
+  probe <- withinr::Effect(c(1, 1, 2, 2))
+  class(probe) <- c("withinr_test_probe", class(probe))
+  assert_equal(withinr::within_solve(list(probe), y_simple)$demeaned, one_way$demeaned, tol = 1e-8,
+               msg = "Effect with a `$` method mismatch.")
+  assert_true(dollar_calls == 0L, "Native code called R's `$`.")
+  malformed <- structure(1, class = "within_lsmr_options")
+  stray <- utils::capture.output(type = "message", assert_error(
+    withinr::within_solve(cats_2x2, y_simple, options = malformed), "`tol`"
+  ))
+  assert_true(length(stray) == 0L, "A malformed options object printed an R error.")
+
   # -------------------------------------------------------------------------
   # Persistent Solver and Preconditioner reuse
   # -------------------------------------------------------------------------

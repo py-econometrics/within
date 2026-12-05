@@ -212,6 +212,11 @@ as_preconditioner <- function(preconditioner) {
     }
     return(PreconditionerConfig[[variant]]())
   }
+  if (inherits(preconditioner, "within_preconditioner")) {
+    # Native code reads lists only: looking a binding up in an environment
+    # can run R code.
+    return(structure(list(ptr = preconditioner$ptr), class = "within_preconditioner"))
+  }
   preconditioner
 }
 

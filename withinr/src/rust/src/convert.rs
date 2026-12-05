@@ -204,8 +204,14 @@ pub(crate) fn one_based(value: usize, name: &str) -> Result<i32> {
         .ok_or_else(|| err(format!("{name} exceeds R's integer range")))
 }
 
+/// Element `field` of an R list, by exact name; `NULL` if absent or if `obj`
+/// is not a list. Read from the list itself, never through R's `$`: that
+/// would dispatch on the object's class, and no R code may run while a call
+/// holds slices borrowed from its arguments.
 pub(crate) fn get_field(obj: &Robj, field: &str) -> Robj {
-    obj.dollar(field).unwrap_or_else(|_| nil_value())
+    obj.as_list()
+        .and_then(|list| list.iter().find(|(name, _)| *name == field))
+        .map_or_else(nil_value, |(_, value)| value)
 }
 
 /// A length-one, non-missing integer or double without a class: a class can
