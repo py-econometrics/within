@@ -230,7 +230,8 @@ enum BlockSolver {
 }
 
 /// The level blocks' inverses: block `b` on local slots `offsets[b]..offsets[b + 1]`, its `k × k`
-/// row-major inverse next in `inverses`. Decoded bytes are checked to have that shape.
+/// row-major inverse next in `inverses`. Decoded bytes are checked to have that shape, each block
+/// at least one wide.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(try_from = "LevelInversesWire")]
 struct LevelInverses {
@@ -254,11 +255,12 @@ impl TryFrom<LevelInversesWire> for LevelInverses {
         }
         let mut values = 0usize;
         for w in offsets.windows(2) {
-            let k = w[1]
-                .checked_sub(w[0])
-                .ok_or("level block offsets must not decrease")?;
-            values = values
-                .checked_add(k as usize * k as usize)
+            if w[1] <= w[0] {
+                return Err("level block offsets must increase");
+            }
+            let k = (w[1] - w[0]) as usize;
+            values = (k.checked_mul(k))
+                .and_then(|kk| values.checked_add(kk))
                 .ok_or("level block sizes overflow")?;
         }
         if values != inverses.len() {
@@ -483,6 +485,7 @@ mod tests {
             (vec![1, 2], vec![1.0]),
             (vec![0, 2], vec![1.0]),
             (vec![0, 2, 1], vec![0.0; 4]),
+            (vec![0, 0, 2], vec![0.0; 4]),
         ] {
             let decoded = postcard::from_bytes::<LevelInverses>(&bytes(offsets.clone(), inverses));
             assert!(decoded.is_err(), "offsets {offsets:?} decoded");
@@ -490,6 +493,77 @@ mod tests {
         let levels = postcard::from_bytes::<LevelInverses>(&bytes(vec![0, 1, 3], vec![0.0; 5]))
             .expect("a 1×1 and a 2×2 block decode");
         assert_eq!((levels.n_local(), levels.widest()), (3, 2));
+    }
+
+    /// The level solve applies each block's inverse where it has full rank, and on a singular
+    /// block a generalized inverse `X` (`S X S = S`) that is 0 on the channel the basis drops.
+    #[test]
+    fn level_solve_inverts_each_block() {
+        use schwarz_precond::MemBuffer;
+        // How-it-works 6.4's F1 block, a 3×3 one, and a singular 2×2 one.
+        let blocks: [(usize, Vec<f64>, bool); 3] = [
+            (2, vec![1.0, -0.426, -0.426, 0.455], true),
+            (3, vec![4.0, 1.0, 0.5, 1.0, 3.0, -0.7, 0.5, -0.7, 2.0], true),
+            (2, vec![1.0, 1.0, 1.0, 1.0], false),
+        ];
+        let mut offsets = vec![0u32];
+        for (k, ..) in &blocks {
+            offsets.push(offsets.last().unwrap() + *k as u32);
+        }
+        let n = *offsets.last().unwrap() as usize;
+        let domain = level_domain(LevelBlocks {
+            indices: (0..n as u32).collect(),
+            offsets: offsets.clone(),
+            values: blocks.iter().flat_map(|(_, v, _)| v.clone()).collect(),
+        });
+        let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
+        // `map[j]`: column `j` of the applied map.
+        let map: Vec<Vec<f64>> = (0..n)
+            .map(|j| {
+                let mut x = vec![0.0; n];
+                x[j] = 1.0;
+                let stack = MemStack::new(&mut buffer);
+                domain
+                    .solver
+                    .solve_local(&mut x, Threads::All, stack)
+                    .expect("solve");
+                x
+            })
+            .collect();
+        for ((k, s, full), w) in blocks.iter().zip(offsets.windows(2)) {
+            let (k, at) = (*k, w[0] as usize);
+            let x = |a: usize, b: usize| map[at + b][at + a];
+            let sx = |a: usize, b: usize| (0..k).map(|d| s[a * k + d] * x(d, b)).sum::<f64>();
+            for a in 0..k {
+                for b in 0..k {
+                    let sxs: f64 = (0..k).map(|c| sx(a, c) * s[c * k + b]).sum();
+                    assert!(
+                        (sxs - s[a * k + b]).abs() < 1e-12,
+                        "block at {at}: SXS {sxs}"
+                    );
+                    if *full {
+                        let id = f64::from(u8::from(a == b));
+                        assert!(
+                            (sx(a, b) - id).abs() < 1e-12,
+                            "block at {at}: SX {}",
+                            sx(a, b)
+                        );
+                    }
+                }
+            }
+            // The other blocks' columns stay out of this one.
+            for (j, col) in map.iter().enumerate() {
+                if !(at..at + k).contains(&j) {
+                    assert!(col[at..at + k].iter().all(|&v| v == 0.0));
+                }
+            }
+        }
+        // The singular block keeps one channel: the other's column is 0.
+        let at = offsets[2] as usize;
+        let dropped = (0..2)
+            .filter(|&c| map[at + c][at..at + 2] == [0.0, 0.0])
+            .count();
+        assert_eq!(dropped, 1, "{:?}", &map[at..at + 2]);
     }
 
     #[test]
