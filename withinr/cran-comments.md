@@ -3,7 +3,7 @@
 Tested on macOS arm64, R 4.6.1, Rust/cargo 1.100.0, on a source package built
 after `rextendr::vendor_crates()`:
 
-`CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.2.0.tar.gz`
+`CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.3.0.tar.gz`
 
 0 errors, 1 warning, 0 notes. The warning is environmental: `checkbashisms`
 was not installed on the test machine. Installation, documentation, examples,

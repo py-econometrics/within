@@ -1,6 +1,6 @@
 Package: withinr
 Title: High-Performance Fixed Effects Solver
-Version: 0.2.0
+Version: 0.3.0
 Authors@R: c(
     person("Alexander", "Fischer", role = c("aut", "cre"),
            email = "alexander-fischer1801@t-online.de"),

@@ -79,7 +79,7 @@ committed.
 ```sh
 Rscript -e 'rextendr::vendor_crates("withinr")'   # src/rust/vendor.tar.xz
 R CMD build --no-build-vignettes withinr
-CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.2.0.tar.gz
+CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.3.0.tar.gz
 ```
 
 Leave `NOT_CRAN` unset for the check: `tools/config.R` then builds as CRAN does,
