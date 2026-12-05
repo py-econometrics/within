@@ -1,0 +1,601 @@
+##### m001_ns_1000000 nowin
+  [  0.255s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+  FILLSPLIT local block 22531 columns: S₀ 25990 lower (1.2/col), LDLᵀ 25990 values (1.2/col) in 0.00s; border 50 columns, border nnz of S₀ 229023
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.392s  total 0.685s  peak 0.24 GB
+           235749376  maximum resident set size
+##### m001_ns_1000000 tau3e-3
+  [  0.273s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+  FILLSPLIT local block 22531 columns: S₀ 25990 lower (1.2/col), LDLᵀ 25990 values (1.2/col) in 0.00s; border 50 columns, border nnz of S₀ 229023
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.386s  total 0.697s  peak 0.24 GB
+           239009792  maximum resident set size
+##### m001_ns_1000000 tau1e-2
+  [  0.269s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+  FILLSPLIT local block 22531 columns: S₀ 25990 lower (1.2/col), LDLᵀ 25990 values (1.2/col) in 0.00s; border 50 columns, border nnz of S₀ 229023
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.381s  total 0.686s  peak 0.23 GB
+           232521728  maximum resident set size
+##### m001_ns_1000000 tau3e-2
+  [  0.262s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+  FILLSPLIT local block 22531 columns: S₀ 25990 lower (1.2/col), LDLᵀ 25990 values (1.2/col) in 0.00s; border 50 columns, border nnz of S₀ 229023
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.381s  total 0.680s  peak 0.23 GB
+           234799104  maximum resident set size
+##### m001_ns_1000000 tau1e-1
+  [  0.281s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 75.6 MB after, phase peak 98.5 MB, process peak 98.5 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 123.1 MB after, phase peak 123.3 MB, process peak 126.4 MB
+  FILLSPLIT local block 22531 columns: S₀ 25990 lower (1.2/col), LDLᵀ 25990 values (1.2/col) in 0.00s; border 50 columns, border nnz of S₀ 229023
+  [  0.012s, peak  0.21 GB] LDLᵀ of S₀: 255695 values (11.3/column)
+HEAP LDLᵀ of S₀: 255695 values (11.3/column): live 141.3 MB after, phase peak 148.3 MB, process peak 148.3 MB
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.030s)  build 0.385s  total 0.704s  peak 0.24 GB
+           236437504  maximum resident set size
+##### m001_et_1000000 nowin
+  [  0.230s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 120.0 MB after, phase peak 120.1 MB, process peak 123.3 MB
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+HEAP LDLᵀ of S₀: 22169 values (15.2/column): live 122.8 MB after, phase peak 123.4 MB, process peak 130.7 MB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.028s)  build 0.317s  total 0.582s  peak 0.21 GB
+           206651392  maximum resident set size
+##### m001_et_1000000 tau3e-3
+  [  0.220s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 120.0 MB after, phase peak 120.1 MB, process peak 123.3 MB
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+HEAP LDLᵀ of S₀: 22169 values (15.2/column): live 122.8 MB after, phase peak 123.4 MB, process peak 130.7 MB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.028s)  build 0.317s  total 0.571s  peak 0.21 GB
+           205471744  maximum resident set size
+##### m001_et_1000000 tau1e-2
+  [  0.226s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 120.0 MB after, phase peak 120.1 MB, process peak 123.3 MB
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+HEAP LDLᵀ of S₀: 22169 values (15.2/column): live 122.8 MB after, phase peak 123.4 MB, process peak 130.7 MB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.027s)  build 0.318s  total 0.579s  peak 0.20 GB
+           204849152  maximum resident set size
+##### m001_et_1000000 tau3e-2
+  [  0.224s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 120.0 MB after, phase peak 120.1 MB, process peak 123.3 MB
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+HEAP LDLᵀ of S₀: 22169 values (15.2/column): live 122.8 MB after, phase peak 123.4 MB, process peak 130.7 MB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.029s)  build 0.319s  total 0.578s  peak 0.21 GB
+           205930496  maximum resident set size
+##### m001_et_1000000 tau1e-1
+  [  0.229s, peak  0.16 GB] within schwarz build
+HEAP within schwarz build: live 72.5 MB after, phase peak 96.1 MB, process peak 96.1 MB
+  [  0.000s, peak  0.18 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 120.0 MB after, phase peak 120.1 MB, process peak 123.3 MB
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+HEAP LDLᵀ of S₀: 22169 values (15.2/column): live 122.8 MB after, phase peak 123.4 MB, process peak 130.7 MB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.028s)  build 0.319s  total 0.583s  peak 0.21 GB
+           206094336  maximum resident set size
+##### m05_ns_1000000 nowin
+  [  0.241s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+  [  0.036s, peak  0.20 GB] local spectral test: 0 columns; windows gathered 0.34 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.34 obs per obs: live 143.6 MB after, phase peak 147.3 MB, process peak 147.3 MB
+  FILLSPLIT local block 21496 columns: S₀ 36488 lower (1.7/col), LDLᵀ 36488 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 247940
+  [  0.019s, peak  0.25 GB] LDLᵀ of S₀: 284744 values (13.2/column)
+HEAP LDLᵀ of S₀: 284744 values (13.2/column): live 166.1 MB after, phase peak 173.7 MB, process peak 176.0 MB
+RESULT schwarz+patch coarse 21576  LSMR 1e-5/6/7/8: within-lsmr 1506 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 2.9e-10  (solve 12.615s)  build 0.451s  total 13.313s  peak 0.27 GB
+           274350080  maximum resident set size
+##### m05_ns_1000000 tau3e-3
+  [  0.251s, peak  0.18 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+  [  0.036s, peak  0.20 GB] local spectral test: 258 columns; windows gathered 0.34 obs per obs
+HEAP local spectral test: 258 columns; windows gathered 0.34 obs per obs: live 143.6 MB after, phase peak 147.2 MB, process peak 147.2 MB
+  FILLSPLIT local block 21754 columns: S₀ 36851 lower (1.7/col), LDLᵀ 36858 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 252904
+  [  0.020s, peak  0.25 GB] LDLᵀ of S₀: 290613 values (13.3/column)
+HEAP LDLᵀ of S₀: 290613 values (13.3/column): live 166.5 MB after, phase peak 174.3 MB, process peak 176.5 MB
+RESULT schwarz+patch coarse 21834  LSMR 1e-5/6/7/8: within-lsmr 89 its, stop NormalEquationTolerance, M-metric rel 6.5e-8, true rel 4.8e-10  (solve 0.774s)  build 0.469s  total 1.500s  peak 0.28 GB
+           276119552  maximum resident set size
+##### m05_ns_1000000 tau1e-2
+  [  0.254s, peak  0.18 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+  [  0.035s, peak  0.21 GB] local spectral test: 417 columns; windows gathered 0.34 obs per obs
+HEAP local spectral test: 417 columns; windows gathered 0.34 obs per obs: live 143.7 MB after, phase peak 147.2 MB, process peak 147.2 MB
+  FILLSPLIT local block 21913 columns: S₀ 37298 lower (1.7/col), LDLᵀ 37430 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 256510
+  [  0.021s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+HEAP LDLᵀ of S₀: 295794 values (13.4/column): live 166.9 MB after, phase peak 174.8 MB, process peak 177.0 MB
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.7e-10  (solve 0.569s)  build 0.463s  total 1.293s  peak 0.28 GB
+           276070400  maximum resident set size
+##### m05_ns_1000000 tau3e-2
+  [  0.246s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+  [  0.031s, peak  0.20 GB] local spectral test: 750 columns; windows gathered 0.34 obs per obs
+HEAP local spectral test: 750 columns; windows gathered 0.34 obs per obs: live 143.8 MB after, phase peak 147.1 MB, process peak 147.1 MB
+  FILLSPLIT local block 22246 columns: S₀ 38347 lower (1.7/col), LDLᵀ 39159 values (1.8/col) in 0.00s; border 80 columns, border nnz of S₀ 263264
+  [  0.022s, peak  0.25 GB] LDLᵀ of S₀: 306347 values (13.7/column)
+HEAP LDLᵀ of S₀: 306347 values (13.7/column): live 167.6 MB after, phase peak 175.7 MB, process peak 177.8 MB
+RESULT schwarz+patch coarse 22326  LSMR 1e-5/6/7/8: within-lsmr 48 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 5.5e-10  (solve 0.432s)  build 0.459s  total 1.143s  peak 0.27 GB
+           273547264  maximum resident set size
+##### m05_ns_1000000 tau1e-1
+  [  0.243s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 76.6 MB after, phase peak 103.9 MB, process peak 103.9 MB
+  [  0.030s, peak  0.20 GB] local spectral test: 2298 columns; windows gathered 0.34 obs per obs
+HEAP local spectral test: 2298 columns; windows gathered 0.34 obs per obs: live 144.3 MB after, phase peak 148.2 MB, process peak 148.2 MB
+  FILLSPLIT local block 23794 columns: S₀ 53391 lower (2.2/col), LDLᵀ 157241 values (6.6/col) in 0.01s; border 80 columns, border nnz of S₀ 297998
+  [  0.034s, peak  0.25 GB] LDLᵀ of S₀: 424773 values (17.8/column)
+HEAP LDLᵀ of S₀: 424773 values (17.8/column): live 176.2 MB after, phase peak 185.5 MB, process peak 185.5 MB
+RESULT schwarz+patch coarse 23874  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.9e-10  (solve 0.356s)  build 0.483s  total 1.090s  peak 0.27 GB
+           272433152  maximum resident set size
+##### m05_et_1000000 nowin
+  [  0.217s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+  [  0.025s, peak  0.21 GB] local spectral test: 0 columns; windows gathered 0.33 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.33 obs per obs: live 142.3 MB after, phase peak 144.4 MB, process peak 144.4 MB
+  FILLSPLIT local block 12452 columns: S₀ 23852 lower (1.9/col), LDLᵀ 23852 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 155708
+  [  0.011s, peak  0.24 GB] LDLᵀ of S₀: 179876 values (14.4/column)
+HEAP LDLᵀ of S₀: 179876 values (14.4/column): live 160.1 MB after, phase peak 164.9 MB, process peak 167.7 MB
+RESULT schwarz+patch coarse 12532  LSMR 1e-5/6/7/8: within-lsmr 157 its, stop NormalEquationTolerance, M-metric rel 9.2e-8, true rel 3.9e-10  (solve 1.292s)  build 0.406s  total 1.922s  peak 0.27 GB
+           268926976  maximum resident set size
+##### m05_et_1000000 tau3e-3
+  [  0.214s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+  [  0.027s, peak  0.20 GB] local spectral test: 77 columns; windows gathered 0.33 obs per obs
+HEAP local spectral test: 77 columns; windows gathered 0.33 obs per obs: live 142.3 MB after, phase peak 144.6 MB, process peak 144.6 MB
+  FILLSPLIT local block 12529 columns: S₀ 23937 lower (1.9/col), LDLᵀ 23937 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 157156
+  [  0.011s, peak  0.23 GB] LDLᵀ of S₀: 181489 values (14.4/column)
+HEAP LDLᵀ of S₀: 181489 values (14.4/column): live 160.3 MB after, phase peak 165.1 MB, process peak 167.8 MB
+RESULT schwarz+patch coarse 12609  LSMR 1e-5/6/7/8: within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 8.5e-8, true rel 4.7e-10  (solve 0.761s)  build 0.409s  total 1.390s  peak 0.26 GB
+           258375680  maximum resident set size
+##### m05_et_1000000 tau1e-2
+  [  0.215s, peak  0.18 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+  [  0.028s, peak  0.20 GB] local spectral test: 221 columns; windows gathered 0.33 obs per obs
+HEAP local spectral test: 221 columns; windows gathered 0.33 obs per obs: live 142.3 MB after, phase peak 144.5 MB, process peak 144.5 MB
+  FILLSPLIT local block 12673 columns: S₀ 24125 lower (1.9/col), LDLᵀ 24127 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 159840
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+HEAP LDLᵀ of S₀: 184601 values (14.5/column): live 160.5 MB after, phase peak 165.4 MB, process peak 168.0 MB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.483s)  build 0.416s  total 1.121s  peak 0.27 GB
+           266256384  maximum resident set size
+##### m05_et_1000000 tau3e-2
+  [  0.216s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+  [  0.027s, peak  0.20 GB] local spectral test: 537 columns; windows gathered 0.33 obs per obs
+HEAP local spectral test: 537 columns; windows gathered 0.33 obs per obs: live 142.4 MB after, phase peak 144.6 MB, process peak 144.6 MB
+  FILLSPLIT local block 12989 columns: S₀ 24687 lower (1.9/col), LDLᵀ 24699 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 165998
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 192222 values (14.7/column)
+HEAP LDLᵀ of S₀: 192222 values (14.7/column): live 161.0 MB after, phase peak 166.1 MB, process peak 168.7 MB
+RESULT schwarz+patch coarse 13069  LSMR 1e-5/6/7/8: within-lsmr 49 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 7.3e-10  (solve 0.425s)  build 0.419s  total 1.066s  peak 0.26 GB
+           262209536  maximum resident set size
+##### m05_et_1000000 tau1e-1
+  [  0.218s, peak  0.17 GB] within schwarz build
+HEAP within schwarz build: live 75.4 MB after, phase peak 102.8 MB, process peak 102.8 MB
+  [  0.029s, peak  0.20 GB] local spectral test: 1964 columns; windows gathered 0.33 obs per obs
+HEAP local spectral test: 1964 columns; windows gathered 0.33 obs per obs: live 142.7 MB after, phase peak 145.0 MB, process peak 145.0 MB
+  FILLSPLIT local block 14416 columns: S₀ 30815 lower (2.1/col), LDLᵀ 36717 values (2.5/col) in 0.00s; border 80 columns, border nnz of S₀ 194844
+  [  0.017s, peak  0.24 GB] LDLᵀ of S₀: 247272 values (17.1/column)
+HEAP LDLᵀ of S₀: 247272 values (17.1/column): live 163.8 MB after, phase peak 169.8 MB, process peak 172.0 MB
+RESULT schwarz+patch coarse 14496  LSMR 1e-5/6/7/8: within-lsmr 32 its, stop NormalEquationTolerance, M-metric rel 6.1e-8, true rel 5.1e-10  (solve 0.295s)  build 0.423s  total 0.943s  peak 0.27 GB
+           268091392  maximum resident set size
+##### s1e4_ns_1000000 nowin
+  [  0.760s, peak  0.60 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 375.9 MB, process peak 375.9 MB
+  [  0.006s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 375.9 MB
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.69 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 375.9 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.2e-10  (solve 2.700s)  build 0.567s  total 4.033s  peak 0.70 GB
+           704315392  maximum resident set size
+##### s1e4_ns_1000000 tau3e-3
+  [  0.754s, peak  0.60 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 364.7 MB, process peak 364.7 MB
+  [  0.006s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 364.7 MB
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.68 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 364.7 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.9e-10  (solve 2.766s)  build 0.570s  total 4.096s  peak 0.70 GB
+           701448192  maximum resident set size
+##### s1e4_ns_1000000 tau1e-2
+  [  0.751s, peak  0.60 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 364.7 MB, process peak 364.7 MB
+  [  0.006s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 364.7 MB
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.67 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 364.7 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.4e-10  (solve 2.755s)  build 0.573s  total 4.086s  peak 0.70 GB
+           695058432  maximum resident set size
+##### s1e4_ns_1000000 tau3e-2
+  [  0.764s, peak  0.60 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 390.3 MB, process peak 390.3 MB
+  [  0.006s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 390.3 MB
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.69 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 390.3 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 9.0e-10  (solve 2.747s)  build 0.567s  total 4.085s  peak 0.71 GB
+           714883072  maximum resident set size
+##### s1e4_ns_1000000 tau1e-1
+  [  0.769s, peak  0.58 GB] within schwarz build
+HEAP within schwarz build: live 161.8 MB after, phase peak 364.7 MB, process peak 364.7 MB
+  [  0.006s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 241.3 MB after, phase peak 242.8 MB, process peak 364.7 MB
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.68 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+HEAP LDLᵀ of S₀: 15176 values (30.4/column): live 265.2 MB after, phase peak 265.5 MB, process peak 364.7 MB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.9e-10  (solve 2.649s)  build 0.592s  total 4.017s  peak 0.69 GB
+           691929088  maximum resident set size
+##### s1e4_et_1000000 nowin
+  [  0.363s, peak  0.35 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 272.9 MB, process peak 272.9 MB
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 272.9 MB
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.43 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 272.9 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.308s)  build 0.517s  total 1.194s  peak 0.46 GB
+           461930496  maximum resident set size
+##### s1e4_et_1000000 tau3e-3
+  [  0.364s, peak  0.34 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 272.9 MB, process peak 272.9 MB
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 272.9 MB
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.42 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 272.9 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.307s)  build 0.497s  total 1.174s  peak 0.46 GB
+           458784768  maximum resident set size
+##### s1e4_et_1000000 tau1e-2
+  [  0.363s, peak  0.35 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 286.1 MB, process peak 286.1 MB
+  [  0.000s, peak  0.41 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 286.1 MB
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.43 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 286.1 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.310s)  build 0.499s  total 1.178s  peak 0.47 GB
+           465027072  maximum resident set size
+##### s1e4_et_1000000 tau3e-2
+  [  0.372s, peak  0.35 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 272.9 MB, process peak 272.9 MB
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 272.9 MB
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.43 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 272.9 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.310s)  build 0.495s  total 1.183s  peak 0.46 GB
+           458768384  maximum resident set size
+##### s1e4_et_1000000 tau1e-1
+  [  0.368s, peak  0.35 GB] within schwarz build
+HEAP within schwarz build: live 104.6 MB after, phase peak 272.9 MB, process peak 272.9 MB
+  [  0.000s, peak  0.40 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 184.0 MB after, phase peak 184.4 MB, process peak 272.9 MB
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.43 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+HEAP LDLᵀ of S₀: 5461 values (20.0/column): live 205.2 MB after, phase peak 205.3 MB, process peak 272.9 MB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.307s)  build 0.505s  total 1.187s  peak 0.46 GB
+           463896576  maximum resident set size
+##### m001_ns_4000000 nowin
+  [  1.183s, peak  0.62 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+  [  0.000s, peak  0.67 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 499.5 MB after, phase peak 500.3 MB, process peak 512.2 MB
+  FILLSPLIT local block 96248 columns: S₀ 112236 lower (1.2/col), LDLᵀ 112236 values (1.2/col) in 0.01s; border 192 columns, border nnz of S₀ 977110
+  [  0.055s, peak  0.79 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+HEAP LDLᵀ of S₀: 1095102 values (11.4/column): live 577.3 MB after, phase peak 607.1 MB, process peak 607.1 MB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.142s)  build 1.739s  total 3.094s  peak 0.93 GB
+           926318592  maximum resident set size
+##### m001_ns_4000000 tau3e-3
+  [  1.139s, peak  0.61 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+  [  0.000s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 499.5 MB after, phase peak 500.3 MB, process peak 512.2 MB
+  FILLSPLIT local block 96248 columns: S₀ 112236 lower (1.2/col), LDLᵀ 112236 values (1.2/col) in 0.01s; border 192 columns, border nnz of S₀ 977110
+  [  0.055s, peak  0.79 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+HEAP LDLᵀ of S₀: 1095102 values (11.4/column): live 577.3 MB after, phase peak 607.1 MB, process peak 607.1 MB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.142s)  build 1.741s  total 3.052s  peak 0.92 GB
+           921059328  maximum resident set size
+##### m001_ns_4000000 tau1e-2
+  [  1.277s, peak  0.62 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+  [  0.000s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 499.5 MB after, phase peak 500.3 MB, process peak 512.2 MB
+  FILLSPLIT local block 96248 columns: S₀ 112236 lower (1.2/col), LDLᵀ 112236 values (1.2/col) in 0.01s; border 192 columns, border nnz of S₀ 977110
+  [  0.055s, peak  0.79 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+HEAP LDLᵀ of S₀: 1095102 values (11.4/column): live 577.3 MB after, phase peak 607.1 MB, process peak 607.1 MB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.137s)  build 1.741s  total 3.185s  peak 0.92 GB
+           924860416  maximum resident set size
+##### m001_ns_4000000 tau3e-2
+  [  1.156s, peak  0.63 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+  [  0.000s, peak  0.66 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 499.5 MB after, phase peak 500.3 MB, process peak 512.2 MB
+  FILLSPLIT local block 96248 columns: S₀ 112236 lower (1.2/col), LDLᵀ 112236 values (1.2/col) in 0.01s; border 192 columns, border nnz of S₀ 977110
+  [  0.054s, peak  0.80 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+HEAP LDLᵀ of S₀: 1095102 values (11.4/column): live 577.3 MB after, phase peak 607.1 MB, process peak 607.1 MB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.142s)  build 1.726s  total 3.055s  peak 0.93 GB
+           927318016  maximum resident set size
+##### m001_ns_4000000 tau1e-1
+  [  1.258s, peak  0.61 GB] within schwarz build
+HEAP within schwarz build: live 307.8 MB after, phase peak 398.7 MB, process peak 398.7 MB
+  [  0.000s, peak  0.65 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 499.5 MB after, phase peak 500.3 MB, process peak 512.2 MB
+  FILLSPLIT local block 96248 columns: S₀ 112236 lower (1.2/col), LDLᵀ 112236 values (1.2/col) in 0.01s; border 192 columns, border nnz of S₀ 977110
+  [  0.055s, peak  0.77 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+HEAP LDLᵀ of S₀: 1095102 values (11.4/column): live 577.3 MB after, phase peak 607.1 MB, process peak 607.1 MB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.134s)  build 1.730s  total 3.152s  peak 0.91 GB
+           906379264  maximum resident set size
+##### m001_et_4000000 nowin
+  [  0.951s, peak  0.55 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+  [  0.000s, peak  0.62 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 486.4 MB after, phase peak 487.1 MB, process peak 499.1 MB
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.64 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+HEAP LDLᵀ of S₀: 92863 values (15.9/column): live 498.2 MB after, phase peak 500.5 MB, process peak 531.6 MB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.128s)  build 1.402s  total 2.512s  peak 0.74 GB
+           744194048  maximum resident set size
+##### m001_et_4000000 tau3e-3
+  [  1.053s, peak  0.58 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+  [  0.000s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 486.4 MB after, phase peak 487.1 MB, process peak 499.1 MB
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.65 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+HEAP LDLᵀ of S₀: 92863 values (15.9/column): live 498.2 MB after, phase peak 500.5 MB, process peak 531.6 MB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.130s)  build 1.421s  total 2.635s  peak 0.75 GB
+           751009792  maximum resident set size
+##### m001_et_4000000 tau1e-2
+  [  0.996s, peak  0.58 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+  [  0.000s, peak  0.64 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 486.4 MB after, phase peak 487.1 MB, process peak 499.1 MB
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.66 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+HEAP LDLᵀ of S₀: 92863 values (15.9/column): live 498.2 MB after, phase peak 500.5 MB, process peak 531.6 MB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.130s)  build 1.422s  total 2.578s  peak 0.76 GB
+           757268480  maximum resident set size
+##### m001_et_4000000 tau3e-2
+  [  1.045s, peak  0.58 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+  [  0.000s, peak  0.63 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 486.4 MB after, phase peak 487.1 MB, process peak 499.1 MB
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.66 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+HEAP LDLᵀ of S₀: 92863 values (15.9/column): live 498.2 MB after, phase peak 500.5 MB, process peak 531.6 MB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.124s)  build 1.412s  total 2.612s  peak 0.76 GB
+           757088256  maximum resident set size
+##### m001_et_4000000 tau1e-1
+  [  1.047s, peak  0.53 GB] within schwarz build
+HEAP within schwarz build: live 294.6 MB after, phase peak 388.4 MB, process peak 388.4 MB
+  [  0.000s, peak  0.60 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 486.4 MB after, phase peak 487.1 MB, process peak 499.1 MB
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.62 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+HEAP LDLᵀ of S₀: 92863 values (15.9/column): live 498.2 MB after, phase peak 500.5 MB, process peak 531.6 MB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.126s)  build 1.394s  total 2.597s  peak 0.72 GB
+           723435520  maximum resident set size
+##### m05_ns_4000000 nowin
+  [  1.124s, peak  0.71 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+  [  0.193s, peak  0.81 GB] local spectral test: 0 columns; windows gathered 0.40 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.40 obs per obs: live 533.0 MB after, phase peak 545.6 MB, process peak 545.6 MB
+  FILLSPLIT local block 79549 columns: S₀ 133339 lower (1.7/col), LDLᵀ 133339 values (1.7/col) in 0.01s; border 292 columns, border nnz of S₀ 918028
+  [  0.079s, peak  0.90 GB] LDLᵀ of S₀: 1065299 values (13.3/column)
+HEAP LDLᵀ of S₀: 1065299 values (13.3/column): live 622.2 MB after, phase peak 650.5 MB, process peak 659.6 MB
+RESULT schwarz+patch coarse 79841  LSMR 1e-5/6/7/8: within-lsmr 2809 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 2.1e-10  (solve 98.971s)  build 2.020s  total 102.146s  peak 0.97 GB
+           974487552  maximum resident set size
+##### m05_ns_4000000 tau3e-3
+  [  1.167s, peak  0.72 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+  [  0.191s, peak  0.81 GB] local spectral test: 1450 columns; windows gathered 0.40 obs per obs
+HEAP local spectral test: 1450 columns; windows gathered 0.40 obs per obs: live 533.4 MB after, phase peak 545.9 MB, process peak 545.9 MB
+  FILLSPLIT local block 80999 columns: S₀ 136177 lower (1.7/col), LDLᵀ 138448 values (1.7/col) in 0.01s; border 292 columns, border nnz of S₀ 953864
+  [  0.089s, peak  0.89 GB] LDLᵀ of S₀: 1137550 values (14.0/column)
+HEAP LDLᵀ of S₀: 1137550 values (14.0/column): live 626.1 MB after, phase peak 655.3 MB, process peak 663.8 MB
+RESULT schwarz+patch coarse 81291  LSMR 1e-5/6/7/8: within-lsmr 191 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 2.8e-10  (solve 6.926s)  build 2.078s  total 10.202s  peak 0.96 GB
+           958300160  maximum resident set size
+##### m05_ns_4000000 tau1e-2
+  [  1.130s, peak  0.71 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+  [  0.195s, peak  0.81 GB] local spectral test: 2362 columns; windows gathered 0.40 obs per obs
+HEAP local spectral test: 2362 columns; windows gathered 0.40 obs per obs: live 533.8 MB after, phase peak 546.0 MB, process peak 546.0 MB
+  FILLSPLIT local block 81911 columns: S₀ 140098 lower (1.7/col), LDLᵀ 157107 values (1.9/col) in 0.01s; border 292 columns, border nnz of S₀ 979224
+  [  0.103s, peak  0.89 GB] LDLᵀ of S₀: 1220602 values (14.8/column)
+HEAP LDLᵀ of S₀: 1220602 values (14.8/column): live 629.3 MB after, phase peak 659.3 MB, process peak 666.8 MB
+RESULT schwarz+patch coarse 82203  LSMR 1e-5/6/7/8: within-lsmr 168 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.2e-10  (solve 6.197s)  build 2.073s  total 9.430s  peak 0.96 GB
+           960921600  maximum resident set size
+##### m05_ns_4000000 tau3e-2
+  [  1.137s, peak  0.72 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+  [  0.195s, peak  0.81 GB] local spectral test: 4437 columns; windows gathered 0.40 obs per obs
+HEAP local spectral test: 4437 columns; windows gathered 0.40 obs per obs: live 534.6 MB after, phase peak 545.0 MB, process peak 545.0 MB
+  FILLSPLIT local block 83986 columns: S₀ 153839 lower (1.8/col), LDLᵀ 476538 values (5.7/col) in 0.02s; border 292 columns, border nnz of S₀ 1036212
+  [  0.114s, peak  0.90 GB] LDLᵀ of S₀: 1944185 values (23.1/column)
+HEAP LDLᵀ of S₀: 1944185 values (23.1/column): live 644.6 MB after, phase peak 680.3 MB, process peak 680.3 MB
+RESULT schwarz+patch coarse 84278  LSMR 1e-5/6/7/8: within-lsmr 134 its, stop NormalEquationTolerance, M-metric rel 9.8e-8, true rel 4.1e-10  (solve 5.686s)  build 1.864s  total 8.715s  peak 0.98 GB
+           979189760  maximum resident set size
+##### m05_ns_4000000 tau1e-1
+  [  1.076s, peak  0.70 GB] within schwarz build
+HEAP within schwarz build: live 312.9 MB after, phase peak 429.5 MB, process peak 429.5 MB
+  [  0.202s, peak  0.81 GB] local spectral test: 13368 columns; windows gathered 0.40 obs per obs
+HEAP local spectral test: 13368 columns; windows gathered 0.40 obs per obs: live 538.2 MB after, phase peak 549.0 MB, process peak 549.0 MB
+  FILLSPLIT local block 92917 columns: S₀ 344803 lower (3.7/col), LDLᵀ 7144684 values (76.9/col) in 0.21s; border 292 columns, border nnz of S₀ 1310784
+  [  0.619s, peak  1.17 GB] LDLᵀ of S₀: 10629123 values (114.0/column)
+HEAP LDLᵀ of S₀: 10629123 values (114.0/column): live 739.5 MB after, phase peak 832.2 MB, process peak 832.2 MB
+RESULT schwarz+patch coarse 93209  LSMR 1e-5/6/7/8: within-lsmr 98 its, stop NormalEquationTolerance, M-metric rel 9.9e-8, true rel 4.3e-10  (solve 5.221s)  build 2.663s  total 8.990s  peak 1.24 GB
+          1242251264  maximum resident set size
+##### m05_et_4000000 nowin
+  [  0.913s, peak  0.68 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+  [  0.160s, peak  0.77 GB] local spectral test: 0 columns; windows gathered 0.38 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.38 obs per obs: live 527.3 MB after, phase peak 536.9 MB, process peak 536.9 MB
+  FILLSPLIT local block 41634 columns: S₀ 80900 lower (1.9/col), LDLᵀ 80900 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 532648
+  [  0.045s, peak  0.85 GB] LDLᵀ of S₀: 627236 values (15.0/column)
+HEAP LDLᵀ of S₀: 627236 values (15.0/column): live 597.1 MB after, phase peak 613.4 MB, process peak 629.6 MB
+RESULT schwarz+patch coarse 41926  LSMR 1e-5/6/7/8: within-lsmr 401 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 2.4e-10  (solve 13.558s)  build 1.874s  total 16.377s  peak 0.91 GB
+           912670720  maximum resident set size
+##### m05_et_4000000 tau3e-3
+  [  0.850s, peak  0.68 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+  [  0.159s, peak  0.78 GB] local spectral test: 451 columns; windows gathered 0.38 obs per obs
+HEAP local spectral test: 451 columns; windows gathered 0.38 obs per obs: live 527.4 MB after, phase peak 536.2 MB, process peak 536.2 MB
+  FILLSPLIT local block 42085 columns: S₀ 81425 lower (1.9/col), LDLᵀ 81428 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 542406
+  [  0.046s, peak  0.85 GB] LDLᵀ of S₀: 641845 values (15.1/column)
+HEAP LDLᵀ of S₀: 641845 values (15.1/column): live 598.0 MB after, phase peak 614.6 MB, process peak 630.1 MB
+RESULT schwarz+patch coarse 42377  LSMR 1e-5/6/7/8: within-lsmr 105 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 5.0e-10  (solve 3.538s)  build 1.682s  total 6.100s  peak 0.90 GB
+           902299648  maximum resident set size
+##### m05_et_4000000 tau1e-2
+  [  0.867s, peak  0.69 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+  [  0.154s, peak  0.79 GB] local spectral test: 1263 columns; windows gathered 0.38 obs per obs
+HEAP local spectral test: 1263 columns; windows gathered 0.38 obs per obs: live 527.7 MB after, phase peak 537.1 MB, process peak 537.1 MB
+  FILLSPLIT local block 42897 columns: S₀ 82862 lower (1.9/col), LDLᵀ 83083 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 561582
+  [  0.051s, peak  0.86 GB] LDLᵀ of S₀: 674940 values (15.6/column)
+HEAP LDLᵀ of S₀: 674940 values (15.6/column): live 600.0 MB after, phase peak 617.1 MB, process peak 631.1 MB
+RESULT schwarz+patch coarse 43189  LSMR 1e-5/6/7/8: within-lsmr 81 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.4e-10  (solve 2.771s)  build 1.777s  total 5.446s  peak 0.91 GB
+           913162240  maximum resident set size
+##### m05_et_4000000 tau3e-2
+  [  0.882s, peak  0.69 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+  [  0.155s, peak  0.78 GB] local spectral test: 3105 columns; windows gathered 0.38 obs per obs
+HEAP local spectral test: 3105 columns; windows gathered 0.38 obs per obs: live 528.2 MB after, phase peak 537.3 MB, process peak 537.3 MB
+  FILLSPLIT local block 44739 columns: S₀ 88515 lower (2.0/col), LDLᵀ 97927 values (2.2/col) in 0.01s; border 292 columns, border nnz of S₀ 605244
+  [  0.063s, peak  0.86 GB] LDLᵀ of S₀: 778621 values (17.3/column)
+HEAP LDLᵀ of S₀: 778621 values (17.3/column): live 604.8 MB after, phase peak 623.2 MB, process peak 633.3 MB
+RESULT schwarz+patch coarse 45031  LSMR 1e-5/6/7/8: within-lsmr 61 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 1.1e-9  (solve 2.159s)  build 1.856s  total 4.928s  peak 0.92 GB
+           918454272  maximum resident set size
+##### m05_et_4000000 tau1e-1
+  [  0.888s, peak  0.69 GB] within schwarz build
+HEAP within schwarz build: live 307.3 MB after, phase peak 421.9 MB, process peak 421.9 MB
+  [  0.163s, peak  0.79 GB] local spectral test: 10088 columns; windows gathered 0.38 obs per obs
+HEAP local spectral test: 10088 columns; windows gathered 0.38 obs per obs: live 530.8 MB after, phase peak 539.2 MB, process peak 539.2 MB
+  FILLSPLIT local block 51722 columns: S₀ 150171 lower (2.9/col), LDLᵀ 1513546 values (29.3/col) in 0.03s; border 292 columns, border nnz of S₀ 786944
+  [  0.152s, peak  0.89 GB] LDLᵀ of S₀: 3377393 values (64.9/column)
+HEAP LDLᵀ of S₀: 3377393 values (64.9/column): live 644.5 MB after, phase peak 683.1 MB, process peak 683.1 MB
+RESULT schwarz+patch coarse 52014  LSMR 1e-5/6/7/8: within-lsmr 49 its, stop NormalEquationTolerance, M-metric rel 9.5e-8, true rel 7.0e-10  (solve 2.022s)  build 1.965s  total 4.905s  peak 0.99 GB
+           988889088  maximum resident set size
+##### s1e4_ns_4000000 nowin
+  [  4.086s, peak  2.83 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1858.5 MB, process peak 1858.5 MB
+  [  0.025s, peak  3.17 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 1066.7 MB after, phase peak 1072.9 MB, process peak 1858.5 MB
+  FILLSPLIT local block 79 columns: S₀ 174 lower (2.2/col), LDLᵀ 174 values (2.2/col) in 0.00s; border 1004 columns, border nnz of S₀ 34812
+  [  0.002s, peak  3.25 GB] LDLᵀ of S₀: 35634 values (32.9/column)
+HEAP LDLᵀ of S₀: 35634 values (32.9/column): live 1186.6 MB after, phase peak 1187.5 MB, process peak 1858.5 MB
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.3e-10  (solve 14.113s)  build 2.685s  total 20.915s  peak 3.25 GB
+          3252781056  maximum resident set size
+##### s1e4_ns_4000000 tau3e-3
+  [  4.102s, peak  2.82 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1858.5 MB, process peak 1858.5 MB
+  [  0.026s, peak  3.16 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 1066.7 MB after, phase peak 1072.9 MB, process peak 1858.5 MB
+  FILLSPLIT local block 79 columns: S₀ 174 lower (2.2/col), LDLᵀ 174 values (2.2/col) in 0.00s; border 1004 columns, border nnz of S₀ 34812
+  [  0.002s, peak  3.27 GB] LDLᵀ of S₀: 35634 values (32.9/column)
+HEAP LDLᵀ of S₀: 35634 values (32.9/column): live 1186.6 MB after, phase peak 1187.5 MB, process peak 1858.5 MB
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.2e-10  (solve 14.162s)  build 2.737s  total 21.031s  peak 3.35 GB
+          3352150016  maximum resident set size
+##### s1e4_ns_4000000 tau1e-2
+  [  4.010s, peak  2.82 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1858.5 MB, process peak 1858.5 MB
+  [  0.026s, peak  3.16 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 1066.7 MB after, phase peak 1072.9 MB, process peak 1858.5 MB
+  FILLSPLIT local block 79 columns: S₀ 174 lower (2.2/col), LDLᵀ 174 values (2.2/col) in 0.00s; border 1004 columns, border nnz of S₀ 34812
+  [  0.002s, peak  3.24 GB] LDLᵀ of S₀: 35634 values (32.9/column)
+HEAP LDLᵀ of S₀: 35634 values (32.9/column): live 1186.6 MB after, phase peak 1187.5 MB, process peak 1858.5 MB
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.3e-10  (solve 14.152s)  build 2.671s  total 20.863s  peak 3.24 GB
+          3242246144  maximum resident set size
+##### s1e4_ns_4000000 tau3e-2
+  [  3.994s, peak  2.83 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1896.2 MB, process peak 1896.2 MB
+  [  0.026s, peak  3.15 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 1066.7 MB after, phase peak 1072.9 MB, process peak 1896.2 MB
+  FILLSPLIT local block 79 columns: S₀ 174 lower (2.2/col), LDLᵀ 174 values (2.2/col) in 0.00s; border 1004 columns, border nnz of S₀ 34812
+  [  0.002s, peak  3.22 GB] LDLᵀ of S₀: 35634 values (32.9/column)
+HEAP LDLᵀ of S₀: 35634 values (32.9/column): live 1186.6 MB after, phase peak 1187.5 MB, process peak 1896.2 MB
+RESULT schwarz+patch coarse 1083  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.4e-10  (solve 14.188s)  build 2.656s  total 20.869s  peak 3.22 GB
+          3220963328  maximum resident set size
+##### s1e4_ns_4000000 tau1e-1
+  [  4.021s, peak  2.82 GB] within schwarz build
+HEAP within schwarz build: live 744.8 MB after, phase peak 1858.5 MB, process peak 1858.5 MB
+  [  0.027s, peak  3.16 GB] local spectral test: 3 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 3 columns; windows gathered 0.00 obs per obs: live 1066.7 MB after, phase peak 1072.9 MB, process peak 1858.5 MB
+  FILLSPLIT local block 82 columns: S₀ 177 lower (2.2/col), LDLᵀ 177 values (2.2/col) in 0.00s; border 1004 columns, border nnz of S₀ 34870
+  [  0.002s, peak  3.25 GB] LDLᵀ of S₀: 35695 values (32.9/column)
+HEAP LDLᵀ of S₀: 35695 values (32.9/column): live 1186.6 MB after, phase peak 1187.5 MB, process peak 1858.5 MB
+RESULT schwarz+patch coarse 1086  LSMR 1e-5/6/7/8: within-lsmr 223 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 7.3e-10  (solve 14.356s)  build 2.632s  total 21.039s  peak 3.25 GB
+          3249618944  maximum resident set size
+##### s1e4_et_4000000 nowin
+  [  1.943s, peak  1.53 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+  [  0.000s, peak  1.83 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 781.9 MB after, phase peak 783.4 MB, process peak 1219.7 MB
+  FILLSPLIT local block 68 columns: S₀ 89 lower (1.3/col), LDLᵀ 89 values (1.3/col) in 0.00s; border 507 columns, border nnz of S₀ 11955
+  [  0.001s, peak  1.89 GB] LDLᵀ of S₀: 12235 values (21.3/column)
+HEAP LDLᵀ of S₀: 12235 values (21.3/column): live 855.9 MB after, phase peak 856.2 MB, process peak 1219.7 MB
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.530s)  build 2.408s  total 5.913s  peak 1.89 GB
+          1888862208  maximum resident set size
+##### s1e4_et_4000000 tau3e-3
+  [  1.936s, peak  1.59 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+  [  0.000s, peak  1.84 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 781.9 MB after, phase peak 783.4 MB, process peak 1219.7 MB
+  FILLSPLIT local block 68 columns: S₀ 89 lower (1.3/col), LDLᵀ 89 values (1.3/col) in 0.00s; border 507 columns, border nnz of S₀ 11955
+  [  0.001s, peak  1.90 GB] LDLᵀ of S₀: 12235 values (21.3/column)
+HEAP LDLᵀ of S₀: 12235 values (21.3/column): live 855.9 MB after, phase peak 856.2 MB, process peak 1219.7 MB
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.499s)  build 2.428s  total 5.894s  peak 1.90 GB
+          1904721920  maximum resident set size
+##### s1e4_et_4000000 tau1e-2
+  [  1.845s, peak  1.56 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+  [  0.000s, peak  1.85 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 781.9 MB after, phase peak 783.4 MB, process peak 1219.7 MB
+  FILLSPLIT local block 68 columns: S₀ 89 lower (1.3/col), LDLᵀ 89 values (1.3/col) in 0.00s; border 507 columns, border nnz of S₀ 11955
+  [  0.001s, peak  1.90 GB] LDLᵀ of S₀: 12235 values (21.3/column)
+HEAP LDLᵀ of S₀: 12235 values (21.3/column): live 855.9 MB after, phase peak 856.2 MB, process peak 1219.7 MB
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.476s)  build 2.317s  total 5.667s  peak 1.90 GB
+          1902657536  maximum resident set size
+##### s1e4_et_4000000 tau3e-2
+  [  1.852s, peak  1.57 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+  [  0.000s, peak  1.85 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 781.9 MB after, phase peak 783.4 MB, process peak 1219.7 MB
+  FILLSPLIT local block 68 columns: S₀ 89 lower (1.3/col), LDLᵀ 89 values (1.3/col) in 0.00s; border 507 columns, border nnz of S₀ 11955
+  [  0.001s, peak  1.91 GB] LDLᵀ of S₀: 12235 values (21.3/column)
+HEAP LDLᵀ of S₀: 12235 values (21.3/column): live 855.9 MB after, phase peak 856.2 MB, process peak 1219.7 MB
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.485s)  build 2.315s  total 5.684s  peak 1.91 GB
+          1907113984  maximum resident set size
+##### s1e4_et_4000000 tau1e-1
+  [  1.855s, peak  1.55 GB] within schwarz build
+HEAP within schwarz build: live 460.2 MB after, phase peak 1219.7 MB, process peak 1219.7 MB
+  [  0.000s, peak  1.83 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+HEAP local spectral test: 0 columns; windows gathered 0.00 obs per obs: live 781.9 MB after, phase peak 783.4 MB, process peak 1219.7 MB
+  FILLSPLIT local block 68 columns: S₀ 89 lower (1.3/col), LDLᵀ 89 values (1.3/col) in 0.00s; border 507 columns, border nnz of S₀ 11955
+  [  0.001s, peak  1.88 GB] LDLᵀ of S₀: 12235 values (21.3/column)
+HEAP LDLᵀ of S₀: 12235 values (21.3/column): live 855.9 MB after, phase peak 856.2 MB, process peak 1219.7 MB
+RESULT schwarz+patch coarse 575  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 4.9e-10  (solve 1.517s)  build 2.334s  total 5.736s  peak 1.88 GB
+          1881276416  maximum resident set size
+DONE
