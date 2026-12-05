@@ -77,7 +77,8 @@ over both rungs.
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 
 Both rungs are one-level: each sees one level or one pair of terms at a time. Chapter 7 designs a
-coarse space, a small exact solve on the directions they miss, to sit on top of either.
+coarse space, a small exact solve on the directions they miss, to sit on top of Schwarz as the
+climb's third rung.
 
 In the example, the diagonal rung is $\mathrm{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
 Y1, Y2.

@@ -4,7 +4,10 @@ What a preconditioner for within's reduced system must deliver as the panel grow
 that measurements decide it. It replaces the unstated contract "iteration count flat in n".
 
 Dated 2026-12-02, on `feat/structural-deflation` (a82fbfd5). The measurements behind it are listed in
-§8. The numbers marked *campaign* were taken for this document: main's extension (the
+§8. Two things changed after that date. #661 removed fixed `Coarse` from main before any release,
+so §7's "closest within within" describes a variant no longer in within. #665 gave Schwarz the
+level subdomains (how-it-works 6.4), and the patch space is to be ported on that Schwarz as the
+top of `Adaptive`'s climb, not on level blocks (§7, "What to build"). The numbers marked *campaign* were taken for this document: main's extension (the
 `akm_slopes` panels, seed 42, tol 1e-8, 4 threads, release build).
 
 ## 1. The contract in one page
@@ -494,8 +497,8 @@ exceeds 8 entries per observation. The guarantee is paid for with a coarse space
 problem, so the Dirichlet test stays, and the bound remains a statement about what the
 heuristic approximates.
 
-**Closest within within: fixed `Coarse`**, the rigid coarse correction, on main as an opt-in
-since #626.
+**Closest within within, as of this document's date: fixed `Coarse`**, the rigid coarse
+correction, then on main as an opt-in since #626 and removed by #661.
 
 - It meets C1–C3 on the four mobility n-ladders (50k–4M). On the sorted cell the rigid space
   declines and its fallback, one-level Schwarz, breaks C3 on setup time (1.88×).
@@ -569,11 +572,13 @@ get:
 
 What to build follows from these, in a separate step:
 - item 0 is within's one-level Schwarz build on sorted panels, before any coarse space;
-- the patch space on level blocks is the candidate to port, with within's audit as its stop,
-  the per-column live rule, observation weights and within's zero-rhs exit; its hub strength
-  graph and hub columns' `S·Z` on sorted panels are the one C3 break to resolve;
-- item 1 is a rule inside `Coarse`;
-- item 3 is #627's climb, or an equivalent default;
+- the patch space is the candidate to port, on within's Schwarz with the level subdomains (#665)
+  as the top of `Adaptive`'s climb (Diagonal → Schwarz → Schwarz with the patch space), with
+  within's audit as its stop, the per-column live rule, observation weights and within's zero-rhs
+  exit. Its hub strength graph and hub columns' `S·Z` on sorted panels are a C3 break to resolve,
+  and on that Schwarz item 0 and the twelve-decade weights become its own;
+- item 1 was a rule inside `Coarse`, which #661 removed;
+- item 3 is closed by the same climb;
 - item 2 matters only if a class moves from O to E;
 - item 5 needs a `Coarse` ladder past 4M with the factor's values per observation recorded.
 

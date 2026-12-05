@@ -5,8 +5,9 @@
 > **Status: design.** This chapter describes the coarse space `within` is to build. It is not in
 > the library yet. Every step below is implemented in the prototype on the branch
 > `proto/patch-coarse-space` (`prototypes/patch-coarse/src/bin/generic.rs`), and the numbers in
-> 7.9 are that prototype's. An earlier, rigid-only coarse space was on main briefly and was removed
-> before any release (#661).
+> 7.9 are that prototype's. In the library it is the top of `Adaptive`'s climb, Diagonal → Schwarz
+> → Schwarz with the coarse space, on Schwarz with the level subdomains of 6.4 (7.8). An earlier,
+> rigid-only coarse space was on main briefly and was removed before any release (#661).
 
 The preconditioners of chapter 3 are **one-level**: the diagonal sees one level at a time, Schwarz
 one pair of terms at a time. Each is good at directions that live inside its pieces. The
@@ -232,13 +233,14 @@ On the mobility panels measured, the factor holds 0.15–0.33 values per observa
 decline a coarse space whose factor would need more values than there are observations, before it
 allocates, and run on $M$ alone; the prototype has no such budget.
 
-## 7.8 Under which one-level map
+## 7.8 The one-level map
 
-$M_2^{-1}$ works with any symmetric positive semidefinite $M^{-1}$. With slopes on a kept term, both
-of chapter 3's rungs take chapter 6's level blocks (6.4): the diagonal rung becomes **level-block
-Jacobi**, and Schwarz gets one **level subdomain** per kept level with slopes. Cut to a window,
-$M_w$ is the window's level blocks, or each pair's operator and each level block restricted to the
-window and pseudo-inverted, at the same partition-of-unity weights.
+$M_2^{-1}$ works with any symmetric positive semidefinite $M^{-1}$. The library uses one: Schwarz
+with the level subdomains of 6.4, the rung `Adaptive` climbs to before the coarse space. Cut to a
+window, $M_w$ is each pair's operator and each level block restricted to the window and
+pseudo-inverted, at the same partition-of-unity weights. The prototype also measured **level-block
+Jacobi** (6.4) as $M$; its numbers below and in 7.9 are evidence for the coarse space, not a second
+configuration.
 
 **Why Schwarz needs the level subdomains here.** The prototype measured it before the design had a
 name for it: it added every kept level's block to Schwarz (`MIX`). On AKM panels at 1M rows, the
@@ -256,13 +258,15 @@ Both measured under the coarse space:
 | Build | the coarse space alone | plus Schwarz, whose build grows faster than the rows on sorted panels |
 | Weights over 12 decades, 20k–320k rows | 146–245 iterations (experience + tenure) | breaks: one-level Schwarz itself needs 39,430 iterations at 20k and does not converge in 100,000 at 320k |
 
-Neither dominates. Level-block Jacobi keeps the build free of Schwarz; Schwarz needs far fewer
-iterations where firms are sorted by size.
+Schwarz needs far fewer iterations where firms are sorted by size. What it brings with it is
+Schwarz's own: its build grows faster than the rows on sorted panels, and under weights over 12
+decades one-level Schwarz stops converging. Both are open in 7.9.
 
 ## 7.9 What it costs, and what is open
 
 Measured in the prototype on `akm_slopes` panels (seed 42, worker and firm slopes, years), tolerance
-$10^{-8}$, release build, 4 threads, on level-block Jacobi:
+$10^{-8}$, release build, 4 threads, on level-block Jacobi (Schwarz's counts at the largest sizes
+are in 7.8):
 
 | Cell | Iterations by rows: 250k / 1M / 4M / 16M / 32M | Columns per row at the largest | Peak bytes per row |
 |---|---|---|---|
@@ -288,10 +292,15 @@ answer. Open:
   has not run past 32M.
 - **Not yet measured:** designs with three or more intercept-only terms, weighted panels past 4M
   rows, sorted panels past 16M.
+- **Schwarz under it.** Schwarz's build per row on sorted panels grows 2.1–2.3 times over 16 times
+  the rows, and under weights over 12 decades one-level Schwarz does not converge. The coarse space
+  on Schwarz inherits both.
 - **Level subdomains for slope levels only.** The prototype adds a level block for every kept level,
   $1 \times 1$ ones for intercept-only terms included. On non-AKM designs that helped with
-  `within`'s approximate local solver and hurt with an exact one. 6.4 restricts the level
-  subdomains to levels with slopes, which leaves intercept-only designs as they are; unmeasured.
+  `within`'s approximate local solver and hurt with an exact one. The library restricts the level
+  subdomains to levels with slopes (#665): on Schwarz alone that gives the same iterations as
+  every level (1,471 against 1,470, mobility 0.05 near-shared, 250k rows). Under the coarse space it
+  is unmeasured.
 - **Stop.** The prototype stops on $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$; in the
   library, chapter 5's certified stop decides.
 

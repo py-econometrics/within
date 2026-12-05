@@ -131,10 +131,11 @@ take. "(not: …)" lists synonyms we don't use.
 - **Cross block** $C_{qr}$ of channels $q, r$ of different terms:
   $C_{qr}[j, k] = \sum_{i:\, \ell_q(i) = j,\, \ell_r(i) = k} w_i\, u_q(i)\, u_r(i)$. For two
   intercepts it is the weighted **cross-tabulation**, $\ge 0$; with a slope it is signed.
-- **Level block** $S_{gg}$ (design, chapter 6, 6.4): a kept level's own $c \times c$ block of $S$.
+- **Level block** $S_{gg}$ (chapter 6, 6.4): a kept level's own $c \times c$ block of $S$.
   Not diagonal for a level with slopes: eliminating $e$ correlates its intercept and slope again.
-  **Level-block Jacobi** inverts every level block (the diagonal, for intercept-only terms); a
-  **level subdomain** adds one to Schwarz per kept level with slopes.
+  **Level-block Jacobi** (design) inverts every level block (the diagonal, for intercept-only
+  terms); a **level subdomain** (in Schwarz since #665) adds one to Schwarz per kept level with
+  slopes.
 
 ## Preconditioning
 
@@ -172,7 +173,7 @@ take. "(not: …)" lists synonyms we don't use.
 
 ## Coarse space
 
-Designed in chapter 7, not yet in the library.
+Designed in chapter 7, not yet in the library: the top of `Adaptive`'s climb, on Schwarz.
 
 - **One-level / two-level:** a one-level map (diagonal, Schwarz) acts on pieces of
   the DOFs; a two-level map adds an exact solve on a few global directions.

@@ -45,8 +45,8 @@ LSMR and Schwarz, 5 for the stop); here they are in one line each.
 | [3 Preconditioning](how-it-works/3_preconditioning.md) | What LSMR needs, the diagonal-then-Schwarz ladder, and why subdomains are pairs of terms |
 | [4 Local solves](how-it-works/4_local_solves.md) | How each pair's block is solved: Laplacian, elimination, approximate Cholesky |
 | [5 Stopping](how-it-works/5_stopping.md) | When an answer is good enough, and how `within` knows |
-| [6 What changes with varying slopes](how-it-works/6_slopes.md) | Orthogonalization, the level blocks of $S$ after elimination (design), signed pair blocks, scaling, frustration |
-| [7 The coarse space](how-it-works/7_coarse_space.md) | A small exact solve on top of the one-level map: which directions are slow, and how their columns are found (design, not yet in the library) |
+| [6 What changes with varying slopes](how-it-works/6_slopes.md) | Orthogonalization, the level blocks of $S$ after elimination and Schwarz's level subdomains, signed pair blocks, scaling, frustration |
+| [7 The coarse space](how-it-works/7_coarse_space.md) | A small exact solve on top of the one-level map: which directions are slow, and how their columns are found (design, not yet in the library; the top of `Adaptive`'s climb, on Schwarz) |
 | [Proofs](appendix_proofs.md) | Every proposition the chapters state and do not cite from the literature, proved once, with the code that relies on it |
 | [State model](reference/state_model.md) | A compact reference: every matrix class the pipeline passes through, and every transformation between them |
 

@@ -143,8 +143,9 @@ unidentified directions of 6.1. The demeaned response, the same however it is co
 
 ## 6.4 The level blocks of $S$
 
-> **Status: design.** Not in the library yet. Chapter 7's coarse space runs on top of it; the
-> prototype on `proto/patch-coarse-space` measures both fixes below.
+> **Status: level subdomains in the library (#665); level-block Jacobi a design.** Schwarz has the
+> level subdomains below since #665. The diagonal rung still inverts $\mathrm{diag}(S)$. Chapter
+> 7's coarse space runs on Schwarz with the level subdomains.
 
 6.2 makes every level's channels orthogonal in $G$. Eliminating $e$ undoes that for the **kept**
 terms. A kept level $g$'s own block of $S$ is
@@ -362,7 +363,8 @@ floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 
 |---|---|
 | Channels, slopes per term | `crates/within/src/design/channel.rs`, `design/effect.rs` |
 | Orthogonalization: level moments, CholeskyQR2, dropped slopes, back-transform | `crates/within/src/system/basis.rs`, `system/basis/level_moments.rs` |
-| Level blocks, level-block Jacobi, level subdomains (design) | not yet in the library; the prototype: `node_blocks`, `OneLevel::levels`, `OneLevel::apply` in `prototypes/patch-coarse/src/bin/generic.rs` on `proto/patch-coarse-space` |
+| Level blocks, level subdomains | `crates/within/src/system/blocks.rs`, `crates/within/src/precond/schwarz.rs` |
+| Level-block Jacobi (design) | not in the library; the prototype: `node_blocks`, `OneLevel::levels`, `OneLevel::apply` in `prototypes/patch-coarse/src/bin/generic.rs` on `proto/patch-coarse-space` |
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
 | Dominance scaling, balance, clamp | approx-chol 0.8.2 `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
 | Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
