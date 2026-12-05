@@ -1352,31 +1352,171 @@ impl schwarz_precond::Operator for MOp<'_> {
         Ok(())
     }
 }
-fn within_lsmr(s: &Sys, yv: &[f64], m: &(dyn Fn(&[f64], &mut [f64]) + Sync), maxit: usize) -> String {
-    let mut b = yv.to_vec();
-    s.proj(&mut b);
+/// Q4: records every iteration's (iteration, relative normal-equation residual, seconds) and
+/// never fires.
+struct Record(std::sync::Arc<std::sync::Mutex<Vec<(usize, f64, f64)>>>, Instant);
+struct RecordRun(std::sync::Arc<std::sync::Mutex<Vec<(usize, f64, f64)>>>, Instant);
+impl schwarz_precond::EscalationPolicy for Record {
+    fn handler(&self) -> Box<dyn schwarz_precond::EscalationHandler> {
+        Box::new(RecordRun(self.0.clone(), self.1))
+    }
+}
+impl schwarz_precond::EscalationHandler for RecordRun {
+    fn should_escalate(&mut self, p: schwarz_precond::Progress) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .push((p.iteration, p.normal_eq_residual, self.1.elapsed().as_secs_f64()));
+        false
+    }
+}
+
+/// Q4 rule C: after `w` iterations, the remaining iterations projected from the last `w`
+/// iterations' rate; climbs when they exceed `limit` (θ·B).
+#[derive(Clone, Copy)]
+struct Remainder {
+    w: usize,
+    limit: f64,
+    tol: f64,
+}
+struct RemainderRun(Remainder, Vec<f64>);
+impl schwarz_precond::EscalationPolicy for Remainder {
+    fn handler(&self) -> Box<dyn schwarz_precond::EscalationHandler> {
+        Box::new(RemainderRun(*self, Vec::new()))
+    }
+}
+impl schwarz_precond::EscalationHandler for RemainderRun {
+    fn should_escalate(&mut self, p: schwarz_precond::Progress) -> bool {
+        let r = p.normal_eq_residual.max(f64::MIN_POSITIVE).log10();
+        self.1.push(r);
+        let (w, k) = (self.0.w, self.1.len());
+        if k <= w {
+            return false;
+        }
+        let rate = (self.1[k - 1 - w] - r) / w as f64;
+        let left = r - self.0.tol.log10();
+        left > 0.0 && (rate <= 0.0 || left / rate > self.0.limit)
+    }
+}
+
+/// `HANDOFF` rule: `stale:<window>:<threshold>` (main's Staleness) or `rem:<w>:<θ·B>`.
+fn handoff_rule(spec: &str) -> Box<dyn schwarz_precond::EscalationPolicy> {
+    let f: Vec<&str> = spec.split(':').collect();
+    match f[0] {
+        "stale" => Box::new(
+            schwarz_precond::Staleness::try_new(f[1].parse().unwrap(), f[2].parse().unwrap())
+                .unwrap(),
+        ),
+        "rem" => Box::new(Remainder {
+            w: f[1].parse().unwrap(),
+            limit: f[2].parse().unwrap(),
+            tol: 1e-8,
+        }),
+        k => panic!("HANDOFF={k}"),
+    }
+}
+
+fn wl_run(
+    s: &Sys,
+    b: &[f64],
+    m: &(dyn Fn(&[f64], &mut [f64]) + Sync),
+    maxit: usize,
+    start: Option<&[f64]>,
+    escalation: Option<&dyn schwarz_precond::EscalationPolicy>,
+) -> Result<schwarz_precond::LsmrResult, schwarz_precond::SolveError> {
     let opts = schwarz_precond::MlsmrOptions {
-        escalation: None,
+        escalation,
         local_size: None,
     };
-    match schwarz_precond::mlsmr(&AOp(s), &b, &MOp(s.n, m), 1e-8, maxit, None, opts) {
-        Ok(r) => {
-            // the spike's yardstick on within's answer: ‖A_rᵀ(b − A_r x)‖ / ‖A_rᵀ b‖
-            let (mut ax, mut g, mut g0) = (vec![0.0; s.nobs], vec![0.0; s.n], vec![0.0; s.n]);
-            s.a_mul(&r.x, &mut ax);
-            ax.iter_mut().zip(&b).for_each(|(a, bi)| *a = bi - *a);
-            s.at_mul(&ax, &mut g);
-            s.at_mul(&b, &mut g0);
-            format!(
-                "within-lsmr {} its, stop {:?}, M-metric rel {:.1e}, true rel {:.1e}",
-                r.iterations,
-                r.stop_reason,
-                r.normal_eq_residual,
-                norm(&g) / norm(&g0)
-            )
-        }
+    schwarz_precond::mlsmr(&AOp(s), b, &MOp(s.n, m), 1e-8, maxit, start, opts)
+}
+
+fn wl_report(s: &Sys, b: &[f64], r: &schwarz_precond::LsmrResult, its: usize) -> String {
+    // the spike's yardstick on within's answer: ‖A_rᵀ(b − A_r x)‖ / ‖A_rᵀ b‖
+    let (mut ax, mut g, mut g0) = (vec![0.0; s.nobs], vec![0.0; s.n], vec![0.0; s.n]);
+    s.a_mul(&r.x, &mut ax);
+    ax.iter_mut().zip(b).for_each(|(a, bi)| *a = bi - *a);
+    s.at_mul(&ax, &mut g);
+    s.at_mul(b, &mut g0);
+    format!(
+        "within-lsmr {} its, stop {:?}, M-metric rel {:.1e}, true rel {:.1e}",
+        its,
+        r.stop_reason,
+        r.normal_eq_residual,
+        norm(&g) / norm(&g0)
+    )
+}
+
+/// `HIST=<path>`: writes the run's history to `<path>.<tag>`.
+fn within_lsmr(
+    s: &Sys,
+    yv: &[f64],
+    m: &(dyn Fn(&[f64], &mut [f64]) + Sync),
+    maxit: usize,
+    tag: &str,
+) -> String {
+    let mut b = yv.to_vec();
+    s.proj(&mut b);
+    let hist = std::env::var("HIST").ok();
+    let rec = Record(Default::default(), Instant::now());
+    let esc = hist
+        .as_ref()
+        .map(|_| &rec as &dyn schwarz_precond::EscalationPolicy);
+    let out = match wl_run(s, &b, m, maxit, None, esc) {
+        Ok(r) => wl_report(s, &b, &r, r.iterations),
         Err(e) => format!("within-lsmr error {e}"),
+    };
+    if let Some(h) = hist {
+        use std::io::Write;
+        let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{h}.{tag}")).unwrap());
+        for (k, r, t) in rec.0.lock().unwrap().iter() {
+            writeln!(f, "{k} {r:.6e} {t:.6}").unwrap();
+        }
     }
+    out
+}
+
+/// `HANDOFF=<rule>`: Schwarz with the rule; on its firing, the coarse map from the iterate, as
+/// main's ladder resumes a solve. The coarse space is built before either run, so its build
+/// counts in the total only when the run climbed.
+fn within_handoff(
+    s: &Sys,
+    yv: &[f64],
+    one: &(dyn Fn(&[f64], &mut [f64]) + Sync),
+    two: &(dyn Fn(&[f64], &mut [f64]) + Sync),
+    maxit: usize,
+    rule: &str,
+    coarse_build: f64,
+) -> String {
+    let mut b = yv.to_vec();
+    s.proj(&mut b);
+    let policy = handoff_rule(rule);
+    let t = Instant::now();
+    let r1 = match wl_run(s, &b, one, maxit, None, Some(policy.as_ref())) {
+        Ok(r) => r,
+        Err(e) => return format!("handoff error {e}"),
+    };
+    let t1 = t.elapsed().as_secs_f64();
+    if r1.stop_reason != schwarz_precond::LsmrStopReason::Escalated {
+        return format!(
+            "HANDOFF {rule}: no climb; schwarz {} its {t1:.3}s; model total solve {t1:.3}s; {}",
+            r1.iterations,
+            wl_report(s, &b, &r1, r1.iterations)
+        );
+    }
+    let t = Instant::now();
+    let r2 = match wl_run(s, &b, two, maxit - r1.iterations, Some(&r1.x), None) {
+        Ok(r) => r,
+        Err(e) => return format!("handoff error after climb {e}"),
+    };
+    let t2 = t.elapsed().as_secs_f64();
+    format!(
+        "HANDOFF {rule}: climbed at {}; coarse {} its {t2:.3}s; schwarz {t1:.3}s; model total solve {:.3}s (with coarse build {coarse_build:.3}s); {}",
+        r1.iterations,
+        r2.iterations,
+        t1 + coarse_build + t2,
+        wl_report(s, &b, &r2, r1.iterations + r2.iterations)
+    )
 }
 
 fn lsmr(s: &Sys, yv: &[f64], m: &dyn Fn(&[f64], &mut [f64]), maxit: usize) -> String {
@@ -1696,7 +1836,7 @@ fn main() {
         }
         let t = Instant::now();
         let its = if env_u("WLSMR", 0) == 1 {
-            within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| one.apply(x, y), maxit)
+            within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| one.apply(x, y), maxit, "schwarz")
         } else {
             lsmr(&s, &yv, &|x, y| one.apply(x, y), maxit)
         };
@@ -2659,8 +2799,29 @@ fn main() {
         );
     }
     let t = Instant::now();
+    if let Ok(rules) = std::env::var("HANDOFF") {
+        // one Schwarz-alone run for the record, then each rule
+        eprintln!(
+            "RESULT schwarz alone: {}",
+            within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| two.one.apply(x, y), maxit, "schwarz")
+        );
+        for rule in rules.split(',').filter(|r| *r != "none") {
+            eprintln!(
+                "{}",
+                within_handoff(
+                    &s,
+                    &yv,
+                    &|x: &[f64], y: &mut [f64]| two.one.apply(x, y),
+                    &|x: &[f64], y: &mut [f64]| two.apply(x, y),
+                    maxit,
+                    rule,
+                    build + t_sys,
+                )
+            );
+        }
+    }
     let its = if env_u("WLSMR", 0) == 1 {
-        within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| two.apply(x, y), maxit)
+        within_lsmr(&s, &yv, &|x: &[f64], y: &mut [f64]| two.apply(x, y), maxit, "coarse")
     } else {
         lsmr(&s, &yv, &|x, y| two.apply(x, y), maxit)
     };
