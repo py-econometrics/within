@@ -22,9 +22,9 @@ Text is not accepted: its codes would depend on the session's collation
 order. Pass \code{factor(x)}, whose \code{levels()} name the codes.}
 
 \item{y}{Numeric response vector, one value per observation. Responses,
-weights and slopes are integer or double vectors without a class;
-anything else, such as \code{bit64::integer64}, is an error. Convert it with
-\code{as.double()}.}
+weights and slopes are integer or double vectors without a class (a
+value wrapped in \code{I()} counts as one); anything else, such as
+\code{bit64::integer64}, is an error. Convert it with \code{as.double()}.}
 
 \item{weights}{Observation weights, or \code{NULL} for unit weights.}
 

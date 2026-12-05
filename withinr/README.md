@@ -146,7 +146,8 @@ R conventions:
   codes would follow the session's collation order, so pass `factor(x)` and
   read the codes off `levels()`.
 * **Numbers** (responses, weights, slopes, labels) are integer or double
-  vectors without a class. Classed input is an error instead of a guess:
+  vectors without a class; `I(x)` is read as `x`. Other classed input is an
+  error instead of a guess:
   `bit64::integer64`, which `data.table::fread()` returns for large whole
   numbers, stores integers in the memory of doubles. Convert with
   `as.double()` or `factor()`.

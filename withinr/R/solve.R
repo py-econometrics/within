@@ -71,9 +71,9 @@ batch_result <- function(raw, Y) {
 #'   Text is not accepted: its codes would depend on the session's collation
 #'   order. Pass `factor(x)`, whose `levels()` name the codes.
 #' @param y Numeric response vector, one value per observation. Responses,
-#'   weights and slopes are integer or double vectors without a class;
-#'   anything else, such as `bit64::integer64`, is an error. Convert it with
-#'   `as.double()`.
+#'   weights and slopes are integer or double vectors without a class (a
+#'   value wrapped in `I()` counts as one); anything else, such as
+#'   `bit64::integer64`, is an error. Convert it with `as.double()`.
 #' @param weights Observation weights, or `NULL` for unit weights.
 #' @param options [LsmrOptions()], or `NULL` for the defaults (`tol = 1e-8`,
 #'   `maxiter = 1000`).

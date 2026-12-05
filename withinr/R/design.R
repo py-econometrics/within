@@ -5,8 +5,12 @@
 # The only data the package reads: integer or double storage without a class
 # attribute. A class can mean the stored numbers are not the values (bit64's
 # integer64 keeps 64-bit integers in doubles), so classed input is refused
-# instead of read; a factor is the one class understood, as labels.
-is_plain_number <- function(x) (is.integer(x) || is.double(x)) && !is.object(x)
+# instead of read; a factor is the one class understood, as labels. `I()`
+# only marks a value "as is" and is read like the value under it: model
+# frames carry it (fixest passes `I(x^2)` slopes that way).
+is_plain_number <- function(x) {
+  (is.integer(x) || is.double(x)) && (!is.object(x) || identical(oldClass(x), "AsIs"))
+}
 
 # What an error message calls a refused value.
 describe <- function(x) {

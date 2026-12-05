@@ -204,7 +204,21 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_error(withinr::Effect(text), "factor()")
   assert_equal(withinr::within_solve(factor(text), y_simple)$demeaned, one_way$demeaned, tol = 1e-8,
                msg = "Factor design mismatch.")
+  # `I()` marks a value "as is": it is read like the value under it.
+  as_is <- withinr::within_solve(
+    list(withinr::Effect(I(cats_2x2[, 1]), slopes = I(c(1, 2, 3, 5))), withinr::Effect(cats_2x2[, 2])),
+    I(y_simple), weights = I(c(1, 2, 3, 4))
+  )
+  plain <- withinr::within_solve(
+    list(withinr::Effect(cats_2x2[, 1], slopes = c(1, 2, 3, 5)), withinr::Effect(cats_2x2[, 2])),
+    y_simple, weights = c(1, 2, 3, 4)
+  )
+  assert_true(identical(as_is$demeaned, plain$demeaned), "I() input mismatch.")
+  assert_true(identical(withinr::within_solve_batch(cats_2x2, I(Y))$demeaned, b$demeaned),
+              "I() response matrix mismatch.")
   as_int64 <- function(x) structure(x, class = "integer64")
+  assert_error(withinr::within_solve(cats_2x2, I(as_int64(y_simple))), "got <AsIs/integer64>")
+  assert_error(withinr::within_solve(I(text), y_simple), "factor()")
   assert_error(withinr::within_solve(cats_2x2, as_int64(y_simple)),
                "`y` must be a numeric vector; got <integer64>. Convert it with as.double()")
   assert_error(withinr::within_solve(cats_2x2, y_simple, weights = as_int64(c(1, 2, 3, 4))),
