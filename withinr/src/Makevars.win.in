@@ -3,7 +3,12 @@ TARGET = $(subst 64,x86_64,$(subst 32,i686,$(WIN)))-pc-windows-gnu
 TARGET_DIR = ./rust/target
 LIBDIR = $(TARGET_DIR)/$(TARGET)/@LIBDIR@
 STATLIB = $(LIBDIR)/libwithinr.a
-PKG_LIBS = -L$(LIBDIR) -lwithinr -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+# Deviation from the rextendr 0.5.0 template: `-lsynchronization`. Rust >= 1.100
+# needs it on windows-gnu for WaitOnAddress()/WakeByAddress*(), which rayon's
+# thread parking pulls in. rextendr added it to its template after 0.5.0
+# (https://github.com/extendr/rextendr/pull/579); drop this note once the
+# scaffold is regenerated with a release that includes it.
+PKG_LIBS = -L$(LIBDIR) -lwithinr -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -lsynchronization
 
 all: $(SHLIB) rust_clean
 
