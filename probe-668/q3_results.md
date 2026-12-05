@@ -66,9 +66,17 @@ A hub rule that keeps only separators (a hub touching ≥ 2 islands or windows) 
 
 ## Learned on the way
 
-- On the sorted cells the coarse space contributes almost nothing; its build is the spike's θmax
-  power iteration, strength graph and SZ. These grow superlinearly (0.03 s → 5 s for the graph,
-  250k → 16M), an implementation cost the port must make linear. Q4's stall rule decides whether
-  sorted cells build it at all.
+- On sorted ns the coarse space halves the solve (1M: 510 → 201 its, 6.5 → 4.0 s total, Q1); on
+  sorted et it adds nothing (28 → 28 its, +0.5 s build). Q4's stall rule decides whether sorted et
+  builds it.
+- The coarse build per observation doubles from 250k to 16M on both sorted cells (0.48 → 1.01 and
+  0.44 → 0.90 µs/obs), a C3 time break. Its work is linear: S·Z's hub columns scan 12.2 → 12.8
+  observations per observation, condensed 1.15 → 0.31, and the strength graph scans 6.4 → 7.1
+  entries per observation (`q3_sz_diag.txt`). The time per unit of work grows, and within's own Schwarz build on the same cells
+  grows alike (0.52 → 1.53 µs/obs on ns, 0.27 → 0.69 on et), as does θmax (12 Schwarz applies,
+  0.12 → 0.22). On the mobility cells none of them grows. So it is the sorted structure in
+  memory, shared with main, not a cost of the spike's own. The one spike-side saving: the hub S·Z
+  pass rescans each worker once per hub unit column; a pass per worker would cut that work by
+  a constant factor.
 - Heap and RSS per observation fall with n on the mobility cells; the solve's LSMR vectors set
   the peak there (Q2).

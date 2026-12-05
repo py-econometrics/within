@@ -1,0 +1,28 @@
+== s1e4_ns_1000000
+  S z: 2 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub           370 columns,    0.21 thread-s,  12.19 obs scanned per obs, support   1.0 rows/col
+    rigid           8 columns,    0.00 thread-s,   0.12 obs scanned per obs, support 326.5 rows/col
+    condensed     122 columns,    0.02 thread-s,   1.15 obs scanned per obs, support  50.3 rows/col
+  [  0.176s, peak  0.68 GB] Z, SZ: 500 columns (2 null dropped), nnz(Z) 143970, nnz(SZ) 1444231
+== s1e4_ns_16000000
+  S z: 2 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub          1990 columns,    7.96 thread-s,  12.83 obs scanned per obs, support   1.0 rows/col
+    rigid           8 columns,    0.13 thread-s,   0.12 obs scanned per obs, support 3519.9 rows/col
+    condensed     246 columns,    0.18 thread-s,   0.31 obs scanned per obs, support  22.6 rows/col
+  [  5.960s, peak 12.44 GB] Z, SZ: 2245 columns (1 null dropped), nnz(Z) 2218163, nnz(SZ) 30924386
+== m05_ns_1000000
+  S z: 2 columns by the full product
+    local         417 columns,    0.01 thread-s,   0.14 obs scanned per obs, support  16.8 rows/col
+    hub            78 columns,    0.19 thread-s,  11.07 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed   21496 columns,    0.03 thread-s,   0.46 obs scanned per obs, support   2.5 rows/col
+  [  0.186s, peak  0.23 GB] Z, SZ: 21993 columns (0 null dropped), nnz(Z) 96023, nnz(SZ) 886829
+== m05_ns_16000000
+  S z: 2 columns by the full product
+    local        7292 columns,    0.16 thread-s,   0.14 obs scanned per obs, support  16.9 rows/col
+    hub           674 columns,    3.54 thread-s,  11.19 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  343477 columns,    0.46 thread-s,   0.47 obs scanned per obs, support   2.6 rows/col
+  [  3.674s, peak  3.06 GB] Z, SZ: 351445 columns (0 null dropped), nnz(Z) 1527063, nnz(SZ) 14071839
