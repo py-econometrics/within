@@ -112,6 +112,12 @@ batch_result <- function(raw, Y) {
 #' `index(term, level, column)` (the position in `x`; vectorized over
 #' arguments of one length, an argument of length one is repeated), and
 #' `address(index)` (a data frame of `term`, `level`, `column`).
+#'
+#' The layout is a native handle. It does not survive `saveRDS()` or the
+#' return from another process (`parallel::mclapply()`, a `future`); its
+#' `index()` and `address()` then fail. To keep the map with a result, store
+#' it as a table first: `fit$layout$address(seq_len(fit$layout$n_dofs()))`
+#' has one row per coefficient, in the order of `x`.
 #' @section Warnings and threads:
 #' Non-fatal preconditioner build diagnostics are signalled as warnings of
 #' class `within_build_warning`. Every heavy call takes `threads`; unlike

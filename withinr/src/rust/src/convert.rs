@@ -57,7 +57,7 @@ impl std::fmt::Display for BridgeError {
     }
 }
 
-/// extendr's own failures (a wrong R type, a foreign external pointer) are
+/// extendr's own failures (a wrong R type, a null external pointer) are
 /// input errors.
 impl From<Error> for BridgeError {
     fn from(error: Error) -> Self {
@@ -176,8 +176,14 @@ pub(crate) fn within_err(error: WithinError) -> BridgeError {
 // Native handles
 // ---------------------------------------------------------------------------
 
-/// The external pointer behind an R handle, rejecting the wrong type and the
-/// null pointer a handle becomes after `saveRDS()`/`readRDS()`.
+/// The external pointer behind an R handle, rejecting what is not an external
+/// pointer and the null pointer a handle becomes after `saveRDS()`/`readRDS()`.
+///
+/// A non-null pointer is trusted to be this package's: extendr 0.9 does not
+/// verify that an external pointer is one of its own before reading it, so a
+/// pointer made by another package would be read as a `T`. The R wrappers only
+/// pass pointers they received from this crate; forging one takes
+/// `structure(list(ptr = other), class = ...)`.
 pub(crate) fn handle<T: 'static>(obj: &Robj, what: &str) -> Result<ExternalPtr<T>> {
     match ExternalPtr::<T>::try_from(obj.clone()) {
         Ok(ptr) => Ok(ptr),

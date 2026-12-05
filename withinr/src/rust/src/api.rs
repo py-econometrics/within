@@ -5,7 +5,8 @@
 //! `Solver()` own native copies so they stay valid however the R inputs change.
 //!
 //! Every handle argument arrives as a plain `Robj` and is converted by
-//! [`handle`], so a stale or foreign handle reports a clear input error.
+//! [`handle`], so a stale handle (the null pointer left by `saveRDS()`)
+//! reports a clear input error. A non-null pointer is trusted; see [`handle`].
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

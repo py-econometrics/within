@@ -156,8 +156,11 @@ R conventions:
 * **Results** are classed lists with `print`, `coef()` (= `x`), and
   `residuals()` (= `demeaned`) methods. Batch results keep `colnames(Y)`.
 * **Handles** (`Design`, `Solver`, `Preconditioner`, layouts) are external
-  pointers: they do not survive `saveRDS()` or a trip to another process.
-  Rebuild them there.
+  pointers: they do not survive `saveRDS()` or a trip to another process
+  (`parallel::mclapply()`, a `future`). Rebuild them there. To keep a
+  result's layout, store it as a table first:
+  `fit$layout$address(seq_len(fit$layout$n_dofs()))` has one row per
+  coefficient (`term`, `level`, `column`), in the order of `x`.
 
 ```r
 library(withinr)
@@ -198,6 +201,20 @@ is one thread (an adaptive build may add a second), keeping default use within
 CRAN's two-core limit; `Sys.setenv(WITHINR_NUM_THREADS = "8")` changes that
 default. Only Rust computation runs on the workers; R allocations stay on the R
 thread, and a forked child (`parallel::mclapply()`) builds pools of its own.
+
+Known limitations:
+
+* A built preconditioner cannot be saved or restored from bytes; Python's
+  pickling has no counterpart yet.
+* If R runs out of memory while a result is copied into R vectors, R's error
+  skips the native cleanup: the native copy of that result (8 bytes per
+  observation and response) is not freed, and the call's arguments stay
+  referenced, until the session ends. Restart a session in which a solve
+  failed with "cannot allocate".
+* A handle is trusted to be the package's own. extendr 0.9 does not verify
+  that an external pointer is one of its own, so a pointer from another
+  package placed in a forged handle (`structure(list(ptr = other), class =
+  "within_design")`) is read as native memory.
 
 The tests compare weighted and varying-slope residuals with base R least
 squares, and cover every config object, batches, persistent handles,

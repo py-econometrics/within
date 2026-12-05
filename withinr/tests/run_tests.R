@@ -298,6 +298,14 @@ withinr_run_tests <- function(verbose = TRUE) {
   assert_error(withinr::within_solve(unserialize(serialize(withinr::Design(cats_2x2), NULL)), y_simple),
                "rebuild it")
   assert_equal(r$layout$index(1, integer(), 1), integer(), msg = "Zero-length index lookup.")
+  # A layout dies with its session; its table of addresses does not.
+  addresses <- s1$layout$address(seq_len(s1$layout$n_dofs()))
+  kept <- unserialize(serialize(list(fit = s1, addresses = addresses), NULL))
+  assert_error(kept$fit$layout$address(1L), "no longer valid")
+  assert_error(kept$fit$layout$index(1, 1, 1), "no longer valid")
+  assert_equal(kept$addresses, addresses, msg = "Address table changed across serialization.")
+  assert_equal(s1$layout$index(addresses$term, addresses$level, addresses$column),
+               seq_len(nrow(addresses)), msg = "Address table does not invert index().")
   # Arguments of one length, or length one; nothing else is recycled.
   assert_equal(s1$layout$index(1, 1:2, 1), s1$layout$index(c(1, 1), 1:2, c(1, 1)),
                msg = "A length-one index argument is not repeated.")

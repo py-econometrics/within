@@ -79,6 +79,12 @@ levels are your own labels (factor codes for factor input). Methods:
 \code{index(term, level, column)} (the position in \code{x}; vectorized over
 arguments of one length, an argument of length one is repeated), and
 \code{address(index)} (a data frame of \code{term}, \code{level}, \code{column}).
+
+The layout is a native handle. It does not survive \code{saveRDS()} or the
+return from another process (\code{parallel::mclapply()}, a \code{future}); its
+\code{index()} and \code{address()} then fail. To keep the map with a result, store
+it as a table first: \code{fit$layout$address(seq_len(fit$layout$n_dofs()))}
+has one row per coefficient, in the order of \code{x}.
 }
 
 \section{Warnings and threads}{

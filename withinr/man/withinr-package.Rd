@@ -10,6 +10,21 @@ R bindings to the \code{within} Rust crate, mirroring the Python package
 \code{within}. Start with \code{\link[=within_solve]{within_solve()}}; see \code{\link[=Effect]{Effect()}} for varying slopes,
 \code{\link[=Solver]{Solver()}} for repeated solves, and \link{PreconditionerConfig} for tuning.
 }
+\section{Known limitations}{
+
+\itemize{
+\item Designs, solvers, built preconditioners and coefficient layouts are
+handles to native memory. They do not survive \code{saveRDS()} or a trip to
+another process; rebuild them there. \code{\link[=within_solve]{within_solve()}} shows how to keep
+a layout as a table.
+\item If R runs out of memory while a result is copied into R vectors, the
+native copy of that result (8 bytes per observation and response) is
+not freed, and the call's arguments stay referenced, until the session
+ends. Restart a session in which a solve failed with R's
+"cannot allocate" error.
+}
+}
+
 \seealso{
 Useful links:
 \itemize{
