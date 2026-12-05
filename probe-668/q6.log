@@ -1,0 +1,121 @@
+##### m05_ns_1000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 417, kept 417, τ* NaN, largest kept score 9.906e-3
+  FILLSPLIT local block 21913 columns: S₀ 37298 lower (1.7/col), LDLᵀ 37430 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 256510
+  [  0.021s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.7e-10  (solve 0.587s)  build 0.460s  total 1.304s  peak 0.27 GB
+##### m05_ns_1000000 ours_budget
+  SELECT pencil ours, budget 0.000417, candidates 11208, kept 417, τ* 1.002e-2, largest kept score 9.906e-3
+  FILLSPLIT local block 21913 columns: S₀ 37298 lower (1.7/col), LDLᵀ 37430 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 256510
+  [  0.020s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.3e-8, true rel 4.7e-10  (solve 0.580s)  build 0.446s  total 1.282s  peak 0.28 GB
+##### m05_ns_1000000 geneo_budget
+  GENEO Γ dofs per window: mean 29.6, max 174
+  SELECT pencil geneo, budget 0.000417, candidates 7592, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 21496 columns: S₀ 36488 lower (1.7/col), LDLᵀ 36488 values (1.7/col) in 0.00s; border 80 columns, border nnz of S₀ 247940
+  [  0.019s, peak  0.25 GB] LDLᵀ of S₀: 284744 values (13.2/column)
+RESULT schwarz+patch coarse 21576  LSMR 1e-5/6/7/8: within-lsmr 1488 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 2.9e-10  (solve 12.802s)  build 0.530s  total 13.586s  peak 0.28 GB
+##### m05_ns_1000000 geneo_tau1e-2
+  GENEO Γ dofs per window: mean 29.6, max 174
+  SELECT pencil geneo, budget -1, candidates 4872, kept 4872, τ* NaN, largest kept score 9.960e-3
+  FILLSPLIT local block 26368 columns: S₀ 71631 lower (2.7/col), LDLᵀ 480814 values (18.2/col) in 0.01s; border 80 columns, border nnz of S₀ 343010
+  [  0.044s, peak  0.26 GB] LDLᵀ of S₀: 932883 values (35.3/column)
+RESULT schwarz+patch coarse 26448  LSMR 1e-5/6/7/8: within-lsmr 1226 its, stop NormalEquationTolerance, M-metric rel 7.0e-8, true rel 3.5e-10  (solve 13.605s)  build 0.591s  total 14.450s  peak 0.29 GB
+##### m05_et_1000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 221, kept 221, τ* NaN, largest kept score 9.967e-3
+  FILLSPLIT local block 12673 columns: S₀ 24125 lower (1.9/col), LDLᵀ 24127 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 159840
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.499s)  build 0.417s  total 1.169s  peak 0.26 GB
+##### m05_et_1000000 ours_budget
+  SELECT pencil ours, budget 0.000221, candidates 9276, kept 221, τ* 1.007e-2, largest kept score 9.967e-3
+  FILLSPLIT local block 12673 columns: S₀ 24125 lower (1.9/col), LDLᵀ 24127 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 159840
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.510s)  build 0.428s  total 1.169s  peak 0.27 GB
+##### m05_et_1000000 geneo_budget
+  GENEO Γ dofs per window: mean 28.5, max 184
+  SELECT pencil geneo, budget 0.000221, candidates 7264, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 12452 columns: S₀ 23852 lower (1.9/col), LDLᵀ 23852 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 155708
+  [  0.011s, peak  0.24 GB] LDLᵀ of S₀: 179876 values (14.4/column)
+RESULT schwarz+patch coarse 12532  LSMR 1e-5/6/7/8: within-lsmr 157 its, stop NormalEquationTolerance, M-metric rel 9.2e-8, true rel 3.9e-10  (solve 1.360s)  build 0.459s  total 2.042s  peak 0.26 GB
+##### m05_et_1000000 geneo_tau1e-2
+  GENEO Γ dofs per window: mean 28.5, max 184
+  SELECT pencil geneo, budget -1, candidates 4156, kept 4156, τ* NaN, largest kept score 9.987e-3
+  FILLSPLIT local block 16608 columns: S₀ 41236 lower (2.5/col), LDLᵀ 203925 values (12.3/col) in 0.00s; border 80 columns, border nnz of S₀ 231200
+  [  0.025s, peak  0.25 GB] LDLᵀ of S₀: 520669 values (31.2/column)
+RESULT schwarz+patch coarse 16688  LSMR 1e-5/6/7/8: within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 9.1e-8, true rel 5.4e-10  (solve 1.331s)  build 0.443s  total 1.993s  peak 0.29 GB
+##### m05_ns_4000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 2362, kept 2362, τ* NaN, largest kept score 9.999e-3
+  FILLSPLIT local block 81911 columns: S₀ 140098 lower (1.7/col), LDLᵀ 157107 values (1.9/col) in 0.01s; border 292 columns, border nnz of S₀ 979224
+  [  0.103s, peak  0.90 GB] LDLᵀ of S₀: 1220602 values (14.8/column)
+RESULT schwarz+patch coarse 82203  LSMR 1e-5/6/7/8: within-lsmr 168 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 3.3e-10  (solve 6.255s)  build 1.890s  total 9.305s  peak 0.97 GB
+##### m05_ns_4000000 ours_budget
+  SELECT pencil ours, budget 0.000417, candidates 56682, kept 1668, τ* 4.627e-3, largest kept score 4.625e-3
+  FILLSPLIT local block 81217 columns: S₀ 136965 lower (1.7/col), LDLᵀ 141456 values (1.7/col) in 0.01s; border 292 columns, border nnz of S₀ 959946
+  [  0.098s, peak  0.87 GB] LDLᵀ of S₀: 1153696 values (14.2/column)
+RESULT schwarz+patch coarse 81509  LSMR 1e-5/6/7/8: within-lsmr 186 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 2.7e-10  (solve 6.712s)  build 1.969s  total 9.872s  peak 0.96 GB
+##### m05_ns_4000000 geneo_budget
+  GENEO Γ dofs per window: mean 33.9, max 337
+  SELECT pencil geneo, budget 0.000417, candidates 37375, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 79549 columns: S₀ 133339 lower (1.7/col), LDLᵀ 133339 values (1.7/col) in 0.01s; border 292 columns, border nnz of S₀ 918028
+  [  0.077s, peak  0.85 GB] LDLᵀ of S₀: 1065299 values (13.3/column)
+RESULT schwarz+patch coarse 79841  LSMR 1e-5/6/7/8: within-lsmr 2805 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 2.1e-10  (solve 98.489s)  build 2.659s  total 102.290s  peak 0.96 GB
+##### m05_ns_4000000 geneo_tau1e-2
+  GENEO Γ dofs per window: mean 33.9, max 337
+  SELECT pencil geneo, budget -1, candidates 23638, kept 23638, τ* NaN, largest kept score 9.996e-3
+  FILLSPLIT local block 103187 columns: S₀ 454473 lower (4.4/col), LDLᵀ 18437442 values (178.7/col) in 0.74s; border 292 columns, border nnz of S₀ 1491388
+  [  1.810s, peak  1.38 GB] LDLᵀ of S₀: 22870177 values (221.0/column)
+RESULT schwarz+patch coarse 103479  LSMR 1e-5/6/7/8: within-lsmr 2014 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 2.7e-10  (solve 130.795s)  build 4.358s  total 136.336s  peak 1.49 GB
+##### m05_et_4000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 1263, kept 1263, τ* NaN, largest kept score 9.997e-3
+  FILLSPLIT local block 42897 columns: S₀ 82862 lower (1.9/col), LDLᵀ 83083 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 561582
+  [  0.052s, peak  0.86 GB] LDLᵀ of S₀: 674940 values (15.6/column)
+RESULT schwarz+patch coarse 43189  LSMR 1e-5/6/7/8: within-lsmr 81 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.0e-10  (solve 2.792s)  build 2.122s  total 5.892s  peak 0.92 GB
+##### m05_et_4000000 ours_budget
+  SELECT pencil ours, budget 0.000221, candidates 44337, kept 884, τ* 7.215e-3, largest kept score 7.190e-3
+  FILLSPLIT local block 42518 columns: S₀ 82097 lower (1.9/col), LDLᵀ 82119 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 552526
+  [  0.048s, peak  0.83 GB] LDLᵀ of S₀: 657406 values (15.4/column)
+RESULT schwarz+patch coarse 42810  LSMR 1e-5/6/7/8: within-lsmr 96 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 4.3e-10  (solve 3.327s)  build 1.883s  total 6.151s  peak 0.92 GB
+##### m05_et_4000000 geneo_budget
+  GENEO Γ dofs per window: mean 31.8, max 280
+  SELECT pencil geneo, budget 0.000221, candidates 36488, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 41634 columns: S₀ 80900 lower (1.9/col), LDLᵀ 80900 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 532648
+  [  0.044s, peak  0.84 GB] LDLᵀ of S₀: 627236 values (15.0/column)
+RESULT schwarz+patch coarse 41926  LSMR 1e-5/6/7/8: within-lsmr 401 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 2.4e-10  (solve 13.362s)  build 2.337s  total 16.615s  peak 0.90 GB
+##### m05_et_4000000 geneo_tau1e-2
+  GENEO Γ dofs per window: mean 31.8, max 280
+  SELECT pencil geneo, budget -1, candidates 22727, kept 22727, τ* NaN, largest kept score 9.994e-3
+  FILLSPLIT local block 64361 columns: S₀ 261359 lower (4.1/col), LDLᵀ 9560583 values (148.5/col) in 0.29s; border 292 columns, border nnz of S₀ 1022138
+  [  0.811s, peak  1.22 GB] LDLᵀ of S₀: 13149783 values (203.4/column)
+RESULT schwarz+patch coarse 64653  LSMR 1e-5/6/7/8: within-lsmr 137 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.9e-10  (solve 7.059s)  build 3.577s  total 11.573s  peak 1.33 GB
+##### m05_ns_16000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 7292, kept 7292, τ* NaN, largest kept score 9.985e-3
+  FILLSPLIT local block 350769 columns: S₀ 604501 lower (1.7/col), LDLᵀ 616375 values (1.8/col) in 0.04s; border 676 columns, border nnz of S₀ 4168918
+  [  0.407s, peak  3.32 GB] LDLᵀ of S₀: 5793720 values (16.5/column)
+RESULT schwarz+patch coarse 351445  LSMR 1e-5/6/7/8: within-lsmr 203 its, stop NormalEquationTolerance, M-metric rel 7.4e-8, true rel 8.5e-11  (solve 34.025s)  build 8.782s  total 47.457s  peak 3.77 GB
+##### m05_ns_16000000 ours_budget
+  SELECT pencil ours, budget 0.000417, candidates 172626, kept 6672, τ* 8.662e-3, largest kept score 8.662e-3
+  FILLSPLIT local block 350149 columns: S₀ 602875 lower (1.7/col), LDLᵀ 611070 values (1.7/col) in 0.04s; border 676 columns, border nnz of S₀ 4155370
+  [  0.397s, peak  3.31 GB] LDLᵀ of S₀: 5717644 values (16.3/column)
+RESULT schwarz+patch coarse 350825  LSMR 1e-5/6/7/8: within-lsmr 202 its, stop NormalEquationTolerance, M-metric rel 7.2e-8, true rel 9.2e-11  (solve 33.812s)  build 7.846s  total 46.256s  peak 3.88 GB
+##### m05_ns_16000000 geneo_budget
+  GENEO Γ dofs per window: mean 30.5, max 262
+  SELECT pencil geneo, budget 0.000417, candidates 115854, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 343477 columns: S₀ 590805 lower (1.7/col), LDLᵀ 590805 values (1.7/col) in 0.04s; border 676 columns, border nnz of S₀ 4007354
+  [  0.392s, peak  3.36 GB] LDLᵀ of S₀: 4697699 values (13.7/column)
+RESULT schwarz+patch coarse 344153  LSMR 1e-5/6/7/8: within-lsmr 3452 its, stop NormalEquationTolerance, M-metric rel 7.5e-8, true rel 6.7e-11  (solve 495.909s)  build 9.733s  total 510.176s  peak 3.79 GB
+##### m05_et_16000000 ours_tau1e-2
+  SELECT pencil ours, budget -1, candidates 3841, kept 3841, τ* NaN, largest kept score 1.000e-2
+  FILLSPLIT local block 202731 columns: S₀ 392554 lower (1.9/col), LDLᵀ 392576 values (1.9/col) in 0.02s; border 676 columns, border nnz of S₀ 2611024
+  [  0.231s, peak  3.09 GB] LDLᵀ of S₀: 3545374 values (17.4/column)
+RESULT schwarz+patch coarse 203407  LSMR 1e-5/6/7/8: within-lsmr 93 its, stop NormalEquationTolerance, M-metric rel 8.2e-8, true rel 1.7e-10  (solve 14.244s)  build 7.993s  total 26.139s  peak 3.65 GB
+##### m05_et_16000000 ours_budget
+  SELECT pencil ours, budget 0.000221, candidates 139651, kept 3536, τ* 9.306e-3, largest kept score 9.304e-3
+  FILLSPLIT local block 202426 columns: S₀ 392082 lower (1.9/col), LDLᵀ 392103 values (1.9/col) in 0.02s; border 676 columns, border nnz of S₀ 2605090
+  [  0.230s, peak  3.10 GB] LDLᵀ of S₀: 3538982 values (17.4/column)
+RESULT schwarz+patch coarse 203102  LSMR 1e-5/6/7/8: within-lsmr 94 its, stop NormalEquationTolerance, M-metric rel 7.8e-8, true rel 1.2e-10  (solve 14.269s)  build 8.115s  total 26.465s  peak 3.67 GB
+##### m05_et_16000000 geneo_budget
+  GENEO Γ dofs per window: mean 28.9, max 260
+  SELECT pencil geneo, budget 0.000221, candidates 111257, kept 0, τ* 0.000e0, largest kept score 0.000e0
+  FILLSPLIT local block 198890 columns: S₀ 387606 lower (1.9/col), LDLᵀ 387606 values (1.9/col) in 0.02s; border 676 columns, border nnz of S₀ 2532054
+  [  0.209s, peak  3.19 GB] LDLᵀ of S₀: 3358346 values (16.8/column)
+RESULT schwarz+patch coarse 199566  LSMR 1e-5/6/7/8: within-lsmr 393 its, stop NormalEquationTolerance, M-metric rel 8.5e-8, true rel 7.9e-11  (solve 59.971s)  build 8.836s  total 72.631s  peak 3.76 GB
+DONE

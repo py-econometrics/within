@@ -583,11 +583,6 @@ fn local_block(s: &Sys, nodes: &[u32], dofs: &[u32], pos: &mut [u32]) -> Mat<f64
 /// `G` restricted to `dofs` and, per channel `c` of `e`, its Schur share `Σ_l g_{c,l}⁻¹ a aᵀ`:
 /// `S = G − P₀ − P₁` there.
 fn local_parts(s: &Sys, nodes: &[u32], dofs: &[u32], pos: &mut [u32]) -> (Mat<f64>, [Mat<f64>; 2]) {
-    let m = dofs.len();
-    let mut pe = [Mat::<f64>::zeros(m, m), Mat::<f64>::zeros(m, m)];
-    for (q, &d) in dofs.iter().enumerate() {
-        pos[d as usize] = q as u32;
-    }
     let mut obs: Vec<u32> = Vec::new();
     for &g in nodes {
         let (kk, l) = s.node(g as usize);
@@ -597,6 +592,17 @@ fn local_parts(s: &Sys, nodes: &[u32], dofs: &[u32], pos: &mut [u32]) -> (Mat<f6
     obs.sort_unstable();
     obs.dedup();
     SCANNED.fetch_add(obs.len(), std::sync::atomic::Ordering::Relaxed);
+    local_parts_obs(s, &obs, dofs, pos)
+}
+
+/// `local_parts` over the given observations (sorted, so a worker's are contiguous); with every
+/// observation of a set of workers, `G − P₀ − P₁` is those workers' exact share of `S`.
+fn local_parts_obs(s: &Sys, obs: &[u32], dofs: &[u32], pos: &mut [u32]) -> (Mat<f64>, [Mat<f64>; 2]) {
+    let m = dofs.len();
+    let mut pe = [Mat::<f64>::zeros(m, m), Mat::<f64>::zeros(m, m)];
+    for (q, &d) in dofs.iter().enumerate() {
+        pos[d as usize] = q as u32;
+    }
     let mut out = Mat::<f64>::zeros(m, m);
     let mut mom = [vec![0.0; m], vec![0.0; m]];
     let mut touched: Vec<usize> = Vec::new();
@@ -937,6 +943,34 @@ impl SzStore {
             out[*j] = col.par_iter().zip(y.par_iter()).map(|(v, y)| v * y).sum();
         }
     }
+}
+
+/// Values in the LDLᵀ factor of a `dim`-square symmetric pattern (lower triangle, (col, row)
+/// pairs with row ≥ col), AMD-ordered.
+fn symbolic_fill(dim: usize, mut pat: Vec<(u32, u32)>) -> usize {
+    if dim == 0 {
+        return 0;
+    }
+    pat.par_sort_unstable();
+    pat.dedup();
+    let mut cnt = vec![0usize; dim];
+    for &(c, _) in &pat {
+        cnt[c as usize] += 1;
+    }
+    let cp: Vec<u32> = offsets_of(cnt.into_iter(), dim)
+        .into_iter()
+        .map(|k| k as u32)
+        .collect();
+    let ri: Vec<u32> = pat.iter().map(|e| e.1).collect();
+    let m = SymbolicSparseColMat::new_checked(dim, dim, cp, None, ri);
+    factorize_symbolic_cholesky(
+        m.as_ref(),
+        Side::Lower,
+        SymmetricOrdering::Amd,
+        CholeskySymbolicParams::default(),
+    )
+    .expect("symbolic")
+    .len_val()
 }
 
 struct Factor {
@@ -2311,7 +2345,7 @@ fn main() {
     let unit = vec![1.0; n];
     // The local spectral test on one support: windows (core + ring) and, under CONDTAU, islands
     // (core = nodes = the small group). Keeps eigenvectors of S_ww v = λ M_w v below `thr`.
-    let spectral = |pos: &mut Vec<u32>, core: &[u32], nodes: &[u32], thr: f64| -> Vec<(Vec<u32>, Vec<f64>)> {
+    let spectral = |pos: &mut Vec<u32>, core: &[u32], nodes: &[u32], thr: f64| -> Vec<(Vec<u32>, Vec<f64>, f64)> {
                 let ix = live_dofs(nodes);
                 let m = ix.len();
                 if m == 0 {
@@ -2443,15 +2477,157 @@ fn main() {
                     let heavy =
                         (0..nodes.len()).fold(0, |b, a| if mass[a] > mass[b] { a } else { b });
                     if iscore.contains(&nodes[heavy]) {
-                        out.push((ix.clone(), v));
+                        out.push((ix.clone(), v, th[kx] / tmax));
                     }
                 }
                 out
     };
-    let local: Vec<Vec<(Vec<u32>, Vec<f64>)>> = windows
+    // Q6. PENCIL=geneo: the GenEO / Al Daas–Jolivet–Scott pencil on each window's core. Ξ = the
+    // workers with an observation on a core level, Ω = core ∪ Γ with Γ every other dof their
+    // observations touch, C̃ = Ξ's exact share of S on Ω (an SPSD splitting: C̃ ≤ S), D = 1 on the
+    // core and 0 on Γ. D S D v = λ C̃ v reduces to Sch(C̃) v_I = μ C̃_II v_I with μ = 1/λ ∈ [0, 1]:
+    // μ small = a core mode that is cheap once the boundary floats. Score μ; the column is D v.
+    // Selection: score < TAU (PENCIL=ours: θ/θmax; geneo: μ), or BUDGET=<window columns per
+    // observation>: all windows' candidates below LOOSE ranked together, the lowest taken.
+    let pencil = env_s("PENCIL", "ours");
+    let budget = env_f("BUDGET", -1.0);
+    let loose = env_f("LOOSE", if pencil == "geneo" { 0.5 } else { 0.3 });
+    let gamma_sum = std::sync::atomic::AtomicUsize::new(0);
+    let gamma_max = std::sync::atomic::AtomicUsize::new(0);
+    let geneo = |pos: &mut Vec<u32>, core: &[u32], thr: f64| -> Vec<(Vec<u32>, Vec<f64>, f64)> {
+        let core_dofs = live_dofs(core);
+        let mi = core_dofs.len();
+        if mi == 0 {
+            return Vec::new();
+        }
+        let mut obs: Vec<u32> = Vec::new();
+        for &g in core {
+            let (kk, l) = s.node(g as usize);
+            let k = &s.kept[kk];
+            obs.extend_from_slice(&k.obs[k.optr[l]..k.optr[l + 1]]);
+        }
+        let mut ws: Vec<usize> = obs.iter().map(|&i| s.wo[i as usize] as usize).collect();
+        ws.sort_unstable();
+        ws.dedup();
+        let mut all: Vec<u32> = Vec::new();
+        for &w in &ws {
+            all.extend((s.wptr[w]..s.wptr[w + 1]).map(|i| i as u32));
+        }
+        // Ω: the core's dofs first, then Γ
+        let mut omega = core_dofs.clone();
+        for &d in &core_dofs {
+            pos[d as usize] = 0;
+        }
+        for &i in &all {
+            for k in &s.kept {
+                let l = k.lev[i as usize] as usize;
+                for c in 0..k.width {
+                    let d = k.dof(c, l);
+                    if s.live[d] && pos[d] == u32::MAX {
+                        pos[d] = 0;
+                        omega.push(d as u32);
+                    }
+                }
+            }
+        }
+        for &d in &omega {
+            pos[d as usize] = u32::MAX;
+        }
+        let m = omega.len();
+        let mg = m - mi;
+        gamma_sum.fetch_add(mg, std::sync::atomic::Ordering::Relaxed);
+        gamma_max.fetch_max(mg, std::sync::atomic::Ordering::Relaxed);
+        SCANNED.fetch_add(all.len(), std::sync::atomic::Ordering::Relaxed);
+        let (gw, pw) = local_parts_obs(&s, &all, &omega, pos);
+        let ct = Mat::from_fn(m, m, |i, j| gw[(i, j)] - pw[0][(i, j)] - pw[1][(i, j)]);
+        let cii = Mat::from_fn(mi, mi, |i, j| ct[(i, j)]);
+        let sch = if mg > 0 {
+            let cgg = Mat::from_fn(mg, mg, |i, j| ct[(mi + i, mi + j)]);
+            let cig = Mat::from_fn(mi, mg, |i, j| ct[(i, mi + j)]);
+            let pg = pinv_sym(&cgg, 1e-12);
+            &cii - &cig * &pg * cig.transpose()
+        } else {
+            cii.clone()
+        };
+        let (lam, q) = eigh(&cii);
+        let lmax = lam.iter().cloned().fold(0.0, f64::max);
+        let keep: Vec<usize> = (0..mi).filter(|&j| lam[j] > 1e-12 * lmax).collect();
+        let r = Mat::from_fn(mi, keep.len(), |i, j| q[(i, keep[j])] / lam[keep[j]].sqrt());
+        let t = r.transpose() * &sch * &r;
+        let (mu, y) = eigh(&t);
+        let vv = &r * &y;
+        let mut out = Vec::new();
+        for kx in 0..keep.len() {
+            if mu[kx] >= thr {
+                continue;
+            }
+            let mut v: Vec<f64> = (0..mi).map(|i| vv[(i, kx)]).collect();
+            let nv = norm(&v);
+            if !(nv > 0.0) {
+                continue;
+            }
+            v.iter_mut().for_each(|x| *x /= nv);
+            out.push((core_dofs.clone(), v, mu[kx].max(0.0)));
+        }
+        out
+    };
+    let pre = if budget > 0.0 { loose } else if pencil == "geneo" { tau } else { thr };
+    let mut local: Vec<Vec<(Vec<u32>, Vec<f64>, f64)>> = windows
         .par_iter()
         .with_min_len(8)
-        .map_init(|| vec![u32::MAX; n], |pos, (core, nodes)| spectral(pos, core, nodes, thr))
+        .map_init(
+            || vec![u32::MAX; n],
+            |pos, (core, nodes)| {
+                if pencil == "geneo" {
+                    geneo(pos, core, pre)
+                } else {
+                    spectral(pos, core, nodes, if budget > 0.0 { loose * tmax } else { pre })
+                }
+            },
+        )
+        .collect();
+    if pencil == "geneo" {
+        eprintln!(
+            "  GENEO Γ dofs per window: mean {:.1}, max {}",
+            gamma_sum.load(std::sync::atomic::Ordering::Relaxed) as f64 / windows.len().max(1) as f64,
+            gamma_max.load(std::sync::atomic::Ordering::Relaxed)
+        );
+    }
+    let n_cand: usize = local.iter().map(Vec::len).sum();
+    let mut tau_star = f64::NAN;
+    if budget > 0.0 {
+        let k = (budget * s.nobs as f64).ceil() as usize;
+        let mut idx: Vec<(f64, usize, usize)> = local
+            .iter()
+            .enumerate()
+            .flat_map(|(w, cs)| cs.iter().enumerate().map(move |(i, c)| (c.2, w, i)))
+            .collect();
+        idx.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        if k < idx.len() {
+            tau_star = idx[k.saturating_sub(1)].0;
+            let keep: std::collections::HashSet<(usize, usize)> =
+                idx[..k].iter().map(|e| (e.1, e.2)).collect();
+            for (w, cs) in local.iter_mut().enumerate() {
+                let mut i = 0;
+                cs.retain(|_| {
+                    let r = keep.contains(&(w, i));
+                    i += 1;
+                    r
+                });
+            }
+        } else {
+            tau_star = loose;
+        }
+    }
+    let score_max = local.iter().flatten().map(|c| c.2).fold(0.0, f64::max);
+    eprintln!(
+        "  SELECT pencil {pencil}, budget {budget}, candidates {n_cand}, kept {}, τ* {tau_star:.3e}, largest kept score {score_max:.3e}",
+        local.iter().map(Vec::len).sum::<usize>()
+    );
+    let win_scores: Vec<f64> = local.iter().flatten().map(|c| c.2).collect();
+    let local: Vec<Vec<(Vec<u32>, Vec<f64>)>> = local
+        .into_iter()
+        .map(|w| w.into_iter().map(|(r, v, _)| (r, v)).collect())
         .collect();
     drop(windows);
     // DROP=hub,rigid,condensed,patch (scratch probe): leave those column families out of Z.
@@ -2472,13 +2648,16 @@ fn main() {
 
     // global columns: hub units; per large component, per kept term, per channel: its rigid mode;
     // small components condensed through the range of their block of S
+    let mut hub_nodes: Vec<usize> = Vec::new();
     for &g in cand.iter().filter(|_| !dropk("hub")) {
         let (kk, l) = s.node(g);
         let k = &s.kept[kk];
         for c in 0..k.width {
             cols.push((vec![k.dof(c, l) as u32], vec![1.0], true));
+            hub_nodes.push(g);
         }
     }
+    let n_hubend = cols.len();
     let mut members: Vec<Vec<u32>> = vec![Vec::new(); nn];
     (0..nn)
         .filter(|&g| !hub[g])
@@ -2539,7 +2718,10 @@ fn main() {
                     return Vec::new();
                 }
                 if condtau >= 0.0 {
-                    return spectral(pos, comp, comp, condtau * tmax);
+                    return spectral(pos, comp, comp, condtau * tmax)
+                        .into_iter()
+                        .map(|(r, v, _)| (r, v))
+                        .collect();
                 }
                 let scc_ = local_block(&s, comp, &dofs, pos);
                 let (lam, u) = eigh(&scc_);
@@ -2635,6 +2817,58 @@ fn main() {
             g(12 + c) as f64 / g(c).max(1) as f64
         );
     }
+    // Q6. FILLBUDGET=<values per observation>: one budget for the coarse factor's fill. Every column
+    // gets a score: a window column its θ/θmax; a hub unit the lowest θ/θmax of the window test on
+    // the hub (core = the hub, ring = its RINGCAP strongest couplings in S), ∞ if no mode peaks on
+    // it below LOOSE; islands and rigid columns −1 (always kept). The columns are taken in score
+    // order while the symbolic fill of S₀'s factor stays within the budget.
+    let fill_budget = env_f("FILLBUDGET", -1.0);
+    let col_score: Vec<f64> = if fill_budget > 0.0 {
+        let node_of = |r: usize| -> u32 {
+            let kk = s.kept.partition_point(|k| k.start <= r) - 1;
+            let k = &s.kept[kk];
+            (k.node_off + (r - k.start) % k.nl) as u32
+        };
+        let hub_sc: Vec<f64> = (n_local..n_hubend)
+            .into_par_iter()
+            .map_init(
+                || vec![u32::MAX; n],
+                |pos, j| {
+                    let g = hub_nodes[j - n_local] as u32;
+                    let mut nb: Vec<(u32, f64)> = sz_cols[j]
+                        .iter()
+                        .map(|&(r, v)| (node_of(r as usize), v.abs()))
+                        .filter(|e| e.0 != g)
+                        .collect();
+                    nb.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+                    nb.dedup_by_key(|e| e.0);
+                    nb.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+                    nb.truncate(ringcap);
+                    let mut nodes: Vec<u32> = nb.iter().map(|e| e.0).chain([g]).collect();
+                    nodes.sort_unstable();
+                    spectral(pos, &[g], &nodes, loose * tmax)
+                        .iter()
+                        .map(|c| c.2)
+                        .fold(f64::INFINITY, f64::min)
+                },
+            )
+            .collect();
+        (0..cols.len())
+            .map(|j| {
+                if j < n_local {
+                    win_scores.get(j).copied().unwrap_or(0.0)
+                } else if j < n_hubend {
+                    hub_sc[j - n_local]
+                } else {
+                    -1.0
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut kscore = Vec::new();
+    let mut kfam = Vec::new();
     let mut zc = Vec::new();
     let mut szc = Vec::new();
     let mut kglobal = Vec::new();
@@ -2660,6 +2894,10 @@ fn main() {
             zc.push(zj);
             szc.push(szj);
             kglobal.push(*global);
+            if fill_budget > 0.0 {
+                kscore.push(col_score[j]);
+                kfam.push(if j < n_local { 0u8 } else if j < n_hubend { 1 } else { 2 });
+            }
         }
     }
     let m = zc.len();
@@ -2675,6 +2913,7 @@ fn main() {
     };
     let dropped = cols.len() - m;
     drop(cols);
+    let zc_keep = if fill_budget > 0.0 { Some(zc.clone()) } else { None };
     let z = Sparse::from_cols(n, zc);
     let nnz_sz: usize = szc.iter().map(Vec::len).sum();
     let t_sz = clock.lap(&format!(
@@ -2715,6 +2954,68 @@ fn main() {
         )
         .flatten()
         .collect();
+    let (z, szc, kglobal_f, lower, m) = if fill_budget > 0.0 {
+        let target = (fill_budget * s.nobs as f64) as usize;
+        let mut order: Vec<usize> = (0..m).collect();
+        order.sort_by(|&a, &b| kscore[a].partial_cmp(&kscore[b]).unwrap().then(a.cmp(&b)));
+        let forced = kscore.iter().filter(|&&x| x < 0.0).count();
+        let candidates = kscore.iter().filter(|x| x.is_finite()).count();
+        let fill_of = |k: usize| -> usize {
+            let mut rank = vec![u32::MAX; m];
+            for (i, &j) in order[..k].iter().enumerate() {
+                rank[j] = i as u32;
+            }
+            let pat: Vec<(u32, u32)> = lower
+                .iter()
+                .filter_map(|&(c, r, _)| {
+                    let (a, b) = (rank[c as usize], rank[r as usize]);
+                    (a != u32::MAX && b != u32::MAX).then(|| (a.min(b), a.max(b)))
+                })
+                .collect();
+            symbolic_fill(k, pat)
+        };
+        let (mut lo, mut hi) = (forced, candidates);
+        let k = if fill_of(lo) > target {
+            lo
+        } else {
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2;
+                if fill_of(mid) <= target {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            lo
+        };
+        let mut keep: Vec<usize> = order[..k].to_vec();
+        keep.sort_unstable();
+        let fam = |f: u8| (keep.iter().filter(|&&j| kfam[j] == f).count(), kfam.iter().filter(|&&x| x == f).count());
+        let top = |f: u8| keep.iter().filter(|&&j| kfam[j] == f).map(|&j| kscore[j]).fold(f64::NAN, f64::max);
+        eprintln!(
+            "  FILLBUDGET target {target} ({fill_budget}/obs): kept {k} of {m}; windows {:?}, hubs {:?}, forced {:?}; largest kept score windows {:.3e}, hubs {:.3e}; symbolic fill {}",
+            fam(0), fam(1), fam(2), top(0), top(1), fill_of(k)
+        );
+        let mut newidx = vec![u32::MAX; m];
+        for (i, &j) in keep.iter().enumerate() {
+            newidx[j] = i as u32;
+        }
+        let zc_all = zc_keep.unwrap();
+        let z2 = Sparse::from_cols(n, keep.iter().map(|&j| zc_all[j].clone()).collect());
+        let mut szc = szc;
+        let szc2: Vec<Vec<(u32, f64)>> = keep.iter().map(|&j| std::mem::take(&mut szc[j])).collect();
+        let kg2: Vec<bool> = keep.iter().map(|&j| kglobal_f[j]).collect();
+        let lower2: Vec<(u32, u32, f64)> = lower
+            .iter()
+            .filter_map(|&(c, r, v)| {
+                let (a, b) = (newidx[c as usize], newidx[r as usize]);
+                (a != u32::MAX && b != u32::MAX).then(|| (a.min(b), a.max(b), v))
+            })
+            .collect();
+        (z2, szc2, kg2, lower2, keep.len())
+    } else {
+        (z, szc, kglobal_f, lower, m)
+    };
     let nnz_s0 = lower.len();
     let mut dense = Vec::new();
     let sparse_cols: Vec<Vec<(u32, f64)>> = szc
