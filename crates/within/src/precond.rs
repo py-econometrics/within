@@ -86,7 +86,8 @@ enum Map {
 }
 
 impl Rung<'_> {
-    /// Whether this rung can act on the system: Schwarz needs a pair block.
+    /// Whether this rung can act on the system: Schwarz needs a pair block. Every kept channel
+    /// pairs with one of `e`'s, so its level subdomain never comes without one.
     fn offers(&self, gramian: Gramian<'_>) -> bool {
         match self {
             Self::Diagonal => true,
@@ -101,7 +102,7 @@ impl Rung<'_> {
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on).
+    /// Build the map; `None` when it has nothing to act on (Schwarz with no subdomain).
     fn build(&self, gramian: Gramian<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         Ok(match self {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),

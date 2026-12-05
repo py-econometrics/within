@@ -21,6 +21,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Schwarz adds one subdomain over the level blocks of `S` of kept terms with slopes: AKM panels with worker and firm slopes take 2–4× fewer iterations (49 → 23 s at 4M rows), sorted panels about the same, build up to 14% longer; designs without a kept slope term are unchanged (#665).
+- **BREAKING:** Schwarz preconditioners saved by an earlier version no longer load; rebuild them. The wire-format fixture moves v25 → v26 (#665).
 - Slope designs get the partition-of-unity weights `1/√c` too, in place of uniform weights. On the reduced system, slopes only on the eliminated term give every kept channel the same overlap, so iterations are unchanged; slopes on a kept term converge in the same or fewer iterations: 0.75–0.88× with firm slopes on fixest-style panels, 0.80–1.01× on AKM panels with worker and firm slopes (seeds 1–5, up to 1M rows). The uniform weights were set for the full system (#94).
 - **BREAKING:** approx-chol 0.8 → 0.9, whose persisted factors are a new format: a Schwarz preconditioner saved (pickled or serialized) by an earlier version no longer loads; rebuild it. The wire-format fixture moves v24 → v25 (#602).
 - **BREAKING:** Rust `ApproxSchurConfig::split` is now `NonZeroU32`, so a zero split factor cannot be constructed or deserialized. Python keeps its integer API and `ValueError` for zero; positive serialized values are unchanged (#426).
