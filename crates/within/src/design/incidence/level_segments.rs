@@ -408,7 +408,7 @@ impl LevelSegments {
         f: &(impl Fn(usize, Range<usize>, &mut [f64], &mut [f64]) + Sync),
     ) {
         let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
-        let n_leaves = self.n_tasks().div_ceil(per_leaf);
+        let n_leaves = self.n_leaves(n);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
         let (mut scratch, _) = stack.make_with(n_leaves * len, |_| 0.0);
         let leaves = (
@@ -443,10 +443,15 @@ impl LevelSegments {
         StackReq::new::<f64>(rest).and(StackReq::new::<f64>(self.n_runs() * len))
     }
 
+    /// [`sum`](Self::sum)'s leaves for a sum of length `n`.
+    pub(crate) fn n_leaves(&self, n: usize) -> usize {
+        self.n_tasks().div_ceil(self.per_leaf(n))
+    }
+
     /// What [`sum`](Self::sum) takes from a stack for a sum of length `n` and `len` values of
     /// scratch per leaf.
     pub(crate) fn sum_scratch(&self, n: usize, len: usize) -> StackReq {
-        let n_leaves = self.n_tasks().div_ceil(self.per_leaf(n));
+        let n_leaves = self.n_leaves(n);
         StackReq::new::<f64>((n_leaves - 1) * n).and(StackReq::new::<f64>(n_leaves * len))
     }
 }

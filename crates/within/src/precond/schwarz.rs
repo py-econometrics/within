@@ -283,14 +283,20 @@ mod tests {
 
     #[test]
     fn slope_design_gets_a_partition_of_unity() {
-        // `a` is eliminated; the slope on kept `b` gives its channels and `c` different counts.
-        let levels_a = [0u32, 1, 2, 3, 4, 0, 1, 2, 3, 4];
-        let levels_b = [0u32, 1, 0, 1, 0, 1, 0, 1, 1, 0];
-        let levels_c = [0u32, 0, 1, 1, 0, 1, 1, 0, 1, 0];
-        let z = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.7, -0.3, 1.9, -1.1];
+        // `a` is eliminated. Each of kept `b`'s three channels is in a pair with `a` and one with
+        // `c`; intercept-only `c` is in one with `a` and three with `b`.
+        let levels_a = [0u32, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6];
+        let levels_b = [0u32, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0];
+        let levels_c = [0u32, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1];
+        let z1 = [
+            1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.7, -0.3, 1.9, -1.1, 0.4, -0.8, 2.2, 1.3,
+        ];
+        let z2 = [
+            0.3, 1.1, -0.7, 0.2, 2.4, -1.6, 0.9, 1.5, -0.4, 0.6, -2.1, 0.8, -0.2, 1.7,
+        ];
         let design = Design::new(vec![
             Effect::new(&levels_a, true, []).expect("effect a"),
-            Effect::new(&levels_b, true, [&z[..]]).expect("slope effect"),
+            Effect::new(&levels_b, true, [&z1[..], &z2[..]]).expect("slope effect"),
             Effect::new(&levels_c, true, []).expect("effect c"),
         ])
         .expect("valid slope design");

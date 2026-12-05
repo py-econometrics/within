@@ -216,6 +216,18 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
 
+    /// `A_e[i, c]`.
+    #[inline(always)]
+    fn entry(&self, i: usize, c: usize) -> f64 {
+        let mut a = 0.0;
+        self.row(i, |cc, v| {
+            if cc == c {
+                a = v;
+            }
+        });
+        a
+    }
+
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
     fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
@@ -342,12 +354,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                     continue;
                 }
                 for i in rows.clone() {
-                    let mut a = 0.0;
-                    self.row(i, |cc, v| {
-                        if cc == c {
-                            a = v;
-                        }
-                    });
+                    let a = self.entry(i, c);
                     self.slots(i, |j, d| cross[j] += a * d);
                 }
                 for i in rows.clone() {
