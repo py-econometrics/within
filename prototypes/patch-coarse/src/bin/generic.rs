@@ -2829,7 +2829,40 @@ fn main() {
             let k = &s.kept[kk];
             (k.node_off + (r - k.start) % k.nl) as u32
         };
-        let hub_sc: Vec<f64> = (n_local..n_hubend)
+        // HUBRULE=sep|sepb: a hub unit is scored by its structural role instead: a separator (its
+        // non-hub neighbours in S lie in ≥ 2 components of the graph with the hubs removed) gets
+        // −1 under sep (forced, like islands) or −1/(1+components) under sepb (ranked ahead of the
+        // windows, inside the budget); any other hub ∞ (dropped).
+        let hubrule = env_s("HUBRULE", "local");
+        let hub_sc: Vec<f64> = if hubrule == "sep" || hubrule == "sepb" {
+            let sc: Vec<f64> = (n_local..n_hubend)
+                .into_par_iter()
+                .map(|j| {
+                    let mut comps: Vec<u32> = sz_cols[j]
+                        .iter()
+                        .map(|&(r, _)| node_of(r as usize) as usize)
+                        .filter(|&g| !hub[g])
+                        .map(|g| cc[g])
+                        .collect();
+                    comps.sort_unstable();
+                    comps.dedup();
+                    let nc = comps.len();
+                    if nc < 2 {
+                        f64::INFINITY
+                    } else if hubrule == "sep" {
+                        -1.0
+                    } else {
+                        -1.0 / (1.0 + nc as f64)
+                    }
+                })
+                .collect();
+            eprintln!(
+                "  HUBRULE {hubrule}: {} of {} hub units are separators",
+                sc.iter().filter(|x| x.is_finite()).count(),
+                sc.len()
+            );
+            sc
+        } else { (n_local..n_hubend)
             .into_par_iter()
             .map_init(
                 || vec![u32::MAX; n],
@@ -2852,7 +2885,7 @@ fn main() {
                         .fold(f64::INFINITY, f64::min)
                 },
             )
-            .collect();
+            .collect() };
         (0..cols.len())
             .map(|j| {
                 if j < n_local {
@@ -2958,7 +2991,7 @@ fn main() {
         let target = (fill_budget * s.nobs as f64) as usize;
         let mut order: Vec<usize> = (0..m).collect();
         order.sort_by(|&a, &b| kscore[a].partial_cmp(&kscore[b]).unwrap().then(a.cmp(&b)));
-        let forced = kscore.iter().filter(|&&x| x < 0.0).count();
+        let forced = kscore.iter().filter(|&&x| x <= -1.0).count();
         let candidates = kscore.iter().filter(|x| x.is_finite()).count();
         let fill_of = |k: usize| -> usize {
             let mut rank = vec![u32::MAX; m];
