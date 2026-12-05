@@ -1,0 +1,20 @@
+# The rextendr scaffold (configure, tools/, src/Makevars*.in, src/entrypoint.c,
+# R/extendr-wrappers.R, ...) and the roxygen2 output are committed, as in every
+# extendr package. Only build artifacts and release-only files are ignored.
+
+# Build artifacts
+/.cargo/
+/src/.cargo/
+/src/rust/target/
+/src/rust/vendor/
+/src/vendor/
+/src/Makevars
+/src/Makevars.win
+/src/*.o
+/src/*.so
+/src/*.dll
+/src/withinr.lib
+
+# Written by rextendr::vendor_crates() for a CRAN submission
+/src/rust/vendor.tar.xz
+/src/rust/vendor-config.toml

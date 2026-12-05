@@ -19,6 +19,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `solve`, `solve_batch`, `Design`, `Solver`, `Solver.solve`, `Solver.solve_batch` and `Preconditioner.apply` take `threads=`: the call runs on a pool of that many threads, at most the available parallelism, built on first use and reused by later calls with the same count. Results are the same at any count (#511).
 
+### Added
+
+- R bindings in `withinr`, built with extendr, mirroring the Python API: `Effect()` terms with varying slopes, persistent `Design()`/`Solver()`, every `PreconditionerConfig` variant, and reusable built preconditioners. A built preconditioner cannot be saved or restored from bytes yet.
+
 ### Changed
 
 - Schwarz adds one subdomain over the level blocks of `S` of kept terms with slopes: AKM panels with worker and firm slopes take 2–4× fewer iterations (49 → 23 s at 4M rows), sorted panels about the same, build up to 14% longer; designs without a kept slope term are unchanged (#665).

@@ -1,0 +1,445 @@
+The binary compiled from the source code of this package contains the following Rust crates:
+
+
+-------------------------------------------------------------
+
+Name:        approx-chol
+Repository:  https://github.com/aai-institute/approx-chol
+Authors:     Kristof Schröder
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        atomic-polyfill
+Repository:  https://github.com/embassy-rs/atomic-polyfill
+Authors:     Dario Nieuwenhuis
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        autocfg
+Repository:  https://github.com/cuviper/autocfg
+Authors:     Josh Stone
+License:     Apache-2.0 OR MIT
+
+-------------------------------------------------------------
+
+Name:        bytemuck
+Repository:  https://github.com/Lokathor/bytemuck
+Authors:     Lokathor
+License:     Zlib OR Apache-2.0 OR MIT
+
+-------------------------------------------------------------
+
+Name:        byteorder
+Repository:  https://github.com/BurntSushi/byteorder
+Authors:     Andrew Gallant
+License:     Unlicense OR MIT
+
+-------------------------------------------------------------
+
+Name:        cfg-if
+Repository:  https://github.com/rust-lang/cfg-if
+Authors:     Alex Crichton
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        chacha20
+Repository:  https://github.com/RustCrypto/stream-ciphers
+Authors:     RustCrypto Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        cobs
+Repository:  https://github.com/jamesmunns/cobs.rs
+Authors:     Allen Welkie <>, James Munns
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        cpufeatures
+Repository:  https://github.com/RustCrypto/utils
+Authors:     RustCrypto Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        critical-section
+Repository:  https://github.com/rust-embedded/critical-section
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        crossbeam-deque
+Repository:  https://github.com/crossbeam-rs/crossbeam
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        crossbeam-epoch
+Repository:  https://github.com/crossbeam-rs/crossbeam
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        crossbeam-utils
+Repository:  https://github.com/crossbeam-rs/crossbeam
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        dyn-stack
+Repository:  https://codeberg.org/sarah-quinones/dyn-stack
+Authors:     sarah <>
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        dyn-stack-macros
+Repository:  https://github.com/kitegi/dynstack/
+Authors:     sarah quiñones<sarah@veganb.tw>
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        either
+Repository:  https://github.com/rayon-rs/either
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        embedded-io
+Repository:  https://github.com/embassy-rs/embedded-io
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        embedded-io
+Repository:  https://github.com/rust-embedded/embedded-hal
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        extendr-api
+Repository:  https://github.com/extendr/extendr
+Authors:     
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        extendr-ffi
+Repository:  https://github.com/extendr/extendr
+Authors:     
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        extendr-macros
+Repository:  https://github.com/extendr/extendr
+Authors:     
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        getrandom
+Repository:  https://github.com/rust-random/getrandom
+Authors:     The Rand Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        hash32
+Repository:  https://github.com/japaric/hash32
+Authors:     Jorge Aparicio
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        heapless
+Repository:  https://github.com/japaric/heapless
+Authors:     Jorge Aparicio, Per Lindgren, Emil Fresk
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        inflight
+Repository:  https://github.com/aai-institute/inflight
+Authors:     Kristof Schröder
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        lazy_static
+Repository:  https://github.com/rust-lang-nursery/lazy-static.rs
+Authors:     Marvin Löbel
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        libc
+Repository:  https://github.com/rust-lang/libc
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        lock_api
+Repository:  https://github.com/Amanieu/parking_lot
+Authors:     Amanieu d'Antras
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        matrixmultiply
+Repository:  https://github.com/bluss/matrixmultiply/
+Authors:     bluss, R. Janis Goldschmidt
+License:     MIT/Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        ndarray
+Repository:  https://github.com/rust-ndarray/ndarray
+Authors:     Ulrik Sverdrup "bluss", Jim Turner
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        num-complex
+Repository:  https://github.com/rust-num/num-complex
+Authors:     The Rust Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        num-integer
+Repository:  https://github.com/rust-num/num-integer
+Authors:     The Rust Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        num-traits
+Repository:  https://github.com/rust-num/num-traits
+Authors:     The Rust Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        once_cell
+Repository:  https://github.com/matklad/once_cell
+Authors:     Aleksey Kladov
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        paste
+Repository:  https://github.com/dtolnay/paste
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        portable-atomic
+Repository:  https://github.com/taiki-e/portable-atomic
+Authors:     
+License:     Apache-2.0 OR MIT
+
+-------------------------------------------------------------
+
+Name:        portable-atomic-util
+Repository:  https://github.com/taiki-e/portable-atomic-util
+Authors:     
+License:     Apache-2.0 OR MIT
+
+-------------------------------------------------------------
+
+Name:        postcard
+Repository:  https://github.com/jamesmunns/postcard
+Authors:     James Munns
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        proc-macro2
+Repository:  https://github.com/dtolnay/proc-macro2
+Authors:     David Tolnay, Alex Crichton
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        quote
+Repository:  https://github.com/dtolnay/quote
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        r-efi
+Repository:  https://github.com/r-efi/r-efi
+Authors:     
+License:     MIT OR Apache-2.0 OR LGPL-2.1-or-later
+
+-------------------------------------------------------------
+
+Name:        rand
+Repository:  https://github.com/rust-random/rand
+Authors:     The Rand Project Developers, The Rust Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        rand_core
+Repository:  https://github.com/rust-random/rand_core
+Authors:     The Rand Project Developers
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        rawpointer
+Repository:  https://github.com/bluss/rawpointer/
+Authors:     bluss
+License:     MIT/Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        rayon
+Repository:  https://github.com/rayon-rs/rayon
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        rayon-core
+Repository:  https://github.com/rayon-rs/rayon
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        readonly
+Repository:  https://github.com/dtolnay/readonly
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        rustc-hash
+Repository:  https://github.com/rust-lang/rustc-hash
+Authors:     The Rust Project Developers
+License:     Apache-2.0 OR MIT
+
+-------------------------------------------------------------
+
+Name:        rustc_version
+Repository:  https://github.com/djc/rustc-version-rs
+Authors:     
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        schwarz-precond
+Repository:  https://github.com/py-econometrics/within
+Authors:     
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        scopeguard
+Repository:  https://github.com/bluss/scopeguard
+Authors:     bluss
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        semver
+Repository:  https://github.com/dtolnay/semver
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        serde
+Repository:  https://github.com/serde-rs/serde
+Authors:     Erick Tryzelaar, David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        serde_core
+Repository:  https://github.com/serde-rs/serde
+Authors:     Erick Tryzelaar, David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        serde_derive
+Repository:  https://github.com/serde-rs/serde
+Authors:     Erick Tryzelaar, David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        spin
+Repository:  https://github.com/mvdnes/spin-rs.git
+Authors:     Mathijs van de Nes, John Ericson, Joshua Barretto
+License:     MIT
+
+-------------------------------------------------------------
+
+Name:        stable_deref_trait
+Repository:  https://github.com/storyyeller/stable_deref_trait
+Authors:     Robert Grosse
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        syn
+Repository:  https://github.com/dtolnay/syn
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        syn
+Repository:  https://github.com/dtolnay/syn
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        thiserror
+Repository:  https://github.com/dtolnay/thiserror
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        thiserror-impl
+Repository:  https://github.com/dtolnay/thiserror
+Authors:     David Tolnay
+License:     MIT OR Apache-2.0
+
+-------------------------------------------------------------
+
+Name:        unicode-ident
+Repository:  https://github.com/dtolnay/unicode-ident
+Authors:     David Tolnay
+License:     (MIT OR Apache-2.0) AND Unicode-3.0
+
+-------------------------------------------------------------
+
+Name:        within
+Repository:  https://github.com/py-econometrics/within
+Authors:     
+License:     MIT
+
+-------------------------------------------------------------
