@@ -3010,6 +3010,8 @@ fn main() {
         let (mut lo, mut hi) = (forced, candidates);
         let k = if fill_of(lo) > target {
             lo
+        } else if fill_of(hi) <= target {
+            hi
         } else {
             while lo < hi {
                 let mid = (lo + hi + 1) / 2;
