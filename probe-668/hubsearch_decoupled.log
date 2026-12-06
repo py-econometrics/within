@@ -1,0 +1,36 @@
+##### m05_ns_1000000 HUBF=8
+  FILLBUDGET target 300000 (0.3/obs): kept 23040 of 23106; windows (1530, 1530), hubs (12, 78), forced (21498, 21498); largest kept score windows 2.999e-2, hubs 1.244e0; symbolic fill 299353
+  HUBSEARCH winfirst: hub levels kept 11 of 44; search 0.32s
+S0FILLOBS 0.29989
+BUILD total 1.74s = system+blocks 0.16 + θmax 0.33 + graph 0.16 + windows 0.01 + local 0.04 + global 0.08 + SZ 0.50 + S₀ 0.41 + factor 0.05; peak 0.28 GB
+RESULT schwarz+patch coarse 23040  LSMR 1e-5/6/7/8: within-lsmr 72 its, stop NormalEquationTolerance, M-metric rel 7.2e-8, true rel 9.1e-10  (solve 6.445s)  build 1.742s  total 9.346s  peak 0.30 GB
+##### m05_ns_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 86636 of 88797; windows (7085, 8956), hubs (0, 290), forced (79551, 79551); largest kept score windows 2.309e-2, hubs NaN; symbolic fill 1198981
+  HUBSEARCH winfirst: hub levels kept 0 of 150; search 0.78s
+S0FILLOBS 0.30649
+BUILD total 7.16s = system+blocks 0.71 + θmax 1.25 + graph 0.63 + windows 0.03 + local 0.29 + global 0.33 + SZ 2.58 + S₀ 1.25 + factor 0.10; peak 0.96 GB
+RESULT schwarz+patch coarse 86636  LSMR 1e-5/6/7/8: within-lsmr 149 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 4.9e-10  (solve 25.393s)  build 7.157s  total 36.782s  peak 1.08 GB
+##### m05_et_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 47815 of 47987; windows (6061, 6061), hubs (118, 290), forced (41636, 41636); largest kept score windows 3.000e-2, hubs 1.424e0; symbolic fill 1185762
+  HUBSEARCH winfirst: hub levels kept 64 of 150; search 1.25s
+S0FILLOBS 0.30081
+BUILD total 6.80s = system+blocks 0.56 + θmax 1.36 + graph 0.66 + windows 0.03 + local 0.20 + global 0.13 + SZ 2.14 + S₀ 1.55 + factor 0.15; peak 0.91 GB
+RESULT schwarz+patch coarse 47815  LSMR 1e-5/6/7/8: within-lsmr 59 its, stop NormalEquationTolerance, M-metric rel 1.0e-7, true rel 1.1e-9  (solve 8.986s)  build 6.797s  total 18.546s  peak 1.04 GB
+##### m001_ns_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 96440 of 96440; windows (0, 0), hubs (192, 192), forced (96248, 96248); largest kept score windows NaN, hubs 1.990e0; symbolic fill 1093286
+  HUBSEARCH winfirst: hub levels kept 101 of 101; search 0.22s
+S0FILLOBS 0.27378
+BUILD total 5.84s = system+blocks 0.50 + θmax 1.02 + graph 0.43 + windows 0.01 + local 0.00 + global 0.42 + SZ 2.87 + S₀ 0.45 + factor 0.15; peak 0.85 GB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.470s)  build 5.843s  total 9.649s  peak 0.97 GB
+##### s1e4_ns_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 1831 of 1831; windows (3, 3), hubs (1706, 1706), forced (122, 122); largest kept score windows 2.649e-2, hubs 1.999e0; symbolic fill 76727
+  HUBSEARCH winfirst: hub levels kept 858 of 858; search 0.04s
+S0FILLOBS 0.01921
+BUILD total 9.54s = system+blocks 0.55 + θmax 3.06 + graph 2.44 + windows 0.02 + local 0.03 + global 0.02 + SZ 2.97 + S₀ 0.43 + factor 0.03; peak 2.96 GB
+RESULT schwarz+patch coarse 1831  LSMR 1e-5/6/7/8: within-lsmr 235 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 5.4e-10  (solve 84.937s)  build 9.539s  total 111.852s  peak 3.07 GB
+##### s1e4_ns_4000000 HUBF=4
+  FILLBUDGET target 1200000 (0.3/obs): kept 4724 of 4724; windows (3, 3), hubs (4488, 4488), forced (233, 233); largest kept score windows 2.649e-2, hubs 2.000e0; symbolic fill 646836
+  HUBSEARCH winfirst: hub levels kept 2249 of 2249; search 0.06s
+S0FILLOBS 0.16221
+BUILD total 9.04s = system+blocks 0.66 + θmax 2.97 + graph 2.02 + windows 0.01 + local 0.03 + global 0.02 + SZ 2.60 + S₀ 0.68 + factor 0.05; peak 3.31 GB
+RESULT schwarz+patch coarse 4724  LSMR 1e-5/6/7/8: within-lsmr 193 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.7e-10  (solve 70.057s)  build 9.036s  total 94.142s  peak 3.31 GB

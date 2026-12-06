@@ -1,0 +1,36 @@
+##### m05_ns_1000000 HUBF=8
+  FILLBUDGET target 300000 (0.3/obs): kept 20838 of 23106; windows (1530, 1530), hubs (44, 78), forced (19264, 21498); largest kept score windows 2.999e-2, hubs 1.600e0; symbolic fill 299988
+  HUBSEARCH winfirst: hub levels kept 27 of 44; hub-tied island columns kept 19262 of 21496; search 0.41s
+S0FILLOBS 0.30003
+BUILD total 1.47s = system+blocks 0.12 + θmax 0.21 + graph 0.14 + windows 0.01 + local 0.05 + global 0.09 + SZ 0.33 + S₀ 0.49 + factor 0.04; peak 0.28 GB
+RESULT schwarz+patch coarse 20838  LSMR 1e-5/6/7/8: within-lsmr 573 its, stop NormalEquationTolerance, M-metric rel 7.1e-8, true rel 3.1e-10  (solve 12.145s)  build 1.471s  total 14.232s  peak 0.31 GB
+##### m05_ns_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 7458 of 88797; windows (7456, 8956), hubs (0, 290), forced (2, 79551); largest kept score windows 2.437e-2, hubs NaN; symbolic fill 1199542
+  HUBSEARCH winfirst: hub levels kept 0 of 150; hub-tied island columns kept 0 of 79549; search 0.41s
+S0FILLOBS 0.30087
+BUILD total 4.44s = system+blocks 0.43 + θmax 0.60 + graph 0.55 + windows 0.02 + local 0.19 + global 0.29 + SZ 1.61 + S₀ 0.70 + factor 0.05; peak 0.94 GB
+RESULT schwarz+patch coarse 7458  LSMR 1e-5/6/7/8: within-lsmr 2290 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 2.3e-10  (solve 154.928s)  build 4.437s  total 161.868s  peak 1.04 GB
+##### m05_et_1000000 HUBF=8
+  FILLBUDGET target 300000 (0.3/obs): kept 13663 of 13663; windows (1131, 1131), hubs (78, 78), forced (12454, 12454); largest kept score windows 2.997e-2, hubs 1.978e0; symbolic fill 210620
+  HUBSEARCH winfirst: hub levels kept 44 of 44; hub-tied island columns kept 12452 of 12452; search 0.05s
+S0FILLOBS 0.21060
+BUILD total 1.23s = system+blocks 0.12 + θmax 0.23 + graph 0.12 + windows 0.00 + local 0.05 + global 0.04 + SZ 0.51 + S₀ 0.13 + factor 0.03; peak 0.26 GB
+RESULT schwarz+patch coarse 13663  LSMR 1e-5/6/7/8: within-lsmr 36 its, stop NormalEquationTolerance, M-metric rel 9.3e-8, true rel 9.7e-10  (solve 1.101s)  build 1.234s  total 2.976s  peak 0.28 GB
+##### m05_et_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 40931 of 47987; windows (6061, 6061), hubs (162, 290), forced (34708, 41636); largest kept score windows 3.000e-2, hubs 1.570e0; symbolic fill 1163795
+  HUBSEARCH winfirst: hub levels kept 86 of 150; hub-tied island columns kept 34706 of 41634; search 1.39s
+S0FILLOBS 0.29705
+BUILD total 6.09s = system+blocks 0.52 + θmax 0.82 + graph 0.56 + windows 0.03 + local 0.21 + global 0.13 + SZ 2.04 + S₀ 1.69 + factor 0.11; peak 0.94 GB
+RESULT schwarz+patch coarse 40931  LSMR 1e-5/6/7/8: within-lsmr 128 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.0e-10  (solve 10.658s)  build 6.092s  total 19.138s  peak 1.07 GB
+##### m001_ns_4000000 HUBF=8
+  FILLBUDGET target 1200000 (0.3/obs): kept 96440 of 96440; windows (0, 0), hubs (192, 192), forced (96248, 96248); largest kept score windows NaN, hubs 1.990e0; symbolic fill 1095142
+  HUBSEARCH winfirst: hub levels kept 101 of 101; hub-tied island columns kept 96248 of 96248; search 0.15s
+S0FILLOBS 0.27378
+BUILD total 3.77s = system+blocks 0.42 + θmax 0.60 + graph 0.48 + windows 0.01 + local 0.00 + global 0.46 + SZ 1.46 + S₀ 0.25 + factor 0.09; peak 0.82 GB
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.251s)  build 3.765s  total 6.796s  peak 0.93 GB
+##### s1e4_ns_4000000 HUBF=4
+  FILLBUDGET target 1200000 (0.3/obs): kept 4724 of 4724; windows (3, 3), hubs (4488, 4488), forced (233, 233); largest kept score windows 2.649e-2, hubs 2.000e0; symbolic fill 648310
+  HUBSEARCH winfirst: hub levels kept 2249 of 2249; hub-tied island columns kept 219 of 219; search 0.06s
+S0FILLOBS 0.16221
+BUILD total 7.69s = system+blocks 0.54 + θmax 1.94 + graph 1.98 + windows 0.02 + local 0.02 + global 0.02 + SZ 2.51 + S₀ 0.62 + factor 0.04; peak 3.31 GB
+RESULT schwarz+patch coarse 4724  LSMR 1e-5/6/7/8: within-lsmr 193 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 4.7e-10  (solve 45.007s)  build 7.693s  total 65.175s  peak 3.31 GB
