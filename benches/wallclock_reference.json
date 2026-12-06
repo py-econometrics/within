@@ -6,6 +6,10 @@
     "AMD EPYC 9V45 96-Core Processor x4": {
       "best_ns": 65252660.0,
       "commit": "de86e47aa3ca46484d323948ca6a3d8a3b4cf874"
+    },
+    "INTEL(R) XEON(R) PLATINUM 8573C x4": {
+      "best_ns": 100199862.0,
+      "commit": "6779ee1bfcbecf52408f069d02c61f1dbb096bdb"
     }
   }
 }
