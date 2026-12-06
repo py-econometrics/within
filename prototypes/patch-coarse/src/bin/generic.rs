@@ -2910,6 +2910,9 @@ fn main() {
         // −1 under sep (forced, like islands) or −1/(1+components) under sepb (ranked ahead of the
         // windows, inside the budget); any other hub ∞ (dropped).
         let hubrule = env_s("HUBRULE", "local");
+        // HUBTIE=0 (with HUBSEARCH): islands keep their own scores instead of entering right after
+        // their last hub: the cut is all candidates, the hubs alone are ranked (decoupled).
+        let hubtie = env_u("HUBTIE", 1) == 1;
         // HUBSEARCH: the score of a column unlocked at hub reach rank r (u32::MAX: forced, −1)
         let nh = cand.len() as f64 + 1.0;
         let hs_score = |r: u32| -> f64 {
@@ -2993,7 +2996,7 @@ fn main() {
                     win_scores.get(j).copied().unwrap_or(0.0)
                 } else if j < n_hubend {
                     hub_sc[j - n_local]
-                } else if !hubsearch.is_empty() {
+                } else if !hubsearch.is_empty() && hubtie {
                     hs_score(tail_rank[j - n_hubend])
                 } else {
                     tail_score[j - n_hubend]

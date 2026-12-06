@@ -1,0 +1,622 @@
+##### h20 1000000 load 6.69
+  [  0.040s, peak  0.05 GB] read
+  [  0.000s, peak  0.05 GB] within levels build
+  [  0.070s, peak  0.10 GB] spike system, level blocks
+  [  0.008s, peak  0.10 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.013s, peak  0.10 GB] components (union-find over the eliminated levels)
+  [  0.089s, peak  0.11 GB] member lists: 333333 eliminated levels stored (130776 entries), ≤ 0 capped at 64
+  [  0.010s, peak  0.11 GB] hubs 87 (of 87 candidates, > 8× mean 29.0 eliminated levels); strength graph 11960 pairs, 5952 strong, 0.14 entries scanned per obs; components 42692, largest 2616
+  [  0.003s, peak  0.11 GB] windows: 364 (levels mean 2.2 max 6)
+  SELECT pencil ours, budget -1, candidates 22, kept 22, τ* NaN, largest kept score 2.859e-2
+  [  0.004s, peak  0.11 GB] local spectral test: 22 columns; windows gathered 0.02 obs per obs
+  [  0.449s, peak  0.13 GB] global columns: hub units 169, rigid 2, condensed 54720 from 42691 small components
+  S z: 0 columns by the full product
+    local          22 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   4.9 rows/col
+    hub           169 columns,    0.19 thread-s,   4.87 obs scanned per obs, support   1.0 rows/col
+    rigid           2 columns,    0.02 thread-s,   0.22 obs scanned per obs, support 3730.0 rows/col
+    condensed   54720 columns,    0.11 thread-s,   0.81 obs scanned per obs, support   2.0 rows/col
+  [  0.191s, peak  0.17 GB] Z, SZ: 54913 columns (0 null dropped), nnz(Z) 115621, nnz(SZ) 635083
+FILLSEARCH 0.580s (candidates 54913, forced 171, kept 52098)
+  FILLBUDGET target 310975 (0.3/obs): kept 52098 of 54913; windows (22, 22), hubs (169, 169), forced (51907, 54722); largest kept score windows 2.859e-2, hubs -1.000e0; symbolic fill 310928
+  [  0.687s, peak  0.20 GB] S₀: 306360 lower nonzeros (5.9/column)
+  [  0.055s, peak  0.21 GB] LDLᵀ of S₀: 310928 values (6.0/column)
+S0FILLOBS 0.29995
+##### h20 4000000 load 6.69
+  [  0.103s, peak  0.19 GB] read
+  [  0.000s, peak  0.19 GB] within levels build
+  [  0.674s, peak  0.38 GB] spike system, level blocks
+  [  0.102s, peak  0.39 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.107s, peak  0.39 GB] components (union-find over the eliminated levels)
+  [  0.356s, peak  0.41 GB] member lists: 1333333 eliminated levels stored (496372 entries), ≤ 0 capped at 64
+  [  0.086s, peak  0.45 GB] hubs 278 (of 278 candidates, > 8× mean 30.4 eliminated levels); strength graph 41130 pairs, 20442 strong, 0.13 entries scanned per obs; components 164636, largest 8638
+  [  0.016s, peak  0.45 GB] windows: 1154 (levels mean 2.2 max 7)
+  SELECT pencil ours, budget -1, candidates 83, kept 83, τ* NaN, largest kept score 2.999e-2
+  [  0.017s, peak  0.46 GB] local spectral test: 83 columns; windows gathered 0.02 obs per obs
+  [  2.096s, peak  0.53 GB] global columns: hub units 551, rigid 2, condensed 209002 from 164635 small components
+  S z: 0 columns by the full product
+    local          83 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   5.6 rows/col
+    hub           551 columns,    1.06 thread-s,   4.91 obs scanned per obs, support   1.0 rows/col
+    rigid           2 columns,    0.12 thread-s,   0.20 obs scanned per obs, support 12311.5 rows/col
+    condensed  209002 columns,    0.42 thread-s,   0.79 obs scanned per obs, support   1.9 rows/col
+  [  0.937s, peak  0.62 GB] Z, SZ: 209638 columns (0 null dropped), nnz(Z) 427414, nnz(SZ) 2459930
+FILLSEARCH 3.022s (candidates 209638, forced 553, kept 199353)
+  FILLBUDGET target 1245004 (0.3/obs): kept 199353 of 209638; windows (83, 83), hubs (551, 551), forced (198719, 209004); largest kept score windows 2.999e-2, hubs -1.000e0; symbolic fill 1244995
+  [  3.396s, peak  0.91 GB] S₀: 1196097 lower nonzeros (6.0/column)
+  [  0.157s, peak  0.91 GB] LDLᵀ of S₀: 1244995 values (6.2/column)
+S0FILLOBS 0.30000
+##### h20 16000000 load 6.64
+  [  0.184s, peak  0.67 GB] read
+  [  0.000s, peak  0.67 GB] within levels build
+  [  1.237s, peak  1.47 GB] spike system, level blocks
+  [  0.171s, peak  1.51 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.243s, peak  1.51 GB] components (union-find over the eliminated levels)
+  [  1.889s, peak  1.61 GB] member lists: 5333333 eliminated levels stored (1892175 entries), ≤ 0 capped at 64
+  [  0.206s, peak  1.73 GB] hubs 931 (of 931 candidates, > 8× mean 32.1 eliminated levels); strength graph 142508 pairs, 70144 strong, 0.12 entries scanned per obs; components 630240, largest 29289
+  [  0.062s, peak  1.73 GB] windows: 3680 (levels mean 2.2 max 6)
+  SELECT pencil ours, budget -1, candidates 217, kept 217, τ* NaN, largest kept score 2.992e-2
+  [  0.048s, peak  1.76 GB] local spectral test: 217 columns; windows gathered 0.01 obs per obs
+  [  6.971s, peak  1.96 GB] global columns: hub units 1857, rigid 2, condensed 797098 from 630239 small components
+  S z: 0 columns by the full product
+    local         217 columns,    0.01 thread-s,   0.00 obs scanned per obs, support   5.5 rows/col
+    hub          1857 columns,   13.54 thread-s,   4.95 obs scanned per obs, support   1.0 rows/col
+    rigid           2 columns,    0.93 thread-s,   0.19 obs scanned per obs, support 41719.0 rows/col
+    condensed  797098 columns,    4.38 thread-s,   0.76 obs scanned per obs, support   1.9 rows/col
+  [ 12.618s, peak  2.30 GB] Z, SZ: 799174 columns (0 null dropped), nnz(Z) 1580858, nnz(SZ) 9495583
+FILLSEARCH 11.079s (candidates 799174, forced 1859, kept 619956)
+  FILLBUDGET target 4978801 (0.3/obs): kept 619956 of 799174; windows (217, 217), hubs (1857, 1857), forced (617882, 797100); largest kept score windows 2.992e-2, hubs -1.000e0; symbolic fill 4978798
+  [ 12.475s, peak  3.36 GB] S₀: 3684608 lower nonzeros (5.9/column)
+  [  0.752s, peak  3.48 GB] LDLᵀ of S₀: 4977791 values (8.0/column)
+S0FILLOBS 0.29994
+##### h22 1000000 load 12.82
+  [  0.052s, peak  0.07 GB] read
+  [  0.000s, peak  0.07 GB] within levels build
+  [  0.157s, peak  0.14 GB] spike system, level blocks
+  [  0.015s, peak  0.14 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.020s, peak  0.14 GB] components (union-find over the eliminated levels)
+  [  0.187s, peak  0.15 GB] member lists: 200000 eliminated levels stored (156154 entries), ≤ 0 capped at 64
+  [  0.022s, peak  0.16 GB] hubs 124 (of 124 candidates, > 8× mean 27.7 eliminated levels); strength graph 38490 pairs, 22394 strong, 0.20 entries scanned per obs; components 29672, largest 11134
+  [  0.008s, peak  0.16 GB] windows: 1754 (levels mean 5.4 max 74)
+  SELECT pencil ours, budget -1, candidates 2230, kept 2230, τ* NaN, largest kept score 3.000e-2
+  [  0.080s, peak  0.16 GB] local spectral test: 2230 columns; windows gathered 0.37 obs per obs
+  [  0.445s, peak  0.18 GB] global columns: hub units 243, rigid 6, condensed 41193 from 29669 small components
+  S z: 2 columns by the full product
+    local        2230 columns,    0.11 thread-s,   1.49 obs scanned per obs, support  29.2 rows/col
+    hub           243 columns,    0.30 thread-s,   5.84 obs scanned per obs, support   1.0 rows/col
+    rigid           4 columns,    0.00 thread-s,   0.03 obs scanned per obs, support 341.0 rows/col
+    condensed   41193 columns,    0.12 thread-s,   0.73 obs scanned per obs, support   2.3 rows/col
+  [  0.358s, peak  0.22 GB] Z, SZ: 43672 columns (0 null dropped), nnz(Z) 192563, nnz(SZ) 909366
+FILLSEARCH 0.566s (candidates 43672, forced 249, kept 32451)
+  FILLBUDGET target 300000 (0.3/obs): kept 32451 of 43672; windows (2230, 2230), hubs (243, 243), forced (29978, 41199); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 299993
+  [  0.705s, peak  0.25 GB] S₀: 261331 lower nonzeros (8.1/column)
+  [  0.046s, peak  0.25 GB] LDLᵀ of S₀: 299935 values (9.2/column)
+S0FILLOBS 0.29994
+##### h22 4000000 load 12.82
+  [  0.127s, peak  0.23 GB] read
+  [  0.000s, peak  0.23 GB] within levels build
+  [  0.652s, peak  0.47 GB] spike system, level blocks
+  [  0.046s, peak  0.48 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.062s, peak  0.48 GB] components (union-find over the eliminated levels)
+  [  0.525s, peak  0.51 GB] member lists: 800000 eliminated levels stored (523494 entries), ≤ 0 capped at 64
+  [  0.074s, peak  0.52 GB] hubs 335 (of 335 candidates, > 8× mean 31.5 eliminated levels); strength graph 109916 pairs, 62362 strong, 0.16 entries scanned per obs; components 112608, largest 33264
+  [  0.020s, peak  0.52 GB] windows: 5781 (levels mean 4.4 max 73)
+  SELECT pencil ours, budget -1, candidates 5421, kept 5421, τ* NaN, largest kept score 2.999e-2
+  [  0.134s, peak  0.55 GB] local spectral test: 5421 columns; windows gathered 0.28 obs per obs
+  [  1.419s, peak  0.60 GB] global columns: hub units 665, rigid 2, condensed 156246 from 112607 small components
+  S z: 2 columns by the full product
+    local        5421 columns,    0.21 thread-s,   0.51 obs scanned per obs, support  16.3 rows/col
+    hub           665 columns,    1.35 thread-s,   6.09 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  156246 columns,    0.38 thread-s,   0.57 obs scanned per obs, support   2.1 rows/col
+  [  1.363s, peak  0.72 GB] Z, SZ: 162334 columns (0 null dropped), nnz(Z) 510060, nnz(SZ) 3014597
+FILLSEARCH 2.413s (candidates 162334, forced 667, kept 131966)
+  FILLBUDGET target 1200000 (0.3/obs): kept 131966 of 162334; windows (5421, 5421), hubs (665, 665), forced (125880, 156248); largest kept score windows 2.999e-2, hubs -1.000e0; symbolic fill 1199998
+  [  2.920s, peak  0.97 GB] S₀: 1025255 lower nonzeros (7.8/column)
+  [  0.152s, peak  0.98 GB] LDLᵀ of S₀: 1201315 values (9.1/column)
+S0FILLOBS 0.30033
+##### h22 16000000 load 11.85
+  [  0.249s, peak  1.03 GB] read
+  [  0.000s, peak  1.03 GB] within levels build
+  [  1.812s, peak  2.20 GB] spike system, level blocks
+  [  0.208s, peak  2.24 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.257s, peak  2.24 GB] components (union-find over the eliminated levels)
+  [  2.193s, peak  2.35 GB] member lists: 3200000 eliminated levels stored (1970185 entries), ≤ 0 capped at 64
+  [  0.312s, peak  2.37 GB] hubs 1100 (of 1100 candidates, > 8× mean 32.8 eliminated levels); strength graph 404546 pairs, 230336 strong, 0.15 entries scanned per obs; components 439624, largest 119383
+  [  0.080s, peak  2.37 GB] windows: 21155 (levels mean 4.3 max 92)
+  SELECT pencil ours, budget -1, candidates 18586, kept 18586, τ* NaN, largest kept score 3.000e-2
+  [  0.356s, peak  2.41 GB] local spectral test: 18586 columns; windows gathered 0.26 obs per obs
+  [  4.816s, peak  2.57 GB] global columns: hub units 2195, rigid 2, condensed 613534 from 439623 small components
+  S z: 2 columns by the full product
+    local       18586 columns,    0.92 thread-s,   0.39 obs scanned per obs, support  14.6 rows/col
+    hub          2195 columns,   10.52 thread-s,   6.16 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  613534 columns,    2.38 thread-s,   0.56 obs scanned per obs, support   2.1 rows/col
+  [ 10.338s, peak  2.94 GB] Z, SZ: 634317 columns (0 null dropped), nnz(Z) 1910759, nnz(SZ) 11741009
+FILLSEARCH 4.045s (candidates 634317, forced 2197, kept 54647)
+  FILLBUDGET target 4800000 (0.3/obs): kept 54647 of 634317; windows (18586, 18586), hubs (2195, 2195), forced (33866, 613536); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 4728221
+  [  5.262s, peak  3.42 GB] S₀: 790940 lower nonzeros (14.5/column)
+  [  0.471s, peak  3.47 GB] LDLᵀ of S₀: 4724640 values (86.5/column)
+S0FILLOBS 0.29529
+##### h24 1000000 load 18.84
+  [  0.048s, peak  0.06 GB] read
+  [  0.000s, peak  0.06 GB] within levels build
+  [  0.151s, peak  0.14 GB] spike system, level blocks
+  [  0.017s, peak  0.15 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.022s, peak  0.15 GB] components (union-find over the eliminated levels)
+  [  0.238s, peak  0.17 GB] member lists: 333333 eliminated levels stored (347377 entries), ≤ 0 capped at 64
+  [  0.038s, peak  0.19 GB] hubs 83 (of 83 candidates, > 8× mean 11.6 eliminated levels); strength graph 57713 pairs, 53122 strong, 0.40 entries scanned per obs; components 93389, largest 411
+  [  0.010s, peak  0.19 GB] windows: 733 (levels mean 6.6 max 95)
+  SELECT pencil ours, budget -1, candidates 1142, kept 1142, τ* NaN, largest kept score 2.998e-2
+  [  0.060s, peak  0.21 GB] local spectral test: 1142 columns; windows gathered 0.16 obs per obs
+  [  0.175s, peak  0.22 GB] global columns: hub units 161, rigid 40, condensed 28021 from 93369 small components
+  S z: 0 columns by the full product
+    local        1142 columns,    0.11 thread-s,   1.64 obs scanned per obs, support  64.6 rows/col
+    hub           161 columns,    0.21 thread-s,   3.56 obs scanned per obs, support   1.0 rows/col
+    rigid          40 columns,    0.03 thread-s,   0.30 obs scanned per obs, support 347.4 rows/col
+    condensed   28021 columns,    0.18 thread-s,   2.05 obs scanned per obs, support  10.2 rows/col
+  [  0.257s, peak  0.29 GB] Z, SZ: 29336 columns (28 null dropped), nnz(Z) 366254, nnz(SZ) 925750
+FILLSEARCH 0.030s (candidates 29336, forced 177, kept 29336)
+  FILLBUDGET target 310846 (0.3/obs): kept 29336 of 29336; windows (1142, 1142), hubs (161, 161), forced (28033, 28033); largest kept score windows 2.998e-2, hubs -1.000e0; symbolic fill 267484
+  [  0.139s, peak  0.33 GB] S₀: 265027 lower nonzeros (9.0/column)
+  [  0.032s, peak  0.33 GB] LDLᵀ of S₀: 267562 values (9.1/column)
+S0FILLOBS 0.25823
+##### h24 4000000 load 18.84
+  [  0.113s, peak  0.27 GB] read
+  [  0.000s, peak  0.27 GB] within levels build
+  [  0.555s, peak  0.60 GB] spike system, level blocks
+  [  0.066s, peak  0.61 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.086s, peak  0.61 GB] components (union-find over the eliminated levels)
+  [  1.051s, peak  0.69 GB] member lists: 1333333 eliminated levels stored (1388009 entries), ≤ 0 capped at 64
+  [  0.184s, peak  0.77 GB] hubs 322 (of 322 candidates, > 8× mean 11.6 eliminated levels); strength graph 229051 pairs, 210982 strong, 0.40 entries scanned per obs; components 375956, largest 1581
+  [  0.042s, peak  0.77 GB] windows: 3023 (levels mean 6.7 max 123)
+  SELECT pencil ours, budget -1, candidates 4716, kept 4716, τ* NaN, largest kept score 2.998e-2
+  [  0.232s, peak  0.82 GB] local spectral test: 4716 columns; windows gathered 0.17 obs per obs
+  [  0.723s, peak  0.86 GB] global columns: hub units 639, rigid 58, condensed 110024 from 375927 small components
+  S z: 0 columns by the full product
+    local        4716 columns,    1.31 thread-s,   1.57 obs scanned per obs, support  61.7 rows/col
+    hub           639 columns,    1.77 thread-s,   3.56 obs scanned per obs, support   1.0 rows/col
+    rigid          58 columns,    0.84 thread-s,   0.31 obs scanned per obs, support 988.6 rows/col
+    condensed  110024 columns,    1.05 thread-s,   1.61 obs scanned per obs, support   9.9 rows/col
+  [  2.579s, peak  0.98 GB] Z, SZ: 115400 columns (37 null dropped), nnz(Z) 1416191, nnz(SZ) 3762616
+FILLSEARCH 1.690s (candidates 115400, forced 667, kept 114673)
+  FILLBUDGET target 1245039 (0.3/obs): kept 114673 of 115400; windows (4716, 4716), hubs (639, 639), forced (109318, 110045); largest kept score windows 2.998e-2, hubs -1.000e0; symbolic fill 1245038
+  [  2.170s, peak  1.27 GB] S₀: 1167184 lower nonzeros (10.2/column)
+  [  0.134s, peak  1.27 GB] LDLᵀ of S₀: 1245194 values (10.9/column)
+S0FILLOBS 0.30004
+##### h24 16000000 load 16.85
+  [  0.274s, peak  0.93 GB] read
+  [  0.000s, peak  0.93 GB] within levels build
+  [  2.719s, peak  2.20 GB] spike system, level blocks
+  [  0.354s, peak  2.23 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.409s, peak  2.25 GB] components (union-find over the eliminated levels)
+  [  4.402s, peak  2.55 GB] member lists: 5333333 eliminated levels stored (5547950 entries), ≤ 0 capped at 64
+  [  0.715s, peak  2.87 GB] hubs 1281 (of 1281 candidates, > 8× mean 11.6 eliminated levels); strength graph 916707 pairs, 843104 strong, 0.40 entries scanned per obs; components 1502319, largest 10209
+  [  0.154s, peak  2.88 GB] windows: 13035 (levels mean 6.5 max 123)
+  SELECT pencil ours, budget -1, candidates 19608, kept 19608, τ* NaN, largest kept score 3.000e-2
+  [  0.867s, peak  2.99 GB] local spectral test: 19608 columns; windows gathered 0.18 obs per obs
+  [  3.005s, peak  3.17 GB] global columns: hub units 2557, rigid 120, condensed 435201 from 1502259 small components
+  S z: 0 columns by the full product
+    local       19608 columns,    8.18 thread-s,   1.52 obs scanned per obs, support  57.9 rows/col
+    hub          2557 columns,   10.33 thread-s,   3.56 obs scanned per obs, support   1.0 rows/col
+    rigid         120 columns,    2.89 thread-s,   0.32 obs scanned per obs, support 2032.7 rows/col
+    condensed  435201 columns,    5.75 thread-s,   1.46 obs scanned per obs, support   9.4 rows/col
+  [ 16.440s, peak  3.61 GB] Z, SZ: 457356 columns (130 null dropped), nnz(Z) 5376656, nnz(SZ) 14968837
+FILLSEARCH 4.277s (candidates 457356, forced 2593, kept 29265)
+  FILLBUDGET target 4978596 (0.3/obs): kept 29265 of 457356; windows (15494, 19602), hubs (2557, 2557), forced (11214, 435197); largest kept score windows 1.842e-2, hubs -1.000e0; symbolic fill 4978315
+  [  5.944s, peak  4.10 GB] S₀: 1364163 lower nonzeros (46.6/column)
+  [  0.276s, peak  4.10 GB] LDLᵀ of S₀: 4994711 values (170.7/column)
+S0FILLOBS 0.30097
+##### h27 1000000 load 20.80
+  [  0.015s, peak  0.06 GB] read
+  [  0.000s, peak  0.06 GB] within levels build
+  [  0.094s, peak  0.11 GB] spike system, level blocks
+  [  0.008s, peak  0.11 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.010s, peak  0.11 GB] components (union-find over the eliminated levels)
+  [  0.080s, peak  0.12 GB] member lists: 50000 eliminated levels stored (89903 entries), ≤ 0 capped at 64
+  [  0.014s, peak  0.12 GB] hubs 24 (of 24 candidates, > 8× mean 50.4 eliminated levels); strength graph 75714 pairs, 50092 strong, 0.20 entries scanned per obs; components 1689, largest 15489
+  [  0.006s, peak  0.13 GB] windows: 1251 (levels mean 13.6 max 91)
+  SELECT pencil ours, budget -1, candidates 5922, kept 5922, τ* NaN, largest kept score 3.000e-2
+  [  0.236s, peak  0.15 GB] local spectral test: 5922 columns; windows gathered 0.81 obs per obs
+  [  0.041s, peak  0.16 GB] global columns: hub units 28, rigid 6, condensed 8341 from 1686 small components
+  S z: 2 columns by the full product
+    local        5922 columns,    0.36 thread-s,  10.80 obs scanned per obs, support  82.8 rows/col
+    hub            28 columns,    0.52 thread-s,  20.09 obs scanned per obs, support   1.0 rows/col
+    rigid           4 columns,    0.00 thread-s,   0.02 obs scanned per obs, support 137.5 rows/col
+    condensed    8341 columns,    0.17 thread-s,   5.27 obs scanned per obs, support  32.9 rows/col
+  [  0.648s, peak  0.23 GB] Z, SZ: 14293 columns (4 null dropped), nnz(Z) 811374, nnz(SZ) 2080992
+FILLSEARCH 0.141s (candidates 14293, forced 30, kept 3526)
+  FILLBUDGET target 300000 (0.3/obs): kept 3526 of 14293; windows (2984, 5922), hubs (28, 28), forced (514, 8343); largest kept score windows 7.332e-3, hubs -1.000e0; symbolic fill 299875
+  [  0.273s, peak  0.29 GB] S₀: 134271 lower nonzeros (38.1/column)
+  [  0.012s, peak  0.29 GB] LDLᵀ of S₀: 300334 values (85.2/column)
+S0FILLOBS 0.30033
+##### h27 4000000 load 20.80
+  [  0.078s, peak  0.19 GB] read
+  [  0.000s, peak  0.19 GB] within levels build
+  [  0.348s, peak  0.36 GB] spike system, level blocks
+  [  0.036s, peak  0.36 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.036s, peak  0.36 GB] components (union-find over the eliminated levels)
+  [  0.276s, peak  0.39 GB] member lists: 200000 eliminated levels stored (371237 entries), ≤ 0 capped at 64
+  [  0.064s, peak  0.41 GB] hubs 30 (of 30 candidates, > 8× mean 51.1 eliminated levels); strength graph 391324 pairs, 210814 strong, 0.22 entries scanned per obs; components 4938, largest 77469
+  [  0.025s, peak  0.41 GB] windows: 7513 (levels mean 13.7 max 121)
+  SELECT pencil ours, budget -1, candidates 24012, kept 24012, τ* NaN, largest kept score 3.000e-2
+  [  2.927s, peak  0.51 GB] local spectral test: 24012 columns; windows gathered 1.21 obs per obs
+  [  0.038s, peak  0.51 GB] global columns: hub units 40, rigid 8, condensed 3356 from 4934 small components
+  S z: 2 columns by the full product
+    local       24012 columns,    3.00 thread-s,  17.72 obs scanned per obs, support 127.0 rows/col
+    hub            40 columns,    2.18 thread-s,  20.10 obs scanned per obs, support   1.0 rows/col
+    rigid           6 columns,    0.02 thread-s,   0.09 obs scanned per obs, support 824.3 rows/col
+    condensed    3356 columns,    0.11 thread-s,   0.66 obs scanned per obs, support  26.8 rows/col
+  [  2.926s, peak  0.81 GB] Z, SZ: 27410 columns (6 null dropped), nnz(Z) 3370006, nnz(SZ) 9107815
+FILLSEARCH 0.521s (candidates 27410, forced 42, kept 5644)
+  FILLBUDGET target 1200000 (0.3/obs): kept 5644 of 27410; windows (5573, 24012), hubs (40, 40), forced (31, 3358); largest kept score windows 4.636e-3, hubs -1.000e0; symbolic fill 1150165
+  [  1.113s, peak  1.05 GB] S₀: 227857 lower nonzeros (40.4/column)
+  [  0.044s, peak  1.05 GB] LDLᵀ of S₀: 1270819 values (225.2/column)
+S0FILLOBS 0.31770
+##### h27 16000000 load 18.14
+  [  0.202s, peak  0.90 GB] read
+  [  0.000s, peak  0.90 GB] within levels build
+  [  1.787s, peak  1.76 GB] spike system, level blocks
+  [  0.218s, peak  1.77 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.176s, peak  1.77 GB] components (union-find over the eliminated levels)
+  [  0.956s, peak  1.88 GB] member lists: 800000 eliminated levels stored (1511301 entries), ≤ 0 capped at 64
+  [  0.435s, peak  1.95 GB] hubs 57 (of 57 candidates, > 8× mean 51.2 eliminated levels); strength graph 1793008 pairs, 803766 strong, 0.22 entries scanned per obs; components 19431, largest 316915
+  [  0.221s, peak  1.96 GB] windows: 40369 (levels mean 12.0 max 128)
+  SELECT pencil ours, budget -1, candidates 80211, kept 80211, τ* NaN, largest kept score 3.000e-2
+  [ 31.842s, peak  2.21 GB] local spectral test: 80211 columns; windows gathered 1.39 obs per obs
+  [  0.057s, peak  2.22 GB] global columns: hub units 94, rigid 6, condensed 5245 from 19428 small components
+  S z: 2 columns by the full product
+    local       80211 columns,   15.62 thread-s,  20.97 obs scanned per obs, support 156.1 rows/col
+    hub            94 columns,    8.68 thread-s,  20.08 obs scanned per obs, support   1.0 rows/col
+    rigid           4 columns,    0.07 thread-s,   0.06 obs scanned per obs, support 2596.5 rows/col
+    condensed    5245 columns,    0.02 thread-s,   0.02 obs scanned per obs, support   4.8 rows/col
+  [ 13.378s, peak  3.60 GB] Z, SZ: 85552 columns (4 null dropped), nnz(Z) 13488056, nnz(SZ) 45690080
+FILLSEARCH 3.281s (candidates 85552, forced 96, kept 9610)
+  FILLBUDGET target 4800000 (0.3/obs): kept 9610 of 85552; windows (9500, 80211), hubs (94, 94), forced (16, 5247); largest kept score windows 3.940e-3, hubs -1.000e0; symbolic fill 4767960
+  [  6.250s, peak  5.02 GB] S₀: 420691 lower nonzeros (43.8/column)
+  [  0.201s, peak  5.02 GB] LDLᵀ of S₀: 5259597 values (547.3/column)
+S0FILLOBS 0.32872
+##### t00 1000000 load 14.87
+  [  0.039s, peak  0.06 GB] read
+  [  0.000s, peak  0.06 GB] within levels build
+  [  0.071s, peak  0.13 GB] spike system, level blocks
+  [  0.006s, peak  0.13 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.006s, peak  0.13 GB] components (union-find over the eliminated levels)
+  [  0.152s, peak  0.14 GB] member lists: 200000 eliminated levels stored (200275 entries), ≤ 0 capped at 64
+  [  0.013s, peak  0.15 GB] hubs 8 (of 8 candidates, > 8× mean 15.1 eliminated levels); strength graph 1574 pairs, 1574 strong, 0.20 entries scanned per obs; components 78861, largest 3
+  [  0.003s, peak  0.15 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.000s, peak  0.15 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.571s, peak  0.18 GB] global columns: hub units 11, rigid 0, condensed 80378 from 78861 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            11 columns,    0.11 thread-s,   5.01 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed   80378 columns,    0.09 thread-s,   1.07 obs scanned per obs, support   1.1 rows/col
+  [  0.121s, peak  0.21 GB] Z, SZ: 80389 columns (0 null dropped), nnz(Z) 87349, nnz(SZ) 893783
+FILLSEARCH 0.265s (candidates 80389, forced 11, kept 49984)
+  FILLBUDGET target 300000 (0.3/obs): kept 49984 of 80389; windows (0, 0), hubs (11, 11), forced (49973, 80378); largest kept score windows NaN, hubs -1.000e0; symbolic fill 300000
+  [  0.329s, peak  0.25 GB] S₀: 299989 lower nonzeros (6.0/column)
+  [  0.016s, peak  0.25 GB] LDLᵀ of S₀: 300000 values (6.0/column)
+S0FILLOBS 0.30000
+##### t00 4000000 load 14.87
+  [  0.074s, peak  0.19 GB] read
+  [  0.000s, peak  0.19 GB] within levels build
+  [  0.306s, peak  0.42 GB] spike system, level blocks
+  [  0.026s, peak  0.43 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.028s, peak  0.43 GB] components (union-find over the eliminated levels)
+  [  0.617s, peak  0.47 GB] member lists: 800000 eliminated levels stored (801338 entries), ≤ 0 capped at 64
+  [  0.074s, peak  0.51 GB] hubs 15 (of 15 candidates, > 8× mean 15.1 eliminated levels); strength graph 6294 pairs, 6294 strong, 0.20 entries scanned per obs; components 315581, largest 5
+  [  0.013s, peak  0.51 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.000s, peak  0.51 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  2.408s, peak  0.62 GB] global columns: hub units 25, rigid 0, condensed 321645 from 315581 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            25 columns,    0.61 thread-s,   5.00 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  321645 columns,    0.65 thread-s,   1.07 obs scanned per obs, support   1.1 rows/col
+  [  1.086s, peak  0.73 GB] Z, SZ: 321670 columns (0 null dropped), nnz(Z) 349515, nnz(SZ) 3576404
+FILLSEARCH 1.406s (candidates 321670, forced 25, kept 199934)
+  FILLBUDGET target 1200000 (0.3/obs): kept 199934 of 321670; windows (0, 0), hubs (25, 25), forced (199909, 321645); largest kept score windows NaN, hubs -1.000e0; symbolic fill 1199995
+  [  1.721s, peak  1.09 GB] S₀: 1199975 lower nonzeros (6.0/column)
+  [  0.081s, peak  1.12 GB] LDLᵀ of S₀: 1199995 values (6.0/column)
+S0FILLOBS 0.30000
+##### t00 16000000 load 13.43
+  [  0.200s, peak  0.90 GB] read
+  [  0.000s, peak  0.90 GB] within levels build
+  [  1.511s, peak  1.99 GB] spike system, level blocks
+  [  0.163s, peak  2.02 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.126s, peak  2.02 GB] components (union-find over the eliminated levels)
+  [  2.275s, peak  2.18 GB] member lists: 3200000 eliminated levels stored (3203010 entries), ≤ 0 capped at 64
+  [  0.345s, peak  2.34 GB] hubs 46 (of 46 candidates, > 8× mean 15.1 eliminated levels); strength graph 25400 pairs, 25400 strong, 0.20 entries scanned per obs; components 1261152, largest 5
+  [  0.056s, peak  2.34 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.001s, peak  2.35 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  7.475s, peak  2.77 GB] global columns: hub units 87, rigid 0, condensed 1285638 from 1261152 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            87 columns,   10.18 thread-s,   5.01 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed 1285638 columns,    5.59 thread-s,   1.07 obs scanned per obs, support   1.1 rows/col
+  [ 20.437s, peak  3.22 GB] Z, SZ: 1285725 columns (0 null dropped), nnz(Z) 1398152, nnz(SZ) 14296679
+FILLSEARCH 9.230s (candidates 1285725, forced 87, kept 799719)
+  FILLBUDGET target 4800000 (0.3/obs): kept 799719 of 1285725; windows (0, 0), hubs (87, 87), forced (799632, 1285638); largest kept score windows NaN, hubs -1.000e0; symbolic fill 4799998
+  [ 10.721s, peak  4.65 GB] S₀: 4799878 lower nonzeros (6.0/column)
+  [  0.360s, peak  4.65 GB] LDLᵀ of S₀: 4799998 values (6.0/column)
+S0FILLOBS 0.30000
+##### t03 1000000 load 11.56
+  [  0.046s, peak  0.07 GB] read
+  [  0.000s, peak  0.07 GB] within levels build
+  [  0.089s, peak  0.13 GB] spike system, level blocks
+  [  0.010s, peak  0.13 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.009s, peak  0.13 GB] components (union-find over the eliminated levels)
+  [  0.084s, peak  0.14 GB] member lists: 71428 eliminated levels stored (72363 entries), ≤ 0 capped at 64
+  [  0.009s, peak  0.14 GB] hubs 20 (of 20 candidates, > 8× mean 37.7 eliminated levels); strength graph 1876 pairs, 1876 strong, 0.07 entries scanned per obs; components 27474, largest 6
+  [  0.001s, peak  0.14 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.000s, peak  0.14 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.236s, peak  0.15 GB] global columns: hub units 20, rigid 0, condensed 29322 from 27474 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            20 columns,    0.37 thread-s,  14.57 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed   29322 columns,    0.08 thread-s,   1.32 obs scanned per obs, support   1.3 rows/col
+  [  0.372s, peak  0.18 GB] Z, SZ: 29342 columns (0 null dropped), nnz(Z) 38720, nnz(SZ) 1001855
+FILLSEARCH 0.287s (candidates 29342, forced 20, kept 17809)
+  FILLBUDGET target 300015 (0.3/obs): kept 17809 of 29342; windows (0, 0), hubs (20, 20), forced (17789, 29322); largest kept score windows NaN, hubs -1.000e0; symbolic fill 300001
+  [  0.337s, peak  0.21 GB] S₀: 300001 lower nonzeros (16.8/column)
+  [  0.022s, peak  0.22 GB] LDLᵀ of S₀: 300001 values (16.8/column)
+S0FILLOBS 0.29999
+##### t03 4000000 load 10.95
+  [  0.094s, peak  0.23 GB] read
+  [  0.000s, peak  0.23 GB] within levels build
+  [  0.356s, peak  0.44 GB] spike system, level blocks
+  [  0.044s, peak  0.45 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.031s, peak  0.45 GB] components (union-find over the eliminated levels)
+  [  0.305s, peak  0.47 GB] member lists: 285714 eliminated levels stored (289454 entries), ≤ 0 capped at 64
+  [  0.044s, peak  0.49 GB] hubs 20 (of 20 candidates, > 8× mean 37.6 eliminated levels); strength graph 7522 pairs, 7506 strong, 0.07 entries scanned per obs; components 110427, largest 7
+  [  0.005s, peak  0.49 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.000s, peak  0.49 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  0.805s, peak  0.53 GB] global columns: hub units 20, rigid 0, condensed 117834 from 110427 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            20 columns,    1.61 thread-s,  14.57 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  117834 columns,    0.35 thread-s,   1.28 obs scanned per obs, support   1.3 rows/col
+  [  1.634s, peak  0.57 GB] Z, SZ: 117851 columns (3 null dropped), nnz(Z) 154417, nnz(SZ) 4028632
+FILLSEARCH 1.278s (candidates 117851, forced 20, kept 71131)
+  FILLBUDGET target 1200264 (0.3/obs): kept 71131 of 117851; windows (0, 0), hubs (20, 20), forced (71111, 117831); largest kept score windows NaN, hubs -1.000e0; symbolic fill 1200264
+  [  1.475s, peak  0.88 GB] S₀: 1200264 lower nonzeros (16.9/column)
+  [  0.081s, peak  0.88 GB] LDLᵀ of S₀: 1200264 values (16.9/column)
+S0FILLOBS 0.30000
+##### t03 16000000 load 10.32
+  [  0.247s, peak  1.03 GB] read
+  [  0.000s, peak  1.03 GB] within levels build
+  [  1.521s, peak  2.06 GB] spike system, level blocks
+  [  0.199s, peak  2.06 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.145s, peak  2.07 GB] components (union-find over the eliminated levels)
+  [  1.494s, peak  2.15 GB] member lists: 1142857 eliminated levels stored (1156840 entries), ≤ 0 capped at 64
+  [  0.231s, peak  2.22 GB] hubs 22 (of 22 candidates, > 8× mean 37.6 eliminated levels); strength graph 29598 pairs, 29506 strong, 0.07 entries scanned per obs; components 441693, largest 11
+  [  0.026s, peak  2.22 GB] windows: 0 (levels mean 0.0 max 0)
+  SELECT pencil ours, budget -1, candidates 0, kept 0, τ* NaN, largest kept score 0.000e0
+  [  0.001s, peak  2.23 GB] local spectral test: 0 columns; windows gathered 0.00 obs per obs
+  [  3.735s, peak  2.38 GB] global columns: hub units 24, rigid 0, condensed 470828 from 441693 small components
+  S z: 0 columns by the full product
+    local           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    hub            24 columns,    7.78 thread-s,  14.57 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed  470828 columns,    2.06 thread-s,   1.29 obs scanned per obs, support   1.3 rows/col
+  [  7.856s, peak  2.51 GB] Z, SZ: 470841 columns (11 null dropped), nnz(Z) 616643, nnz(SZ) 16083458
+FILLSEARCH 5.584s (candidates 470841, forced 24, kept 284518)
+  FILLBUDGET target 4800299 (0.3/obs): kept 284518 of 470841; windows (0, 0), hubs (24, 24), forced (284494, 470817); largest kept score windows NaN, hubs -1.000e0; symbolic fill 4800293
+  [  6.458s, peak  3.93 GB] S₀: 4800179 lower nonzeros (16.9/column)
+  [  0.370s, peak  3.93 GB] LDLᵀ of S₀: 4800293 values (16.9/column)
+S0FILLOBS 0.30000
+##### t24 1000000 load 8.70
+  [  0.045s, peak  0.07 GB] read
+  [  0.000s, peak  0.07 GB] within levels build
+  [  0.092s, peak  0.16 GB] spike system, level blocks
+  [  0.012s, peak  0.16 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.014s, peak  0.17 GB] components (union-find over the eliminated levels)
+  [  0.219s, peak  0.19 GB] member lists: 333333 eliminated levels stored (347472 entries), ≤ 0 capped at 64
+  [  0.027s, peak  0.21 GB] hubs 84 (of 84 candidates, > 8× mean 11.6 eliminated levels); strength graph 57997 pairs, 46146 strong, 0.40 entries scanned per obs; components 91621, largest 418
+  [  0.006s, peak  0.21 GB] windows: 1278 (levels mean 3.0 max 20)
+  SELECT pencil ours, budget -1, candidates 992, kept 992, τ* NaN, largest kept score 3.000e-2
+  [  0.011s, peak  0.21 GB] local spectral test: 992 columns; windows gathered 0.11 obs per obs
+  [  0.548s, peak  0.24 GB] global columns: hub units 163, rigid 38, condensed 113443 from 91602 small components
+  S z: 0 columns by the full product
+    local         992 columns,    0.01 thread-s,   0.10 obs scanned per obs, support   7.6 rows/col
+    hub           163 columns,    0.14 thread-s,   3.56 obs scanned per obs, support   1.0 rows/col
+    rigid          38 columns,    0.02 thread-s,   0.30 obs scanned per obs, support 382.6 rows/col
+    condensed  113443 columns,    0.26 thread-s,   3.70 obs scanned per obs, support   4.8 rows/col
+  [  0.177s, peak  0.32 GB] Z, SZ: 114574 columns (62 null dropped), nnz(Z) 562311, nnz(SZ) 1697894
+FILLSEARCH 0.455s (candidates 114574, forced 192, kept 50587)
+  FILLBUDGET target 311331 (0.3/obs): kept 50587 of 114574; windows (991, 991), hubs (163, 163), forced (49433, 113420); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 311329
+  [  0.589s, peak  0.41 GB] S₀: 310154 lower nonzeros (6.1/column)
+  [  0.023s, peak  0.41 GB] LDLᵀ of S₀: 311372 values (6.2/column)
+S0FILLOBS 0.30004
+##### t24 4000000 load 8.70
+  [  0.085s, peak  0.27 GB] read
+  [  0.000s, peak  0.27 GB] within levels build
+  [  0.421s, peak  0.60 GB] spike system, level blocks
+  [  0.050s, peak  0.61 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.057s, peak  0.61 GB] components (union-find over the eliminated levels)
+  [  0.798s, peak  0.69 GB] member lists: 1333333 eliminated levels stored (1390937 entries), ≤ 0 capped at 64
+  [  0.141s, peak  0.77 GB] hubs 291 (of 291 candidates, > 8× mean 11.6 eliminated levels); strength graph 229872 pairs, 181428 strong, 0.40 entries scanned per obs; components 367454, largest 2692
+  [  0.029s, peak  0.77 GB] windows: 5312 (levels mean 3.0 max 18)
+  SELECT pencil ours, budget -1, candidates 3876, kept 3876, τ* NaN, largest kept score 3.000e-2
+  [  0.050s, peak  0.79 GB] local spectral test: 3876 columns; windows gathered 0.12 obs per obs
+  [  2.741s, peak  0.92 GB] global columns: hub units 577, rigid 50, condensed 449942 from 367429 small components
+  S z: 0 columns by the full product
+    local        3876 columns,    0.07 thread-s,   0.10 obs scanned per obs, support   7.4 rows/col
+    hub           577 columns,    1.14 thread-s,   3.55 obs scanned per obs, support   1.0 rows/col
+    rigid          50 columns,    0.25 thread-s,   0.32 obs scanned per obs, support 1218.5 rows/col
+    condensed  449942 columns,    1.29 thread-s,   3.16 obs scanned per obs, support   4.7 rows/col
+  [  1.688s, peak  1.16 GB] Z, SZ: 454217 columns (228 null dropped), nnz(Z) 2214993, nnz(SZ) 6722979
+FILLSEARCH 2.236s (candidates 454217, forced 613, kept 202326)
+  FILLBUDGET target 1243832 (0.3/obs): kept 202326 of 454217; windows (3870, 3870), hubs (577, 577), forced (197879, 449770); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 1243832
+  [  2.957s, peak  1.65 GB] S₀: 1233758 lower nonzeros (6.1/column)
+  [  0.101s, peak  1.65 GB] LDLᵀ of S₀: 1243713 values (6.1/column)
+S0FILLOBS 0.29997
+##### t24 16000000 load 8.36
+  [  0.296s, peak  0.93 GB] read
+  [  0.000s, peak  0.93 GB] within levels build
+  [  1.904s, peak  2.20 GB] spike system, level blocks
+  [  0.275s, peak  2.23 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.273s, peak  2.25 GB] components (union-find over the eliminated levels)
+  [  3.385s, peak  2.55 GB] member lists: 5333333 eliminated levels stored (5557319 entries), ≤ 0 capped at 64
+  [  0.794s, peak  2.87 GB] hubs 1239 (of 1239 candidates, > 8× mean 11.6 eliminated levels); strength graph 919567 pairs, 723698 strong, 0.40 entries scanned per obs; components 1467115, largest 10627
+  [  0.181s, peak  2.88 GB] windows: 21896 (levels mean 3.0 max 19)
+  SELECT pencil ours, budget -1, candidates 15967, kept 15967, τ* NaN, largest kept score 3.000e-2
+  [  0.237s, peak  2.95 GB] local spectral test: 15967 columns; windows gathered 0.12 obs per obs
+  [  9.085s, peak  3.43 GB] global columns: hub units 2473, rigid 118, condensed 1792563 from 1467056 small components
+  S z: 0 columns by the full product
+    local       15967 columns,    0.36 thread-s,   0.10 obs scanned per obs, support   7.4 rows/col
+    hub          2473 columns,   11.11 thread-s,   3.56 obs scanned per obs, support   1.0 rows/col
+    rigid         118 columns,    1.65 thread-s,   0.33 obs scanned per obs, support 2126.0 rows/col
+    condensed 1792563 columns,    8.51 thread-s,   3.05 obs scanned per obs, support   4.6 rows/col
+  [ 29.965s, peak  4.41 GB] Z, SZ: 1810298 columns (823 null dropped), nnz(Z) 8660624, nnz(SZ) 26712980
+FILLSEARCH 8.855s (candidates 1810298, forced 2555, kept 784356)
+  FILLBUDGET target 4977336 (0.3/obs): kept 784356 of 1810298; windows (15949, 15949), hubs (2473, 2473), forced (765934, 1791876); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 4977336
+  [ 11.609s, peak  6.37 GB] S₀: 4807866 lower nonzeros (6.1/column)
+  [  0.384s, peak  6.37 GB] LDLᵀ of S₀: 4976964 values (6.3/column)
+S0FILLOBS 0.29998
+##### t26 1000000 load 7.79
+  [  0.035s, peak  0.05 GB] read
+  [  0.000s, peak  0.05 GB] within levels build
+  [  0.060s, peak  0.10 GB] spike system, level blocks
+  [  0.008s, peak  0.10 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.010s, peak  0.10 GB] components (union-find over the eliminated levels)
+  [  0.147s, peak  0.12 GB] member lists: 200000 eliminated levels stored (232285 entries), ≤ 0 capped at 64
+  [  0.018s, peak  0.13 GB] hubs 18 (of 18 candidates, > 8× mean 16.6 eliminated levels); strength graph 73462 pairs, 58352 strong, 0.31 entries scanned per obs; components 42385, largest 211
+  [  0.004s, peak  0.13 GB] windows: 248 (levels mean 3.0 max 14)
+  SELECT pencil ours, budget -1, candidates 101, kept 101, τ* NaN, largest kept score 2.996e-2
+  [  0.003s, peak  0.13 GB] local spectral test: 101 columns; windows gathered 0.06 obs per obs
+  [  0.369s, peak  0.17 GB] global columns: hub units 31, rigid 12, condensed 102850 from 42379 small components
+  S z: 0 columns by the full product
+    local         101 columns,    0.00 thread-s,   0.03 obs scanned per obs, support   8.4 rows/col
+    hub            31 columns,    0.13 thread-s,   5.07 obs scanned per obs, support   1.0 rows/col
+    rigid          12 columns,    0.01 thread-s,   0.15 obs scanned per obs, support 240.8 rows/col
+    condensed  102850 columns,    0.42 thread-s,  11.35 obs scanned per obs, support  12.0 rows/col
+  [  0.201s, peak  0.31 GB] Z, SZ: 102989 columns (5 null dropped), nnz(Z) 1233413, nnz(SZ) 2307280
+FILLSEARCH 0.408s (candidates 102989, forced 38, kept 33259)
+  FILLBUDGET target 300000 (0.3/obs): kept 33259 of 102989; windows (101, 101), hubs (31, 31), forced (33127, 102857); largest kept score windows 2.996e-2, hubs -1.000e0; symbolic fill 299998
+  [  0.568s, peak  0.41 GB] S₀: 299945 lower nonzeros (9.0/column)
+  [  0.021s, peak  0.41 GB] LDLᵀ of S₀: 299987 values (9.0/column)
+S0FILLOBS 0.29999
+##### t26 4000000 load 7.79
+  [  0.063s, peak  0.16 GB] read
+  [  0.000s, peak  0.16 GB] within levels build
+  [  0.276s, peak  0.33 GB] spike system, level blocks
+  [  0.035s, peak  0.35 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.045s, peak  0.35 GB] components (union-find over the eliminated levels)
+  [  0.499s, peak  0.40 GB] member lists: 800000 eliminated levels stored (921644 entries), ≤ 0 capped at 64
+  [  0.103s, peak  0.45 GB] hubs 116 (of 116 candidates, > 8× mean 16.6 eliminated levels); strength graph 308352 pairs, 222522 strong, 0.31 entries scanned per obs; components 166602, largest 1250
+  [  0.021s, peak  0.46 GB] windows: 5404 (levels mean 3.7 max 42)
+  SELECT pencil ours, budget -1, candidates 1902, kept 1902, τ* NaN, largest kept score 2.999e-2
+  [  0.049s, peak  0.47 GB] local spectral test: 1902 columns; windows gathered 0.13 obs per obs
+  [  1.611s, peak  0.63 GB] global columns: hub units 227, rigid 302, condensed 372425 from 166451 small components
+  S z: 0 columns by the full product
+    local        1902 columns,    0.03 thread-s,   0.07 obs scanned per obs, support  15.4 rows/col
+    hub           227 columns,    0.82 thread-s,   5.09 obs scanned per obs, support   1.0 rows/col
+    rigid         302 columns,    0.15 thread-s,   0.43 obs scanned per obs, support 249.2 rows/col
+    condensed  372425 columns,    2.35 thread-s,  13.26 obs scanned per obs, support  16.3 rows/col
+  [  1.449s, peak  1.14 GB] Z, SZ: 374712 columns (144 null dropped), nnz(Z) 6156131, nnz(SZ) 10256153
+FILLSEARCH 2.272s (candidates 374712, forced 385, kept 107106)
+  FILLBUDGET target 1200000 (0.3/obs): kept 107106 of 374712; windows (1902, 1902), hubs (227, 227), forced (104977, 372583); largest kept score windows 2.999e-2, hubs -1.000e0; symbolic fill 1199996
+  [  3.100s, peak  1.81 GB] S₀: 1198940 lower nonzeros (11.2/column)
+  [  0.089s, peak  1.81 GB] LDLᵀ of S₀: 1199905 values (11.2/column)
+S0FILLOBS 0.29998
+##### t26 16000000 load 7.42
+  [  0.137s, peak  0.71 GB] read
+  [  0.000s, peak  0.71 GB] within levels build
+  [  1.246s, peak  1.50 GB] spike system, level blocks
+  [  0.165s, peak  1.57 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.207s, peak  1.58 GB] components (union-find over the eliminated levels)
+  [  2.457s, peak  1.79 GB] member lists: 3200000 eliminated levels stored (3658863 entries), ≤ 0 capped at 64
+  [  0.419s, peak  2.00 GB] hubs 517 (of 517 candidates, > 8× mean 16.6 eliminated levels); strength graph 1267314 pairs, 885426 strong, 0.31 entries scanned per obs; components 662840, largest 60607
+  [  0.110s, peak  2.01 GB] windows: 39673 (levels mean 3.9 max 50)
+  SELECT pencil ours, budget -1, candidates 17767, kept 17767, τ* NaN, largest kept score 3.000e-2
+  [  0.351s, peak  2.06 GB] local spectral test: 17767 columns; windows gathered 0.20 obs per obs
+  [  5.557s, peak  2.50 GB] global columns: hub units 1029, rigid 740, condensed 1321292 from 662470 small components
+  S z: 0 columns by the full product
+    local       17767 columns,    0.38 thread-s,   0.16 obs scanned per obs, support  15.9 rows/col
+    hub          1029 columns,   10.95 thread-s,   5.11 obs scanned per obs, support   1.0 rows/col
+    rigid         740 columns,    2.28 thread-s,   0.65 obs scanned per obs, support 760.0 rows/col
+    condensed 1321292 columns,    6.71 thread-s,   5.91 obs scanned per obs, support  10.6 rows/col
+  [ 19.559s, peak  3.76 GB] Z, SZ: 1340477 columns (351 null dropped), nnz(Z) 14832512, nnz(SZ) 30480671
+FILLSEARCH 7.944s (candidates 1340477, forced 1418, kept 576233)
+  FILLBUDGET target 4800000 (0.3/obs): kept 576233 of 1340477; windows (17767, 17767), hubs (1029, 1029), forced (557437, 1321681); largest kept score windows 3.000e-2, hubs -1.000e0; symbolic fill 4799995
+  [ 10.826s, peak  5.83 GB] S₀: 4784728 lower nonzeros (8.3/column)
+  [  0.340s, peak  5.83 GB] LDLᵀ of S₀: 4799666 values (8.3/column)
+S0FILLOBS 0.29998
+##### t30 1000000 load 7.21
+  [  0.013s, peak  0.07 GB] read
+  [  0.000s, peak  0.07 GB] within levels build
+  [  0.080s, peak  0.15 GB] spike system, level blocks
+  [  0.008s, peak  0.15 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.010s, peak  0.15 GB] components (union-find over the eliminated levels)
+  [  0.179s, peak  0.17 GB] member lists: 333333 eliminated levels stored (342786 entries), ≤ 0 capped at 64
+  [  0.021s, peak  0.17 GB] hubs 21 (of 21 candidates, > 8× mean 87.8 eliminated levels); strength graph 34980 pairs, 23620 strong, 0.39 entries scanned per obs; components 2705, largest 12297
+  [  0.003s, peak  0.17 GB] windows: 1521 (levels mean 7.5 max 72)
+  SELECT pencil ours, budget -1, candidates 5011, kept 5011, τ* NaN, largest kept score 3.000e-2
+  [  0.060s, peak  0.19 GB] local spectral test: 5011 columns; windows gathered 0.81 obs per obs
+  [  0.021s, peak  0.19 GB] global columns: hub units 37, rigid 2, condensed 4350 from 2704 small components
+  S z: 2 columns by the full product
+    local        5011 columns,    0.28 thread-s,   6.69 obs scanned per obs, support  36.1 rows/col
+    hub            37 columns,    0.10 thread-s,   3.58 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed    4350 columns,    0.04 thread-s,   0.93 obs scanned per obs, support   8.3 rows/col
+  [  0.128s, peak  0.22 GB] Z, SZ: 9400 columns (0 null dropped), nnz(Z) 252901, nnz(SZ) 559354
+FILLSEARCH 0.072s (candidates 9400, forced 39, kept 3194)
+  FILLBUDGET target 311118 (0.3/obs): kept 3194 of 9400; windows (2855, 5011), hubs (37, 37), forced (302, 4352); largest kept score windows 5.755e-3, hubs -1.000e0; symbolic fill 282907
+  [  0.101s, peak  0.23 GB] S₀: 59131 lower nonzeros (18.5/column)
+  [  0.009s, peak  0.23 GB] LDLᵀ of S₀: 301837 values (94.5/column)
+S0FILLOBS 0.29105
+##### t30 4000000 load 7.21
+  [  0.051s, peak  0.23 GB] read
+  [  0.000s, peak  0.23 GB] within levels build
+  [  0.371s, peak  0.54 GB] spike system, level blocks
+  [  0.037s, peak  0.54 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.047s, peak  0.54 GB] components (union-find over the eliminated levels)
+  [  0.778s, peak  0.62 GB] member lists: 1333333 eliminated levels stored (1392122 entries), ≤ 0 capped at 64
+  [  0.113s, peak  0.63 GB] hubs 39 (of 39 candidates, > 8× mean 89.1 eliminated levels); strength graph 156576 pairs, 88232 strong, 0.40 entries scanned per obs; components 13445, largest 48492
+  [  0.012s, peak  0.63 GB] windows: 4761 (levels mean 9.4 max 96)
+  SELECT pencil ours, budget -1, candidates 14559, kept 14559, τ* NaN, largest kept score 3.000e-2
+  [  0.415s, peak  0.66 GB] local spectral test: 14559 columns; windows gathered 0.92 obs per obs
+  [  0.114s, peak  0.67 GB] global columns: hub units 73, rigid 2, condensed 14265 from 13444 small components
+  S z: 2 columns by the full product
+    local       14559 columns,    2.14 thread-s,   8.64 obs scanned per obs, support  64.8 rows/col
+    hub            73 columns,    0.47 thread-s,   3.55 obs scanned per obs, support   1.0 rows/col
+    rigid           0 columns,    0.00 thread-s,   0.00 obs scanned per obs, support   0.0 rows/col
+    condensed   14265 columns,    0.14 thread-s,   0.57 obs scanned per obs, support   4.5 rows/col
+  [  0.830s, peak  0.81 GB] Z, SZ: 28899 columns (0 null dropped), nnz(Z) 1148400, nnz(SZ) 2478127
+FILLSEARCH 0.342s (candidates 28899, forced 75, kept 6409)
+  FILLBUDGET target 1244589 (0.3/obs): kept 6409 of 28899; windows (6103, 14559), hubs (73, 73), forced (233, 14267); largest kept score windows 5.454e-3, hubs -1.000e0; symbolic fill 1222746
+  [  0.472s, peak  0.81 GB] S₀: 149021 lower nonzeros (23.3/column)
+  [  0.043s, peak  0.81 GB] LDLᵀ of S₀: 1171751 values (182.8/column)
+S0FILLOBS 0.28244
+##### t30 16000000 load 7.20
+  [  0.191s, peak  1.06 GB] read
+  [  0.000s, peak  1.06 GB] within levels build
+  [  1.521s, peak  2.29 GB] spike system, level blocks
+  [  0.164s, peak  2.31 GB] θmax(M1 S) ≈ NaN (0 Lanczos steps)
+  [  0.236s, peak  2.31 GB] components (union-find over the eliminated levels)
+  [  3.141s, peak  2.58 GB] member lists: 5333333 eliminated levels stored (5075871 entries), ≤ 0 capped at 64
+  [  0.449s, peak  2.63 GB] hubs 598 (of 598 candidates, > 8× mean 90.0 eliminated levels); strength graph 650574 pairs, 295174 strong, 0.36 entries scanned per obs; components 68385, largest 173167
+  [  0.045s, peak  2.63 GB] windows: 22328 (levels mean 7.6 max 109)
+  SELECT pencil ours, budget -1, candidates 43761, kept 43761, τ* NaN, largest kept score 3.000e-2
+  [  3.333s, peak  2.71 GB] local spectral test: 43761 columns; windows gathered 0.88 obs per obs
+  [  0.491s, peak  2.74 GB] global columns: hub units 1191, rigid 12, condensed 74289 from 68379 small components
+  S z: 2 columns by the full product
+    local       43761 columns,   11.51 thread-s,   8.32 obs scanned per obs, support  76.0 rows/col
+    hub          1191 columns,    3.32 thread-s,   3.74 obs scanned per obs, support   1.0 rows/col
+    rigid          10 columns,    0.40 thread-s,   0.14 obs scanned per obs, support 1292.9 rows/col
+    condensed   74289 columns,    0.27 thread-s,   0.13 obs scanned per obs, support   1.7 rows/col
+  [  5.068s, peak  3.20 GB] Z, SZ: 119249 columns (4 null dropped), nnz(Z) 3965328, nnz(SZ) 10855254
+FILLSEARCH 1.471s (candidates 119249, forced 1202, kept 15951)
+  FILLBUDGET target 4978327 (0.3/obs): kept 15951 of 119249; windows (13987, 43759), hubs (1191, 1191), forced (773, 74299); largest kept score windows 4.844e-3, hubs -1.000e0; symbolic fill 4493613
+  [  2.438s, peak  3.20 GB] S₀: 361414 lower nonzeros (22.7/column)
+  [  0.172s, peak  3.20 GB] LDLᵀ of S₀: 4350878 values (272.8/column)
+S0FILLOBS 0.26219
+DONE
