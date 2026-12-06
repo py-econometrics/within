@@ -2773,7 +2773,9 @@ fn main() {
         }
     }
     let n_small = small_comps.len();
-    let cond: Vec<Vec<(Vec<u32>, Vec<f64>)>> = small_comps
+    // islands: with CONDTAU ≥ 0 the island's own local test (modes below CONDTAU·θmax, score θ/θmax
+    // kept for ISLANDSCORE), else its whole range (score −1: forced)
+    let cond: Vec<Vec<(Vec<u32>, Vec<f64>, f64)>> = small_comps
         .par_iter()
         .with_min_len(64)
         .map_init(
@@ -2784,28 +2786,30 @@ fn main() {
                     return Vec::new();
                 }
                 if condtau >= 0.0 {
-                    return spectral(pos, comp, comp, condtau * tmax)
-                        .into_iter()
-                        .map(|(r, v, _)| (r, v))
-                        .collect();
+                    return spectral(pos, comp, comp, condtau * tmax);
                 }
                 let scc_ = local_block(&s, comp, &dofs, pos);
                 let (lam, u) = eigh(&scc_);
                 let lmax = lam.iter().cloned().fold(0.0, f64::max);
                 (0..dofs.len())
                     .filter(|&k| lam[k] > rcut * lmax)
-                    .map(|k| (dofs.clone(), (0..dofs.len()).map(|i| u[(i, k)]).collect()))
+                    .map(|k| (dofs.clone(), (0..dofs.len()).map(|i| u[(i, k)]).collect(), -1.0))
                     .collect()
             },
         )
         .collect();
     // HUBSEARCH: per column after the hub units, the reach rank that unlocks it (u32::MAX: forced)
     let mut tail_rank: Vec<u32> = vec![u32::MAX; cols.len() - n_hubend];
+    // ISLANDSCORE=1: island columns enter the fill budget's order by their θ/θmax, as windows do
+    // (needs CONDTAU ≥ 0); rigid columns stay forced
+    let islandscore = env_u("ISLANDSCORE", 0) == 1;
+    let mut tail_score: Vec<f64> = vec![-1.0; cols.len() - n_hubend];
     for (ci, cs) in cond.into_iter().enumerate() {
         let r = if hub_adj.is_empty() { u32::MAX } else { hub_adj[cc[small_comps[ci][0] as usize] as usize] };
         for c in cs.into_iter().filter(|_| !dropk("condensed")) {
             cols.push((c.0, c.1, false));
             tail_rank.push(r);
+            tail_score.push(if islandscore { c.2 } else { -1.0 });
             n_cond += 1;
         }
     }
@@ -2992,7 +2996,7 @@ fn main() {
                 } else if !hubsearch.is_empty() {
                     hs_score(tail_rank[j - n_hubend])
                 } else {
-                    -1.0
+                    tail_score[j - n_hubend]
                 }
             })
             .collect()
