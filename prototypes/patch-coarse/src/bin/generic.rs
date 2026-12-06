@@ -1938,6 +1938,11 @@ fn main() {
     let tmax = eigh(&tri).0[k - 1];
     drop((v, sv, mv, vprev));
     let t_tmax = clock.lap(&format!("θmax(M1 S) ≈ {tmax:.3} ({k} Lanczos steps)"));
+    // Q7. TMAXFIX=<θ> (scratch probe): use a fixed θmax in place of the Lanczos estimate (logged above).
+    let tmax = {
+        let f = env_f("TMAXFIX", -1.0);
+        if f > 0.0 { f } else { tmax }
+    };
 
     // hubs: levels touching many more eliminated levels than the mean
     let nwork: Vec<usize> = (0..s.nnodes)
@@ -2345,6 +2350,9 @@ fn main() {
     let unit = vec![1.0; n];
     // The local spectral test on one support: windows (core + ring) and, under CONDTAU, islands
     // (core = nodes = the small group). Keeps eigenvectors of S_ww v = λ M_w v below `thr`.
+    // Q7. PENCILM=levels (scratch probe): the windows' M_w is the level blocks' pseudo-inverses alone
+    // (block Jacobi on the levels, from S's own diagonal blocks), not within's Schwarz cut to the window.
+    let pencil_levels = env_s("PENCILM", "schwarz") == "levels";
     let spectral = |pos: &mut Vec<u32>, core: &[u32], nodes: &[u32], thr: f64| -> Vec<(Vec<u32>, Vec<f64>, f64)> {
                 let ix = live_dofs(nodes);
                 let m = ix.len();
@@ -2382,12 +2390,12 @@ fn main() {
                         }
                     }
                 }
-                let sur: Option<(&Vec<f64>, bool)> = match (&wl_local, &one.pou) {
+                let sur: Option<(&Vec<f64>, bool)> = if pencil_levels { None } else { match (&wl_local, &one.pou) {
                     (Some(w), _) => Some((w, true)),
                     (None, Some((_, wl))) => Some((wl, true)),
                     (None, None) if one.within.is_some() => Some((&unit, false)),
                     (None, None) => None,
-                };
+                } };
                 if let Some((wl, with_levels)) = sur {
                     // within's Schwarz cut to the window: every pair subdomain's operator restricted
                     // (Dirichlet), pseudo-inverted, at the same partition weights wl as the levels
