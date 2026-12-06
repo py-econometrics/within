@@ -2353,6 +2353,10 @@ fn main() {
     // Q7. PENCILM=levels (scratch probe): the windows' M_w is the level blocks' pseudo-inverses alone
     // (block Jacobi on the levels, from S's own diagonal blocks), not within's Schwarz cut to the window.
     let pencil_levels = env_s("PENCILM", "schwarz") == "levels";
+    // PENCILM=dlevels: the level blocks at within's partition weights, D L⁺ D, without the pair
+    // subdomains. Within's Schwarz cut to the window is D (L⁺ + Σ P⁺) D ⪰ D L⁺ D, so this test keeps
+    // every mode the Schwarz test keeps at the same τ (the (c+1) per dof is in D), plus false positives.
+    let pencil_dlevels = env_s("PENCILM", "schwarz") == "dlevels";
     let spectral = |pos: &mut Vec<u32>, core: &[u32], nodes: &[u32], thr: f64| -> Vec<(Vec<u32>, Vec<f64>, f64)> {
                 let ix = live_dofs(nodes);
                 let m = ix.len();
@@ -2408,12 +2412,12 @@ fn main() {
                             }
                         }
                     }
-                    let channels: Vec<(usize, usize)> = s
+                    let channels: Vec<(usize, usize)> = if pencil_dlevels { Vec::new() } else { s
                         .kept
                         .iter()
                         .enumerate()
                         .flat_map(|(kk, k)| (0..k.width).map(move |c| (kk, c)))
-                        .collect();
+                        .collect() };
                     let mut add = |idx: &[usize], sub: &Mat<f64>, acc: &mut Mat<f64>| {
                         let pi = pinv_sym(sub, 1e-12);
                         for (a, &i) in idx.iter().enumerate() {
