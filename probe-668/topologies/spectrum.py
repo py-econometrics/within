@@ -154,6 +154,56 @@ if lvl_terms:
         )
     )
 
+# Windows (WIN=k): one subdomain per level of a slope term, the level and its k strongest neighbours
+# among that term's levels, every live channel, with S's own block (width > 2, bounded size).
+WIN = int(os.environ.get("WIN", "0"))
+HOPS = int(os.environ.get("HOPS", "1"))  # window radius in hops over the level graph
+WINW = os.environ.get(
+    "WINW", "one"
+)  # window weights: "one" (plain additive) or "pou" (main's 1/√c)
+if WIN and lvl_terms:
+    node = np.full(S.shape[0], -1, dtype=np.int64)
+    base, nn = {}, 0
+    for t in lvl_terms:
+        base[t] = nn
+        nn += chan[next(c for c in kc if chan[c][0] == t)][2]
+    for i, c in enumerate(kc):
+        if chan[c][0] in lvl_terms:
+            node[kcols(i)] = base[chan[c][0]] + np.arange(chan[c][2])
+    isd = np.where(dS > 0, 1.0 / np.sqrt(np.where(dS > 0, dS, 1.0)), 0.0)
+    Sc = S.tocoo()
+    m = (node[Sc.row] >= 0) & (node[Sc.col] >= 0) & (node[Sc.row] != node[Sc.col])
+    Agg = sp.csr_matrix(
+        (
+            np.abs(Sc.data[m]) * isd[Sc.row[m]] * isd[Sc.col[m]],
+            (node[Sc.row[m]], node[Sc.col[m]]),
+        ),
+        shape=(nn, nn),
+    )
+    Agg.sum_duplicates()
+    order = np.argsort(node, kind="stable")
+    starts = np.searchsorted(node[order], np.arange(nn + 1))
+    for g in range(nn):
+        a, z = Agg.indptr[g], Agg.indptr[g + 1]
+        if HOPS <= 1:
+            win = [g, *Agg.indices[a:z][np.argsort(-Agg.data[a:z])[:WIN]]]
+        else:  # breadth first to HOPS hops, strongest first, at most WIN levels
+            win, front, seen = [g], [g], {g}
+            for _ in range(HOPS):
+                nxt = []
+                for u in front:
+                    ua, uz = Agg.indptr[u], Agg.indptr[u + 1]
+                    for h in Agg.indices[ua:uz][np.argsort(-Agg.data[ua:uz])]:
+                        if h not in seen and len(win) < WIN:
+                            seen.add(h)
+                            win.append(h)
+                            nxt.append(h)
+                front = nxt
+        idx = np.concatenate([order[starts[h] : starts[h + 1]] for h in win])
+        idx = idx[pos[idx] >= 0]
+        if len(idx):
+            subs.append(("win", idx, S[idx][:, idx]))
+
 # Partition of unity over live DOFs.
 cnt = np.zeros(p)
 local = []
@@ -162,7 +212,8 @@ for name, idx, op in subs:
     li = pos[idx][keep]
     opl = op[keep][:, keep].tocsr()
     local.append((name, li, opl))
-    cnt[li] += 1
+    if name != "win" or WINW == "pou":
+        cnt[li] += 1
 assert (cnt > 0).all()
 om = 1.0 / np.sqrt(cnt)
 
@@ -178,11 +229,15 @@ for name, li, opl in local:
         keep = lam > (LVTOL if name == "levels" else 1e-10) * max(lam.max(), 1e-300)
         Qk = Q[:, keep] / np.sqrt(lam[keep])
         g = li[ci]
-        wg = om[g]
+        wg = om[g] if name != "win" or WINW == "pou" else np.ones(len(g))
         Bl = (Qk * wg[:, None]).astype(np.float64)
         Minv[np.ix_(g, g)] += Bl @ Bl.T
         big = max(big, len(ci))
-    log(f"  subdomain {name}: {len(li)} DOFs, {ncomp} components, largest {big}")
+    if name != "win":
+        log(f"  subdomain {name}: {len(li)} DOFs, {ncomp} components, largest {big}")
+if WIN:
+    wl = [len(li) for name, li, _ in local if name == "win"]
+    log(f"  windows (k={WIN}): {len(wl)}, DOFs mean {np.mean(wl):.1f} max {max(wl)}")
 
 # L with M⁻¹ = L Lᵀ.
 try:
@@ -238,6 +293,41 @@ def cg_iters(lam_r, beta_r_, nb, tol=1e-8, maxit=20000):
     return f">{maxit}"
 
 
+# The library's certified stop (chapter 5.3): ‖r‖ ≤ tol‖b‖ or ‖A_rᵀr‖/(ν‖r‖) ≤ tol, ν = √max S_jj.
+# In eigencoordinates c (x = L Y c): gradient g = L⁻ᵀ Y (β − Λc); ‖r‖² = ‖r*‖² + Σ (β−λc)²/λ.
+assert Lf.shape[0] == Lf.shape[1], "certified stop needs M⁻¹ definite"
+nu = np.sqrt(dS[live].max())
+Gm = la.solve_triangular(Lf, Y[:, ~ker], trans="T", lower=True)
+rb = np.sqrt(w) * (yresp - De @ (gp * (De.T @ (w * yresp))))
+bn_resp = np.linalg.norm(rb)
+bn_rand = np.sqrt(xr @ (S[live][:, live] @ xr))
+
+
+def cg_certified(lr_all, beta_all, k, bn, rs2, tol=1e-8, maxit=20000):
+    """Iterations to the certified stop, the k slowest eigenvectors solved exactly."""
+    lr_, G_ = lr_all[k:], Gm[:, k:]
+    r = beta_all[k:].copy()  # β − λc on the rest, c = 0 at the start
+
+    def stop(r):
+        rn = np.sqrt(rs2 + (r * r / lr_).sum())
+        return rn <= tol * bn or np.linalg.norm(G_ @ r) <= tol * nu * rn
+
+    if stop(r):
+        return 0
+    q = r.copy()
+    rr = r @ r
+    for it in range(1, maxit + 1):
+        Aq = lr_ * q
+        a = rr / (q @ Aq)
+        r -= a * Aq
+        if (it <= 200 or it % 10 == 0) and stop(r):
+            return it
+        rr2 = r @ r
+        q = r + (rr2 / rr) * q
+        rr = rr2
+    return f">{maxit}"
+
+
 lr = lam[~ker]
 Yr_beta, Yr_beta_r = beta[~ker], beta_r[~ker]
 nb, nbr = np.linalg.norm(Yr_beta), np.linalg.norm(Yr_beta_r)
@@ -272,6 +362,17 @@ print(
     "  "
     + "  ".join(
         f"k={k}:{cg_iters(lr[k:], Yr_beta[k:], nb)}/{cg_iters(lr[k:], Yr_beta_r[k:], nbr)}"
+        for k in ks
+    )
+)
+rs2_resp = max(bn_resp**2 - (beta[~ker] ** 2 / lr).sum(), 0.0)
+print(
+    f"  certified stop (5.3), ‖r*‖/‖b‖ = {np.sqrt(rs2_resp) / bn_resp:.2e} on the response:"
+)
+print(
+    "  "
+    + "  ".join(
+        f"k={k}:{cg_certified(lr, beta[~ker], k, bn_resp, rs2_resp)}/{cg_certified(lr, beta_r[~ker], k, bn_rand, 0.0)}"
         for k in ks
     )
 )

@@ -1,0 +1,53 @@
+[    0.1s] t30_100000: n 103909, eliminated t0 (66666 coefs), kept ['t1.int', 't1.slope', 't2.int'], live DOFs 3090
+[    1.2s]   subdomain pair t1.int×t2.int: 1450 DOFs, 1 components, largest 1450
+[   11.6s]   subdomain pair t1.slope×t2.int: 1645 DOFs, 1 components, largest 1645
+[   12.3s]   subdomain compl t1.int|t0.int: 1445 DOFs, 25 components, largest 1391
+[   13.0s]   subdomain compl t1.int|t0.slope: 1445 DOFs, 25 components, largest 1391
+[   14.0s]   subdomain compl t1.slope|t0.int: 1640 DOFs, 163 components, largest 1445
+[   14.9s]   subdomain compl t1.slope|t0.slope: 1640 DOFs, 163 components, largest 1445
+[   14.9s]   subdomain compl t2.int|t0.int: 5 DOFs, 1 components, largest 5
+[   14.9s]   subdomain compl t2.int|t0.slope: 5 DOFs, 1 components, largest 5
+[   15.1s]   subdomain levels: 3085 DOFs, 1641 components, largest 2
+[   15.5s]   windows (k=8): 1644, DOFs mean 7.0 max 18
+[   15.6s] M⁻¹ positive definite (Cholesky)
+[   16.0s] C = Lᵀ S L formed; eigh
+[   20.3s] eigh done; kernel 53, gap: largest kernel 1.4e-10, smallest range 1.75e-06
+[   20.5s] rhs share in kernel: response 1.1e-11, random 1.8e-12
+
+SPECTRUM of M⁻¹S on range: dim 3037, λmax 2.631e+01, λmin 4.609e-05, κ 5.709e+05
+  λ_k/λmax for k = 1:1.8e-06  2:2.4e-06  3:2.5e-06  5:3.3e-06  10:6.2e-06  20:1.5e-05  50:1.3e-03  100:6.9e-03  200:3.1e-02  500:5.7e-02  1000:8.6e-02  2000:1.7e-01
+  count below τ·λmax: τ=1e-01:1173  τ=3e-02:195  τ=1e-02:121  τ=3e-03:69  τ=1e-03:41  τ=1e-04:28  τ=1e-05:13
+
+DEFLATION CEILING: CG iterations with the k slowest eigenvectors solved exactly (response / random rhs)
+  k=0:1732/1415  k=1:1555/1365  k=2:1521/1363  k=3:1521/1215  k=5:1495/1212  k=10:1348/1069  k=20:805/714  k=50:175/174  k=100:95/94  k=200:46/47  k=500:36/37  k=1000:30/30  k=2000:21/21
+  certified stop (5.3), ‖r*‖/‖b‖ = 1.63e-01 on the response:
+  k=0:1520/1630  k=1:1450/1530  k=2:1450/1520  k=3:1440/1500  k=5:1330/1500  k=10:1180/1280  k=20:630/790  k=50:152/177  k=100:83/93  k=200:42/46  k=500:32/36  k=1000:26/29  k=2000:19/20
+  κ after deflating k: k=0:5.7e+05  k=1:4.2e+05  k=2:4.0e+05  k=3:3.4e+05  k=5:2.9e+05  k=10:1.5e+05  k=20:3.4e+04  k=50:7.2e+02  k=100:1.4e+02  k=200:3.2e+01  k=500:1.8e+01  k=1000:1.2e+01  k=2000:5.8e+00
+
+SLOWEST MODES (energy v_j² S_jj): participation ratio, DOFs holding 90%, share per channel ['t1.int', 't1.slope', 't2.int']
+  mode    0: λ/λmax 1.75e-06  vSv/vDv 1.5e-06  PR     16.1  n90     17  0.67  0.33  0.00
+  mode    1: λ/λmax 2.36e-06  vSv/vDv 1.8e-06  PR      5.1  n90      7  0.79  0.21  0.00
+  mode    2: λ/λmax 2.50e-06  vSv/vDv 2.5e-06  PR      6.7  n90      8  0.90  0.10  0.00
+  mode    3: λ/λmax 2.91e-06  vSv/vDv 6.2e-07  PR      3.9  n90      5  0.94  0.06  0.00
+  mode    4: λ/λmax 3.26e-06  vSv/vDv 2.4e-06  PR      8.4  n90     10  0.63  0.37  0.00
+  mode    5: λ/λmax 3.49e-06  vSv/vDv 4.1e-06  PR      4.5  n90      5  0.38  0.62  0.00
+  mode    6: λ/λmax 3.81e-06  vSv/vDv 3.2e-06  PR     10.3  n90     16  0.37  0.63  0.00
+  mode    7: λ/λmax 4.17e-06  vSv/vDv 3.1e-06  PR      6.6  n90      9  0.60  0.40  0.00
+  mode    8: λ/λmax 5.48e-06  vSv/vDv 3.4e-06  PR      6.6  n90      7  0.69  0.31  0.00
+  mode    9: λ/λmax 6.24e-06  vSv/vDv 1.3e-06  PR      4.1  n90    144  0.84  0.16  0.00
+  mode   10: λ/λmax 6.45e-06  vSv/vDv 2.0e-06  PR      6.3  n90     12  0.71  0.29  0.00
+  mode   11: λ/λmax 6.65e-06  vSv/vDv 1.2e-07  PR      2.4  n90      3  0.99  0.01  0.00
+  mode   12: λ/λmax 7.31e-06  vSv/vDv 3.2e-06  PR      2.8  n90      3  0.01  0.99  0.00
+  mode   13: λ/λmax 1.08e-05  vSv/vDv 1.1e-05  PR     10.1  n90     11  0.33  0.67  0.00
+  mode   14: λ/λmax 1.10e-05  vSv/vDv 3.0e-06  PR      8.0  n90      8  0.68  0.32  0.00
+  mode   15: λ/λmax 1.22e-05  vSv/vDv 9.1e-07  PR      3.4  n90      4  0.79  0.21  0.00
+  mode   16: λ/λmax 1.26e-05  vSv/vDv 2.5e-06  PR     10.2  n90     12  0.68  0.32  0.00
+  mode   17: λ/λmax 1.33e-05  vSv/vDv 1.2e-06  PR      7.9  n90      7  0.57  0.43  0.00
+  mode   18: λ/λmax 1.46e-05  vSv/vDv 4.0e-06  PR      6.2  n90      7  0.68  0.32  0.00
+  mode   19: λ/λmax 1.49e-05  vSv/vDv 2.1e-06  PR      5.6  n90      6  0.61  0.39  0.00
+  mode   30: λ/λmax 2.60e-04  vSv/vDv 4.5e-06  PR      2.3  n90      2  0.48  0.52  0.00
+  mode   50: λ/λmax 1.39e-03  vSv/vDv 6.3e-04  PR     68.8  n90    323  0.57  0.43  0.00
+  mode  100: λ/λmax 7.09e-03  vSv/vDv 2.2e-03  PR     40.9  n90    315  0.58  0.42  0.00
+  mode  200: λ/λmax 3.15e-02  vSv/vDv 2.0e-05  PR      2.2  n90      2  0.51  0.49  0.00
+  mode  400: λ/λmax 4.75e-02  vSv/vDv 2.5e-05  PR      2.0  n90      2  0.50  0.50  0.00
+[   54.4s] saved spectrum_out/t30_w8.npz
