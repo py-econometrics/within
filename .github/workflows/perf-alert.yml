@@ -2,7 +2,8 @@ name: Perf Alert
 
 # Tier-2 wall-clock alert (#147): times the large 1M-row 3FE multi-threaded
 # solve on every merge to main and compares the best of N runs against a
-# committed, FIXED reference. NON-blocking by design — it raises a job-summary
+# committed, FIXED reference taken on the same runner CPU model (hosted runners
+# vary by ~2x across CPU models). NON-blocking by design — it raises a job-summary
 # alert but never fails the build (it runs post-merge, so it cannot block a
 # merge). Supersedes the rolling-baseline bench workflow from #139.
 
