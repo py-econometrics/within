@@ -1,0 +1,6 @@
+h27_100000: n 100000, unknowns 14548, channels [(0, 'int'), (0, 'slope'), (1, 'int'), (1, 'slope'), (2, 'int')]
+  main     subdomains  10  iterations   1027  build   0.2s  solve    7.1s
+  raw      subdomains  10  iterations    685  build   0.2s  solve    5.7s
+  both     subdomains  18  iterations    482  build   0.6s  solve    8.2s
+  combo    subdomains  22  iterations   1186  build   0.9s  solve   26.3s
+  ceiling  subdomains  16  iterations    270  build   0.8s  solve    5.8s

@@ -1,0 +1,6 @@
+t24_100000: n 103756, unknowns 90929, channels [(0, 'int'), (0, 'slope'), (1, 'int'), (1, 'slope'), (2, 'int')]
+  main     subdomains  10  iterations >=5000  build   0.7s  solve  169.8s
+  raw      subdomains  10  iterations >=5000  build   0.7s  solve  201.4s
+  both     subdomains  18  iterations >=5000  build   1.7s  solve  307.1s
+  combo    subdomains  22  iterations >=5000  build   2.0s  solve  429.8s
+  ceiling  subdomains  16  iterations   1507  build   1.8s  solve  142.7s
