@@ -2842,7 +2842,11 @@ fn main() {
         // −1 under sep (forced, like islands) or −1/(1+components) under sepb (ranked ahead of the
         // windows, inside the budget); any other hub ∞ (dropped).
         let hubrule = env_s("HUBRULE", "local");
-        let hub_sc: Vec<f64> = if hubrule == "sep" || hubrule == "sepb" {
+        // Q8. HUBRULE=forced: every hub unit kept (the hub prefix is chosen outside, by MAXHUB), so the
+        // budget's search runs over the windows alone, in score order.
+        let hub_sc: Vec<f64> = if hubrule == "forced" {
+            vec![-1.0; n_hubend - n_local]
+        } else if hubrule == "sep" || hubrule == "sepb" {
             let sc: Vec<f64> = (n_local..n_hubend)
                 .into_par_iter()
                 .map(|j| {
