@@ -62,3 +62,12 @@ Main's rule exceeds both arms on one case, duplicate columns c3: 149 iterations 
 - The first replay was wrong. The harness timed coarse from the start after the handoff runs,
   so its time included them. The fix is in the harness, and `q4c.log` reruns those timings
   alone.
+
+## Corrections (audit of #668)
+
+- Weighted spread does not land within ±3 iterations of coarse from the start: 1224 / 1408 / 1237
+  against 1156 / 1420 / 1423, and its counts move by up to ~33 iterations between identical runs.
+- The remainder and wider windows lose 43–102% (real), not 30–100%.
+- 32 hard cases certify; 5 return a zero right-hand side.
+- The stale (2–3, 0.7) and (3–4, 0.5) rows come from an ad hoc replay with `q4_replay.py`, not
+  from `q4_replay.out`.

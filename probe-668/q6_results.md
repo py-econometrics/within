@@ -14,7 +14,9 @@ fixed hub counts), `q6e.log` (the rule).
 The GenEO construction for normal equations (Al Daas, Jolivet & Scott 2022) needs the
 one-level to solve on the same windows. within's one-level is Schwarz on its own subdomains. Cut
 to our windows, GenEO keeps 10–20× the columns, its factor holds 5.7 values per observation at
-4M, and iterations stay near Schwarz alone. Our pencil, the window block of S against within's
+4M, and it iterates like the coarse space without windows: m05 ns 1,226 / 2,014 iterations at
+1M / 4M, against 1,506 / 2,809 without windows, 2,509 / 3,763 for Schwarz alone and 65 / 168 with
+ours (corrected). Our pencil, the window block of S against within's
 Schwarz cut to the window, approximates the low end of M⁻¹S for the one-level we actually run.
 So τ ≈ 1/(target deflated κ), and a τ relative to θmax is the natural form.
 
@@ -48,7 +50,7 @@ counting couplings can't predict it. Q3's cap ⌈√n/4⌉ never binds on mobili
 | **reach order, factor fill ≤ 0.30/obs** | **146 / 1** | **0.25 / 0.25** | 19 s / 15 s |
 
 - **The local spectral score drops the hubs that glue islands** (m001 4/9/15/24 iterations at
-  1M–32M against 1–2), and scoring every hub costs up to 70× the build.
+  1M–32M against 1–2), and in this harness scoring every hub makes the build 10–65× slower.
 - **The separator test can't discriminate.** On mobility 0.05 every hub touches the giant
   component plus some fragment, so it keeps all of them.
 - **No hub count fits both cells.** Mobility 0.001 needs all ~424 hub levels at 32M, and they are
@@ -67,11 +69,13 @@ counting couplings can't predict it. Q3's cap ⌈√n/4⌉ never binds on mobili
 
 - **Fill is at most 0.30 per observation by construction.** Iterations are within 5% of Q3 on
   every cell, and better on sorted ns at 16M, where Q3's cap binds and this rule keeps all 6436
-  hub units (peak 12.0 GB against 11.8 GB).
+  hub units (peak 12.0 GB against 11.8 GB). There its fill grows 0.015 → 0.019 → 0.092 values/obs
+  from 1M to 16M (Q3: 0.015 → 0.008), still under the cap; 4M takes 235 iterations against 224.
 - **m05 et climbs to 0.27 at 32M with every hub.** Beyond 32M the cap starts to bind there too;
   that is the point of it.
-- **Hard cases (37): all certify.** k13 135–141 iterations, near-shared tight 89–103,
-  duplicate columns 92–141. Weighted spread takes 1476–1502 against 1156–1423 with Q3: on these
+- **Hard cases (37): 32 certify, 5 return a zero right-hand side.** k13 135–141 iterations, near-shared tight 89–103,
+  duplicate columns 92–141. Weighted spread takes 1476–1502 against 1156–1423 with Q3's settings (Q4's coarse-from-the-start
+  arm, `q4c.log`): on these
   20k-row problems 16 hubs already reach 0.39 per observation, so the cap drops every hub. A
   landing should give the cap a floor for small problems (an absolute minimum, or the declared
   factor budget `L ≤ n_obs`).
@@ -79,7 +83,7 @@ counting couplings can't predict it. Q3's cap ⌈√n/4⌉ never binds on mobili
 ## Shortcuts the prototype takes
 
 - **The cut is found by doubling** (16, 32, 64, … hub levels), each prefix built to its factor
-  and stopped: 143–398 s at 16–32M on top of a 7–20 s build. A landing needs the fill of each
+  and stopped: 58–398 s at 16–32M on top of a 6–19 s build (corrected). A landing needs the fill of each
   prefix without rebuilding, e.g. adding hubs back to the components in reverse reach order and
   updating a symbolic count.
 - **The cut lands on powers of two;** the exact largest prefix lies between them.

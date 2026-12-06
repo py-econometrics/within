@@ -17,3 +17,12 @@ A counting global allocator (`heap_mark`, every heap byte of the process, within
 | s1e4_ns cand | 202 | 36.0 | 125.8 | 41.8 | 40.2 | 27.4 | -6.0 | 0.0 | 39.9 | 390.3 | 390.3 | 715 |
 | s1e4_et schwarz | 28 | 36.0 | 68.6 | 41.9 | 0.0 | 0.0 | 0.0 | 0.0 | 39.5 | 297.8 | 297.8 | 375 |
 | s1e4_et cand | 28 | 36.0 | 68.6 | 41.9 | 42.6 | 20.1 | -4.0 | 0.0 | 38.0 | 272.9 | 272.9 | 462 |
+
+## Corrections (audit of #668)
+
+- The sorted cells' 376 → 390 MB heap peak rise falls inside within's Schwarz build phase, before
+  any coarse phase runs; it is that build's run-to-run variance (up to ~25 MB). The coarse space adds
+  nothing to the sorted peak.
+- The factor column is net of S₀, which `Factor::new` consumes, and the windows are dropped after
+  the local test. So the apply set (Z, SZ, factor) is about 15 / 29 MB on the mobility cells, not
+  11 / 23, and a lean build puts the coarse space at about +13% / +25% on the peak, not +10% / +21%.

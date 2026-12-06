@@ -82,3 +82,19 @@ A hub rule that keeps only separators (a hub touching ≥ 2 islands or windows) 
   a constant factor.
 - Heap and RSS per observation fall with n on the mobility cells; the solve's LSMR vectors set
   the peak there (Q2).
+
+## Corrections (audit of #668, after Q6)
+
+- The hub count grows slower than n (14 → 772 over 128×). The 32M break on mob 0.05 ns is fill
+  created while factoring the border (0.02 → 0.14 values/obs from 16M to 32M), from the long tail of
+  low-reach hubs; the hubs' S₀ couplings stay at 0.25–0.26/obs (`q6d/`). No hub cap binds on mob
+  0.05 (772 levels against ⌈√n/4⌉ = 1,415 at 32M); cap 4096 gives the same factor.
+- Each hub level adds 2 columns on these cells, so ⌈√n/4⌉ bounds the dense hub block by n/8.
+- Cap 256 on mob 0.001 at 32M: 19 / 23 iterations were at τ 0.1; at τ 1e-2 it is 42 / 46.
+- 80 s against 126 s at 32M paired τ 1e-2 with τ 0.1 at cap 1024; at the same cap 256 τ 0.1 took 148 s.
+- θ 0.25: +36–89% iterations, 2.4–4.1× build. Hub-last order: sorted ns fill 10–33×.
+- approx-chol's 5.7×: input degree ×1.6, pivot degree relative to input ×1.66, time per unit
+  ×2.15 (fill per vertex grows ×2.9 but is not a factor of it). It explains within's Schwarz build,
+  not the spike's graph and S·Z phases.
+- The separator rule (measured in Q6, `q6c.log`) keeps every hub on mob 0.05. Q6 replaces the cap
+  with hubs in reach order under a factor-fill cap of 0.30 values/obs.
