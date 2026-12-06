@@ -1,0 +1,355 @@
+##### m001_ns_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.24858 32:0.25570 64:0.25570  (2 s)
+  [  0.059s, peak  0.19 GB] global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components
+HEAP global columns: hub units 50, rigid 0, condensed 22531 from 21363 small components: live 126.4 MB after, phase peak 129.9 MB, process peak 129.9 MB
+S0FILLOBS 0.25570
+RESULT schwarz+patch coarse 22581  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 4.2e-11, true rel 8.7e-13  (solve 0.031s)  build 0.400s  total 0.731s  peak 0.24 GB
+           238551040  maximum resident set size
+##### m001_et_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.01549 32:0.02217 64:0.02217  (2 s)
+  [  0.003s, peak  0.18 GB] global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components
+HEAP global columns: hub units 50, rigid 0, condensed 1406 from 21363 small components: live 121.3 MB after, phase peak 122.6 MB, process peak 123.3 MB
+S0FILLOBS 0.02217
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.2e-11, true rel 8.4e-13  (solve 0.030s)  build 0.318s  total 0.580s  peak 0.21 GB
+           206766080  maximum resident set size
+##### m05_ns_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.21501 32:0.27058 64:0.29579 128:0.29579  (3 s)
+  [  0.032s, peak  0.21 GB] global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components
+HEAP global columns: hub units 78, rigid 2, condensed 21496 from 13005 small components: live 147.3 MB after, phase peak 149.2 MB, process peak 149.2 MB
+S0FILLOBS 0.29579
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: within-lsmr 65 its, stop NormalEquationTolerance, M-metric rel 6.4e-8, true rel 4.7e-10  (solve 0.601s)  build 0.462s  total 1.327s  peak 0.28 GB
+           280936448  maximum resident set size
+##### m05_et_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.10980 32:0.16127 64:0.18460 128:0.18460  (3 s)
+  [  0.018s, peak  0.20 GB] global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components
+HEAP global columns: hub units 78, rigid 2, condensed 12452 from 13005 small components: live 144.9 MB after, phase peak 146.3 MB, process peak 146.3 MB
+S0FILLOBS 0.18460
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: within-lsmr 57 its, stop NormalEquationTolerance, M-metric rel 8.0e-8, true rel 4.9e-10  (solve 0.501s)  build 0.426s  total 1.156s  peak 0.26 GB
+           264503296  maximum resident set size
+##### s1e4_ns_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.01561 32:0.00855 64:0.00978 128:0.01255 256:0.01518 512:0.01518  (8 s)
+  [  0.003s, peak  0.64 GB] global columns: hub units 370, rigid 10, condensed 122 from 39 small components
+HEAP global columns: hub units 370, rigid 10, condensed 122 from 39 small components: live 243.8 MB after, phase peak 245.6 MB, process peak 346.8 MB
+S0FILLOBS 0.01518
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: within-lsmr 201 its, stop NormalEquationTolerance, M-metric rel 3.7e-8, true rel 8.5e-10  (solve 2.733s)  build 0.559s  total 4.035s  peak 0.69 GB
+           692404224  maximum resident set size
+##### s1e4_et_1000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00243 32:0.00276 64:0.00332 128:0.00446 256:0.00546 512:0.00546  (5 s)
+  [  0.002s, peak  0.40 GB] global columns: hub units 370, rigid 5, condensed 80 from 39 small components
+HEAP global columns: hub units 370, rigid 5, condensed 80 from 39 small components: live 189.1 MB after, phase peak 189.5 MB, process peak 297.8 MB
+S0FILLOBS 0.00546
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: within-lsmr 28 its, stop NormalEquationTolerance, M-metric rel 1.0e-8, true rel 3.3e-10  (solve 0.303s)  build 0.497s  total 1.155s  peak 0.46 GB
+           459112448  maximum resident set size
+##### m001_ns_4000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.25937 32:0.26514 64:0.27581 128:0.27378 256:0.27378  (14 s)
+  [  0.251s, peak  0.64 GB] global columns: hub units 192, rigid 0, condensed 96248 from 91370 small components
+HEAP global columns: hub units 192, rigid 0, condensed 96248 from 91370 small components: live 513.0 MB after, phase peak 528.5 MB, process peak 528.5 MB
+S0FILLOBS 0.27378
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.4e-11, true rel 5.5e-12  (solve 0.132s)  build 1.694s  total 3.104s  peak 0.90 GB
+           900202496  maximum resident set size
+##### m001_et_4000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.01000 32:0.01514 64:0.02477 128:0.02322 256:0.02322  (11 s)
+  [  0.014s, peak  0.65 GB] global columns: hub units 192, rigid 0, condensed 5636 from 91370 small components
+HEAP global columns: hub units 192, rigid 0, condensed 5636 from 91370 small components: live 491.9 MB after, phase peak 497.2 MB, process peak 499.1 MB
+S0FILLOBS 0.02322
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 5.9e-11, true rel 5.5e-12  (solve 0.125s)  build 1.368s  total 2.568s  peak 0.76 GB
+           760332288  maximum resident set size
+##### m05_ns_4000000 hubfill0.30  chosen MAXHUB 128  search 16:0.16656 32:0.20072 64:0.24203 128:0.29247 256:0.30515  (16 s)
+  [  0.148s, peak  0.83 GB] global columns: hub units 246, rigid 2, condensed 77565 from 49213 small components
+HEAP global columns: hub units 246, rigid 2, condensed 77565 from 49213 small components: live 549.2 MB after, phase peak 555.7 MB, process peak 555.7 MB
+S0FILLOBS 0.29247
+RESULT schwarz+patch coarse 80228  LSMR 1e-5/6/7/8: within-lsmr 169 its, stop NormalEquationTolerance, M-metric rel 9.7e-8, true rel 2.8e-10  (solve 6.057s)  build 2.058s  total 9.204s  peak 0.95 GB
+           953008128  maximum resident set size
+##### m05_et_4000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.05293 32:0.08253 64:0.11701 128:0.15825 256:0.16873 512:0.16873  (16 s)
+  [  0.061s, peak  0.78 GB] global columns: hub units 290, rigid 2, condensed 41634 from 49997 small components
+HEAP global columns: hub units 290, rigid 2, condensed 41634 from 49997 small components: live 537.7 MB after, phase peak 542.8 MB, process peak 542.8 MB
+S0FILLOBS 0.16873
+RESULT schwarz+patch coarse 43189  LSMR 1e-5/6/7/8: within-lsmr 81 its, stop NormalEquationTolerance, M-metric rel 1.1e-7, true rel 3.3e-10  (solve 2.789s)  build 1.765s  total 5.491s  peak 0.90 GB
+           904413184  maximum resident set size
+##### s1e4_ns_4000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00009 32:0.00021 64:0.00058 128:0.00142 256:0.00336 512:0.00919 1024:0.01916 2048:0.01916  (54 s)
+  [  0.008s, peak  3.17 GB] global columns: hub units 1706, rigid 14, condensed 108 from 85 small components
+HEAP global columns: hub units 1706, rigid 14, condensed 108 from 85 small components: live 1070.8 MB after, phase peak 1078.3 MB, process peak 1896.2 MB
+S0FILLOBS 0.01916
+RESULT schwarz+patch coarse 1828  LSMR 1e-5/6/7/8: within-lsmr 235 its, stop NormalEquationTolerance, M-metric rel 4.6e-8, true rel 5.4e-10  (solve 15.199s)  build 2.649s  total 21.839s  peak 3.27 GB
+          3265429504  maximum resident set size
+##### s1e4_et_4000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00004 32:0.00010 64:0.00027 128:0.00060 256:0.00136 512:0.00315 1024:0.00614 2048:0.00614  (34 s)
+  [  0.007s, peak  1.84 GB] global columns: hub units 1706, rigid 7, condensed 90 from 85 small components
+HEAP global columns: hub units 1706, rigid 7, condensed 90 from 85 small components: live 779.6 MB after, phase peak 787.2 MB, process peak 1219.7 MB
+S0FILLOBS 0.00614
+RESULT schwarz+patch coarse 955  LSMR 1e-5/6/7/8: within-lsmr 29 its, stop NormalEquationTolerance, M-metric rel 9.3e-9, true rel 4.7e-10  (solve 1.488s)  build 2.374s  total 5.719s  peak 1.91 GB
+          1905623040  maximum resident set size
+##### hard_disconnected_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.02075 32:0.02075  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 27 from 577 small components
+HEAP global columns: hub units 10, rigid 0, condensed 27 from 577 small components: live 2.7 MB after, phase peak 2.7 MB, process peak 2.7 MB
+S0FILLOBS 0.02075
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.0e-12, true rel 2.1e-12  (solve 0.001s)  build 0.009s  total 0.019s  peak 0.01 GB
+            11616256  maximum resident set size
+##### hard_disconnected_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.02075 32:0.02075  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 27 from 577 small components
+HEAP global columns: hub units 10, rigid 0, condensed 27 from 577 small components: live 2.7 MB after, phase peak 2.7 MB, process peak 2.7 MB
+S0FILLOBS 0.02075
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.4e-13, true rel 2.5e-13  (solve 0.001s)  build 0.009s  total 0.018s  peak 0.01 GB
+            11419648  maximum resident set size
+##### hard_disconnected_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.02075 32:0.02075  (1 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 27 from 577 small components
+HEAP global columns: hub units 10, rigid 0, condensed 27 from 577 small components: live 2.7 MB after, phase peak 2.7 MB, process peak 2.7 MB
+S0FILLOBS 0.02075
+RESULT schwarz+patch coarse 37  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 1.5e-12, true rel 1.5e-12  (solve 0.001s)  build 0.009s  total 0.018s  peak 0.01 GB
+            11354112  maximum resident set size
+##### hard_duplicate-columns_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.4e-10  (solve 0.095s)  build 0.013s  total 0.119s  peak 0.01 GB
+            14467072  maximum resident set size
+##### hard_duplicate-columns_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 5.0e-9, true rel 5.9e-10  (solve 0.094s)  build 0.013s  total 0.118s  peak 0.01 GB
+            14581760  maximum resident set size
+##### hard_duplicate-columns_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 6.7e-10  (solve 0.095s)  build 0.012s  total 0.118s  peak 0.01 GB
+            14336000  maximum resident set size
+##### hard_duplicate-columns_c3 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 92 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 4.8e-10  (solve 0.062s)  build 0.013s  total 0.086s  peak 0.01 GB
+            13795328  maximum resident set size
+##### hard_extreme-scales_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (1 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 4.6e-10  (solve 0.095s)  build 0.014s  total 0.119s  peak 0.01 GB
+            14516224  maximum resident set size
+##### hard_extreme-scales_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.6e-10  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            14188544  maximum resident set size
+##### hard_extreme-scales_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 5.1e-10  (solve 0.094s)  build 0.013s  total 0.118s  peak 0.01 GB
+            14139392  maximum resident set size
+##### hard_k13_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.5e-9, true rel 6.9e-10  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            13549568  maximum resident set size
+##### hard_k13_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 4.2e-9, true rel 4.0e-10  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            14942208  maximum resident set size
+##### hard_k13_c10 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 6.0e-9, true rel 5.5e-10  (solve 0.093s)  build 0.013s  total 0.117s  peak 0.01 GB
+            14876672  maximum resident set size
+##### hard_k13_c11 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 138 its, stop NormalEquationTolerance, M-metric rel 6.5e-9, true rel 1.2e-9  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            14417920  maximum resident set size
+##### hard_k13_c12 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 86 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 5.0e-10  (solve 0.059s)  build 0.013s  total 0.083s  peak 0.01 GB
+            14614528  maximum resident set size
+##### hard_k13_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 4.1e-10  (solve 0.093s)  build 0.013s  total 0.117s  peak 0.01 GB
+            14909440  maximum resident set size
+##### hard_k13_c3 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (1 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.6e-9, true rel 6.4e-10  (solve 0.090s)  build 0.014s  total 0.115s  peak 0.01 GB
+            15007744  maximum resident set size
+##### hard_k13_c4 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.9e-9, true rel 7.6e-10  (solve 0.093s)  build 0.013s  total 0.117s  peak 0.01 GB
+            14434304  maximum resident set size
+##### hard_k13_c5 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 140 its, stop NormalEquationTolerance, M-metric rel 4.1e-9, true rel 9.4e-10  (solve 0.093s)  build 0.013s  total 0.117s  peak 0.01 GB
+            13713408  maximum resident set size
+##### hard_k13_c6 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 5.4e-9, true rel 5.1e-10  (solve 0.091s)  build 0.013s  total 0.115s  peak 0.01 GB
+            13910016  maximum resident set size
+##### hard_k13_c7 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 139 its, stop NormalEquationTolerance, M-metric rel 3.5e-9, true rel 4.3e-10  (solve 0.092s)  build 0.013s  total 0.116s  peak 0.01 GB
+            14532608  maximum resident set size
+##### hard_k13_c8 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 135 its, stop NormalEquationTolerance, M-metric rel 7.2e-9, true rel 8.2e-10  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            14139392  maximum resident set size
+##### hard_k13_c9 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 136 its, stop NormalEquationTolerance, M-metric rel 4.6e-9, true rel 6.8e-10  (solve 0.090s)  build 0.013s  total 0.114s  peak 0.01 GB
+            13451264  maximum resident set size
+##### hard_mixed-batch_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 6.4e-10  (solve 0.094s)  build 0.013s  total 0.118s  peak 0.01 GB
+            14024704  maximum resident set size
+##### hard_mixed-batch_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.001s)  build 0.014s  total 0.026s  peak 0.01 GB
+            14467072  maximum resident set size
+##### hard_mixed-batch_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (1 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 150 its, stop ResidualTolerance, M-metric rel 1.5e-10, true rel 4.6e-11  (solve 0.107s)  build 0.015s  total 0.133s  peak 0.02 GB
+            15695872  maximum resident set size
+##### hard_mixed-batch_c3 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.001s)  build 0.013s  total 0.025s  peak 0.01 GB
+            14630912  maximum resident set size
+##### hard_near-shared-tight_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00275 32:0.00275  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00275
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 91 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 7.7e-10  (solve 0.059s)  build 0.012s  total 0.083s  peak 0.01 GB
+            13975552  maximum resident set size
+##### hard_near-shared-tight_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00275 32:0.00275  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00275
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 89 its, stop NormalEquationTolerance, M-metric rel 5.7e-9, true rel 7.0e-10  (solve 0.066s)  build 0.015s  total 0.093s  peak 0.01 GB
+            14024704  maximum resident set size
+##### hard_near-shared-tight_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00275 32:0.00275  (1 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00275
+RESULT schwarz+patch coarse 10  LSMR 1e-5/6/7/8: within-lsmr 103 its, stop NormalEquationTolerance, M-metric rel 3.3e-10, true rel 3.3e-11  (solve 0.067s)  build 0.013s  total 0.091s  peak 0.01 GB
+            14712832  maximum resident set size
+##### hard_one-column_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00330 32:0.00330  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 2, condensed 0 from 0 small components
+HEAP global columns: hub units 10, rigid 2, condensed 0 from 0 small components: live 3.6 MB after, phase peak 3.7 MB, process peak 3.7 MB
+S0FILLOBS 0.00330
+RESULT schwarz+patch coarse 11  LSMR 1e-5/6/7/8: within-lsmr 141 its, stop NormalEquationTolerance, M-metric rel 3.8e-9, true rel 5.6e-10  (solve 0.094s)  build 0.013s  total 0.118s  peak 0.01 GB
+            14188544  maximum resident set size
+##### hard_singletons_c0 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00000 32:0.00000  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 0 from 400 small components
+HEAP global columns: hub units 10, rigid 0, condensed 0 from 400 small components: live 0.8 MB after, phase peak 0.8 MB, process peak 0.9 MB
+S0FILLOBS 0.00000
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.003s  peak 0.01 GB
+             7553024  maximum resident set size
+##### hard_singletons_c1 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00000 32:0.00000  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 0 from 400 small components
+HEAP global columns: hub units 10, rigid 0, condensed 0 from 400 small components: live 0.8 MB after, phase peak 0.8 MB, process peak 0.9 MB
+S0FILLOBS 0.00000
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.003s  peak 0.01 GB
+             7389184  maximum resident set size
+##### hard_singletons_c2 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00000 32:0.00000  (0 s)
+  [  0.000s, peak  0.01 GB] global columns: hub units 10, rigid 0, condensed 0 from 400 small components
+HEAP global columns: hub units 10, rigid 0, condensed 0 from 400 small components: live 0.8 MB after, phase peak 0.8 MB, process peak 0.9 MB
+S0FILLOBS 0.00000
+RESULT schwarz+patch coarse 0  LSMR 1e-5/6/7/8: within-lsmr 0 its, stop ZeroRhs, M-metric rel 0.0e0, true rel NaN  (solve 0.000s)  build 0.001s  total 0.003s  peak 0.01 GB
+             7389184  maximum resident set size
+##### hard_weighted-spread_c0 hubfill0.30  chosen MAXHUB 0  search 16:0.38685  (0 s)
+  [  0.000s, peak  0.02 GB] global columns: hub units 0, rigid 3, condensed 0 from 0 small components
+HEAP global columns: hub units 0, rigid 3, condensed 0 from 0 small components: live 20.7 MB after, phase peak 20.7 MB, process peak 25.4 MB
+S0FILLOBS 0.29205
+RESULT schwarz+patch coarse 174  LSMR 1e-5/6/7/8: within-lsmr 1476 its, stop NormalEquationTolerance, M-metric rel 8.0e-10, true rel 3.0e-10  (solve 0.834s)  build 0.042s  total 0.888s  peak 0.02 GB
+            21282816  maximum resident set size
+##### hard_weighted-spread_c1 hubfill0.30  chosen MAXHUB 0  search 16:0.38685  (0 s)
+  [  0.000s, peak  0.02 GB] global columns: hub units 0, rigid 3, condensed 0 from 0 small components
+HEAP global columns: hub units 0, rigid 3, condensed 0 from 0 small components: live 20.7 MB after, phase peak 20.7 MB, process peak 25.6 MB
+S0FILLOBS 0.29205
+RESULT schwarz+patch coarse 174  LSMR 1e-5/6/7/8: within-lsmr 1502 its, stop NormalEquationTolerance, M-metric rel 4.3e-10, true rel 8.6e-11  (solve 0.852s)  build 0.042s  total 0.906s  peak 0.02 GB
+            21561344  maximum resident set size
+##### hard_weighted-spread_c2 hubfill0.30  chosen MAXHUB 0  search 16:0.38685  (0 s)
+  [  0.000s, peak  0.02 GB] global columns: hub units 0, rigid 3, condensed 0 from 0 small components
+HEAP global columns: hub units 0, rigid 3, condensed 0 from 0 small components: live 20.7 MB after, phase peak 20.7 MB, process peak 25.6 MB
+S0FILLOBS 0.29205
+RESULT schwarz+patch coarse 174  LSMR 1e-5/6/7/8: within-lsmr 1478 its, stop NormalEquationTolerance, M-metric rel 3.9e-10, true rel 1.0e-10  (solve 0.832s)  build 0.042s  total 0.886s  peak 0.02 GB
+            21692416  maximum resident set size
+##### m001_ns_16000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.23668 32:0.23994 64:0.24571 128:0.24776 256:0.24629 512:0.24629  (71 s)
+  [  0.901s, peak  2.69 GB] global columns: hub units 354, rigid 0, condensed 348366 from 331891 small components
+HEAP global columns: hub units 354, rigid 0, condensed 348366 from 331891 small components: live 2014.7 MB after, phase peak 2068.0 MB, process peak 2068.0 MB
+S0FILLOBS 0.24629
+RESULT schwarz+patch coarse 348720  LSMR 1e-5/6/7/8: within-lsmr 2 its, stop NormalEquationTolerance, M-metric rel 4.7e-15, true rel 3.3e-15  (solve 0.773s)  build 6.976s  total 12.620s  peak 3.65 GB
+          3653074944  maximum resident set size
+##### m001_et_16000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.01072 32:0.01366 64:0.01889 128:0.02091 256:0.01961 512:0.01961  (58 s)
+  [  0.046s, peak  2.72 GB] global columns: hub units 354, rigid 0, condensed 20168 from 331891 small components
+HEAP global columns: hub units 354, rigid 0, condensed 20168 from 331891 small components: live 1934.3 MB after, phase peak 1953.2 MB, process peak 1962.1 MB
+S0FILLOBS 0.01961
+RESULT schwarz+patch coarse 20522  LSMR 1e-5/6/7/8: within-lsmr 2 its, stop NormalEquationTolerance, M-metric rel 3.3e-15, true rel 3.2e-15  (solve 0.738s)  build 5.682s  total 10.511s  peak 3.06 GB
+          3059236864  maximum resident set size
+##### m05_ns_16000000 hubfill0.30  chosen MAXHUB 128  search 16:0.18995 32:0.22517 64:0.24681 128:0.27007 256:0.33316  (63 s)
+  [  0.593s, peak  3.14 GB] global columns: hub units 246, rigid 2, condensed 312283 from 195176 small components
+HEAP global columns: hub units 246, rigid 2, condensed 312283 from 195176 small components: live 2095.9 MB after, phase peak 2123.9 MB, process peak 2123.9 MB
+S0FILLOBS 0.27007
+RESULT schwarz+patch coarse 320640  LSMR 1e-5/6/7/8: within-lsmr 203 its, stop NormalEquationTolerance, M-metric rel 7.5e-8, true rel 1.0e-10  (solve 29.210s)  build 8.392s  total 42.079s  peak 3.85 GB
+          3852075008  maximum resident set size
+##### m05_et_16000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.08535 32:0.11743 64:0.13647 128:0.15644 256:0.19995 512:0.22159 1024:0.22159  (79 s)
+  [  0.288s, peak  3.07 GB] global columns: hub units 674, rigid 2, condensed 198890 from 206980 small components
+HEAP global columns: hub units 674, rigid 2, condensed 198890 from 206980 small components: live 2053.3 MB after, phase peak 2075.5 MB, process peak 2075.5 MB
+S0FILLOBS 0.22159
+RESULT schwarz+patch coarse 203407  LSMR 1e-5/6/7/8: within-lsmr 93 its, stop NormalEquationTolerance, M-metric rel 8.3e-8, true rel 1.9e-10  (solve 13.869s)  build 7.591s  total 25.234s  peak 3.63 GB
+          3633020928  maximum resident set size
+##### s1e4_ns_16000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00002 32:0.00008 64:0.00016 128:0.00216 256:0.00167 512:0.00310 1024:0.00808 2048:0.04467 4096:0.09219 8192:0.09219  (398 s)
+  [  0.028s, peak 12.04 GB] global columns: hub units 6436, rigid 10, condensed 411 from 306 small components
+HEAP global columns: hub units 6436, rigid 10, condensed 411 from 306 small components: live 4671.4 MB after, phase peak 4697.4 MB, process peak 8595.4 MB
+S0FILLOBS 0.09219
+RESULT schwarz+patch coarse 6857  LSMR 1e-5/6/7/8: within-lsmr 244 its, stop NormalEquationTolerance, M-metric rel 6.0e-8, true rel 6.9e-10  (solve 78.546s)  build 16.179s  total 118.276s  peak 12.04 GB
+         12039208960  maximum resident set size
+##### s1e4_et_16000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.00001 32:0.00004 64:0.00008 128:0.00040 256:0.00057 512:0.00101 1024:0.00244 2048:0.01231 4096:0.02481 8192:0.02481  (249 s)
+  [  0.029s, peak  7.58 GB] global columns: hub units 6436, rigid 5, condensed 333 from 306 small components
+HEAP global columns: hub units 6436, rigid 5, condensed 333 from 306 small components: live 3283.9 MB after, phase peak 3314.4 MB, process peak 5225.4 MB
+S0FILLOBS 0.02481
+RESULT schwarz+patch coarse 3561  LSMR 1e-5/6/7/8: within-lsmr 30 its, stop NormalEquationTolerance, M-metric rel 5.5e-9, true rel 2.4e-10  (solve 7.110s)  build 13.874s  total 31.735s  peak 7.86 GB
+          7863025664  maximum resident set size
+##### m001_ns_32000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.24403 32:0.24604 64:0.24826 128:0.25259 256:0.25617 512:0.25497 1024:0.25497  (184 s)
+  [  1.838s, peak  5.66 GB] global columns: hub units 838, rigid 0, condensed 719921 from 684530 small components
+HEAP global columns: hub units 838, rigid 0, condensed 719921 from 684530 small components: live 4045.0 MB after, phase peak 4157.0 MB, process peak 4157.0 MB
+S0FILLOBS 0.25497
+RESULT schwarz+patch coarse 720759  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.7e-10, true rel 2.7e-10  (solve 1.159s)  build 15.399s  total 26.906s  peak 7.33 GB
+          7325368320  maximum resident set size
+##### m001_et_32000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.01081 32:0.01262 64:0.01463 128:0.01861 256:0.02186 512:0.02093 1024:0.02093  (146 s)
+  [  0.103s, peak  5.31 GB] global columns: hub units 838, rigid 0, condensed 42368 from 684530 small components
+HEAP global columns: hub units 838, rigid 0, condensed 42368 from 684530 small components: live 3881.5 MB after, phase peak 3920.6 MB, process peak 3945.1 MB
+S0FILLOBS 0.02093
+RESULT schwarz+patch coarse 43206  LSMR 1e-5/6/7/8: within-lsmr 1 its, stop NormalEquationTolerance, M-metric rel 2.6e-10, true rel 2.7e-10  (solve 1.087s)  build 12.074s  total 21.717s  peak 5.98 GB
+          5983272960  maximum resident set size
+##### m05_ns_32000000 hubfill0.30  chosen MAXHUB 128  search 16:0.19409 32:0.21201 64:0.23136 128:0.25182 256:0.32198  (143 s)
+  [  1.087s, peak  6.04 GB] global columns: hub units 246, rigid 2, condensed 564465 from 366667 small components
+HEAP global columns: hub units 246, rigid 2, condensed 564465 from 366667 small components: live 4217.8 MB after, phase peak 4269.1 MB, process peak 4269.1 MB
+S0FILLOBS 0.25182
+RESULT schwarz+patch coarse 584484  LSMR 1e-5/6/7/8: within-lsmr 146 its, stop NormalEquationTolerance, M-metric rel 7.8e-8, true rel 7.6e-11  (solve 44.290s)  build 19.256s  total 73.133s  peak 7.83 GB
+          7834435584  maximum resident set size
+##### m05_et_32000000 hubfill0.30  chosen MAXHUB 1000000  search 16:0.08236 32:0.09777 64:0.11339 128:0.12929 256:0.14918 512:0.21171 1024:0.26570 2048:0.26570  (201 s)
+  [  0.545s, peak  5.92 GB] global columns: hub units 1534, rigid 2, condensed 383703 from 409823 small components
+HEAP global columns: hub units 1534, rigid 2, condensed 383703 from 409823 small components: live 4122.9 MB after, phase peak 4167.0 MB, process peak 4167.0 MB
+S0FILLOBS 0.26570
+RESULT schwarz+patch coarse 395232  LSMR 1e-5/6/7/8: within-lsmr 122 its, stop NormalEquationTolerance, M-metric rel 7.6e-8, true rel 6.2e-11  (solve 38.479s)  build 17.227s  total 63.563s  peak 7.44 GB
+          7437336576  maximum resident set size
+DONE
