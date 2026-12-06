@@ -3140,6 +3140,30 @@ fn main() {
                 .collect();
             symbolic_fill(k, pat)
         };
+        // FILLCURVE=b1,b2,... (scratch probe): the kept count and symbolic fill at each budget, from the
+        // same ranking, plus the forced columns' own fill; no effect on the build.
+        if let Ok(list) = std::env::var("FILLCURVE") {
+            let ff = fill_of(forced);
+            eprintln!("FILLCURVE forced {forced} fill {:.5}/obs; candidates {candidates} fill {:.5}/obs", ff as f64 / s.nobs as f64, fill_of(candidates) as f64 / s.nobs as f64);
+            for b in list.split(',').filter_map(|x| x.parse::<f64>().ok()) {
+                let t = (b * s.nobs as f64) as usize;
+                let (mut lo, mut hi) = (forced, candidates);
+                let k = if ff > t {
+                    lo
+                } else if fill_of(hi) <= t {
+                    hi
+                } else {
+                    while lo < hi {
+                        let mid = (lo + hi + 1) / 2;
+                        if fill_of(mid) <= t { lo = mid } else { hi = mid - 1 }
+                    }
+                    lo
+                };
+                let wk = order[..k].iter().filter(|&&j| kfam[j] == 0).count();
+                let hk = order[..k].iter().filter(|&&j| kfam[j] == 1).count();
+                eprintln!("FILLCURVE budget {b} kept {k} windows {wk} hubs {hk} fill {:.5}/obs", fill_of(k) as f64 / s.nobs as f64);
+            }
+        }
         let (mut lo, mut hi) = (forced, candidates);
         let k = if fill_of(lo) > target {
             lo
@@ -3156,6 +3180,9 @@ fn main() {
             }
             lo
         };
+        // The budget search's own cost (ranking + bisection over symbolic fills), part of setup; it
+        // includes FILLCURVE when that probe is on.
+        eprintln!("FILLSEARCH {:.3}s (candidates {candidates}, forced {forced}, kept {k})", t_fb.elapsed().as_secs_f64());
         let mut keep: Vec<usize> = order[..k].to_vec();
         keep.sort_unstable();
         let fam = |f: u8| (keep.iter().filter(|&&j| kfam[j] == f).count(), kfam.iter().filter(|&&x| x == f).count());
