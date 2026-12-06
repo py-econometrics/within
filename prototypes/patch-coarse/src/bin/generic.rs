@@ -1673,7 +1673,16 @@ fn main() {
         env_u("CAP", 64),
         env_u("RINGCAP", 64),
     );
-    let (hubf, maxhub) = (env_f("HUBF", 8.0), env_u("MAXHUB", 256));
+    // Q9. HUBSEARCH=winfirst|hubsfirst: the hub cut found inside one run (needs FILLBUDGET). Every
+    // candidate over HUBF × mean is a hub level (no MAXHUB), the islands, rigid columns and windows
+    // are built with all of them removed, and the budget's symbolic search runs over one order:
+    // forced columns, then windows by score and hub units in reach order (winfirst), or the reverse
+    // (hubsfirst). Replaces the outer doubling over MAXHUB, which rebuilt the construction per prefix.
+    let hubsearch = env_s("HUBSEARCH", "");
+    let (hubf, maxhub) = (
+        env_f("HUBF", 8.0),
+        if hubsearch.is_empty() { env_u("MAXHUB", 256) } else { usize::MAX },
+    );
     let (null_piv, znull, rcut) = (
         env_f("NULLPIV", 1e-11),
         env_f("ZNULL", 1e-13),
@@ -1907,6 +1916,8 @@ fn main() {
     sv.iter_mut().for_each(|x| *x /= nv);
     let (mut al, mut be) = (Vec::new(), Vec::new());
     let (mut vprev, mut bprev) = (vec![0.0; n], 0.0);
+    // TMAXFIX set: no Lanczos steps (θmax is not used)
+    let tmaxit = if env_f("TMAXFIX", -1.0) > 0.0 { 0 } else { tmaxit };
     for _ in 0..tmaxit {
         one.apply(&sv, &mut mv);
         let a = dot(&mv, &sv);
@@ -1935,7 +1946,7 @@ fn main() {
             0.0
         }
     });
-    let tmax = eigh(&tri).0[k - 1];
+    let tmax = if k == 0 { f64::NAN } else { eigh(&tri).0[k - 1] };
     drop((v, sv, mv, vprev));
     let t_tmax = clock.lap(&format!("θmax(M1 S) ≈ {tmax:.3} ({k} Lanczos steps)"));
     // Q7. TMAXFIX=<θ> (scratch probe): use a fixed θmax in place of the Lanczos estimate (logged above).
@@ -2008,6 +2019,49 @@ fn main() {
     }
     let cc: Vec<u32> = (0..nn as u32).map(|g| find(&mut uf, g)).collect();
     drop(uf);
+    // HUBSEARCH: per component root, the largest reach rank among the hub levels it touches
+    // (u32::MAX: none). A component cut off by hubs is an island only while all of them are kept,
+    // so its columns enter the search right after its last hub.
+    let hub_adj: Vec<u32> = if hubsearch.is_empty() {
+        Vec::new()
+    } else {
+        let mut rank = vec![u32::MAX; nn];
+        cand.iter().enumerate().for_each(|(i, &g)| rank[g] = i as u32);
+        let mut adj = vec![u32::MAX; nn];
+        let mut roots: Vec<u32> = Vec::new();
+        let mut flush = |roots: &mut Vec<u32>, top: u32, adj: &mut Vec<u32>| {
+            if top != u32::MAX {
+                for &r in roots.iter() {
+                    let a = &mut adj[r as usize];
+                    *a = if *a == u32::MAX { top } else { (*a).max(top) };
+                }
+            }
+            roots.clear();
+        };
+        for w in 0..nw {
+            let through = s.dinv[w].iter().any(|&x| x != 0.0);
+            let mut top = u32::MAX;
+            for i in s.wptr[w]..s.wptr[w + 1] {
+                if !through {
+                    flush(&mut roots, top, &mut adj);
+                    top = u32::MAX;
+                }
+                for k in &s.kept {
+                    let g = k.node_off + k.lev[i] as usize;
+                    if !node_live[g] {
+                        continue;
+                    }
+                    if hub[g] {
+                        top = if top == u32::MAX { rank[g] } else { top.max(rank[g]) };
+                    } else {
+                        roots.push(cc[g]);
+                    }
+                }
+            }
+            flush(&mut roots, top, &mut adj);
+        }
+        adj
+    };
     let t_cc = clock.lap("components (union-find over the eliminated levels)");
 
     // per eliminated level w: its members (kept non-hub levels) with their moments a_gw and shares
@@ -2745,9 +2799,15 @@ fn main() {
             },
         )
         .collect();
-    for c in cond.into_iter().flatten().filter(|_| !dropk("condensed")) {
-        cols.push((c.0, c.1, false));
-        n_cond += 1;
+    // HUBSEARCH: per column after the hub units, the reach rank that unlocks it (u32::MAX: forced)
+    let mut tail_rank: Vec<u32> = vec![u32::MAX; cols.len() - n_hubend];
+    for (ci, cs) in cond.into_iter().enumerate() {
+        let r = if hub_adj.is_empty() { u32::MAX } else { hub_adj[cc[small_comps[ci][0] as usize] as usize] };
+        for c in cs.into_iter().filter(|_| !dropk("condensed")) {
+            cols.push((c.0, c.1, false));
+            tail_rank.push(r);
+            n_cond += 1;
+        }
     }
     let t_global = clock.lap(&format!(
         "global columns: hub units {}, rigid {n_rigid}, condensed {n_cond} from {n_small} small components",
@@ -2846,9 +2906,30 @@ fn main() {
         // −1 under sep (forced, like islands) or −1/(1+components) under sepb (ranked ahead of the
         // windows, inside the budget); any other hub ∞ (dropped).
         let hubrule = env_s("HUBRULE", "local");
+        // HUBSEARCH: the score of a column unlocked at hub reach rank r (u32::MAX: forced, −1)
+        let nh = cand.len() as f64 + 1.0;
+        let hs_score = |r: u32| -> f64 {
+            if r == u32::MAX {
+                return -1.0;
+            }
+            let x = (r as f64 + 1.0) / nh;
+            match hubsearch.as_str() {
+                // after every window (window scores are θ/θmax < τ < 1)
+                "winfirst" => 1.0 + x,
+                // after the forced columns (≤ −1), before every window (≥ 0)
+                "hubsfirst" => -1.0 + 0.999 * x,
+                h => panic!("HUBSEARCH={h}"),
+            }
+        };
         // Q8. HUBRULE=forced: every hub unit kept (the hub prefix is chosen outside, by MAXHUB), so the
         // budget's search runs over the windows alone, in score order.
-        let hub_sc: Vec<f64> = if hubrule == "forced" {
+        let hub_sc: Vec<f64> = if !hubsearch.is_empty() {
+            let mut rank = vec![0usize; s.nnodes];
+            cand.iter().enumerate().for_each(|(i, &g)| rank[g] = i);
+            (n_local..n_hubend)
+                .map(|j| hs_score(rank[hub_nodes[j - n_local]] as u32))
+                .collect()
+        } else if hubrule == "forced" {
             vec![-1.0; n_hubend - n_local]
         } else if hubrule == "sep" || hubrule == "sepb" {
             let sc: Vec<f64> = (n_local..n_hubend)
@@ -2908,6 +2989,8 @@ fn main() {
                     win_scores.get(j).copied().unwrap_or(0.0)
                 } else if j < n_hubend {
                     hub_sc[j - n_local]
+                } else if !hubsearch.is_empty() {
+                    hs_score(tail_rank[j - n_hubend])
                 } else {
                     -1.0
                 }
@@ -3034,6 +3117,7 @@ fn main() {
     }
     let (z, szc, kglobal_f, lower, m) = if fill_budget > 0.0 {
         let target = (fill_budget * s.nobs as f64) as usize;
+        let t_fb = Instant::now();
         let mut order: Vec<usize> = (0..m).collect();
         order.sort_by(|&a, &b| kscore[a].partial_cmp(&kscore[b]).unwrap().then(a.cmp(&b)));
         let forced = kscore.iter().filter(|&&x| x <= -1.0).count();
@@ -3076,6 +3160,14 @@ fn main() {
             "  FILLBUDGET target {target} ({fill_budget}/obs): kept {k} of {m}; windows {:?}, hubs {:?}, forced {:?}; largest kept score windows {:.3e}, hubs {:.3e}; symbolic fill {}",
             fam(0), fam(1), fam(2), top(0), top(1), fill_of(k)
         );
+        if !hubsearch.is_empty() {
+            let mut lv: Vec<u32> = keep.iter().map(|&j| khub[j]).filter(|&g| g != u32::MAX).collect();
+            lv.sort_unstable();
+            lv.dedup();
+            let tied = (0..m).filter(|&j| kfam[j] == 2 && kscore[j] > -1.0).count();
+            let tied_kept = keep.iter().filter(|&&j| kfam[j] == 2 && kscore[j] > -1.0).count();
+            eprintln!("  HUBSEARCH {hubsearch}: hub levels kept {} of {}; hub-tied island columns kept {tied_kept} of {tied}; search {:.2}s", lv.len(), cand.len(), t_fb.elapsed().as_secs_f64());
+        }
         let mut newidx = vec![u32::MAX; m];
         for (i, &j) in keep.iter().enumerate() {
             newidx[j] = i as u32;
