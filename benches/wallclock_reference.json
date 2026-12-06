@@ -2,5 +2,10 @@
   "_comment": "Fixed (NOT rolling) wall-clock references for the Tier-2 non-blocking perf alert (#147), one per runner CPU (model name and vCPU count). Hosted ubuntu-latest runners come on several CPU models and the same commit measured ~53 ms on one and ~100 ms on another, so a run is only compared against the reference for its own CPU. References MUST be measured on CI hardware, so they are refreshed by dispatching the Perf Reference workflow on main; each dispatch records the CPU it lands on. An intentional, accepted slowdown is recorded by re-running that dispatch, so drift shows up as a reviewable diff to this file. threshold_pct is well above same-CPU runner noise so only genuine sustained regressions alert (and the alert is non-blocking regardless).",
   "threshold_pct": 25.0,
   "refresh_min_delta_pct": 10.0,
-  "references": {}
+  "references": {
+    "AMD EPYC 9V45 96-Core Processor x4": {
+      "best_ns": 65252660.0,
+      "commit": "de86e47aa3ca46484d323948ca6a3d8a3b4cf874"
+    }
+  }
 }
