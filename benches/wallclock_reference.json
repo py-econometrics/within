@@ -3,6 +3,10 @@
   "threshold_pct": 25.0,
   "refresh_min_delta_pct": 10.0,
   "references": {
+    "AMD EPYC 7763 64-Core Processor x4": {
+      "best_ns": 105122206.0,
+      "commit": "08b2be7ab3c27353d88c0860fa8bced3544b8a21"
+    },
     "AMD EPYC 9V45 96-Core Processor x4": {
       "best_ns": 65252660.0,
       "commit": "de86e47aa3ca46484d323948ca6a3d8a3b4cf874"
