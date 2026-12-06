@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,14 @@ def emit(markdown: str) -> None:
         with open(summary, "a", encoding="utf-8") as fh:
             fh.write(markdown + "\n")
     print(markdown)
+
+
+def set_output(name: str, value: str) -> None:
+    """Hand a value to later workflow steps and jobs (no-op outside Actions)."""
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as fh:
+            fh.write(f"{name}={value}\n")
 
 
 def cpu_model() -> str:
@@ -105,13 +114,20 @@ def main() -> int:
         )
         return 0
 
+    # A CPU met for the first time gets this run's measurement as its
+    # reference: Perf Alert's record job pushes it to this branch for review.
+    branch = "perf/reference-new-" + re.sub(r"[^a-z0-9]+", "-", cpu.lower()).strip("-")
+    set_output("cpu", cpu)
+    set_output("has_reference", "true" if baseline else "false")
+    set_output("reference_branch", branch)
+
     if not baseline:
         known = ", ".join(f"`{k}`" for k in references) or "none yet"
         emit(
             f"⚠️ **No perf reference for this runner's CPU** (`{cpu}`). "
             f"Measured {measured_ms:.1f} ms; nothing to compare against. "
-            f"CPUs with a reference: {known}. Dispatching the **Perf Reference** "
-            f"workflow records one for whichever CPU that run lands on."
+            f"CPUs with a reference: {known}. The record job pushes this "
+            f"measurement to `{branch}` as the new CPU's reference, for review."
         )
         return 0
 
