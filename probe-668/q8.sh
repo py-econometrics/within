@@ -1,6 +1,7 @@
 #!/bin/zsh
 # #668 Q8: hubs and windows under one fill budget of 0.30 values/obs. Windows tested against the level
-# blocks (PENCILM=levels), candidates below TAU·θmax, kept in score order while the factor fits
+# blocks, unweighted (PENCILM=levels, τ 0.1) or at within's partition weights (PENCILM=dlevels: τ·(c+1)
+# per dof, through D L⁺ D; τ 1e-2 and 3e-2), candidates below TAU·θmax, kept in score order while the factor fits
 # (FILLBUDGET's symbolic search, hubs and islands forced). The hub prefix (reach order) is chosen
 # outside by doubling, with one of two priorities:
 #   hubsfirst: the largest prefix whose hubs and islands alone fit; windows get what is left.
@@ -14,7 +15,7 @@ BIN=main-spike/prototypes/patch-coarse/target/release/generic; OUT=${OUT:-q8.log
 B=0.30
 : > $OUT
 common=(WLSMR=1 COARSE=patch CONDTAU=-1 LOCALMIX=1 LIVEREL=1e-12 MAXIT=20000 ONE=schwarz MIX=0
-        PENCILM=levels FILLBUDGET=$B HUBRULE=forced)
+        FILLBUDGET=$B HUBRULE=forced)
 probe() { # panel k envs... -> "fill units winkept wintotal"
   local p=$1 k=$2; shift 2
   env $common "$@" MAXHUB=$k STOPAFTERS0=1 $BIN $p 2>&1 | awk '
@@ -45,12 +46,16 @@ run() { # mode panel tag envs...
   r=$(choose $mode $p "$@")
   echo "##### $tag $mode  chosen MAXHUB ${r%%|*}  search ${r#*|} ($(( SECONDS - t0 )) s)" >> $OUT
   env $common "$@" MAXHUB=${r%%|*} /usr/bin/time -l $BIN $p 2>&1 \
-    | grep -E 'θmax\(M1 S\)|FILLBUDGET target|global columns|S0FILLOBS|^BUILD|^RESULT|maximum resident|panicked' >> $OUT
+    | grep -E 'θmax\(M1 S\)|local spectral test|FILLBUDGET target|global columns|S0FILLOBS|^BUILD|^RESULT|maximum resident|panicked' >> $OUT
 }
 panel() { local p=$PD/$1_$2; [ -d $p ] || p=$QD/$1_$2; echo $p; }
 for n in 1000000 4000000; do
   for c in m05_ns m05_et m001_ns m001_et s1e4_ns s1e4_et; do
-    for mode in hubsfirst winfirst; do run $mode $(panel $c $n) "${c}_$n tau0.1" TAU=0.1; done
+    for arm in schwarz:1e-2 levels:0.1 dlevels:1e-2 dlevels:3e-2; do
+      for mode in hubsfirst winfirst; do
+        run $mode $(panel $c $n) "${c}_$n ${arm%%:*}_tau${arm##*:}" PENCILM=${arm%%:*} TAU=${arm##*:}
+      done
+    done
   done
 done
 echo DONE >> $OUT
