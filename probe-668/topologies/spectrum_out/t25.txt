@@ -1,0 +1,47 @@
+[    0.2s] t25_100000: n 99964, eliminated t0 (7142 coefs), kept ['t1.int', 't1.slope', 't2.int'], live DOFs 5496
+[    8.2s]   subdomain pair t1.int×t2.int: 2626 DOFs, 1 components, largest 2626
+[   87.1s]   subdomain pair t1.slope×t2.int: 2890 DOFs, 1 components, largest 2890
+[   88.0s]   subdomain compl t1.int|t0.int: 2606 DOFs, 87 components, largest 1432
+[   88.9s]   subdomain compl t1.slope|t0.int: 2870 DOFs, 415 components, largest 1401
+[   88.9s]   subdomain compl t2.int|t0.int: 20 DOFs, 1 components, largest 20
+[   89.5s]   subdomain levels: 5476 DOFs, 2929 components, largest 2
+[   90.2s] M⁻¹ positive definite (Cholesky)
+[   94.3s] C = Lᵀ S L formed; eigh
+[  135.3s] eigh done; kernel 90, gap: largest kernel 2.0e-15, smallest range 6.55e-08
+[  135.4s] rhs share in kernel: response 1.0e-15, random 1.1e-15
+
+SPECTRUM of M⁻¹S on range: dim 5406, λmax 1.738e+00, λmin 1.137e-07, κ 1.528e+07
+  λ_k/λmax for k = 1:6.5e-08  2:7.1e-04  3:8.9e-04  5:1.7e-03  10:6.4e-03  20:2.2e-02  50:4.8e-02  100:8.3e-02  200:1.3e-01  500:2.0e-01  1000:3.2e-01  2000:4.9e-01
+  count below τ·λmax: τ=1e-01:130  τ=3e-02:26  τ=1e-02:11  τ=3e-03:5  τ=1e-03:3  τ=1e-04:1  τ=1e-05:1
+
+DEFLATION CEILING: CG iterations with the k slowest eigenvectors solved exactly (response / random rhs)
+  k=0:229/228  k=1:169/153  k=2:149/151  k=3:133/127  k=5:97/99  k=10:65/68  k=20:48/47  k=50:36/35  k=100:28/28  k=200:23/22  k=500:18/18  k=1000:14/14  k=2000:11/11  k=5000:7/7
+  κ after deflating k: k=0:1.5e+07  k=1:1.4e+03  k=2:1.1e+03  k=3:9.0e+02  k=5:3.1e+02  k=10:1.5e+02  k=20:4.4e+01  k=50:2.0e+01  k=100:1.2e+01  k=200:7.5e+00  k=500:4.9e+00  k=1000:3.1e+00  k=2000:2.1e+00  k=5000:1.3e+00
+
+SLOWEST MODES (energy v_j² S_jj): participation ratio, DOFs holding 90%, share per channel ['t1.int', 't1.slope', 't2.int']
+  mode    0: λ/λmax 6.55e-08  vSv/vDv 2.3e-08  PR     50.7  n90   1207  0.02  0.45  0.53
+  mode    1: λ/λmax 7.13e-04  vSv/vDv 4.0e-04  PR      2.4  n90      2  0.91  0.09  0.00
+  mode    2: λ/λmax 8.92e-04  vSv/vDv 3.7e-04  PR      3.1  n90      3  0.94  0.06  0.00
+  mode    3: λ/λmax 1.11e-03  vSv/vDv 2.2e-03  PR      2.2  n90      2  0.56  0.44  0.00
+  mode    4: λ/λmax 1.66e-03  vSv/vDv 2.4e-04  PR      6.1  n90      7  0.98  0.02  0.00
+  mode    5: λ/λmax 3.22e-03  vSv/vDv 9.8e-04  PR      3.9  n90      6  0.95  0.05  0.00
+  mode    6: λ/λmax 3.40e-03  vSv/vDv 1.1e-03  PR      4.5  n90      7  0.93  0.07  0.00
+  mode    7: λ/λmax 3.72e-03  vSv/vDv 6.1e-03  PR      2.5  n90      3  0.67  0.33  0.00
+  mode    8: λ/λmax 4.60e-03  vSv/vDv 2.6e-03  PR      3.5  n90      4  0.88  0.12  0.00
+  mode    9: λ/λmax 6.40e-03  vSv/vDv 9.7e-04  PR      3.0  n90      3  0.98  0.02  0.00
+  mode   10: λ/λmax 6.63e-03  vSv/vDv 6.8e-03  PR      2.6  n90      3  0.80  0.20  0.00
+  mode   11: λ/λmax 1.09e-02  vSv/vDv 1.2e-02  PR      2.9  n90      3  0.76  0.24  0.00
+  mode   12: λ/λmax 1.46e-02  vSv/vDv 2.7e-02  PR      3.0  n90      4  0.59  0.41  0.00
+  mode   13: λ/λmax 1.52e-02  vSv/vDv 2.0e-04  PR     11.2  n90     18  1.00  0.00  0.00
+  mode   14: λ/λmax 1.79e-02  vSv/vDv 2.9e-02  PR      2.7  n90      3  0.63  0.37  0.00
+  mode   15: λ/λmax 1.85e-02  vSv/vDv 1.1e-02  PR      5.0  n90     32  0.90  0.10  0.00
+  mode   16: λ/λmax 1.95e-02  vSv/vDv 6.5e-05  PR    352.6  n90    889  1.00  0.00  0.00
+  mode   17: λ/λmax 1.98e-02  vSv/vDv 1.2e-02  PR      4.6  n90      5  0.89  0.11  0.00
+  mode   18: λ/λmax 2.12e-02  vSv/vDv 5.4e-04  PR     46.7  n90     58  1.00  0.00  0.00
+  mode   19: λ/λmax 2.19e-02  vSv/vDv 5.8e-03  PR      5.7  n90     65  0.96  0.04  0.00
+  mode   30: λ/λmax 3.40e-02  vSv/vDv 1.9e-02  PR      2.6  n90      3  0.87  0.13  0.00
+  mode   50: λ/λmax 4.93e-02  vSv/vDv 2.5e-02  PR      3.5  n90      3  0.92  0.08  0.00
+  mode  100: λ/λmax 8.37e-02  vSv/vDv 3.8e-02  PR     78.9  n90    137  0.93  0.07  0.00
+  mode  200: λ/λmax 1.34e-01  vSv/vDv 1.3e-02  PR     52.7  n90    143  0.99  0.01  0.00
+  mode  400: λ/λmax 1.85e-01  vSv/vDv 3.2e-02  PR    144.4  n90    551  0.98  0.02  0.00
+[  137.7s] saved spectrum_out/t25.npz
