@@ -39,14 +39,18 @@ within-py = { path = ".", editable = true }
 [feature.audit.dependencies]
 abi3audit = ">=0.0.26"
 
-# R-against-Python parity (tests/test_withinr_parity.py): rpy2 drives the R on
-# PATH, which must have withinr installed. Without either, the tests skip.
-[feature.r.pypi-dependencies]
+# R-against-Python parity (tests/test_withinr_parity.py). The environment
+# brings R, rpy2 and the C compiler R builds packages with, so nothing has to
+# be installed outside pixi; `test-r` installs withinr into this R.
+[feature.r.dependencies]
+r-base = ">=4.2"
 rpy2 = ">=3.5"
+c-compiler = "*"
 
 [environments]
 default = { features = ["build", "test", "dev"], solve-group = "default" }
-r = { features = ["build", "test", "dev", "r"], solve-group = "default" }
+# Solved on its own: R and rpy2 hold Python back, which must not move the others.
+r = { features = ["build", "test", "dev", "r"] }
 ci = { features = ["build", "test"], solve-group = "default" }
 audit = { features = ["audit"] }
 
@@ -58,7 +62,8 @@ coverage = "./scripts/coverage-with-python.sh"
 mutants = "cargo mutants -C --locked"
 
 [feature.r.tasks]
-test-r = "maturin develop --uv --locked && pytest tests/test_withinr_parity.py -v"
+install-withinr = { cmd = "R CMD INSTALL withinr", env = { NOT_CRAN = "true" } }
+test-r = { cmd = "maturin develop --uv --locked && pytest tests/test_withinr_parity.py -v", depends-on = ["install-withinr"] }
 
 [feature.audit.tasks]
 abi3audit = "abi3audit --strict"

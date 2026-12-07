@@ -334,7 +334,7 @@ preparation step. You need R >= 4.2 with build tools and cargo >= 1.85 on
 R CMD INSTALL withinr                                # Build (release) and install
 Rscript -e 'pkgload::load_all("withinr"); source("withinr/tests/run_tests.R")'   # Debug build + R tests
 Rscript -e 'roxygen2::roxygenise("withinr")'         # After changing an #[extendr] signature or roxygen docs
-pixi run -e r test-r                                 # R against Python, needs withinr installed
+pixi run -e r test-r                                 # R against Python, in pixi's own R
 ```
 
 `roxygenise()` compiles the crate, which makes extendr rewrite

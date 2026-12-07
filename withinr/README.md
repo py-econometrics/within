@@ -69,7 +69,9 @@ within = { path = "../crates/within" }
 
 Cargo then rewrites `Cargo.lock`; do not commit that change. CI builds this way
 for the R-against-Python parity test (`pixi run -e r test-r`), which needs both
-bindings on one core.
+bindings on one core. The `r` pixi environment brings its own R, rpy2 and C
+compiler, and the task installs withinr into that R first, so the test needs
+nothing installed outside pixi.
 
 ### Releasing to CRAN
 
