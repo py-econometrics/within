@@ -62,7 +62,9 @@ coverage = "./scripts/coverage-with-python.sh"
 mutants = "cargo mutants -C --locked"
 
 [feature.r.tasks]
-install-withinr = { cmd = "R CMD INSTALL withinr", env = { NOT_CRAN = "true" } }
+# conda's R does not put its own library on the loader path on Linux, and the
+# build runs a helper binary linked against libR.so.
+install-withinr = { cmd = "LD_LIBRARY_PATH=$CONDA_PREFIX/lib/R/lib R CMD INSTALL withinr", env = { NOT_CRAN = "true" } }
 test-r = { cmd = "maturin develop --uv --locked && pytest tests/test_withinr_parity.py -v", depends-on = ["install-withinr"] }
 
 [feature.audit.tasks]
