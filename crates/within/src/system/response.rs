@@ -6,7 +6,9 @@ use std::borrow::Cow;
 
 use schwarz_precond::{MemBuffer, MemStack};
 
-use super::blocks::{DynamicKept, KeptTerms};
+use super::blocks::{
+    with_split, DynamicKept, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
+};
 use super::term::TermRow;
 use super::SplitDesign;
 use crate::design::Channel;
@@ -35,7 +37,7 @@ impl<'r> Response<'r> {
         }
         let y = design.incidence.order().permute_in(y);
         let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
-        design.dynamic().partial_out(&mut rhs);
+        partial_out(design, &mut rhs);
         Ok(Response { design, y, rhs })
     }
 
@@ -103,8 +105,28 @@ impl SplitDesign<'_> {
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
 fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    let rows = design.dynamic();
-    rows.partial_out(&mut rows.residual(y, x))
+    partial_out(design, &mut design.dynamic().residual(y, x))
+}
+
+/// `v ← (I − P_e) v` at the shape [`with_split`] fuses; returns the summed fits.
+fn partial_out(design: &SplitDesign<'_>, v: &mut [f64]) -> Vec<f64> {
+    let mut fits = Vec::new();
+    let kept = KeptSide::new(design);
+    with_split(design, &kept, PartialOut { v, fits: &mut fits });
+    fits
+}
+
+/// [`SplitRows::partial_out`] as a [`ReducedKernel`].
+struct PartialOut<'a> {
+    v: &'a mut [f64],
+    fits: &'a mut Vec<f64>,
+}
+
+impl ReducedKernel for PartialOut<'_> {
+    #[inline(always)]
+    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
+        *self.fits = rows.partial_out(self.v);
+    }
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.

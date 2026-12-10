@@ -9,6 +9,8 @@ use approx_chol::{
     ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 
+use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
+use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
 use crate::BuildError;
@@ -241,6 +243,18 @@ impl<'p> Gramian<'p> {
     }
 }
 
+/// [`SplitRows::column_energies`] at the shape [`with_split`] fuses.
+struct Energies<'a> {
+    out: &'a mut [f64],
+}
+
+impl ReducedKernel for Energies<'_> {
+    #[inline(always)]
+    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
+        rows.column_energies(self.out);
+    }
+}
+
 /// `diag(S) = diag(A_rᵀA_r)` per unknown, 0 on a column the elimination absorbs, and a floor under
 /// `‖A_r‖₂` that survives the cancellation in it.
 pub(super) struct SchurDiagonal {
@@ -255,7 +269,8 @@ impl SchurDiagonal {
     pub(super) fn of(design: &SplitDesign<'_>) -> Self {
         let n = design.unknowns().len();
         let mut energies = vec![0.0; 2 * n];
-        design.dynamic().column_energies(&mut energies);
+        let kept = KeptSide::new(design);
+        with_split(design, &kept, Energies { out: &mut energies });
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
