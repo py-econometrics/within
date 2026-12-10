@@ -1,5 +1,6 @@
 //! What the preconditioners read of `S = A_rᵀA_r = G_kk − G_ke G_ee⁻¹ G_ek`: `diag(S)` from
-//! `A_r`'s columns, and local operators approximating its blocks from `G`'s pair factors.
+//! `A_r`'s columns, local operators approximating its blocks from `G`'s pair factors, and its
+//! level blocks.
 
 use std::ops::Range;
 
@@ -12,8 +13,8 @@ use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
 use crate::BuildError;
 
-/// What the preconditioners read of `S`: `diag(S)`, and local operators on its channel pairs,
-/// each built from a pair block of `G = D̃ᵀ W D̃`.
+/// What the preconditioners read of `S`: `diag(S)`, local operators on its channel pairs, each
+/// built from a pair block of `G = D̃ᵀ W D̃`, and its level blocks.
 #[derive(Clone, Copy)]
 pub(crate) struct Gramian<'p> {
     design: &'p ReducedDesign<'p>,
@@ -174,6 +175,42 @@ impl<'p> Gramian<'p> {
             }
         }
         blocks
+    }
+
+    /// `f(unknowns, s_gg)` for `S`'s level block over the live channels of each level of the kept
+    /// terms with more than one channel: their unknowns, and the block row-major. A channel is live
+    /// where `diag(S)` is positive; a level without one has no block.
+    pub(crate) fn level_blocks(&self, mut f: impl FnMut(&[usize], &[f64])) {
+        let (terms, n_pairs) = self.design.split.level_terms();
+        if terms.is_empty() {
+            return;
+        }
+        let mut cross = vec![0.0; n_pairs];
+        self.design.split.dynamic().level_cross(&terms, &mut cross);
+        let diag = self.design.diag_s.values();
+        let (mut live, mut unknowns, mut block) = (Vec::new(), Vec::new(), Vec::new());
+        for t in &terms {
+            for level in 0..t.n_levels {
+                live.clear();
+                live.extend((0..t.width).filter(|&c| diag[t.unknown(level, c)] > 0.0));
+                if live.is_empty() {
+                    continue;
+                }
+                block.clear();
+                for &c in &live {
+                    for &c2 in &live {
+                        block.push(match c.cmp(&c2) {
+                            std::cmp::Ordering::Equal => diag[t.unknown(level, c)],
+                            std::cmp::Ordering::Less => cross[t.pair(level, c, c2)],
+                            std::cmp::Ordering::Greater => cross[t.pair(level, c2, c)],
+                        });
+                    }
+                }
+                unknowns.clear();
+                unknowns.extend(live.iter().map(|&c| t.unknown(level, c)));
+                f(&unknowns, &block);
+            }
+        }
     }
 
     /// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`.

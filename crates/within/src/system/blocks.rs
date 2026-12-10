@@ -216,6 +216,18 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
 
+    /// `A_e[i, c]`.
+    #[inline(always)]
+    fn entry(&self, i: usize, c: usize) -> f64 {
+        let mut a = 0.0;
+        self.row(i, |cc, v| {
+            if cc == c {
+                a = v;
+            }
+        });
+        a
+    }
+
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
     fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
@@ -342,12 +354,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                     continue;
                 }
                 for i in rows.clone() {
-                    let mut a = 0.0;
-                    self.row(i, |cc, v| {
-                        if cc == c {
-                            a = v;
-                        }
-                    });
+                    let a = self.entry(i, c);
                     self.slots(i, |j, d| cross[j] += a * d);
                 }
                 for i in rows.clone() {
@@ -371,6 +378,137 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             }
         };
         (self.segments).sum(out, 3 * n, MemStack::new(&mut buffer), &level);
+    }
+
+    /// `S`'s entries between two channels of one kept level, for the kept terms in `terms`: per
+    /// level and channel pair `c < c'`, `out[pair] = S[j, j']` at [`LevelTerm::pair`]. Per `e`'s
+    /// level `l`, `Σ_i a_j(i) a_j'(i) − Σ_c (a_{c,l}ᵀ a_j)(a_{c,l}ᵀ a_j') g_{c,l}`, as
+    /// [`column_energies`](Self::column_energies) gathers the diagonal, without its slack. Each
+    /// leaf holds `out`'s length, one value per slot of `terms` and one per channel of the widest.
+    pub(super) fn level_cross(&self, terms: &[LevelTerm], out: &mut [f64]) {
+        let n_slots: usize = terms.iter().map(|t| t.range.len()).sum();
+        let widest = terms.iter().map(|t| t.width).max().unwrap_or(0);
+        let mut buffer = MemBuffer::new(self.segments.sum_scratch(out.len(), n_slots + widest));
+        // Per channel `ce` of `e`'s level `l`, `a_{ce,l}ᵀ a_j` gathers in `cross`; the pass after
+        // it reads each touched slot and clears it, so a kept level its rows share counts once.
+        let level = |l: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
+            let (cross, row) = scratch.split_at_mut(n_slots);
+            for i in rows.clone() {
+                self.level_rows(i, terms, row, |term, kept, d| {
+                    term.pairs(kept, |p, c, c2| acc[p] += d[c] * d[c2]);
+                });
+            }
+            for (ce, &g) in self.inverse(l).iter().enumerate() {
+                if g == 0.0 {
+                    continue;
+                }
+                for i in rows.clone() {
+                    let a_e = self.entry(i, ce);
+                    self.level_rows(i, terms, row, |term, kept, d| {
+                        for (c, d) in d.iter().enumerate() {
+                            cross[term.slot(kept, c)] += a_e * d;
+                        }
+                    });
+                }
+                for i in rows.clone() {
+                    self.level_rows(i, terms, row, |term, kept, _| {
+                        let cr = |c| cross[term.slot(kept, c)];
+                        term.pairs(kept, |p, c, c2| acc[p] -= cr(c) * g * cr(c2));
+                        for c in 0..term.width {
+                            cross[term.slot(kept, c)] = 0.0;
+                        }
+                    });
+                }
+            }
+        };
+        (self.segments).sum(out, n_slots + widest, MemStack::new(&mut buffer), &level);
+    }
+
+    /// `f(term, level, d)` for each of `terms` on row `i`: the term's level there, and its
+    /// channels' entries `d` in `row`.
+    #[inline(always)]
+    fn level_rows(
+        &self,
+        i: usize,
+        terms: &[LevelTerm],
+        row: &mut [f64],
+        mut f: impl FnMut(&LevelTerm, usize, &[f64]),
+    ) {
+        // The kept terms give their slots in order, each its channels in order at one level, so
+        // a cursor follows `terms` and channel 0's slot names the level.
+        let (mut t, mut c, mut level) = (0, 0, 0);
+        self.slots(i, |j, d| {
+            while t < terms.len() && j >= terms[t].range.end {
+                t += 1;
+            }
+            let Some(term) = terms.get(t).filter(|term| j >= term.range.start) else {
+                return;
+            };
+            if c == 0 {
+                level = j - term.range.start;
+                debug_assert!(level < term.n_levels, "a kept term's channel 0 comes first");
+            }
+            debug_assert_eq!(
+                j,
+                term.unknown(level, c),
+                "a kept term gives every channel in order"
+            );
+            row[c] = d;
+            c += 1;
+            if c == term.width {
+                f(term, level, &row[..c]);
+                c = 0;
+            }
+        });
+    }
+}
+
+/// A kept term with more than one channel, whose levels' blocks of `S` [`SplitRows::level_cross`]
+/// gathers: its unknowns, level count and width, and where its slots and level pairs start among
+/// all such terms'.
+pub(super) struct LevelTerm {
+    pub(super) range: Range<usize>,
+    pub(super) n_levels: usize,
+    pub(super) width: usize,
+    base: usize,
+    pair_base: usize,
+}
+
+impl LevelTerm {
+    /// Level `level`'s channel pair `c < c2` in `level_cross`'s output.
+    pub(super) fn pair(&self, level: usize, c: usize, c2: usize) -> usize {
+        let w = self.width;
+        self.pair_base + level * self.pairs_per_level() + c * w - c * (c + 1) / 2 + (c2 - c - 1)
+    }
+
+    fn pairs_per_level(&self) -> usize {
+        self.width * (self.width - 1) / 2
+    }
+
+    /// Where its level pairs end among all the terms'.
+    fn pairs_end(&self) -> usize {
+        self.pair_base + self.n_levels * self.pairs_per_level()
+    }
+
+    /// Channel `c` of level `level`'s unknown.
+    pub(super) fn unknown(&self, level: usize, c: usize) -> usize {
+        self.range.start + c * self.n_levels + level
+    }
+
+    /// Channel `c` of level `level`'s place among all the terms' slots.
+    fn slot(&self, level: usize, c: usize) -> usize {
+        self.base + self.unknown(level, c) - self.range.start
+    }
+
+    /// `f(pair, c, c2)` for each of level `level`'s channel pairs `c < c2`. Here and in its other
+    /// methods `level` is the term's own level.
+    #[inline(always)]
+    fn pairs(&self, level: usize, mut f: impl FnMut(usize, usize, usize)) {
+        for c in 0..self.width {
+            for c2 in c + 1..self.width {
+                f(self.pair(level, c, c2), c, c2);
+            }
+        }
     }
 }
 
@@ -461,6 +599,28 @@ impl<'s> SplitDesign<'s> {
             inverse: &self.eliminated_inverse,
             segments: self.incidence.segments(),
         }
+    }
+
+    /// The kept terms with more than one channel, in [`SplitRows::level_cross`]'s order, and the
+    /// length of its output.
+    pub(super) fn level_terms(&self) -> (Vec<LevelTerm>, usize) {
+        let layout = self.layout();
+        let (mut base, mut pair_base) = (0, 0);
+        let terms: Vec<LevelTerm> = (self.unknowns().blocks())
+            .filter(|&(t, _)| layout.terms()[t].n_columns() > 1)
+            .map(|(t, range)| {
+                let term = LevelTerm {
+                    n_levels: layout.terms()[t].n_levels(),
+                    width: layout.terms()[t].n_columns(),
+                    base,
+                    pair_base,
+                    range,
+                };
+                (base, pair_base) = (base + term.range.len(), term.pairs_end());
+                term
+            })
+            .collect();
+        (terms, pair_base)
     }
 
     /// `A` split around `e` at any shape.

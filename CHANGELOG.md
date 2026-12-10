@@ -7,59 +7,50 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Schwarz forms its pair blocks one at a time, largest first, each factoring in the background while the next forms, so only one block's forming transients are held at once. Setup's peak on a 3-FE panel at 40M rows falls from 54.3 to 28.7 B/obs (approx; exact 52.7 → 28.2, 2-2 64.2 → 38.6). With approx-chol 0.9's parallel complement setup, setup at 160M rows takes 4.73 → 3.89 s (approx), 5.64 → 4.61 s (2-2) and 4.67 → 5.02 s (exact, which loses its overlap across pairs) on 4 threads, bit-identical at any thread count (#602).
-- A design whose rows are not sorted by its dominant term reads that term's levels off where each of its levels starts instead of gathering them: design 1.19 → 0.93 s at 160M rows on a shuffled 3-FE panel (4 threads), bit-identical at any thread count.
-- Such a design carries its other terms' levels through inflight's grouping instead of gathering them after, and a solve scatters its responses back in parallel: design 0.93 → 0.56 s and the solve's scatter 0.70 → 0.24 s at 160M rows on a shuffled 3-FE panel (4 threads), bit-identical at any thread count; the design's peak rises from 36.8 to 48.9 B/obs, below setup's 90.8. Requires inflight 0.5.0.
-- A design whose rows are not sorted by its dominant term gathers every other term's levels in its new row order in parallel, and so does a solve its responses: design −38% and solve −17% at 160M rows on a shuffled 3-FE panel, bit-identical at any thread count.
-- Grouping rows by a term's levels runs in parallel on inflight's `Places`. At 160M rows on a shuffled 3-FE panel, grouping takes 0.19 s against 2.2 s and design 0.97 s against 3.0 s (12 threads), bit-identical at any thread count. A design with a fine unsorted term, which groups its own rows, holds 7.2 B/obs more at its peak while it does (8 B/obs per such term grouped at once; 16 past `u32::MAX` rows).
-- Long weighted Gram diagonals use compensated accumulation.
-- Weights near either end of the float range are scaled by a power of four, so a level's weight sum and its reciprocal stay finite.
-
 ### Added
 
-- Python: `solve`, `solve_batch`, `Design`, `Solver`, `Solver.solve`, `Solver.solve_batch` and `Preconditioner.apply` take `threads=`: the call runs on a pool of that many threads, at most the available parallelism, built on first use and reused by later calls with the same count. Results are the same at any count (#511).
+- Python: `solve`, `solve_batch`, `Design`, `Solver` and `Preconditioner.apply` take `threads=`, with the same results at any count (#511).
 
 ### Changed
 
-- Slope designs get the partition-of-unity weights `1/√c` too, in place of uniform weights. On the reduced system, slopes only on the eliminated term give every kept channel the same overlap, so iterations are unchanged; slopes on a kept term converge in the same or fewer iterations: 0.75–0.88× with firm slopes on fixest-style panels, 0.80–1.01× on AKM panels with worker and firm slopes (seeds 1–5, up to 1M rows). The uniform weights were set for the full system (#94).
-- **BREAKING:** approx-chol 0.8 → 0.9, whose persisted factors are a new format: a Schwarz preconditioner saved (pickled or serialized) by an earlier version no longer loads; rebuild it. The wire-format fixture moves v24 → v25 (#602).
-- **BREAKING:** Rust `ApproxSchurConfig::split` is now `NonZeroU32`, so a zero split factor cannot be constructed or deserialized. Python keeps its integer API and `ValueError` for zero; positive serialized values are unchanged (#426).
+- **BREAKING:** Preconditioners saved by 0.4.0 (pickled or serialized) no longer load; rebuild them. The wire format moves v19 → v26.
 - **BREAKING:** Python 3.9 is no longer supported; wheels are `cp310-abi3`.
 - **BREAKING:** The minimum supported Rust version is 1.88 (#662).
-- **BREAKING:** schwarz-precond's `parallel` module is removed; its primitives come from inflight's `parallel` (its `rayon` feature) under new names: `fold(input, len, leaf, combine)` is `Threads::fold_tree(Blocks::new(input, len), leaf, combine)`, `for_each_piece` and `try_for_each_piece` are `Threads::for_each_item` and `try_for_each_item`, `Split` also needs `type Item` and `into_item`, and `Pieces`, generic over what it cuts, ends in `into_inner` in place of `into_items`. `schwarz_precond::Threads` is inflight's `Threads`. Its `testing` feature is gone: inflight's `testing` feature holds the pool helpers.
-- **BREAKING:** a solve eliminates the term the rows are sorted by exactly, level by level, and LSMR iterates on the system of the remaining terms. `SolveResult::residual` is that system's normal-equation residual, and the diagonal and Schwarz preconditioners act on its coefficients only, so a map serialized before is refused with `PreconditionerDimensionMismatch`. The wire-format fixture moves v23 → v24 (#571).
-- **BREAKING:** the hidden `Design::new_unsorted` is removed: every design sorts its rows by its dominant term. Designs above `u32::MAX` rows are sorted too, and their unsorted terms split their scatter by level like smaller ones; row indices are 4 bytes while every row fits `u32`.
-- LSMR stops closer to the tolerance asked: 73,264 → 21,776 iterations on 19 benchmark panels under the default ladder and fixed Schwarz. `SolveResult::residual`, estimated in the preconditioner's metric, reads higher at these earlier stops (up to 2.4e-6 at tol 1e-8), while the audited backward error still meets `tol` (#621).
-- A `Design` fixes each term's scatter split once: solvers built from one design under different weights (IRLS) no longer re-sort its unsorted terms.
-- `CoefficientLayout` equality also compares which of a term's columns is the intercept.
-- A solver releases a design's raw slopes once it has whitened them, unless the caller still shares the design: 77 MB less peak memory at 5M rows with two slopes.
-- Slope whitening's row passes run in parallel within a term, bit-identical at any thread count: per-level sums, the design adjoint included, combine in one fixed tree set by the data, with row-split leaves of `4·L` rows whatever the state size (#515).
-- LSMR reports convergence only when the measured `‖Aᵀr‖ / (L‖r‖)` or `‖r‖ / ‖b‖` meets `tol`, with `L ≤ ‖A‖₂` from the new `Operator::norm_floor` (#455, #572). Some near-aliased solves at `tol = 1e-12` now end in `FalseConvergence` (#544).
-- **BREAKING:** `schwarz_precond::lsmr` is removed; `mlsmr` with `IdentityOp` runs unpreconditioned LSMR.
-- **BREAKING:** `schwarz_precond::mlsmr` takes its start as a `start: Option<&[f64]>` argument after `maxiter`, in place of `MlsmrOptions::warm_start`; `maxiter` caps this run alone.
-- **BREAKING:** `LsmrResult::converged` is a method derived from `stop_reason`, no longer a field.
-- **BREAKING:** an escalation that fires on a run's last permitted iteration stops with `MaxIterations`, not `Escalated`: no budget is left to hand on.
-- In `solve_batch` under `Adaptive`, each right-hand side moves to the rung above on its own stall instead of waiting for the others; the first to stall builds it. Results are bit-identical.
-- **BREAKING:** `schwarz_precond::PartitionWeights::Uniform` is a unit variant; `PartitionWeights::len` and `is_empty` are removed. Uniform weights take their shape from `SubdomainCore::n_local`; only explicit weights carry a length. The serialized uniform variant no longer carries a count; the wire-format fixture moves v20 → v22; v21, v20 and v12 remain rejected-payload controls. The fixture number is not a runtime serialization envelope (#425).
-- Schwarz subdomains are factored by approx-chol 0.8 from each channel pair's factor-width-2 Gram factor `V`, one column per observation: sign folding, dominance scaling, floating detection and the Schur complement move into approx-chol (#481). Each channel pair is one subdomain whose local solve is approx-chol's block-diagonal approximate inverse over the pair's components; a local solve uses nested threads whenever it reports work (#495).
-- **BREAKING:** `BuildWarning::UnscalableComponent` no longer carries `iterations` (#495).
-- **BREAKING:** `ApproxSchurConfig::seed` (Python `seed=`) is removed; the Schur sampler draws from `ApproxCholConfig::seed`.
-- **BREAKING:** `ScalingConfig::tolerance` must lie in `[0, 1)`, else `BuildError::InvalidScalingTolerance`.
-- **BREAKING:** `ReductionStrategy` is removed: the `reduction` field of `PreconditionerConfig::Additive` and `::Adaptive`, Python's `reduction=` argument and `within.config.ReductionStrategy`, and the strategy argument of `SchwarzPreconditioner::new`/`with_n_dofs` with its `reduction_strategy()` getter. Overlapping subdomain outputs always sum in subdomain order (#472).
-- **BREAKING:** `schwarz_precond::LocalSolver::solve_local(x, threads, stack)` solves in place under a thread budget `Threads` (replacing `allow_inner_parallelism: bool`) with scratch from a caller-owned `MemStack`, and the required `scratch(threads) -> StackReq` replaces `scratch_size()`; `schwarz_precond` re-exports dyn-stack's `MemBuffer`, `MemStack` and `StackReq` (#509). `SubdomainEntry::{core, is_empty, scratch_size, apply_weighted_into_with_scratch, apply_weighted_into_atomic}`, `SubdomainCore::{restrict_weighted, prolongate_weighted_add, prolongate_weighted_add_atomic}`, `BuildError::ScratchSizeTooSmall` and `SolveError::Synchronization` are removed.
-- **BREAKING:** The serialized `Preconditioner` wire format moved v19 → v20; 0.4.0 bytes no longer decode.
-- **BREAKING:** A `Preconditioner` is a built map plus the configuration whose ladder it belongs to: `variant_name()` names the map, so an unescalated `Adaptive` handle reports `"Diagonal"`, and `config()` of an escalated one returns its `Adaptive` configuration. Reusing either resumes its ladder as before. The wire-format fixture moves v22 → v23 (#427).
-- **BREAKING:** The Schwarz settings are one public type, `Schwarz { local_solver }`: `PreconditionerConfig::Additive { local_solver }` is now `PreconditionerConfig::Schwarz(Schwarz { local_solver })`, and `Adaptive { local_solver, stall }` is `Adaptive { stall, schwarz }`. Python's `PreconditionerConfig.Additive` and `.Adaptive` are unchanged (#427).
-- Slope whitening folds a term's slope columns together, four means and six Gram entries per row pass instead of one accumulator each: `Solver::new` is 10–19% faster with two or more slopes, bit-identical.
-- **BREAKING:** an invalid response is `WithinError::ResponseLengthMismatch { expected, got }` or `WithinError::InvalidResponse { index, value }`, like the weight errors, instead of `SolveError::InvalidInput` with a message naming `Solver::solve`. Python still raises `ValueError`.
+- **BREAKING:** A solve eliminates the term the rows are sorted by exactly and runs LSMR on the rest; `residual` is that reduced system's residual (#571).
+- **BREAKING:** An unescalated `Adaptive` preconditioner reports `variant_name()` `"Diagonal"`, the map it has built; `config()` still returns `Adaptive` (#427).
+- **BREAKING:** `ReductionStrategy` (Python `reduction=`) is removed; overlapping subdomains always sum (#472).
+- **BREAKING:** `ApproxSchurConfig`'s `seed` is removed; the Schur sampler uses `ApproxCholConfig`'s.
+- **BREAKING:** `ScalingConfig`'s `tolerance` must lie in `[0, 1)`.
+- **BREAKING:** Rust: `PreconditionerConfig::Additive` is `Schwarz(Schwarz { local_solver })`, and `Adaptive` holds `{ stall, schwarz }`; Python is unchanged (#427).
+- **BREAKING:** Rust: `ApproxSchurConfig::split` is `NonZeroU32` (#426).
+- **BREAKING:** Rust: an invalid response is `WithinError::ResponseLengthMismatch` or `InvalidResponse`, not `SolveError::InvalidInput`.
+- **BREAKING:** Rust: `BuildWarning::UnscalableComponent` no longer carries `iterations` (#495), and `Design::new_unsorted` is removed.
+- **BREAKING:** `schwarz-precond`: the `parallel` module and the `testing` feature move to inflight's `parallel` and `testing`.
+- **BREAKING:** `schwarz-precond`: in inflight, `fold` is `Threads::fold_tree` over `Blocks::new(input, len)`, `for_each_piece` is `Threads::for_each_item`, and `Pieces::into_items` is `into_inner`.
+- **BREAKING:** `schwarz-precond`: `lsmr` is removed; use `mlsmr` with `IdentityOp`.
+- **BREAKING:** `schwarz-precond`: `mlsmr` takes `start: Option<&[f64]>` instead of `MlsmrOptions::warm_start`, and `LsmrResult::converged()` is a method.
+- **BREAKING:** `schwarz-precond`: an escalation on a run's last permitted iteration stops with `MaxIterations`.
+- **BREAKING:** `schwarz-precond`: `PartitionWeights::Uniform` is a unit variant; `len` and `is_empty` are removed (#425).
+- **BREAKING:** `schwarz-precond`: `LocalSolver::solve_local(x, threads, stack)` solves in place, and `scratch(threads)` replaces `scratch_size()` (#509).
+- LSMR stops closer to `tol`: 3.4× fewer iterations on 19 benchmark panels. `residual` reads higher; the backward error still meets `tol` (#621).
+- LSMR reports convergence only when the measured residual meets `tol`; some near-aliased solves at `tol=1e-12` end in `FalseConvergence` (#455, #572).
+- Schwarz adds a subdomain over the level blocks of kept slope terms: 2–4× fewer iterations on AKM panels with slopes (#665).
+- Slope designs use partition-of-unity weights: up to 25% fewer iterations with slopes on a kept term (#94).
+- Schwarz factors its subdomains with approx-chol 0.9 (#481, #495) and forms them one at a time, halving setup's peak memory (#602).
+- Designs not sorted by their dominant term build several times faster, with a higher peak memory that stays below setup's. Requires inflight 0.5.0.
+- Building a `Solver` is 10–19% faster with two or more slopes, and frees the raw slopes once whitened.
+- In `solve_batch` under `Adaptive`, each right-hand side escalates on its own stall.
+- `CoefficientLayout` equality also compares which column is the intercept.
 
 ### Fixed
 
-- A Schwarz apply on a stack sized in a smaller Rayon pool runs fewer tasks at once instead of panicking.
-- A solve returns bitwise-identical coefficients, demeaned response, residual and iteration count at any thread count, run after run: LSMR inner products, the Schwarz prolongation and the design adjoint sum in an order fixed by the data, never by Rayon's split. Repeated `Adaptive` solves on one `Solver` may still differ (#370) (#472).
-- Whitened slopes are orthonormal within each level to rounding: slopes are centred on a double-word level mean and whitened twice (CholeskyQR2), removing errors of order eps·|mean|/sd and eps·κ(G). A slope whose within-level spread sits at its mean's rounding is now reported unidentified (#514).
-- LSMR now audits normal-equation tolerance exits in the plain metric. Stops hidden by singular or deflating preconditioners restart and may end in `FalseConvergence` (#389; addresses part of #455).
-- A term without slopes reports the intercept of a level whose rows all weigh zero in `unidentified`, as slope terms already did.
+- Solves are bit-identical at any thread count; repeated `Adaptive` solves on one `Solver` may still differ (#370, #472).
+- Whitened slopes are orthonormal within each level to rounding; a slope with spread at rounding level is reported unidentified (#514).
+- Long weighted Gram diagonals use compensated sums.
+- Weights near either end of the float range no longer overflow a level's weight sum.
+- LSMR audits its tolerance exits in the plain metric, so stops hidden by singular preconditioners restart (#389).
+- A Schwarz apply on a stack sized for a smaller pool no longer panics.
+- A term without slopes reports a level whose rows all weigh zero in `unidentified`.
 
 ## [0.4.0] - 2026-10-09
 

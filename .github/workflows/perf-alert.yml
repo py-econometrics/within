@@ -2,9 +2,14 @@ name: Perf Alert
 
 # Tier-2 wall-clock alert (#147): times the large 1M-row 3FE multi-threaded
 # solve on every merge to main and compares the best of N runs against a
-# committed, FIXED reference. NON-blocking by design — it raises a job-summary
+# committed, FIXED reference taken on the same runner CPU model (hosted runners
+# vary by ~2x across CPU models). NON-blocking by design — it raises a job-summary
 # alert but never fails the build (it runs post-merge, so it cannot block a
 # merge). Supersedes the rolling-baseline bench workflow from #139.
+#
+# A runner CPU with no reference yet gets this run's measurement as its
+# reference: the `record` job pushes it to a per-CPU branch for a maintainer to
+# open and merge. Only that job can write, and only when the CPU is new.
 
 on:
   push:
@@ -29,6 +34,11 @@ jobs:
     env:
       RUSTC_WRAPPER: sccache
       SCCACHE_GHA_ENABLED: "true"
+    outputs:
+      best_ns: ${{ steps.bench.outputs.best_ns }}
+      cpu: ${{ steps.compare.outputs.cpu }}
+      has_reference: ${{ steps.compare.outputs.has_reference }}
+      reference_branch: ${{ steps.compare.outputs.reference_branch }}
     steps:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
@@ -48,5 +58,30 @@ jobs:
           echo "best_ns=${best:-}" >> "$GITHUB_OUTPUT"
 
       - name: Compare against committed reference (alert only)
+        id: compare
         if: steps.bench.outputs.best_ns != ''
         run: python3 scripts/check-wallclock-reference.py --measured-ns "${{ steps.bench.outputs.best_ns }}" --commit "${{ github.sha }}"
+
+  record:
+    name: Record reference for a new runner CPU
+    needs: wallclock
+    if: github.ref == 'refs/heads/main' && needs.wallclock.outputs.has_reference == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # This job may land on a different CPU, so it records the measuring
+      # job's CPU and time rather than detecting or timing anything itself.
+      - name: Add the new CPU's reference
+        env:
+          BEST_NS: ${{ needs.wallclock.outputs.best_ns }}
+          CPU: ${{ needs.wallclock.outputs.cpu }}
+        run: python3 scripts/check-wallclock-reference.py --update --cpu "$CPU" --measured-ns "$BEST_NS" --commit "$GITHUB_SHA"
+
+      - name: Push reference branch
+        env:
+          BEST_NS: ${{ needs.wallclock.outputs.best_ns }}
+          BRANCH: ${{ needs.wallclock.outputs.reference_branch }}
+        run: bash scripts/push-wallclock-reference.sh "$BRANCH" "$BEST_NS" "$GITHUB_SHA"
