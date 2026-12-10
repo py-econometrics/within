@@ -17,7 +17,7 @@ Symbols follow the [glossary](../../GLOSSARY.md).
 | $A_r^\top r_k$ | normal-equation residual (the gradient) |
 | $\hat A = A_r M^{-1/2}$ | the operator LSMR effectively sees (chapter 3) |
 | $\nu$ | a lower bound on $\lVert A_r \rVert_2$ (the column-norm floor) |
-| `tol` | the tolerance (default $10^{-8}$) |
+| `tol` | the tolerance (default $10^{-9}$) |
 
 ---
 
