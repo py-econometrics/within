@@ -14,6 +14,10 @@
     "INTEL(R) XEON(R) PLATINUM 8573C x4": {
       "best_ns": 100199862.0,
       "commit": "6779ee1bfcbecf52408f069d02c61f1dbb096bdb"
+    },
+    "Intel(R) Xeon(R) 6973P-C x4": {
+      "best_ns": 88705393.0,
+      "commit": "639fda9c011ae9332e024c8a2fb9e85c6c7ef228"
     }
   }
 }
