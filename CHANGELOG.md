@@ -16,6 +16,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **BREAKING:** Preconditioners saved by 0.4.0 (pickled or serialized) no longer load; rebuild them. The wire format moves v19 → v26.
 - **BREAKING:** Python 3.9 is no longer supported; wheels are `cp310-abi3`.
 - **BREAKING:** The minimum supported Rust version is 1.88 (#662).
+- **BREAKING:** The default `tol` is `1e-9` (was `1e-8`). LSMR now stops close to `tol` (#621), so at `1e-8` demeaned values were up to 30× less accurate than 0.4.0's on AKM panels; at `1e-9` they match 0.4.0's accuracy at `1e-8`, and those solves stay 2.1–2.4× faster than 0.4.0. Pass `LsmrOptions(tol=1e-8)` for the previous default.
 - **BREAKING:** A solve eliminates the term the rows are sorted by exactly and runs LSMR on the rest; `residual` is that reduced system's residual (#571).
 - **BREAKING:** An unescalated `Adaptive` preconditioner reports `variant_name()` `"Diagonal"`, the map it has built; `config()` still returns `Adaptive` (#427).
 - **BREAKING:** `ReductionStrategy` (Python `reduction=`) is removed; overlapping subdomains always sum (#472).

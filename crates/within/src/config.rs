@@ -262,7 +262,7 @@ pub struct LsmrOptions {
 impl Default for LsmrOptions {
     fn default() -> Self {
         Self {
-            tol: 1e-8,
+            tol: 1e-9,
             maxiter: 1000,
             local_size: None,
         }

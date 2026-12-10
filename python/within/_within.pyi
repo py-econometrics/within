@@ -80,7 +80,7 @@ class LsmrOptions:
     factorization needed.
 
     Attributes:
-        tol: Convergence tolerance. Default ``1e-8``.
+        tol: Convergence tolerance. Default ``1e-9``.
         maxiter: Maximum number of iterations. Default ``1000``.
         local_size: Number of past ``v`` vectors to reorthogonalize against
             via windowed modified Gram-Schmidt. ``None`` (default) disables —
@@ -99,7 +99,7 @@ class LsmrOptions:
     def local_size(self) -> int | None: ...
     def __init__(
         self,
-        tol: float = 1e-8,
+        tol: float = 1e-9,
         maxiter: int = 1000,
         local_size: int | None = None,
     ) -> None: ...
@@ -285,7 +285,7 @@ def solve(
         weights: Observation weights, shape ``(n_obs,)``, dtype ``float64``.
             Default: unit weights (unweighted).
         options: LSMR solver tuning. Pass ``LsmrOptions(...)`` to override
-            defaults. Default: ``LsmrOptions(tol=1e-8, maxiter=1000)``.
+            defaults. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Controls preconditioning. Accepted forms:
             ``None`` (the default) is ``PreconditionerConfig.Adaptive()``,
             which starts on the diagonal and escalates to additive Schwarz on
@@ -344,7 +344,7 @@ def solve_batch(
         Y: Response matrix, shape ``(n_obs, k)``, dtype ``float64``. Each column
             is a separate response vector.
         weights: Observation weights. Default: unit weights.
-        options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-8, maxiter=1000)``.
+        options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Preconditioner configuration; see :func:`solve` for the
             accepted forms.
         threads: Thread count; see :func:`solve`.

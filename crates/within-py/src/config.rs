@@ -395,7 +395,7 @@ pub struct PyLsmrOptions {
 #[pymethods]
 impl PyLsmrOptions {
     #[new]
-    #[pyo3(signature = (tol=1e-8, maxiter=1000, local_size=None))]
+    #[pyo3(signature = (tol=1e-9, maxiter=1000, local_size=None))]
     fn new(tol: f64, maxiter: usize, local_size: Option<usize>) -> Self {
         Self {
             tol,
