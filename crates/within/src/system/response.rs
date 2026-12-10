@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use schwarz_precond::{MemBuffer, MemStack};
 
 use super::blocks::{
-    with_split, DynamicKept, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
+    with_eliminated, DynamicKept, KeptTerms, NoKept, ReducedKernel, RowScale, SplitRows,
 };
 use super::term::TermRow;
 use super::SplitDesign;
@@ -108,11 +108,10 @@ fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
     partial_out(design, &mut design.dynamic().residual(y, x))
 }
 
-/// `v ← (I − P_e) v` at the shape [`with_split`] fuses; returns the summed fits.
+/// `v ← (I − P_e) v` at `e`'s and `W`'s fused shapes; returns the summed fits.
 fn partial_out(design: &SplitDesign<'_>, v: &mut [f64]) -> Vec<f64> {
     let mut fits = Vec::new();
-    let kept = KeptSide::new(design);
-    with_split(design, &kept, PartialOut { v, fits: &mut fits });
+    with_eliminated(design, NoKept, PartialOut { v, fits: &mut fits });
     fits
 }
 

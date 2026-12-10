@@ -679,6 +679,51 @@ pub(super) fn with_split(
     }
 }
 
+/// No kept terms: for a pass that reads only `A_e`, such as [`SplitRows::partial_out`].
+#[derive(Clone, Copy)]
+pub(super) struct NoKept;
+
+impl KeptTerms for NoKept {
+    #[inline(always)]
+    fn slots(&self, _: usize, _: impl FnMut(usize, f64)) {}
+}
+
+/// Runs `kernel` with `e` at every [`Rows`] shape and `W^{1/2}` as [`Unweighted`] where `W = I`,
+/// `A_k` as `kept`: for passes that run once a solve, where fusing `A_k`'s shapes as
+/// [`with_split`] does costs more build than it saves.
+pub(super) fn with_eliminated<T: KeptTerms + Copy>(
+    design: &SplitDesign<'_>,
+    kept: T,
+    kernel: impl ReducedKernel,
+) {
+    macro_rules! run {
+        ($e:expr) => {
+            match design.weights.sqrt() {
+                None => kernel.run(&design.split(kept, $e, Unweighted)),
+                Some(sqrt) => kernel.run(&design.split(kept, $e, sqrt)),
+            }
+        };
+    }
+    match design.term(design.eliminated()).rows() {
+        Rows::I0(row) => run!(row),
+        Rows::I1(row) => run!(row),
+        Rows::I2(row) => run!(row),
+        Rows::I3(row) => run!(row),
+        Rows::S1(row) => run!(row),
+        Rows::S2(row) => run!(row),
+        Rows::S3(row) => run!(row),
+        Rows::Dynamic(block) => run!(block),
+    }
+}
+
+/// [`with_eliminated`] with `A_k` as [`DynamicKept`].
+pub(super) fn with_dynamic_kept(design: &SplitDesign<'_>, kernel: impl ReducedKernel) {
+    match &DynamicKept::new(design) {
+        DynamicKept::Plain(terms) => with_eliminated(design, &terms[..], kernel),
+        DynamicKept::Mixed(terms) => with_eliminated(design, &terms[..], kernel),
+    }
+}
+
 /// `A_k`'s rows at the shape they run at, classified once per solve: one or two kept terms at
 /// fixed widths, each an intercept with at most two slopes, else [`DynamicKept`].
 pub(super) enum KeptSide<'p> {

@@ -9,7 +9,7 @@ use approx_chol::{
     ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 
-use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
+use super::blocks::{with_dynamic_kept, KeptTerms, ReducedKernel, RowScale, SplitRows};
 use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign, TermBlock};
 use crate::design::{Channel, ChannelPair};
@@ -243,7 +243,7 @@ impl<'p> Gramian<'p> {
     }
 }
 
-/// [`SplitRows::column_energies`] at the shape [`with_split`] fuses.
+/// [`SplitRows::column_energies`] at `e`'s and `W`'s fused shapes.
 struct Energies<'a> {
     out: &'a mut [f64],
 }
@@ -269,8 +269,7 @@ impl SchurDiagonal {
     pub(super) fn of(design: &SplitDesign<'_>) -> Self {
         let n = design.unknowns().len();
         let mut energies = vec![0.0; 2 * n];
-        let kept = KeptSide::new(design);
-        with_split(design, &kept, Energies { out: &mut energies });
+        with_dynamic_kept(design, Energies { out: &mut energies });
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
