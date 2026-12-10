@@ -15,6 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - **BREAKING:** Preconditioners saved by 0.4.0 (pickled or serialized) no longer load; rebuild them. The wire format moves v19 → v26.
 - **BREAKING:** Python 3.9 is no longer supported; wheels are `cp310-abi3`.
+- **BREAKING:** The minimum supported Rust version is 1.88 (#662).
 - **BREAKING:** A solve eliminates the term the rows are sorted by exactly and runs LSMR on the rest; `residual` is that reduced system's residual (#571).
 - **BREAKING:** An unescalated `Adaptive` preconditioner reports `variant_name()` `"Diagonal"`, the map it has built; `config()` still returns `Adaptive` (#427).
 - **BREAKING:** `ReductionStrategy` (Python `reduction=`) is removed; overlapping subdomains always sum (#472).
