@@ -35,7 +35,7 @@ impl<'r> Response<'r> {
         }
         let y = design.incidence.order().permute_in(y);
         let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
-        design.dynamic().partial_out(&mut rhs);
+        design.partial_out(&mut rhs);
         Ok(Response { design, y, rhs })
     }
 
@@ -103,8 +103,7 @@ impl SplitDesign<'_> {
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
 fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    let rows = design.dynamic();
-    rows.partial_out(&mut rows.residual(y, x))
+    design.partial_out(&mut design.dynamic().residual(y, x))
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.

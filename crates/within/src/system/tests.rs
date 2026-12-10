@@ -459,3 +459,111 @@ fn wide_slope_terms_stay_orthonormal(
     assert!(design.unidentified().next().is_none());
     assert_level_grams_orthonormal(&design, 0, 1e-12);
 }
+
+/// The eliminated term `e`, 40 levels of 6 rows: its intercept and slopes.
+#[derive(Clone, Copy)]
+enum Eliminated {
+    Intercept,
+    InterceptAndSlopes(usize),
+    Slopes(usize),
+}
+
+/// The kept terms beside `e`: `f` (9 levels) alone; `f` with a slope and `g` (5 levels); `f` and
+/// `g` with two slopes and no intercept.
+#[derive(Clone, Copy)]
+enum Kept {
+    OneTerm,
+    SlopedAndPlain,
+    PlainAndSlopesOnly,
+}
+
+/// No weights, or weights that erase `e`'s level 0, so its `G_l⁻¹` is zero.
+#[derive(Clone, Copy)]
+enum Weights {
+    None,
+    LevelErased,
+}
+
+/// Every arm of `with_eliminated`'s match on `e`'s row shape, with `W` absent or erasing a level
+/// of `e`, computes `diag(S)` and `(I − P_e) v` with the same bits as the generic path.
+#[rstest]
+fn fused_setup_passes_match_generic_bits(
+    #[values(
+        Eliminated::Intercept,             // Rows::I0, the shape of every easy panel
+        Eliminated::InterceptAndSlopes(1), // I1
+        Eliminated::InterceptAndSlopes(2), // I2
+        Eliminated::InterceptAndSlopes(3), // I3
+        Eliminated::InterceptAndSlopes(4), // Dynamic: too wide for a fixed width
+        Eliminated::Slopes(1),             // S1
+        Eliminated::Slopes(2),             // S2
+        Eliminated::Slopes(3),             // S3
+    )]
+    eliminated: Eliminated,
+    #[values(Kept::OneTerm, Kept::SlopedAndPlain, Kept::PlainAndSlopesOnly)] kept: Kept,
+    #[values(Weights::None, Weights::LevelErased)] weights: Weights,
+) {
+    use rand::rngs::SmallRng;
+    use rand::{RngExt, SeedableRng};
+
+    let n = 240;
+    let mut rng = SmallRng::seed_from_u64(11);
+    let e: Vec<u32> = (0..n).map(|i| (i / 6) as u32).collect();
+    let f: Vec<u32> = (0..n).map(|i| ((i * 7) % 9) as u32).collect();
+    let g: Vec<u32> = (0..n).map(|i| ((i * 11) % 5) as u32).collect();
+    // Up to four slopes of `e`, then one of `f` and two of `g`.
+    let z: Vec<Vec<f64>> = (0..7)
+        .map(|_| {
+            (0..n)
+                .map(|_| 1e3 * (rng.random::<f64>() - 0.5) + 7.0)
+                .collect()
+        })
+        .collect();
+    let y: Vec<f64> = (0..n).map(|_| 1e2 * (rng.random::<f64>() - 0.5)).collect();
+    let w: Option<Vec<f64>> = match weights {
+        Weights::None => None,
+        Weights::LevelErased => Some(
+            (0..n)
+                .map(|i| {
+                    if i < 6 {
+                        0.0
+                    } else {
+                        0.5 + rng.random::<f64>()
+                    }
+                })
+                .collect(),
+        ),
+    };
+
+    let (intercept, n_slopes) = match eliminated {
+        Eliminated::Intercept => (true, 0),
+        Eliminated::InterceptAndSlopes(k) => (true, k),
+        Eliminated::Slopes(k) => (false, k),
+    };
+    let slopes = z[..n_slopes].iter().map(|v| &v[..]);
+    let mut effects = vec![Effect::new(&e, intercept, slopes).unwrap()];
+    match kept {
+        Kept::OneTerm => effects.push(Effect::new(&f, true, []).unwrap()),
+        Kept::SlopedAndPlain => {
+            effects.push(Effect::new(&f, true, [&z[4][..]]).unwrap());
+            effects.push(Effect::new(&g, true, []).unwrap());
+        }
+        Kept::PlainAndSlopesOnly => {
+            effects.push(Effect::new(&f, true, []).unwrap());
+            effects.push(Effect::new(&g, false, [&z[5][..], &z[6][..]]).unwrap());
+        }
+    }
+    let design = Design::new(effects).unwrap().reduce(w.as_deref()).unwrap();
+    let split = &design.split;
+    // `e` has the most unknowns, so the design eliminates it.
+    assert_eq!(split.eliminated(), 0);
+
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let mut generic = vec![0.0; 2 * split.unknowns().len()];
+    split.dynamic().column_energies(&mut generic);
+    assert_eq!(bits(&generic), bits(&split.column_energies()), "diag(S)");
+
+    let (mut generic, mut fused) = (y.clone(), y);
+    let fits = split.dynamic().partial_out(&mut generic);
+    assert_eq!(bits(&fits), bits(&split.partial_out(&mut fused)), "fits");
+    assert_eq!(bits(&generic), bits(&fused), "(I − P_e) v");
+}

@@ -1,7 +1,8 @@
 //! `D̃`'s rows split around `e`, read a row at a time as `A`'s ([`SplitRows`]): `A_k`'s rows and
-//! `P_l` over `e`'s segments, each at fixed widths where [`with_split`] fuses them. The rows are
-//! sorted by `e`, so `A_e` is block-diagonal by segment and `G_ee` diagonal: `P_e` acts on each
-//! level's segment alone, `P_l = A_{e,l} G_l⁻¹ A_{e,l}ᵀ`.
+//! `P_l` over `e`'s segments, each at fixed widths where [`with_split`] fuses them, or `e`'s alone
+//! where [`with_eliminated`] does. The rows are sorted by `e`, so `A_e` is block-diagonal by
+//! segment and `G_ee` diagonal: `P_e` acts on each level's segment alone,
+//! `P_l = A_{e,l} G_l⁻¹ A_{e,l}ᵀ`.
 
 use std::ops::Range;
 
@@ -646,6 +647,23 @@ impl<'s> SplitDesign<'s> {
         (terms, pair_base)
     }
 
+    /// `diag(S)`, then each entry less its rounding slack: [`SplitRows::column_energies`] at `e`'s
+    /// and `W`'s fused shapes, `A_k` as [`DynamicKept`].
+    pub(super) fn column_energies(&self) -> Vec<f64> {
+        let mut energies = vec![0.0; 2 * self.unknowns().len()];
+        with_dynamic_kept(self, Energies { out: &mut energies });
+        energies
+    }
+
+    /// [`SplitRows::partial_out`] at `e`'s and `W`'s fused shapes: `v ← (I − P_e) v` twice, the
+    /// second pass removing what the first left in rounding. Returns `G_ee⁻¹ A_eᵀ v`, both passes'
+    /// fits summed, level-major.
+    pub(super) fn partial_out(&self, v: &mut [f64]) -> Vec<f64> {
+        let mut fits = Vec::new();
+        with_eliminated(self, NoKept, PartialOutKernel { v, fits: &mut fits });
+        fits
+    }
+
     /// `A` split around `e` at any shape.
     pub(super) fn dynamic(&'s self) -> SplitRows<'s, DynamicKept<'s>, TermBlock<'s>> {
         self.split(
@@ -677,6 +695,83 @@ pub(super) fn with_split(
         Rows::S2(row) => with_kept(design, kept, kernel, row),
         Rows::S3(row) => with_kept(design, kept, kernel, row),
         Rows::Dynamic(block) => with_kept(design, kept, kernel, block),
+    }
+}
+
+/// No kept terms: for a pass that reads only `A_e`, such as [`SplitRows::partial_out`].
+#[derive(Clone, Copy)]
+struct NoKept;
+
+impl KeptTerms for NoKept {
+    #[inline(always)]
+    fn slots(&self, _: usize, _: impl FnMut(usize, f64)) {}
+}
+
+/// Runs `kernel` with `e` at every [`Rows`] shape and `W^{1/2}` as [`Unweighted`] where `W = I`,
+/// `A_k` as `kept`: for passes that run once per solve or response, where fusing `A_k`'s shapes as
+/// [`with_split`] does costs more build than it saves.
+fn with_eliminated<T: KeptTerms + Copy>(
+    design: &SplitDesign<'_>,
+    kept: T,
+    kernel: impl ReducedKernel,
+) {
+    match design.term(design.eliminated()).rows() {
+        Rows::I0(row) => with_weights(design, kept, row, kernel),
+        Rows::I1(row) => with_weights(design, kept, row, kernel),
+        Rows::I2(row) => with_weights(design, kept, row, kernel),
+        Rows::I3(row) => with_weights(design, kept, row, kernel),
+        Rows::S1(row) => with_weights(design, kept, row, kernel),
+        Rows::S2(row) => with_weights(design, kept, row, kernel),
+        Rows::S3(row) => with_weights(design, kept, row, kernel),
+        Rows::Dynamic(block) => with_weights(design, kept, block, kernel),
+    }
+}
+
+/// Runs `kernel` on `A` split around `e` with `kept` and `eliminated`, `W^{1/2}` as
+/// [`Unweighted`] where `W = I`.
+#[inline(always)]
+fn with_weights<T: KeptTerms + Copy, R: TermRow>(
+    design: &SplitDesign<'_>,
+    kept: T,
+    eliminated: R,
+    kernel: impl ReducedKernel,
+) {
+    match design.weights.sqrt() {
+        None => kernel.run(&design.split(kept, eliminated, Unweighted)),
+        Some(sqrt) => kernel.run(&design.split(kept, eliminated, sqrt)),
+    }
+}
+
+/// [`with_eliminated`] with `A_k` as [`DynamicKept`], its variant matched once rather than per row.
+fn with_dynamic_kept(design: &SplitDesign<'_>, kernel: impl ReducedKernel) {
+    match &DynamicKept::new(design) {
+        DynamicKept::Plain(terms) => with_eliminated(design, &terms[..], kernel),
+        DynamicKept::Mixed(terms) => with_eliminated(design, &terms[..], kernel),
+    }
+}
+
+/// [`SplitDesign::column_energies`]'s kernel.
+struct Energies<'a> {
+    out: &'a mut [f64],
+}
+
+impl ReducedKernel for Energies<'_> {
+    #[inline(always)]
+    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
+        rows.column_energies(self.out);
+    }
+}
+
+/// [`SplitDesign::partial_out`]'s kernel.
+struct PartialOutKernel<'a> {
+    v: &'a mut [f64],
+    fits: &'a mut Vec<f64>,
+}
+
+impl ReducedKernel for PartialOutKernel<'_> {
+    #[inline(always)]
+    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
+        *self.fits = rows.partial_out(self.v);
     }
 }
 
@@ -731,10 +826,7 @@ fn with_kept<R: TermRow>(
     use FusedKept::{OneSlope, Plain, TwoSlopes};
     macro_rules! run {
         ($kept:expr) => {
-            match design.weights.sqrt() {
-                None => kernel.run(&design.split($kept, eliminated, Unweighted)),
-                Some(sqrt) => kernel.run(&design.split($kept, eliminated, sqrt)),
-            }
+            with_weights(design, $kept, eliminated, kernel)
         };
     }
     match kept {

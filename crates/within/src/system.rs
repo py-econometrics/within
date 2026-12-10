@@ -84,8 +84,7 @@ impl<'a> Design<'a> {
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
         // level's part 0 within its `rounding_slack`; then each column's energy less its slack.
         let n = split.unknowns().len();
-        let mut energies = vec![0.0; 2 * n];
-        split.dynamic().column_energies(&mut energies);
+        let mut energies = split.column_energies();
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
