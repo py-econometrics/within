@@ -1,0 +1,49 @@
+LOAD h30_16000000 4.93 5.31 4.43
+PANEL h30_16000000 n_obs=16593507 eliminated=t0 (5333333 levels x 2) kept=249678x2+5x1 unknowns=499361 live=362976 threads=4 within_build_s=10.069 within_heap_mb=1514.6 within_build_peak_mb=2166.6 harness_sys_s=0.829 harness_sys_mb=1134.1
+SWEEP h30_16000000 part=16 slope_levels=249678 windows=60470 dofs_mean=6.0 dofs_max=32 window_unknowns=362971 other_unknowns=5 colours=12 largest_colour=34396 nnzS=7348596 nnzS_per_obs=0.443 nnzPP=3781389 nnzQQ=25 work_per_apply_nnzS=1.51 inv_values_per_obs=0.225 bytes_per_obs=8.8 build_s=1.891 (graph 0.913 cluster 0.022 fill 0.956) build_heap_peak_over_final_mb=42.5 heap_after_mb=2838.9
+RESULT h30_16000000 arm=within rep=0 its=399 converged=true rel=1.4e-7 solve_s=29.752 wall_s=30.043 ms_it=74.5658
+RESULT h30_16000000 arm=schwarz rep=0 its=400 stop=NormalEquationTolerance relM=1.4e-7 true_rel=8.2e-11 solve_s=62.335 ms_it=155.8365 A_s=15.010 At_s=42.633 schwarz_s=3.136 sweep_s=0.393 lsmr_rest_s=1.163 peak_rss_mb=4427
+RESULT h30_16000000 arm=clusters rep=0 its=173 stop=NormalEquationTolerance relM=1.3e-7 true_rel=1.0e-10 solve_s=28.624 ms_it=165.4551 A_s=6.625 At_s=18.492 schwarz_s=1.271 sweep_s=1.720 lsmr_rest_s=0.515 peak_rss_mb=4427
+RESULT h30_16000000 arm=within rep=1 its=399 converged=true rel=1.4e-7 solve_s=29.924 wall_s=30.187 ms_it=74.9971
+RESULT h30_16000000 arm=schwarz rep=1 its=400 stop=NormalEquationTolerance relM=1.4e-7 true_rel=8.2e-11 solve_s=61.819 ms_it=154.5475 A_s=14.995 At_s=42.201 schwarz_s=3.097 sweep_s=0.391 lsmr_rest_s=1.136 peak_rss_mb=4427
+RESULT h30_16000000 arm=clusters rep=1 its=173 stop=NormalEquationTolerance relM=1.3e-7 true_rel=1.0e-10 solve_s=28.334 ms_it=163.7817 A_s=6.436 At_s=18.401 schwarz_s=1.264 sweep_s=1.717 lsmr_rest_s=0.515 peak_rss_mb=4427
+RESULT h30_16000000 arm=within rep=2 its=399 converged=true rel=1.4e-7 solve_s=29.655 wall_s=29.925 ms_it=74.3233
+RESULT h30_16000000 arm=schwarz rep=2 its=400 stop=NormalEquationTolerance relM=1.4e-7 true_rel=8.2e-11 solve_s=61.665 ms_it=154.1618 A_s=14.856 At_s=42.189 schwarz_s=3.095 sweep_s=0.391 lsmr_rest_s=1.133 peak_rss_mb=4427
+RESULT h30_16000000 arm=clusters rep=2 its=173 stop=NormalEquationTolerance relM=1.3e-7 true_rel=1.0e-10 solve_s=29.232 ms_it=168.9686 A_s=6.753 At_s=18.836 schwarz_s=1.313 sweep_s=1.768 lsmr_rest_s=0.562 peak_rss_mb=4427
+LOAD t21_16000000 5.65 5.43 4.80
+PANEL t21_16000000 n_obs=16000071 eliminated=t0 (1142857 levels x 2) kept=260942x2+20x1 unknowns=521904 live=407280 threads=4 within_build_s=3.543 within_heap_mb=1100.6 within_build_peak_mb=1540.2 harness_sys_s=0.727 harness_sys_mb=870.4
+SWEEP t21_16000000 part=16 slope_levels=260942 windows=113064 dofs_mean=3.6 dofs_max=32 window_unknowns=407260 other_unknowns=20 colours=64 largest_colour=85181 nnzS=19232768 nnzS_per_obs=1.202 nnzPP=5982724 nnzQQ=400 work_per_apply_nnzS=1.31 inv_values_per_obs=0.155 bytes_per_obs=17.6 build_s=2.253 (graph 1.033 cluster 0.026 fill 1.194) build_heap_peak_over_final_mb=45.8 heap_after_mb=2297.5
+RESULT t21_16000000 arm=within rep=0 its=332 converged=true rel=9.5e-8 solve_s=15.447 wall_s=15.631 ms_it=46.5260
+RESULT t21_16000000 arm=schwarz rep=0 its=331 stop=NormalEquationTolerance relM=9.6e-8 true_rel=1.7e-10 solve_s=41.534 ms_it=125.4796 A_s=10.018 At_s=27.153 schwarz_s=3.205 sweep_s=0.276 lsmr_rest_s=0.882 peak_rss_mb=3473
+RESULT t21_16000000 arm=clusters rep=0 its=99 stop=NormalEquationTolerance relM=2.6e-8 true_rel=7.7e-10 solve_s=14.904 ms_it=150.5409 A_s=3.136 At_s=8.484 schwarz_s=0.958 sweep_s=2.012 lsmr_rest_s=0.314 peak_rss_mb=3473
+RESULT t21_16000000 arm=within rep=1 its=332 converged=true rel=9.5e-8 solve_s=15.643 wall_s=15.818 ms_it=47.1160
+RESULT t21_16000000 arm=schwarz rep=1 its=331 stop=NormalEquationTolerance relM=9.6e-8 true_rel=1.7e-10 solve_s=42.235 ms_it=127.5990 A_s=10.234 At_s=27.554 schwarz_s=3.241 sweep_s=0.277 lsmr_rest_s=0.930 peak_rss_mb=3473
+RESULT t21_16000000 arm=clusters rep=1 its=99 stop=NormalEquationTolerance relM=2.6e-8 true_rel=7.7e-10 solve_s=14.638 ms_it=147.8561 A_s=3.081 At_s=8.391 schwarz_s=0.915 sweep_s=1.956 lsmr_rest_s=0.294 peak_rss_mb=3473
+RESULT t21_16000000 arm=within rep=2 its=332 converged=true rel=9.5e-8 solve_s=14.904 wall_s=15.071 ms_it=44.8910
+RESULT t21_16000000 arm=schwarz rep=2 its=331 stop=NormalEquationTolerance relM=9.6e-8 true_rel=1.7e-10 solve_s=42.782 ms_it=129.2499 A_s=10.301 At_s=27.920 schwarz_s=3.330 sweep_s=0.281 lsmr_rest_s=0.950 peak_rss_mb=3473
+RESULT t21_16000000 arm=clusters rep=2 its=99 stop=NormalEquationTolerance relM=2.6e-8 true_rel=7.7e-10 solve_s=14.839 ms_it=149.8929 A_s=3.117 At_s=8.486 schwarz_s=0.938 sweep_s=1.995 lsmr_rest_s=0.303 peak_rss_mb=3473
+LOAD t22_16000000 4.56 5.00 4.75
+PANEL t22_16000000 n_obs=16000000 eliminated=t0 (3200000 levels x 2) kept=635699x2+5x1 unknowns=1271403 live=582989 threads=4 within_build_s=7.197 within_heap_mb=1680.9 within_build_peak_mb=2081.3 harness_sys_s=0.854 harness_sys_mb=1063.5
+SWEEP t22_16000000 part=16 slope_levels=635699 windows=177083 dofs_mean=3.3 dofs_max=32 window_unknowns=582984 other_unknowns=5 colours=22 largest_colour=161901 nnzS=10723663 nnzS_per_obs=0.670 nnzPP=4893798 nnzQQ=25 work_per_apply_nnzS=1.46 inv_values_per_obs=0.187 bytes_per_obs=12.8 build_s=2.222 (graph 1.148 cluster 0.038 fill 1.035) build_heap_peak_over_final_mb=138.4 heap_after_mb=3041.5
+RESULT t22_16000000 arm=within rep=0 its=266 converged=true rel=1.6e-7 solve_s=22.819 wall_s=23.045 ms_it=85.7843
+RESULT t22_16000000 arm=schwarz rep=0 its=266 stop=NormalEquationTolerance relM=1.6e-7 true_rel=9.1e-11 solve_s=43.386 ms_it=163.1061 A_s=10.988 At_s=24.685 schwarz_s=5.803 sweep_s=1.042 lsmr_rest_s=0.869 peak_rss_mb=4344
+RESULT t22_16000000 arm=clusters rep=0 its=68 stop=NormalEquationTolerance relM=1.4e-7 true_rel=1.7e-10 solve_s=11.947 ms_it=175.6982 A_s=2.512 At_s=6.421 schwarz_s=1.471 sweep_s=1.296 lsmr_rest_s=0.247 peak_rss_mb=4344
+RESULT t22_16000000 arm=within rep=1 its=266 converged=true rel=1.6e-7 solve_s=23.824 wall_s=24.031 ms_it=89.5642
+RESULT t22_16000000 arm=schwarz rep=1 its=266 stop=NormalEquationTolerance relM=1.6e-7 true_rel=9.1e-11 solve_s=41.905 ms_it=157.5372 A_s=9.663 At_s=24.580 schwarz_s=5.765 sweep_s=1.037 lsmr_rest_s=0.860 peak_rss_mb=4344
+RESULT t22_16000000 arm=clusters rep=1 its=68 stop=NormalEquationTolerance relM=1.4e-7 true_rel=1.7e-10 solve_s=12.250 ms_it=180.1419 A_s=2.813 At_s=6.424 schwarz_s=1.476 sweep_s=1.291 lsmr_rest_s=0.246 peak_rss_mb=4344
+RESULT t22_16000000 arm=within rep=2 its=266 converged=true rel=1.6e-7 solve_s=23.283 wall_s=23.492 ms_it=87.5286
+RESULT t22_16000000 arm=schwarz rep=2 its=266 stop=NormalEquationTolerance relM=1.6e-7 true_rel=9.1e-11 solve_s=45.132 ms_it=169.6700 A_s=11.833 At_s=25.210 schwarz_s=6.112 sweep_s=1.057 lsmr_rest_s=0.919 peak_rss_mb=4344
+RESULT t22_16000000 arm=clusters rep=2 its=68 stop=NormalEquationTolerance relM=1.4e-7 true_rel=1.7e-10 solve_s=12.287 ms_it=180.6870 A_s=2.635 At_s=6.527 schwarz_s=1.549 sweep_s=1.320 lsmr_rest_s=0.256 peak_rss_mb=4344
+LOAD h25_16000000 8.58 6.10 5.23
+PANEL h25_16000000 n_obs=16003431 eliminated=t0 (1142857 levels x 1) kept=470109x2+20x1 unknowns=940238 live=878306 threads=4 within_build_s=2.304 within_heap_mb=1187.4 within_build_peak_mb=1526.1 harness_sys_s=0.588 harness_sys_mb=879.4
+SWEEP h25_16000000 part=16 slope_levels=470109 windows=149829 dofs_mean=5.9 dofs_max=32 window_unknowns=878286 other_unknowns=20 colours=44 largest_colour=115872 nnzS=39080314 nnzS_per_obs=2.442 nnzPP=8989304 nnzQQ=400 work_per_apply_nnzS=1.23 inv_values_per_obs=0.600 bytes_per_obs=38.0 build_s=3.472 (graph 1.573 cluster 0.052 fill 1.846) build_heap_peak_over_final_mb=90.8 heap_after_mb=2728.7
+RESULT h25_16000000 arm=within rep=0 its=52 converged=true rel=4.6e-8 solve_s=3.277 wall_s=3.435 ms_it=63.0274
+RESULT h25_16000000 arm=schwarz rep=0 its=52 stop=NormalEquationTolerance relM=4.6e-8 true_rel=1.2e-9 solve_s=10.044 ms_it=193.1502 A_s=1.541 At_s=7.475 schwarz_s=0.799 sweep_s=0.035 lsmr_rest_s=0.194 peak_rss_mb=3811
+RESULT h25_16000000 arm=clusters rep=0 its=23 stop=NormalEquationTolerance relM=8.1e-9 true_rel=9.8e-10 solve_s=5.892 ms_it=256.1688 A_s=0.771 At_s=3.671 schwarz_s=0.355 sweep_s=0.976 lsmr_rest_s=0.119 peak_rss_mb=3811
+RESULT h25_16000000 arm=within rep=1 its=52 converged=true rel=4.6e-8 solve_s=3.442 wall_s=3.595 ms_it=66.1947
+RESULT h25_16000000 arm=schwarz rep=1 its=52 stop=NormalEquationTolerance relM=4.6e-8 true_rel=1.2e-9 solve_s=10.382 ms_it=199.6533 A_s=1.610 At_s=7.684 schwarz_s=0.842 sweep_s=0.035 lsmr_rest_s=0.212 peak_rss_mb=3814
+RESULT h25_16000000 arm=clusters rep=1 its=23 stop=NormalEquationTolerance relM=8.1e-9 true_rel=9.8e-10 solve_s=5.876 ms_it=255.4878 A_s=0.743 At_s=3.678 schwarz_s=0.356 sweep_s=0.980 lsmr_rest_s=0.118 peak_rss_mb=3814
+RESULT h25_16000000 arm=within rep=2 its=52 converged=true rel=4.6e-8 solve_s=3.548 wall_s=3.705 ms_it=68.2271
+RESULT h25_16000000 arm=schwarz rep=2 its=52 stop=NormalEquationTolerance relM=4.6e-8 true_rel=1.2e-9 solve_s=10.591 ms_it=203.6822 A_s=1.654 At_s=7.819 schwarz_s=0.849 sweep_s=0.035 lsmr_rest_s=0.235 peak_rss_mb=3814
+RESULT h25_16000000 arm=clusters rep=2 its=23 stop=NormalEquationTolerance relM=8.1e-9 true_rel=9.8e-10 solve_s=6.007 ms_it=261.1596 A_s=0.784 At_s=3.718 schwarz_s=0.375 sweep_s=1.010 lsmr_rest_s=0.119 peak_rss_mb=3814
+DONE
