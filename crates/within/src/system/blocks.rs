@@ -341,40 +341,63 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         let n = out.len() / 2;
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, 3 * n));
         // Per level, `own[j] = ‖a_{j,l}‖²` and `absorbed[j]` gather over its rows; per column `c`,
-        // `a_{c,l}ᵀ a_j` gathers in `cross`. Each pass after the first reads each touched `j` and
-        // clears what it read.
+        // `a_{c,l}ᵀ a_j` gathers in `cross`, over the columns `c` with `g_{c,l} ≠ 0`. `own` gathers
+        // in the first such column's pass, and the last one's clearing pass also settles each `j` on
+        // its first touch and clears it, so later touches add nothing: two passes over the rows
+        // where `e` has one such column.
         let level = |level: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
             let (cross, rest) = scratch.split_at_mut(n);
             let (own, absorbed) = rest.split_at_mut(n);
-            for i in rows.clone() {
-                self.slots(i, |j, d| own[j] += d * d);
-            }
-            for (c, &g) in self.inverse(level).iter().enumerate() {
+            let inverse = self.inverse(level);
+            let mut settle = |j: usize, own: &mut [f64], absorbed: &mut [f64]| {
+                let (energy, slack) = (own[j] - absorbed[j], rounding_slack(rows.len(), own[j]));
+                if energy > slack {
+                    acc[j] += energy;
+                    acc[n + j] += energy - slack;
+                }
+                (own[j], absorbed[j]) = (0.0, 0.0);
+            };
+            let Some(first) = inverse.iter().position(|&g| g != 0.0) else {
+                // `G_l⁻¹` is zero: nothing is absorbed.
+                for i in rows.clone() {
+                    self.slots(i, |j, d| own[j] += d * d);
+                }
+                for i in rows.clone() {
+                    self.slots(i, |j, _| settle(j, own, absorbed));
+                }
+                return;
+            };
+            let last = inverse.iter().rposition(|&g| g != 0.0).unwrap_or(first);
+            for (c, &g) in inverse.iter().enumerate().skip(first) {
                 if g == 0.0 {
                     continue;
                 }
-                for i in rows.clone() {
-                    let a = self.entry(i, c);
-                    self.slots(i, |j, d| cross[j] += a * d);
+                // `own` once per level: in the first column's pass only.
+                if c == first {
+                    for i in rows.clone() {
+                        let a = self.entry(i, c);
+                        self.slots(i, |j, d| {
+                            own[j] += d * d;
+                            cross[j] += a * d;
+                        });
+                    }
+                } else {
+                    for i in rows.clone() {
+                        let a = self.entry(i, c);
+                        self.slots(i, |j, d| cross[j] += a * d);
+                    }
                 }
+                let finish = c == last;
                 for i in rows.clone() {
                     self.slots(i, |j, _| {
                         // `g` before the second factor, so large weights do not overflow `cross²`.
                         absorbed[j] += cross[j] * g * cross[j];
                         cross[j] = 0.0;
+                        if finish {
+                            settle(j, own, absorbed);
+                        }
                     });
                 }
-            }
-            for i in rows.clone() {
-                self.slots(i, |j, _| {
-                    let (energy, slack) =
-                        (own[j] - absorbed[j], rounding_slack(rows.len(), own[j]));
-                    if energy > slack {
-                        acc[j] += energy;
-                        acc[n + j] += energy - slack;
-                    }
-                    (own[j], absorbed[j]) = (0.0, 0.0);
-                });
             }
         };
         (self.segments).sum(out, 3 * n, MemStack::new(&mut buffer), &level);
