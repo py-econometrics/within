@@ -1,0 +1,52 @@
+[    0.1s] t13_100000: n 100000, eliminated t0 (10000 coefs), kept ['t1.int', 't1.slope', 't2.int'], live DOFs 356
+[    0.1s]   subdomain pair t1.int×t2.int: 188 DOFs, 1 components, largest 188
+[    0.1s]   subdomain pair t1.slope×t2.int: 188 DOFs, 1 components, largest 188
+[    0.1s]   subdomain compl t1.int|t0.int: 168 DOFs, 80 components, largest 4
+[    0.1s]   subdomain compl t1.int|t0.slope: 168 DOFs, 80 components, largest 4
+[    0.1s]   subdomain compl t1.slope|t0.int: 168 DOFs, 81 components, largest 4
+[    0.1s]   subdomain compl t1.slope|t0.slope: 168 DOFs, 80 components, largest 4
+[    0.1s]   subdomain compl t2.int|t0.int: 20 DOFs, 1 components, largest 20
+[    0.1s]   subdomain compl t2.int|t0.slope: 20 DOFs, 1 components, largest 20
+[    0.2s]   subdomain levels: 336 DOFs, 168 components, largest 2
+[    0.2s]   windows (k=16): 168, DOFs mean 4.3 max 8
+[    0.2s] λmax(WS) ≈ 4.00, θ = 0.25
+[    0.2s] M⁻¹ positive definite (Cholesky)
+[    0.2s] C = Lᵀ S L formed; eigh
+[    0.2s] eigh done; kernel 173, gap: largest kernel 6.5e-11, smallest range 7.58e-01
+[    0.2s] rhs share in kernel: response 2.4e-09, random 4.6e-14
+
+SPECTRUM of M⁻¹S on range: dim 183, λmax 1.088e+00, λmin 8.244e-01, κ 1.320e+00
+  λ_k/λmax for k = 1:7.6e-01  2:7.7e-01  3:7.8e-01  5:7.9e-01  10:8.0e-01  20:8.0e-01  50:8.2e-01  100:8.8e-01
+  count below τ·λmax: τ=1e-01:0  τ=3e-02:0  τ=1e-02:0  τ=3e-03:0  τ=1e-03:0  τ=1e-04:0  τ=1e-05:0
+
+DEFLATION CEILING: CG iterations with the k slowest eigenvectors solved exactly (response / random rhs)
+  k=0:7/7  k=1:7/7  k=2:7/7  k=3:7/7  k=5:7/7  k=10:7/7  k=20:7/7  k=50:6/6  k=100:5/5
+  certified stop (5.3), ‖r*‖/‖b‖ = 1.02e-01 on the response:
+  k=0:8/7  k=1:8/7  k=2:7/7  k=3:7/7  k=5:7/7  k=10:7/7  k=20:7/7  k=50:7/6  k=100:6/5
+  κ after deflating k: k=0:1.3e+00  k=1:1.3e+00  k=2:1.3e+00  k=3:1.3e+00  k=5:1.3e+00  k=10:1.2e+00  k=20:1.2e+00  k=50:1.2e+00  k=100:1.1e+00
+
+SLOWEST MODES (energy v_j² S_jj): participation ratio, DOFs holding 90%, share per channel ['t1.int', 't1.slope', 't2.int']
+  mode    0: λ/λmax 7.58e-01  vSv/vDv 8.8e-02  PR     30.1  n90     51  0.42  0.51  0.06
+  mode    1: λ/λmax 7.66e-01  vSv/vDv 5.5e-02  PR     38.4  n90     51  0.45  0.51  0.04
+  mode    2: λ/λmax 7.79e-01  vSv/vDv 3.8e-02  PR     30.1  n90     31  0.46  0.51  0.03
+  mode    3: λ/λmax 7.85e-01  vSv/vDv 5.0e-02  PR     37.4  n90     46  0.46  0.50  0.03
+  mode    4: λ/λmax 7.92e-01  vSv/vDv 5.6e-02  PR     22.0  n90     45  0.46  0.51  0.03
+  mode    5: λ/λmax 7.96e-01  vSv/vDv 3.1e-02  PR      6.2  n90     22  0.42  0.57  0.01
+  mode    6: λ/λmax 8.00e-01  vSv/vDv 4.1e-02  PR     10.8  n90     43  0.44  0.55  0.01
+  mode    7: λ/λmax 8.03e-01  vSv/vDv 3.4e-02  PR     31.7  n90     36  0.46  0.53  0.00
+  mode    8: λ/λmax 8.04e-01  vSv/vDv 4.5e-04  PR      4.0  n90      4  0.50  0.50  0.00
+  mode    9: λ/λmax 8.04e-01  vSv/vDv 1.8e-03  PR      3.1  n90      4  0.44  0.56  0.00
+  mode   10: λ/λmax 8.04e-01  vSv/vDv 1.9e-03  PR      6.1  n90      9  0.45  0.55  0.00
+  mode   11: λ/λmax 8.04e-01  vSv/vDv 1.6e-03  PR      5.8  n90      6  0.45  0.55  0.00
+  mode   12: λ/λmax 8.04e-01  vSv/vDv 3.7e-03  PR     10.8  n90     10  0.49  0.51  0.00
+  mode   13: λ/λmax 8.04e-01  vSv/vDv 3.7e-03  PR     11.7  n90     11  0.49  0.51  0.00
+  mode   14: λ/λmax 8.04e-01  vSv/vDv 1.0e-02  PR      8.0  n90     11  0.46  0.54  0.00
+  mode   15: λ/λmax 8.04e-01  vSv/vDv 1.2e-02  PR     12.6  n90     26  0.46  0.54  0.00
+  mode   16: λ/λmax 8.04e-01  vSv/vDv 2.9e-03  PR     14.5  n90     16  0.47  0.53  0.00
+  mode   17: λ/λmax 8.05e-01  vSv/vDv 9.7e-03  PR     12.4  n90     29  0.46  0.54  0.00
+  mode   18: λ/λmax 8.05e-01  vSv/vDv 1.7e-02  PR      8.9  n90     11  0.44  0.56  0.00
+  mode   19: λ/λmax 8.05e-01  vSv/vDv 4.5e-02  PR     22.5  n90     30  0.46  0.54  0.00
+  mode   30: λ/λmax 8.07e-01  vSv/vDv 1.2e-01  PR     19.5  n90     52  0.46  0.54  0.00
+  mode   50: λ/λmax 8.18e-01  vSv/vDv 1.8e-01  PR     37.4  n90     79  0.45  0.53  0.02
+  mode  100: λ/λmax 8.76e-01  vSv/vDv 1.0e-03  PR      5.8  n90      6  0.60  0.40  0.00
+[    0.2s] saved spectrum_out/t13_h2w16_mult.npz

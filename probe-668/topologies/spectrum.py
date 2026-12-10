@@ -156,8 +156,13 @@ if lvl_terms:
 
 # Windows (WIN=k): one subdomain per level of a slope term, the level and its k strongest neighbours
 # among that term's levels, every live channel, with S's own block (width > 2, bounded size).
-WIN = int(os.environ.get("WIN", "0"))
+PART = int(
+    os.environ.get("PART", "0")
+)  # non-overlapping clusters of at most PART levels
+WIN = int(os.environ.get("WIN", "0")) or (1 if PART else 0)
 HOPS = int(os.environ.get("HOPS", "1"))  # window radius in hops over the level graph
+COMBINE = os.environ.get("COMBINE", "add")
+THETA = float(os.environ.get("THETA", "1"))
 WINW = os.environ.get(
     "WINW", "one"
 )  # window weights: "one" (plain additive) or "pou" (main's 1/√c)
@@ -183,7 +188,32 @@ if WIN and lvl_terms:
     Agg.sum_duplicates()
     order = np.argsort(node, kind="stable")
     starts = np.searchsorted(node[order], np.arange(nn + 1))
-    for g in range(nn):
+    if PART:
+        # Non-overlapping clusters: seed the first unassigned level, grow breadth first along the
+        # strongest couplings among unassigned levels, at most PART levels; every level in one window.
+        cl = -np.ones(nn, dtype=np.int64)
+        ncl = 0
+        for seed in range(nn):
+            if cl[seed] >= 0:
+                continue
+            cl[seed] = ncl
+            members, front = [seed], [seed]
+            while front and len(members) < PART:
+                nxt = []
+                for u in front:
+                    ua, uz = Agg.indptr[u], Agg.indptr[u + 1]
+                    for h in Agg.indices[ua:uz][np.argsort(-Agg.data[ua:uz])]:
+                        if cl[h] < 0 and len(members) < PART:
+                            cl[h] = ncl
+                            members.append(h)
+                            nxt.append(h)
+                front = nxt
+            idx = np.concatenate([order[starts[h] : starts[h + 1]] for h in members])
+            idx = idx[pos[idx] >= 0]
+            if len(idx):
+                subs.append(("win", idx, S[idx][:, idx]))
+            ncl += 1
+    for g in range(nn if not PART else 0):
         a, z = Agg.indptr[g], Agg.indptr[g + 1]
         if HOPS <= 1:
             win = [g, *Agg.indices[a:z][np.argsort(-Agg.data[a:z])[:WIN]]]
@@ -219,6 +249,8 @@ om = 1.0 / np.sqrt(cnt)
 
 # M⁻¹ dense, every local solve an exact pseudo-inverse, component by component.
 Minv = np.zeros((p, p))
+Wwin = np.zeros((p, p)) if WIN else None
+seq_wins = []  # COMBINE=seq: (DOFs, exact local inverse) per window component, applied in order  # the windows' part, combined with main's below
 for name, li, opl in local:
     ncomp, lab = connected_components(opl, directed=False)
     big = 0
@@ -231,13 +263,77 @@ for name, li, opl in local:
         g = li[ci]
         wg = om[g] if name != "win" or WINW == "pou" else np.ones(len(g))
         Bl = (Qk * wg[:, None]).astype(np.float64)
-        Minv[np.ix_(g, g)] += Bl @ Bl.T
+        if name == "win" and COMBINE == "seq":
+            seq_wins.append((g, Bl @ Bl.T))
+        else:
+            (Wwin if name == "win" and COMBINE != "add" else Minv)[np.ix_(g, g)] += (
+                Bl @ Bl.T
+            )
         big = max(big, len(ci))
     if name != "win":
         log(f"  subdomain {name}: {len(li)} DOFs, {ncomp} components, largest {big}")
 if WIN:
     wl = [len(li) for name, li, _ in local if name == "win"]
     log(f"  windows (k={WIN}): {len(wl)}, DOFs mean {np.mean(wl):.1f} max {max(wl)}")
+
+# COMBINE: "add" windows inside the additive sum (as before); "damp" M⁻¹ = M_main⁻¹ + θW;
+# "mult" the symmetric multiplicative sweep θW, then M_main, then θW: I − BS = (I−θWS)(I−MS)(I−θWS).
+# θ = 1/λmax(WS), so the window sweep is a contraction in the S-norm.
+if WIN and COMBINE == "seq":
+    # Symmetric multiplicative Schwarz: every window an exact S-orthogonal correction, one after
+    # another (forward), then M_main, then the windows backward. No θ. B is formed column by column:
+    # X = B·I, with the residual Rm = I − S X kept up to date row-sparsely.
+    Sc_ = S[live][:, live].tocsc()
+    Sr_ = Sc_.tocsr()
+    prep = []
+    for g, Bw in seq_wins:
+        rows = np.unique(Sc_[:, g].indices)
+        prep.append((g, Bw, rows, Sr_[rows][:, g].toarray()))
+    work = sum(len(g) * len(rows) for g, _, rows, _ in prep)
+    store = sum(len(g) ** 2 for g, _, _, _ in prep)
+    log(
+        f"sweep cost: one pass touches {work / Sc_.nnz:.1f}× nnz(S); window inverses hold {store / n:.1f} values per obs; windows per firm DOF {np.mean([0]) if False else sum(len(g) for g, *_ in prep) / p:.1f}"
+    )
+    X = np.zeros((p, p))
+    Rm = np.eye(p)
+
+    def win_step(g, Bw, rows, Srg):
+        dX = Bw @ Rm[g, :]
+        X[g, :] += dX
+        Rm[rows, :] -= Srg @ dX
+
+    for t in prep:
+        win_step(*t)
+    dX = Minv @ Rm
+    X += dX
+    Rm -= Sr_ @ dX
+    del dX
+    for t in reversed(prep):
+        win_step(*t)
+    log(
+        f"seq sweep formed over {len(prep)} window blocks; asymmetry {np.abs(X - X.T).max() / np.abs(X).max():.1e}"
+    )
+    Minv = (X + X.T) / 2
+    del X, Rm, Wwin
+elif WIN and COMBINE != "add":
+    Sl_ = S[live][:, live]
+    v = np.random.default_rng(1).standard_normal(p)
+    for _ in range(60):
+        v = Wwin @ (Sl_ @ v)
+        lw = np.linalg.norm(v)
+        v /= lw
+    theta = THETA / lw
+    log(f"λmax(WS) ≈ {lw:.2f}, θ = {theta:.3g}")
+    Wwin *= theta
+    if COMBINE == "damp":
+        Minv += Wwin
+    else:
+        SW = Sl_ @ Wwin  # S W, dense
+        B12 = Minv + Wwin - Minv @ SW  # W first, then M
+        Minv = B12 + Wwin - Wwin @ (Sl_ @ B12)  # then W again
+        Minv = (Minv + Minv.T) / 2
+        del SW, B12
+    del Wwin
 
 # L with M⁻¹ = L Lᵀ.
 try:
@@ -327,6 +423,41 @@ def cg_certified(lr_all, beta_all, k, bn, rs2, tol=1e-8, maxit=20000):
         rr = rr2
     return f">{maxit}"
 
+
+def pcg_real(bt, bn, resid2, tol=1e-8, maxit=40000):
+    """Real PCG on sparse S with B = Lf Lfᵀ, ordinary coordinates, the certified stop (5.3)."""
+    Sl = S[live][:, live].tocsr()
+    x = np.zeros(p)
+    g = bt.copy()  # gradient A_rᵀr = b̃ − S x
+    z = Lf @ (Lf.T @ g)
+    q = z.copy()
+    gz = g @ z
+    for it in range(1, maxit + 1):
+        Sq = Sl @ q
+        a = gz / (q @ Sq)
+        x += a * q
+        g -= a * Sq
+        rn = np.sqrt(max(resid2(x, Sl), 0.0))
+        if rn <= tol * bn or np.linalg.norm(g) <= tol * nu * rn:
+            return it
+        z = Lf @ (Lf.T @ g)
+        gz2 = g @ z
+        q = z + (gz2 / gz) * q
+        gz = gz2
+    return f">{maxit}"
+
+
+if os.environ.get("REALPCG") == "1":
+    Sl0 = S[live][:, live]
+    bt_resp = b[live]
+    bt_rand = Sl0 @ xr
+    its_resp = pcg_real(
+        bt_resp, bn_resp, lambda x, Sl: bn_resp**2 - 2 * bt_resp @ x + x @ (Sl @ x)
+    )
+    its_rand = pcg_real(bt_rand, bn_rand, lambda x, Sl: (x - xr) @ (Sl @ (x - xr)))
+    print(
+        f"REAL PCG (certified stop, no coarse space): response {its_resp}, random {its_rand}"
+    )
 
 lr = lam[~ker]
 Yr_beta, Yr_beta_r = beta[~ker], beta_r[~ker]
