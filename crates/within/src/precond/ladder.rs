@@ -60,6 +60,11 @@ impl Current<'_> {
     }
 }
 
+/// Every rung's config checked, so a deferred rung never meets an invalid one.
+fn validate(config: &PreconditionerConfig) -> Result<(), BuildError> {
+    config.rungs().try_for_each(|(rung, _)| rung.validate())
+}
+
 impl Ladder {
     /// Build the first rung now; the rest wait for a stall.
     pub(crate) fn new(
@@ -67,7 +72,7 @@ impl Ladder {
         config: PreconditionerConfig,
     ) -> Result<Self, BuildError> {
         // Fail before the first build, so a deferred rung never meets an invalid config.
-        config.validate()?;
+        validate(&config)?;
         let ladder = Self::unbuilt(config);
         if let Some((rung, _)) = ladder
             .config
@@ -96,7 +101,7 @@ impl Ladder {
             });
         }
         // A deserialized map skipped its config's construction-time check.
-        map.config.validate()?;
+        validate(&map.config)?;
         let ladder = Self::unbuilt(map.config.clone());
         let at = map.rung;
         let _ = ladder.built[at].set(Ok(RungBuild {

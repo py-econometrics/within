@@ -3,6 +3,7 @@
 //! where the pair holds one of `e`'s, factored), from `G`'s pair factor over the system's channel
 //! blocks of `D̃`.
 
+use std::num::NonZeroU32;
 use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
@@ -10,6 +11,7 @@ use approx_chol::{
     ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 
+use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
 use crate::BuildError;
@@ -18,6 +20,42 @@ use crate::BuildError;
 /// with `e`'s.
 pub(in crate::precond) fn has_pair_blocks(design: &ReducedDesign<'_>) -> bool {
     design.layout().n_terms() >= 2
+}
+
+/// `config`'s certification policy for the dominance scaling; an error where its tolerance is out
+/// of range.
+pub(in crate::precond) fn scaling_policy(
+    config: &LocalSolverConfig,
+) -> Result<approx_chol::ScalingPolicy, BuildError> {
+    let ScalingConfig {
+        tolerance,
+        max_iterations,
+        ..
+    } = config.scaling;
+    approx_chol::ScalingPolicy::new(tolerance, max_iterations)
+        .ok_or(BuildError::InvalidScalingTolerance { value: tolerance })
+}
+
+/// `config` as approx-chol's factorization configuration.
+pub(super) fn factor_config(config: &LocalSolverConfig) -> approx_chol::Config {
+    // `split_merge: None` and a split of `1` are standard AC; a count above one is AC2.
+    let sampling = |copies: Option<NonZeroU32>| approx_chol::Sampling::CliqueTree {
+        copies: copies.unwrap_or(NonZeroU32::MIN),
+    };
+    approx_chol::Config {
+        seed: config.approx_chol.seed,
+        sampling: sampling(config.approx_chol.split_merge.and_then(NonZeroU32::new)),
+        exact_max_dim: config.dense_threshold,
+        complement: match config.schur {
+            SchurMode::Approximate(ApproxSchurConfig { split }) => {
+                approx_chol::SchurMode::Approximate {
+                    sampling: sampling(Some(split)),
+                }
+            }
+            SchurMode::Exact => approx_chol::SchurMode::Exact,
+        },
+        ..Default::default()
+    }
 }
 
 /// A local operator on the channel pair `pair` of two terms, from `G`'s pair factor `V`. Two kept
