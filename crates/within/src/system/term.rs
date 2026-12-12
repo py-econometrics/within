@@ -114,36 +114,6 @@ pub(crate) enum Rows<'p> {
     Dynamic(TermBlock<'p>),
 }
 
-/// Each call dispatched on the shape: how a kept side of more terms than fuse reads each one.
-impl TermRow for Rows<'_> {
-    #[inline(always)]
-    fn width(&self) -> usize {
-        on_shape!(self, row => TermRow::width(row))
-    }
-
-    #[inline(always)]
-    fn row(&self, i: usize, f: impl FnMut(usize, f64)) {
-        on_shape!(self, row => TermRow::row(row, i, f))
-    }
-}
-
-/// `$body` with `$row` bound to the row of whichever shape `$rows` holds.
-macro_rules! on_shape {
-    ($rows:expr, $row:ident => $body:expr) => {
-        match $rows {
-            Rows::I0($row) => $body,
-            Rows::I1($row) => $body,
-            Rows::I2($row) => $body,
-            Rows::I3($row) => $body,
-            Rows::S1($row) => $body,
-            Rows::S2($row) => $body,
-            Rows::S3($row) => $body,
-            Rows::Dynamic($row) => $body,
-        }
-    };
-}
-use on_shape;
-
 impl<'p> TermBlock<'p> {
     pub(crate) fn new(incidence: TermIncidence<'p>, slopes: &'p [Vec<f64>]) -> Self {
         Self { incidence, slopes }

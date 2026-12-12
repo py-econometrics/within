@@ -73,10 +73,10 @@ impl<K: KeptTerms> KeptTerms for [K] {
 }
 
 /// Every kept term at any count, built once per solve, not per row: intercept-only terms read
-/// without a dispatch, any other mix each at its own shape.
+/// without a dispatch, any other mix each read through its block, as `e` is.
 pub(super) enum DynamicKept<'p> {
     Plain(Vec<KeptRow<'p, Row<'p, true, 0>>>),
-    Mixed(Vec<KeptRow<'p, Rows<'p>>>),
+    Mixed(Vec<KeptRow<'p, TermBlock<'p>>>),
 }
 
 impl<'p> DynamicKept<'p> {
@@ -92,7 +92,7 @@ impl<'p> DynamicKept<'p> {
             || {
                 Self::Mixed(
                     terms()
-                        .map(|(term, at)| KeptRow::new(&term, term.rows(), at))
+                        .map(|(term, at)| KeptRow::new(&term, term, at))
                         .collect(),
                 )
             },
