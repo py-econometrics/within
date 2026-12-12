@@ -136,7 +136,7 @@ without forming $S$, which is how the preconditioners of chapter 3 build on it.
 
 **Relied on by.** `crates/within/src/system.rs` ($\mathrm{diag}(S)$, the absorbed columns),
 `crates/within/src/system/level_blocks.rs` (the level blocks), `crates/within/src/system/operator.rs` (holding $x$ at 0 on the absorbed
-columns) and `crates/within/src/system/gramian.rs` ($G$'s pair factors).
+columns) and `crates/within/src/precond/schwarz/pairs.rs` ($G$'s pair factors).
 
 ---
 
@@ -163,7 +163,7 @@ $\Delta_q[j] - \sum_l C_{qe}[j,l] = 0$. ∎
 With slopes, $e$ has several channels and a pair sees only one of them: the complement is then
 $\Delta_q$ less that channel's share, not all of $S_{qq}$ (chapter 6).
 
-**Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Complement`, factored by
+**Relied on by.** `crates/within/src/precond/schwarz/pairs.rs`: `BlockShape::Complement`, factored by
 `approx_chol::factorize_complement`.
 
 ---
@@ -239,7 +239,7 @@ proposition gives a solution, not an inverse: $G_{pp}^{+1/2}(I - K)^{+}G_{pp}^{+
 not $S_{pp}^{+}$. In the example $K$ has eigenvalues $0$, $0.75$ and $1$ on
 $\mathrm{range}\, G_{FY}$; the 1 is raising all firms and all years together.
 
-**Relied on by.** `crates/within/src/system/gramian.rs`: `BlockShape::Kept`, factored by
+**Relied on by.** `crates/within/src/precond/schwarz/pairs.rs`: `BlockShape::Kept`, factored by
 `approx_chol::factorize_with`.
 
 ---

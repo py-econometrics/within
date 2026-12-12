@@ -19,9 +19,12 @@ use serde::{Deserialize, Serialize};
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
-pub(super) use crate::system::has_pair_blocks;
-use crate::system::{form, pair_blocks, FormedPair, LevelBlocks, ReducedDesign};
+use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
+pub(super) use pairs::has_pair_blocks;
+use pairs::{form, pair_blocks, FormedPair};
+
+mod pairs;
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
 #[derive(Clone, Serialize, Deserialize)]

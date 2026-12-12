@@ -202,7 +202,7 @@ by size.
 
 | Step | Where |
 |---|---|
-| Which pairs, each pair's factor, which operator it is, and the pair formed (`PairBlock`, `BlockShape`, `FormedPair`) | `crates/within/src/system/gramian.rs` |
+| Which pairs, each pair's factor, which operator it is, and the pair formed (`PairBlock`, `BlockShape`, `FormedPair`) | `crates/within/src/precond/schwarz/pairs.rs` |
 | Forming and factoring each pair, the subdomain it becomes (`build_local_domains`, `BlockSolver`) | `crates/within/src/precond/schwarz.rs` |
 | Defaults: seed 0, AC2, sampled Schur, `dense_threshold` 24 | `crates/within/src/config.rs` (`LocalSolverConfig`) |
 | Factor-width-2 input | approx-chol `src/input/width2.rs` |

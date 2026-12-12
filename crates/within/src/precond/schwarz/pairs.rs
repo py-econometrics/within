@@ -16,7 +16,7 @@ use crate::BuildError;
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
 /// with `e`'s.
-pub(crate) fn has_pair_blocks(design: &ReducedDesign<'_>) -> bool {
+pub(in crate::precond) fn has_pair_blocks(design: &ReducedDesign<'_>) -> bool {
     design.layout().n_terms() >= 2
 }
 
@@ -24,8 +24,8 @@ pub(crate) fn has_pair_blocks(design: &ReducedDesign<'_>) -> bool {
 /// channels `q, r` get `G_qr`: `S`'s block there without `e`'s Schur term `G_qe G_ee⁻¹ G_er`. A
 /// kept channel `q` with one of `e`'s, `c`, gets `G_qc`'s complement onto `q`: `Δ_q` less `c`'s
 /// share of that term.
-pub(crate) struct PairBlock<'p> {
-    pub(crate) pair: ChannelPair,
+pub(super) struct PairBlock<'p> {
+    pub(super) pair: ChannelPair,
     /// `G`'s block on `pair`: `G = V Vᵀ`, one column per observation.
     factor: BipartiteFactorWidth2<'p, f64>,
     shape: BlockShape,
@@ -33,7 +33,7 @@ pub(crate) struct PairBlock<'p> {
 
 impl PairBlock<'_> {
     /// The vertices of its operator, which the build queues it by.
-    pub(crate) fn n_vertices(&self) -> usize {
+    pub(super) fn n_vertices(&self) -> usize {
         match &self.shape {
             BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
             BlockShape::Complement { kept, .. } => kept.len(),
@@ -89,7 +89,7 @@ fn pair_factor<'d>(
 
 /// The local operators: every pair of kept channels of different terms, then every kept channel
 /// with each of `e`'s. Same-term channels are orthogonal, so their block is 0.
-pub(crate) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
+pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
     let channels: Vec<(Channel, Range<usize>)> = design.unknowns().channels(layout).collect();
     let block = |pair, shape| PairBlock {
@@ -129,7 +129,7 @@ pub(crate) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d
 /// `block`'s operator brought, on every thread, to where only its factor is left: reduced to
 /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
 /// formed onto its kept channel, its coupling to `e`'s channel and its fill freed.
-pub(crate) fn form(
+pub(super) fn form(
     block: PairBlock<'_>,
     approx: Config,
     scaling: ScalingPolicy,
@@ -154,7 +154,7 @@ pub(crate) fn form(
 }
 
 /// A [`PairBlock`] formed: only its factor left to build.
-pub(crate) struct FormedPair {
+pub(super) struct FormedPair {
     shape: BlockShape,
     stage: Stage,
 }
@@ -169,7 +169,7 @@ enum Stage {
 impl FormedPair {
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
     /// the unknown at each of its vertices.
-    pub(crate) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
+    pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
         let inverse = match self.stage {
             Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All),
             Stage::Complement(formed) => formed.factor(Threads::All),

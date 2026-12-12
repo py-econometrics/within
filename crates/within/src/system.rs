@@ -7,7 +7,6 @@
 
 mod basis;
 mod blocks;
-mod gramian;
 mod level_blocks;
 mod operator;
 mod response;
@@ -16,7 +15,6 @@ mod term;
 mod tests;
 mod weights;
 
-pub(crate) use gramian::{form, has_pair_blocks, pair_blocks, FormedPair};
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::{Fit, Response};
