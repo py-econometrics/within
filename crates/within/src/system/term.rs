@@ -86,9 +86,16 @@ impl TermRow for TermBlock<'_> {
         self.layout().n_columns()
     }
 
+    /// `[1?, z_1(i), …]`, as [`Row`] reads it: the intercept is column 0 where present.
+    #[inline(always)]
     fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
-        for c in 0..self.width() {
-            f(c, self.loading(c).map_or(1.0, |z| z[i]));
+        let layout = self.layout();
+        let intercept = layout.intercept() as usize;
+        if intercept == 1 {
+            f(0, 1.0);
+        }
+        for (j, z) in self.slopes[..layout.n_slopes()].iter().enumerate() {
+            f(intercept + j, z[i]);
         }
     }
 }
@@ -106,36 +113,6 @@ pub(crate) enum Rows<'p> {
     S3(Row<'p, false, 3>),
     Dynamic(TermBlock<'p>),
 }
-
-/// Each call dispatched on the shape: how a kept side of more terms than fuse reads each one.
-impl TermRow for Rows<'_> {
-    #[inline(always)]
-    fn width(&self) -> usize {
-        on_shape!(self, row => TermRow::width(row))
-    }
-
-    #[inline(always)]
-    fn row(&self, i: usize, f: impl FnMut(usize, f64)) {
-        on_shape!(self, row => TermRow::row(row, i, f))
-    }
-}
-
-/// `$body` with `$row` bound to the row of whichever shape `$rows` holds.
-macro_rules! on_shape {
-    ($rows:expr, $row:ident => $body:expr) => {
-        match $rows {
-            Rows::I0($row) => $body,
-            Rows::I1($row) => $body,
-            Rows::I2($row) => $body,
-            Rows::I3($row) => $body,
-            Rows::S1($row) => $body,
-            Rows::S2($row) => $body,
-            Rows::S3($row) => $body,
-            Rows::Dynamic($row) => $body,
-        }
-    };
-}
-use on_shape;
 
 impl<'p> TermBlock<'p> {
     pub(crate) fn new(incidence: TermIncidence<'p>, slopes: &'p [Vec<f64>]) -> Self {

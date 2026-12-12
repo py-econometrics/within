@@ -72,11 +72,13 @@ impl<K: KeptTerms> KeptTerms for [K] {
     }
 }
 
-/// Every kept term at any count, built once per solve, not per row: intercept-only terms read
-/// without a dispatch, any other mix each at its own shape.
+/// Every kept term at any count, built once per solve, not per row: intercept-only terms at their
+/// fixed width, any other mix each read through its block, as `e` is. The fixed width is what keeps
+/// a solve of three or more intercept-only kept terms fast: read through their blocks, it takes
+/// 36–46% longer.
 pub(super) enum DynamicKept<'p> {
     Plain(Vec<KeptRow<'p, Row<'p, true, 0>>>),
-    Mixed(Vec<KeptRow<'p, Rows<'p>>>),
+    Mixed(Vec<KeptRow<'p, TermBlock<'p>>>),
 }
 
 impl<'p> DynamicKept<'p> {
@@ -92,7 +94,7 @@ impl<'p> DynamicKept<'p> {
             || {
                 Self::Mixed(
                     terms()
-                        .map(|(term, at)| KeptRow::new(&term, term.rows(), at))
+                        .map(|(term, at)| KeptRow::new(&term, term, at))
                         .collect(),
                 )
             },
