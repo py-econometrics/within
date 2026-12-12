@@ -1,0 +1,137 @@
+name: R package
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # The package as r-universe and CRAN get it: built from `withinr/` alone,
+  # against the core revision pinned in `withinr/src/rust/Cargo.toml`.
+  check:
+    name: R (${{ matrix.os }}, Rust ${{ matrix.rust }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        rust: [stable]
+        include:
+          - os: ubuntu-latest
+            rust: 1.85.0
+    env:
+      R_KEEP_PKG_SOURCE: yes
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ matrix.rust }}
+          components: rustfmt, clippy
+          targets: ${{ runner.os == 'Windows' && 'x86_64-pc-windows-gnu' || '' }}
+      - name: Install shell checker (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends devscripts
+      - name: Install shell checker (macOS)
+        if: runner.os == 'macOS'
+        run: brew install checkbashisms
+      - name: Install package tooling
+        shell: Rscript {0}
+        run: install.packages(c("rextendr", "roxygen2", "pkgload"))
+      - name: Lint the Rust adapter
+        shell: bash
+        run: |
+          cargo fmt --manifest-path withinr/src/rust/Cargo.toml -- --check
+          cargo clippy --locked --manifest-path withinr/src/rust/Cargo.toml -- -D warnings
+      - name: Check that the committed generated files are current
+        # One platform is enough: the wrappers and NAMESPACE do not depend on
+        # it. man/ is left out, its layout follows roxygen2's version; so is
+        # LICENSE.note, which is regenerated at release. Cargo.lock is held by
+        # `--locked` above.
+        if: runner.os == 'Linux' && matrix.rust == 'stable'
+        shell: bash
+        env:
+          NOT_CRAN: "true"
+        run: |
+          Rscript -e 'roxygen2::roxygenise("withinr")'
+          git diff --exit-code -- withinr/R/extendr-wrappers.R withinr/NAMESPACE
+      - name: Vendor the Rust dependencies
+        shell: Rscript {0}
+        run: rextendr::vendor_crates("withinr")
+      - name: Build source package
+        shell: bash
+        run: R CMD build --no-build-vignettes withinr
+      - name: Check source package offline
+        shell: bash
+        # setup-r exports NOT_CRAN=true to every later step. Without it,
+        # tools/config.R builds as on CRAN: offline, from the vendored crates,
+        # with two cargo jobs.
+        env:
+          CARGO_NET_OFFLINE: "true"
+          _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
+        run: |
+          unset NOT_CRAN
+          R CMD check --as-cran --no-manual withinr_*.tar.gz
+      - name: Reject check errors and warnings
+        shell: Rscript {0}
+        run: |
+          status <- readLines("withinr.Rcheck/00check.log")
+          if (any(grepl("^Status:.*(ERROR|WARNING)", status))) stop("R CMD check failed")
+          install <- readLines("withinr.Rcheck/00install.out")
+          if (!any(grepl("cargo build -j 2 --offline", install, fixed = TRUE))) {
+            stop("the package was not built as on CRAN")
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r-check-${{ matrix.os }}-${{ matrix.rust }}
+          path: withinr.Rcheck
+
+  # withinr against within-py, bit for bit (tests/test_withinr_parity.py).
+  # Both sides must run one core, so withinr is built against this checkout's
+  # `crates/within` here, not against the pinned revision.
+  parity:
+    name: R against Python
+    runs-on: ubuntu-latest
+    env:
+      NOT_CRAN: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # The `r` environment brings R, rpy2 and the compiler R builds with.
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: r
+          cache: true
+          # Only main writes the cache; PRs read it, avoiding churn/eviction.
+          cache-write: ${{ github.ref == 'refs/heads/main' }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Point withinr at the workspace core
+        shell: bash
+        run: |
+          mkdir -p withinr/.cargo
+          cat > withinr/.cargo/config.toml <<'EOF'
+          [patch."https://github.com/py-econometrics/within"]
+          within = { path = "../crates/within" }
+          EOF
+      - name: Check that withinr builds against the workspace core
+        # Cargo ignores a patch whose version does not match the pinned
+        # dependency (after a version bump on main) and builds the pinned
+        # revision; the comparison would then run two different cores.
+        # Run from `withinr/`, where the patch is configured.
+        shell: bash
+        working-directory: withinr
+        run: |
+          core=$(cargo tree --manifest-path src/rust/Cargo.toml --invert within --depth 0)
+          echo "$core"
+          grep -qF "($GITHUB_WORKSPACE/crates/within)" <<<"$core"
+      # `test-r` installs withinr into the environment's R first.
+      - name: Compare withinr with within-py
+        env:
+          WITHINR_PARITY_REQUIRED: "1"
+        run: pixi run -e r test-r

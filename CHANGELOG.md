@@ -11,6 +11,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `solve`, `solve_batch`, `Design`, `Solver` and `Preconditioner.apply` take `threads=`, with the same results at any count (#511).
 
+### Added
+
+- R bindings in `withinr`, built with extendr, mirroring the Python API: `Effect()` terms with varying slopes, persistent `Design()`/`Solver()`, every `PreconditionerConfig` variant, and reusable built preconditioners. A built preconditioner cannot be saved or restored from bytes yet.
+
 ### Changed
 
 - **BREAKING:** Preconditioners saved by 0.4.0 (pickled or serialized) no longer load; rebuild them. The wire format moves v19 → v26.
