@@ -210,7 +210,8 @@ $S$, is solved iteratively, and chapter 3 is about making that iteration converg
 | Choosing $e$ and sorting rows into segments | `crates/within/src/design/incidence.rs`, `Incidence::new` |
 | $G_{ee}^{+}$ | `crates/within/src/system.rs` (`eliminated_inverse`) |
 | $P_e$ per segment | `crates/within/src/system/blocks.rs` |
-| $A_r$ and $A_r^\top$, absorbed columns | `crates/within/src/system/operator.rs` |
+| $A_r$ and $A_r^\top$ | `crates/within/src/system/operator.rs` |
+| $\mathrm{diag}(S)$, absorbed columns | `crates/within/src/system.rs` (`Design::reduce`) |
 | $b$, recovery of $x_e$, $\tilde y$ | `crates/within/src/system/response.rs` |
 
 The reduced system replaced the full one in [#571](https://github.com/py-econometrics/within/issues/571),

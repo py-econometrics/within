@@ -247,7 +247,9 @@ of rows, quickly. That is chapter 4.
 | Modified LSMR, its bidiagonalization | `crates/schwarz-precond/src/lsmr.rs` (`mlsmr`), `lsmr/bidiag.rs` |
 | The stall rule (`Staleness`, window 4, threshold 0.7) | `crates/schwarz-precond/src/lsmr.rs` |
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
-| $\mathrm{diag}(S)$ and the pair blocks (`PairBlock`: kept or complement) | `crates/within/src/system/gramian.rs` |
+| $\mathrm{diag}(S)$ | `crates/within/src/system.rs` |
+| The level blocks (`LevelBlocks`) | `crates/within/src/system/level_blocks.rs` |
+| The pair blocks (`PairBlock`: kept or complement) | `crates/within/src/precond/schwarz/pairs.rs` |
 | Subdomains, partition-of-unity weights | `crates/within/src/precond/schwarz.rs` |
 | Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, `local_solve.rs`, on the primitives of `domain.rs` and `prolongation.rs` |
 

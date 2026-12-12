@@ -67,7 +67,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .map(|c| c.iter().map(|a| a * a).sum())
         .collect();
     // An absorbed column's dense energy is within rounding of its own norm, not the largest one.
-    for ((&norm, &own), &energy) in norms.iter().zip(&own).zip(design.diag_s.values()) {
+    for ((&norm, &own), &energy) in norms.iter().zip(&own).zip(&design.diagonal) {
         let tolerance = 1e-10 * if energy == 0.0 { own } else { norm };
         assert!(
             (energy - norm).abs() <= tolerance,
@@ -78,7 +78,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     // gives up its rounding slack level by level. Held to the rounding of one sum over all rows,
     // `n_obs·ε·max own`, rather than to the code's per-level rule: any rule within rounding passes,
     // and one several times past it fails on the long level.
-    let largest = (norms.iter().zip(design.diag_s.values()))
+    let largest = (norms.iter().zip(&design.diagonal))
         .filter(|&(_, &energy)| energy > 0.0)
         .fold(0.0f64, |m, (&norm, _)| m.max(norm));
     let slack = design.n_obs() as f64 * f64::EPSILON * own.iter().fold(0.0f64, |m, &o| m.max(o));
@@ -114,7 +114,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .unwrap();
     let expect: Vec<f64> = columns
         .iter()
-        .zip(design.diag_s.values())
+        .zip(&design.diagonal)
         .map(|(column, &energy)| {
             let dot: f64 = column.iter().zip(&r).map(|(a, r)| a * r).sum();
             if energy == 0.0 {
@@ -164,7 +164,7 @@ mod design_tests {
         let design = Design::from_levels_for_test(vec![fa.clone(), fa])
             .reduce(None)
             .unwrap();
-        assert!(design.diag_s.values().iter().all(|&e| e == 0.0));
+        assert!(design.diagonal.iter().all(|&e| e == 0.0));
         assert_matches_dense(&design);
     }
 }
@@ -439,7 +439,7 @@ mod slope_design_tests {
             .reduce(Some(&weights))
             .unwrap();
         assert_eq!(design.split.eliminated(), 1, "the fixture eliminates `e`");
-        assert!(design.diag_s.values().iter().all(|&e| e == 0.0));
+        assert!(design.diagonal.iter().all(|&e| e == 0.0));
         assert_matches_dense(&design);
     }
 

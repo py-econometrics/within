@@ -12,7 +12,7 @@ use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::system::{Fit, Gramian, ReducedDesign, SystemMatrix};
+use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
 #[cfg(test)]
@@ -248,7 +248,6 @@ impl<'a> Solver<'a> {
     /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
     fn climb<'s>(
         &'s self,
-        gramian: Gramian<'_>,
         mut rung: Current<'s>,
         y: &[f64],
         lsmr: &LsmrOptions,
@@ -269,7 +268,7 @@ impl<'a> Solver<'a> {
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(gramian, &rung)?;
+                let (above, built) = self.ladder.above(&self.design, &rung)?;
                 seconds.build += built.as_secs_f64();
                 rung = above;
                 x = Some(result.x);
@@ -299,12 +298,9 @@ impl<'a> Solver<'a> {
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
-        let gramian = Gramian::new(&self.design);
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
-        ys.par_iter()
-            .map(|&y| self.climb(gramian, start, y, lsmr))
-            .collect()
+        ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
     }
 
     /// Construct a solver.
@@ -332,11 +328,10 @@ impl<'a> Solver<'a> {
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
         let design = design.into_design()?.reduce(weights)?;
-        let gramian = Gramian::new(&design);
         let ladder = match preconditioner.into() {
-            PreconditionerInput::Default => Ladder::new(gramian, PreconditionerConfig::default())?,
-            PreconditionerInput::Config(c) => Ladder::new(gramian, c)?,
-            PreconditionerInput::Prebuilt(p) => Ladder::resume(gramian, p)?,
+            PreconditionerInput::Default => Ladder::new(&design, PreconditionerConfig::default())?,
+            PreconditionerInput::Config(c) => Ladder::new(&design, c)?,
+            PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
         };
         Ok(Self { design, ladder })
     }

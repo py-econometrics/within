@@ -19,8 +19,12 @@ use serde::{Deserialize, Serialize};
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
-use crate::system::{FormedPair, Gramian};
+use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
+pub(super) use pairs::has_pair_blocks;
+use pairs::{form, pair_blocks, FormedPair};
+
+mod pairs;
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
 #[derive(Clone, Serialize, Deserialize)]
@@ -45,14 +49,17 @@ impl FeSchwarz {
 /// The Schwarz map over every cross-term channel pair and the level blocks; `None` without a
 /// subdomain to act on.
 pub(super) fn build(
-    gramian: Gramian<'_>,
+    design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
-    let (domains, warnings) = build_local_domains(gramian, config)?;
+    let (domains, warnings) = build_local_domains(design, config)?;
     if domains.is_empty() {
         return Ok((None, warnings));
     }
-    Ok((Some(build_additive(domains, gramian.n())?), warnings))
+    Ok((
+        Some(build_additive(domains, design.unknowns().len())?),
+        warnings,
+    ))
 }
 
 /// `n_dofs` may exceed the span of subdomain indices; an uncovered column resolves to `0`.
@@ -80,12 +87,12 @@ struct LocalDomain {
 
 /// One subdomain per pair block of `S` with a component to act on, and one over its level blocks.
 fn build_local_domains(
-    gramian: Gramian<'_>,
+    design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
     let on_failure = config.scaling.on_failure;
-    let blocks = gramian.pair_blocks();
+    let blocks = pair_blocks(design);
     let mut domains: Vec<Option<LocalDomain>> = blocks.iter().map(|_| None).collect();
     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
     let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
@@ -95,7 +102,7 @@ fn build_local_domains(
     rayon::scope(|scope| {
         for ((domain_slot, pair_warnings), block) in queue {
             let pair = block.pair;
-            let formed = block.form(approx, scaling, |clamps| {
+            let formed = form(block, approx, scaling, |clamps| {
                 *pair_warnings = unscalable(pair, clamps, on_failure)?;
                 Ok(())
             })?;
@@ -107,9 +114,12 @@ fn build_local_domains(
     let warnings = warnings.into_iter().flatten().collect();
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
-    domains.extend(level_domain(|block| gramian.level_blocks(block)));
+    // Built inside the closure: its gathered entries are freed once the level subdomain is.
+    domains.extend(level_domain(|block| {
+        LevelBlocks::of(design).for_each(block)
+    }));
 
-    compute_partition_weights(&mut domains, gramian.n());
+    compute_partition_weights(&mut domains, design.unknowns().len());
 
     Ok((domains, warnings))
 }
@@ -401,17 +411,16 @@ mod tests {
     #[test]
     fn test_full_cover_domain_count() {
         let design = make_test_design();
-        let (domains, _) =
-            build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-                .expect("plain domains build");
+        let (domains, _) = build_local_domains(&design, &LocalSolverConfig::default())
+            .expect("plain domains build");
         // 3 factor pairs; each pair may produce multiple components
         assert!(domains.len() >= 3);
     }
 
     /// Two-sided PoU: squared weights sum to 1 at every covered DOF. Returns the overlap counts.
     fn assert_partition_of_unity(design: &ReducedDesign<'_>) -> Vec<u32> {
-        let (domains, _) = build_local_domains(Gramian::new(design), &LocalSolverConfig::default())
-            .expect("domains build");
+        let (domains, _) =
+            build_local_domains(design, &LocalSolverConfig::default()).expect("domains build");
         let n_dofs = design.unknowns().len();
         let mut weight_sq_sum = vec![0.0; n_dofs];
         let mut counts = vec![0u32; n_dofs];
@@ -480,8 +489,7 @@ mod tests {
         .expect("valid design");
         let design = design.reduce(None).unwrap();
         let (domains, _) =
-            build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-                .expect("domains");
+            build_local_domains(&design, &LocalSolverConfig::default()).expect("domains");
         let [domain] = &domains[..] else {
             panic!("one subdomain per pair, got {}", domains.len())
         };
@@ -575,9 +583,8 @@ mod tests {
     #[test]
     fn test_domains_cover_all_dofs() {
         let design = make_test_design();
-        let (domains, _) =
-            build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-                .expect("plain domains build");
+        let (domains, _) = build_local_domains(&design, &LocalSolverConfig::default())
+            .expect("plain domains build");
         let mut covered = vec![false; design.unknowns().len()];
         for ld in &domains {
             for &idx in ld.core.global_indices() {

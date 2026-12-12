@@ -24,28 +24,6 @@ impl<'p> SystemMatrix<'p> {
     }
 }
 
-/// The kept columns `e`'s span absorbs, where `diag(S)` is 0: `A_r`'s column there is rounding, so
-/// `x_j` stays 0 and LSMR stays off it.
-pub(super) struct Absorbed(Vec<usize>);
-
-impl Absorbed {
-    /// The columns where `diag_s` is 0.
-    pub(super) fn of(diag_s: &[f64]) -> Self {
-        Self(
-            (diag_s.iter().enumerate())
-                .filter_map(|(j, &d)| (d == 0.0).then_some(j))
-                .collect(),
-        )
-    }
-
-    /// `x_j = 0` on each absorbed column.
-    fn mask(&self, x: &mut [f64]) {
-        for &j in &self.0 {
-            x[j] = 0.0;
-        }
-    }
-}
-
 /// `y = A_r x`: per level, its segment of `A_k x` with `P_l` removed.
 struct Forward<'a> {
     x: &'a [f64],
@@ -63,7 +41,8 @@ impl ReducedKernel for Forward<'_> {
 /// `x = A_rᵀ v = A_kᵀ (I − P_e) v`, level by level. It projects too: unprojected, rounding drifts
 /// `x` out of `range(A_rᵀ)`. Unrescued: LSMR keeps `‖v‖` within `1e±64`, and the check costs 7%.
 struct Adjoint<'a> {
-    absorbed: &'a Absorbed,
+    /// The columns `e` absorbs: `x_j = 0` there, so LSMR stays off rounding.
+    absorbed: &'a [usize],
     v: &'a [f64],
     x: &'a mut [f64],
     stack: &'a mut MemStack,
@@ -73,7 +52,9 @@ impl ReducedKernel for Adjoint<'_> {
     #[inline(always)]
     fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
         rows.sum_projected(self.x, self.stack, self.v);
-        self.absorbed.mask(self.x);
+        for &j in self.absorbed {
+            self.x[j] = 0.0;
+        }
     }
 }
 
@@ -95,7 +76,7 @@ impl Operator for SystemMatrix<'_> {
     /// The largest column norm less its rounding, kept since `diag(S)` was built: within 1.07× of
     /// `‖A_r‖₂` on the bench designs.
     fn norm_floor(&self) -> Result<f64, schwarz_precond::SolveError> {
-        Ok(self.design.diag_s.floor())
+        Ok(self.design.floor)
     }
 
     fn apply_with(
