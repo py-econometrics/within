@@ -86,6 +86,14 @@ enum Map {
 }
 
 impl Rung<'_> {
+    /// Separate from any build so a deferred rung can reject its config at construction.
+    fn validate(&self) -> Result<(), BuildError> {
+        match self {
+            Self::Diagonal => Ok(()),
+            Self::Schwarz(schwarz) => schwarz::scaling_policy(&schwarz.local_solver).map(|_| ()),
+        }
+    }
+
     /// Whether this rung can act on the system: Schwarz needs a pair block. Every kept channel
     /// pairs with one of `e`'s, so its level subdomain never comes without one.
     fn offers(&self, design: &ReducedDesign<'_>) -> bool {

@@ -21,8 +21,8 @@ use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
-pub(super) use pairs::has_pair_blocks;
-use pairs::{form, pair_blocks, FormedPair};
+use pairs::{factor_config, form, pair_blocks, FormedPair};
+pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
 mod pairs;
 
@@ -90,7 +90,7 @@ fn build_local_domains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
-    let (approx, scaling) = (config.factor_config(), config.scaling_policy()?);
+    let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let blocks = pair_blocks(design);
     let mut domains: Vec<Option<LocalDomain>> = blocks.iter().map(|_| None).collect();
