@@ -60,8 +60,9 @@ The crate is organized in four layers, each depending only on the ones above it:
    `ReducedDesign` is `D̃ = D·R`, each term's slopes orthogonalized within
    each level, with the term the rows are sorted by, `e`, eliminated;
    `SystemMatrix` is `A_r = (I − P_e) sqrt(W) D̃_k`, the system matrix LSMR
-   iterates on; `Gramian` is what the preconditioners read of `S = A_rᵀA_r`:
-   `diag(S)`, and local operators from `G`'s pair blocks.
+   iterates on. The preconditioners read `S = A_rᵀA_r` from it: `diag(S)`,
+   its level blocks (`LevelBlocks`), and `D̃`'s channel blocks for `G`'s pair
+   factors.
 
 3. **`precond`** — `M ≈ S`: the diagonal and the additive Schwarz
    preconditioner, whose channel-pair subdomains (`build_local_domains`) wire

@@ -10,7 +10,7 @@ use schwarz_precond::{
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
 use crate::precond::Preconditioner;
-use crate::system::{Gramian, SystemMatrix};
+use crate::system::{ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning};
 
 /// A rung's settled build: its map, or `None` where it has nothing to act on.
@@ -63,7 +63,7 @@ impl Current<'_> {
 impl Ladder {
     /// Build the first rung now; the rest wait for a stall.
     pub(crate) fn new(
-        gramian: Gramian<'_>,
+        design: &ReducedDesign<'_>,
         config: PreconditionerConfig,
     ) -> Result<Self, BuildError> {
         // Fail before the first build, so a deferred rung never meets an invalid config.
@@ -73,18 +73,21 @@ impl Ladder {
             .config
             .rungs()
             .next()
-            .filter(|(r, _)| r.offers(gramian))
+            .filter(|(r, _)| r.offers(design))
         {
-            let first = ladder.build(gramian, 0, rung)?;
+            let first = ladder.build(design, 0, rung)?;
             let _ = ladder.built[0].set(Ok(first));
         }
-        ladder.decline_unoffered(gramian);
+        ladder.decline_unoffered(design);
         Ok(ladder)
     }
 
     /// Resume the ladder of a map built elsewhere at the rung it was built on.
-    pub(crate) fn resume(gramian: Gramian<'_>, map: Preconditioner) -> Result<Self, BuildError> {
-        let n = gramian.n();
+    pub(crate) fn resume(
+        design: &ReducedDesign<'_>,
+        map: Preconditioner,
+    ) -> Result<Self, BuildError> {
+        let n = design.unknowns().len();
         if map.nrows() != n || map.ncols() != n {
             return Err(BuildError::PreconditionerDimensionMismatch {
                 expected: n,
@@ -100,7 +103,7 @@ impl Ladder {
             map: Some(map),
             warnings: Vec::new(),
         }));
-        ladder.decline_unoffered(gramian);
+        ladder.decline_unoffered(design);
         Ok(ladder)
     }
 
@@ -111,9 +114,9 @@ impl Ladder {
 
     /// Settle each rung the system does not offer, without a map; run after the base rung, so each
     /// carries the warnings below it.
-    fn decline_unoffered(&self, gramian: Gramian<'_>) {
+    fn decline_unoffered(&self, design: &ReducedDesign<'_>) {
         for (cell, (rung, _)) in self.built.iter().zip(self.config.rungs()) {
-            if !rung.offers(gramian) {
+            if !rung.offers(design) {
                 let _ = cell.set(Ok(RungBuild {
                     map: None,
                     warnings: self.warnings().to_vec(),
@@ -122,9 +125,9 @@ impl Ladder {
         }
     }
 
-    fn build(&self, gramian: Gramian<'_>, at: usize, rung: Rung<'_>) -> Built {
+    fn build(&self, design: &ReducedDesign<'_>, at: usize, rung: Rung<'_>) -> Built {
         let started = Instant::now();
-        let (map, own) = rung.build(gramian)?;
+        let (map, own) = rung.build(design)?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
         warnings.extend(own);
@@ -189,7 +192,7 @@ impl Ladder {
     /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
     pub(crate) fn above<'l>(
         &'l self,
-        gramian: Gramian<'_>,
+        design: &ReducedDesign<'_>,
         stalled: &Current<'l>,
     ) -> Result<(Current<'l>, Duration), BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
@@ -199,7 +202,7 @@ impl Ladder {
         let built = self.built[next].get_or_try_init(|| {
             let started = Instant::now();
             // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(gramian, next, rung))
+            let built = inflight::parallel::isolated(|| self.build(design, next, rung))
                 .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
             spent = started.elapsed();
             Ok::<_, BuildError>(built)

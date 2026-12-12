@@ -1,11 +1,14 @@
 //! The least-squares system in solve coordinates for one weighting `W`: `D̃ = D·R` with the term the
 //! rows are sorted by, `e`, eliminated: `A_r = (I − P_e) W^{1/2} D̃_k` and `S = A_rᵀA_r`, and the
 //! change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in; `x_e`,
-//! `β = R x̂` and `y − D β` out.
+//! `β = R x̂` and `y − D β` out. The preconditioners read `S` and `G` from it: `diag(S)`, its level
+//! blocks ([`LevelBlocks`]), and `D̃`'s channel blocks and `√W`, from which Schwarz forms `G`'s
+//! pair factors.
 
 mod basis;
 mod blocks;
 mod gramian;
+mod level_blocks;
 mod operator;
 mod response;
 mod term;
@@ -13,9 +16,8 @@ mod term;
 mod tests;
 mod weights;
 
-use gramian::SchurDiagonal;
-pub(crate) use gramian::{FormedPair, Gramian};
-use operator::Absorbed;
+pub(crate) use gramian::{form, has_pair_blocks, pair_blocks, FormedPair};
+pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::{Fit, Response};
 use weights::RowWeights;
@@ -28,6 +30,7 @@ use crate::design::{Channel, CoefficientPosition};
 use crate::design::{CoefficientLayout, Design, Incidence, Unknowns};
 use crate::{BuildError, WithinError};
 use basis::OrthogonalSlopes;
+pub(crate) use term::ChannelBlock;
 use term::TermBlock;
 
 /// `D̃ = E • X̃ = D·R` for one weighting `W`, split around `e`: the kept unknowns and `G_ee⁻¹`.
@@ -46,11 +49,17 @@ struct SplitDesign<'a> {
     eliminated_inverse: Vec<f64>,
 }
 
-/// The split `D̃` with what `A_r`'s columns yield: `diag(S)`, and the kept columns `e` absorbs.
+/// The reduced problem: the split `D̃` with what `A_r`'s columns yield, `diag(S)`, a floor under
+/// `‖A_r‖₂` and the kept columns `e` absorbs. It yields what the readers of `S` and `G` need.
 pub(crate) struct ReducedDesign<'a> {
     split: SplitDesign<'a>,
-    diag_s: SchurDiagonal,
-    absorbed: Absorbed,
+    /// `diag(S)` per unknown, 0 where `e` absorbs the column.
+    diagonal: Vec<f64>,
+    /// `√max_j` of column `j`'s energy less its slack: `≤ ‖A_r e_j‖ ≤ ‖A_r‖₂` while the rounding
+    /// stays inside the slack, where a near-absorbed column's own `diag(S)` may not.
+    floor: f64,
+    /// The columns where `diagonal` is 0.
+    absorbed: Vec<usize>,
 }
 
 impl<'a> Design<'a> {
@@ -74,10 +83,22 @@ impl<'a> Design<'a> {
             unknowns,
             eliminated_inverse,
         };
-        let diag_s = SchurDiagonal::of(&split);
+        // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
+        // level's part 0 within its `rounding_slack`; then each column's energy less its slack.
+        let n = split.unknowns().len();
+        let mut energies = vec![0.0; 2 * n];
+        split.dynamic().column_energies(&mut energies);
+        let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
+        energies.truncate(n);
+        energies.shrink_to_fit();
+        let diagonal = energies;
+        let absorbed = (diagonal.iter().enumerate())
+            .filter_map(|(j, &d)| (d == 0.0).then_some(j))
+            .collect();
         Ok(ReducedDesign {
-            absorbed: Absorbed::of(diag_s.values()),
-            diag_s,
+            diagonal,
+            floor,
+            absorbed,
             split,
         })
     }
@@ -143,6 +164,27 @@ impl<'a> ReducedDesign<'a> {
     /// The coefficients the system solves for.
     pub(crate) fn unknowns(&self) -> &Unknowns {
         self.split.unknowns()
+    }
+
+    /// `diag(S)` over the unknowns: each kept column's norm less its projection onto `e`'s span;
+    /// 0 on a column the elimination absorbs.
+    pub(crate) fn diagonal(&self) -> &[f64] {
+        &self.diagonal
+    }
+
+    /// The term the system eliminates, `e`.
+    pub(crate) fn eliminated(&self) -> usize {
+        self.split.eliminated()
+    }
+
+    /// Channel `channel`'s block of `D̃`: row `i` holds `z_c(i)`, 1 for the intercept, at its level.
+    pub(crate) fn channel_block(&self, channel: Channel) -> ChannelBlock<'_> {
+        self.split.term(channel.term).channel(channel.column)
+    }
+
+    /// `√w` per row, in the rows' order; `None` unweighted.
+    pub(crate) fn sqrt_weights(&self) -> Option<&[f64]> {
+        self.split.weights.sqrt()
     }
 
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`

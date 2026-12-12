@@ -134,8 +134,9 @@ $S_{jj} = \lVert (I - P_e) a_j \rVert^2$ is zero exactly when column $a_j$ of $A
 of $A_e$: the **absorbed** columns. Since $G_{ee}$ is diagonal, $S$'s entries are read from $G$
 without forming $S$, which is how the preconditioners of chapter 3 build on it.
 
-**Relied on by.** `crates/within/src/system/gramian.rs` (`Gramian`, $\mathrm{diag}(S)$ and
-the pair blocks) and `crates/within/src/system/operator.rs` (the absorbed columns).
+**Relied on by.** `crates/within/src/system.rs` ($\mathrm{diag}(S)$, the absorbed columns),
+`crates/within/src/system/level_blocks.rs` (the level blocks), `crates/within/src/system/operator.rs` (holding $x$ at 0 on the absorbed
+columns) and `crates/within/src/system/gramian.rs` ($G$'s pair factors).
 
 ---
 

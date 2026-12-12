@@ -12,6 +12,16 @@ pub(crate) struct TermBlock<'p> {
     slopes: &'p [Vec<f64>],
 }
 
+/// One channel's block of `D̃`, `n × n_levels`: row `i` holds `z_c(i)` at column `levels[i]`.
+#[derive(Clone, Copy)]
+pub(crate) struct ChannelBlock<'p> {
+    pub(crate) n_levels: usize,
+    /// The level of every row.
+    pub(crate) levels: &'p [u32],
+    /// `z_c`; `None` is the intercept, 1 on every row.
+    pub(crate) loading: Option<&'p [f64]>,
+}
+
 /// A row `r(i)` of a term's block: its value in each of the term's columns.
 pub(crate) trait TermRow: Sync + Copy {
     /// The term's column count.
@@ -147,6 +157,15 @@ impl<'p> TermBlock<'p> {
         match self.layout().column(column) {
             Column::Intercept => None,
             Column::Slope(j) => Some(&self.slopes[j][..]),
+        }
+    }
+
+    /// Column `column`'s block, one channel of the term.
+    pub(crate) fn channel(&self, column: usize) -> ChannelBlock<'p> {
+        ChannelBlock {
+            n_levels: self.layout().n_levels(),
+            levels: self.levels(),
+            loading: self.loading(column),
         }
     }
 

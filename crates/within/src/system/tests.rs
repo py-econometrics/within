@@ -394,8 +394,7 @@ fn orthogonalization_is_bitwise_identical_across_thread_counts() {
             slopes,
             x.iter().map(|c| c.to_bits()).collect::<Vec<_>>(),
             design
-                .diag_s
-                .values()
+                .diagonal
                 .iter()
                 .map(|e| e.to_bits())
                 .collect::<Vec<_>>(),
