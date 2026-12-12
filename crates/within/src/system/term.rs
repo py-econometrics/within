@@ -86,9 +86,16 @@ impl TermRow for TermBlock<'_> {
         self.layout().n_columns()
     }
 
+    /// `[1?, z_1(i), …]`, as [`Row`] reads it: the intercept is column 0 where present.
+    #[inline(always)]
     fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
-        for c in 0..self.width() {
-            f(c, self.loading(c).map_or(1.0, |z| z[i]));
+        let layout = self.layout();
+        let intercept = layout.intercept() as usize;
+        if intercept == 1 {
+            f(0, 1.0);
+        }
+        for (j, z) in self.slopes[..layout.n_slopes()].iter().enumerate() {
+            f(intercept + j, z[i]);
         }
     }
 }
