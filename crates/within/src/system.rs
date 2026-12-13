@@ -67,14 +67,27 @@ impl<'a> Design<'a> {
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
         let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
-        let split = SplitDesign {
+        let mut split = SplitDesign {
             incidence,
             slopes,
             weights,
             unknowns,
             eliminated_inverse,
         };
-        let diag_s = SchurDiagonal::of(&split);
+        let mut diag_s = SchurDiagonal::of(&split);
+        // #668 probe, WITHIN_SCENTRE=1: each kept intercept-and-one-slope term's slope made
+        // S-orthogonal to its level's intercept (S's level block diagonal), not G-orthogonal.
+        if std::env::var("WITHIN_SCENTRE").is_ok_and(|v| v != "0") {
+            let shears = split.s_centres(diag_s.values());
+            for (t, kappa) in &shears {
+                let term = split.incidence.term(*t);
+                let level_weight = split.weights.level_weights(term);
+                split.slopes[*t].shear(term.levels(), kappa, &level_weight);
+            }
+            if !shears.is_empty() {
+                diag_s = SchurDiagonal::of(&split);
+            }
+        }
         Ok(ReducedDesign {
             absorbed: Absorbed::of(diag_s.values()),
             diag_s,
@@ -175,6 +188,71 @@ impl<'a> ReducedDesign<'a> {
 }
 
 impl SplitDesign<'_> {
+    /// #668 probe: per kept term with an intercept and one slope, `κ_l = −S[i, s]/S[i, i]` over
+    /// its levels (0 where either channel is dead): the shear that makes `S`'s level block diagonal.
+    fn s_centres(&self, diag: &[f64]) -> Vec<(usize, Vec<f64>)> {
+        let (terms, n_pairs) = self.level_terms();
+        if terms.is_empty() {
+            return Vec::new();
+        }
+        let mut cross = vec![0.0; n_pairs];
+        self.dynamic().level_cross(&terms, &mut cross);
+        let layout = self.layout();
+        let wide = (self.unknowns().blocks()).filter(|&(t, _)| layout.terms()[t].n_columns() > 1);
+        let mut out = Vec::new();
+        let (mut sheared, mut sum_abs) = (0usize, 0.0);
+        for (lt, (t, _)) in terms.iter().zip(wide) {
+            let tl = &layout.terms()[t];
+            let Some(i) = tl.intercept_column() else {
+                continue;
+            };
+            if lt.width != 2 {
+                continue;
+            }
+            let s = tl.slope_column(0);
+            // A level whose block is singular to WITHIN_SCENTRE_TOL keeps its basis: its sheared
+            // slope would be a zero column.
+            let tol: f64 = std::env::var("WITHIN_SCENTRE_TOL")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1e-6);
+            let mut hist = [0usize; 5];
+            let kappa: Vec<f64> = (0..lt.n_levels)
+                .map(|l| {
+                    let (dii, dss) = (diag[lt.unknown(l, i)], diag[lt.unknown(l, s)]);
+                    if dii > 0.0 && dss > 0.0 {
+                        let x = cross[lt.pair(l, i.min(s), i.max(s))];
+                        let left = 1.0 - x * x / (dii * dss);
+                        let b = [1e-12, 1e-6, 1e-3, 1e-1]
+                            .iter()
+                            .filter(|&&c| left >= c)
+                            .count();
+                        hist[b] += 1;
+                        if left > tol {
+                            -x / dii
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            eprintln!(
+                "SCENTRE term={t} 1-rho2 of the level block: <1e-12:{} <1e-6:{} <1e-3:{} <1e-1:{} >=1e-1:{}",
+                hist[0], hist[1], hist[2], hist[3], hist[4]
+            );
+            sheared += kappa.iter().filter(|&&k| k != 0.0).count();
+            sum_abs += kappa.iter().map(|k| k.abs()).sum::<f64>();
+            out.push((t, kappa));
+        }
+        eprintln!(
+            "SCENTRE terms={} levels_sheared={sheared} sum_abs_kappa={sum_abs:.3e}",
+            out.len()
+        );
+        out
+    }
+
     /// Term `term`'s block `D̃_t`.
     fn term(&self, term: usize) -> TermBlock<'_> {
         TermBlock::new(self.incidence.term(term), self.slopes[term].columns())

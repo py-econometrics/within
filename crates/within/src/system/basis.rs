@@ -108,6 +108,23 @@ impl OrthogonalSlopes {
         )
     }
 
+    /// #668 probe: per level, the single slope `u ← (u + κ)/√(1 + κ²·w)`, `w` the level's weight
+    /// sum: still of unit norm, no longer orthogonal to the level's intercept. `factor` and
+    /// `shift` follow, so the back-transform stays exact.
+    pub(super) fn shear(&mut self, levels: &[u32], kappa: &[f64], level_weight: &[f64]) {
+        assert_eq!(self.columns.len(), 1, "one slope");
+        let nu: Vec<f64> = (kappa.iter().zip(level_weight))
+            .map(|(k, w)| (1.0 + k * k * w).sqrt())
+            .collect();
+        (self.columns[0].par_iter_mut().zip(levels.par_iter()))
+            .with_min_len(ROW_CHUNK)
+            .for_each(|(u, &l)| *u = (*u + kappa[l as usize]) / nu[l as usize]);
+        for (l, (&k, &n)) in kappa.iter().zip(&nu).enumerate() {
+            self.factor[l] /= n;
+            self.shift[l] = (self.shift[l] - k) / n;
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
