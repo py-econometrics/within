@@ -40,15 +40,15 @@ fn axpy_with_norm(y: &mut [f64], x: &[f64], scale: f64) -> f64 {
             val * val
         };
         let mut acc = [0.0; LANES];
-        let mut y_lanes = y_c.chunks_exact_mut(LANES);
-        let mut x_lanes = x_c.chunks_exact(LANES);
-        for (y, x) in (&mut y_lanes).zip(&mut x_lanes) {
+        let (y_lanes, y_tail) = y_c.as_chunks_mut::<LANES>();
+        let (x_lanes, x_tail) = x_c.as_chunks::<LANES>();
+        for (y, x) in y_lanes.iter_mut().zip(x_lanes) {
             for ((s, yi), &xi) in acc.iter_mut().zip(y).zip(x) {
                 *s += step(yi, xi);
             }
         }
-        let tail: f64 = (y_lanes.into_remainder().iter_mut())
-            .zip(x_lanes.remainder())
+        let tail: f64 = (y_tail.iter_mut())
+            .zip(x_tail)
             .map(|(yi, &xi)| step(yi, xi))
             .sum();
         acc.iter().sum::<f64>() + tail
@@ -105,13 +105,10 @@ pub(super) fn normalize(y: &mut [f64], d: f64) {
 /// Inner product of two vectors.
 #[inline]
 pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
-    let (a_lanes, b_lanes) = (a.chunks_exact(LANES), b.chunks_exact(LANES));
-    let tail: f64 = (a_lanes.remainder().iter())
-        .zip(b_lanes.remainder())
-        .map(|(x, y)| x * y)
-        .sum();
+    let ((a_lanes, a_tail), (b_lanes, b_tail)) = (a.as_chunks::<LANES>(), b.as_chunks::<LANES>());
+    let tail: f64 = (a_tail.iter()).zip(b_tail).map(|(x, y)| x * y).sum();
     let mut acc = [0.0; LANES];
-    for (x, y) in a_lanes.zip(b_lanes) {
+    for (x, y) in a_lanes.iter().zip(b_lanes) {
         for ((s, xi), yi) in acc.iter_mut().zip(x).zip(y) {
             *s += xi * yi;
         }

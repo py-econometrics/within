@@ -153,7 +153,7 @@ mod tests {
         let GramBasis { rows: w, kept } = workspace.orthonormalize(|gram| gram.copy_from_slice(&g));
         assert_eq!(kept.iter().filter(|&&k| k).count(), 1);
         for (j, _) in kept.iter().enumerate().filter(|(_, &k)| !k) {
-            assert!(w.chunks_exact(2).all(|row| row[j] == 0.0));
+            assert!(w.as_chunks::<2>().0.iter().all(|row| row[j] == 0.0));
         }
     }
 }
