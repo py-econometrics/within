@@ -319,8 +319,10 @@ impl AdjointImage {
     }
 }
 
-/// `Aᵀ` of `rhs`, or of `rhs·2⁻ᵏ` in `unit` where `‖rhs‖` or the raw image is not normal. Without
-/// a `unit`, that rare scaled apply takes a buffer of its own, so `rhs` stays as it was.
+/// `Aᵀ` of `rhs`, or of `rhs·2⁻ᵏ` in `unit` where `‖rhs‖` is not normal, or where the raw image
+/// overflows (`‖rhs‖ ≥ 2`) or is not normal (`‖rhs‖ < 1`: zero, subnormal, or, uselessly, not
+/// finite). Without a `unit`, that rare scaled apply takes a buffer of its own, so `rhs` stays as
+/// it was.
 fn adjoint_image<A: Operator + ?Sized>(
     operator: &A,
     rhs: &[f64],
@@ -334,8 +336,10 @@ fn adjoint_image<A: Operator + ?Sized>(
     if rhs_norm.is_normal() {
         operator.apply_adjoint_with(rhs, g, stack)?;
         let g_norm = par_norm(g);
-        // Scaled down, an exactly zero image stays zero; scaled up, it may be an underflow.
-        if k == 0 || g_norm.is_normal() || (k > 0 && g_norm == 0.0) {
+        // Scaled down, a finite image only loses digits: only an overflow needs it. Scaled up, a
+        // zero or subnormal image may be an underflow; telling it from a true zero would take
+        // `A`'s smallest nonzero entries, which `Operator` does not carry.
+        if k == 0 || g_norm.is_normal() || (k > 0 && g_norm.is_finite()) {
             return Ok(AdjointImage { k: 0, g_norm });
         }
     }

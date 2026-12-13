@@ -17,6 +17,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
 - `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
+- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ ≥ 2` keeps its digits when it is subnormal: it is no longer measured again on `v` scaled down, which only rounded it. This is the audit's gradient `Aᵀr`, and `‖Aᵀb‖` for an `α₁ = 0` start's hidden gradient and a warm start's metric reference (#709).
 
 ## [0.5.0] - 2026-12-13
 

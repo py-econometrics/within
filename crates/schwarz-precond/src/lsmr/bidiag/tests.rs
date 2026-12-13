@@ -296,3 +296,22 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
     assert_eq!(op.adjoint_applies.into_inner(), applies);
     assert_eq!(image.g_norm > 0.0, nonzero);
 }
+
+/// Scaled down, a finite subnormal image only loses digits: `A = 2⁻¹⁰⁷⁴·[1; 1]` and `rhs = (3, 0)`
+/// give `Aᵀ rhs = 3·2⁻¹⁰⁷⁴` exactly in one apply, where `Aᵀ(rhs/2)` rounds `1.5·2⁻¹⁰⁷⁴` to
+/// `2·2⁻¹⁰⁷⁴`, so the scaled apply returns `4·2⁻¹⁰⁷⁴`.
+#[test]
+fn a_finite_subnormal_image_is_kept_above_unit_norm() {
+    let op = CountedColumn {
+        s: f64::from_bits(1),
+        adjoint_applies: 0.into(),
+    };
+    let rhs = [3.0, 0.0];
+    let mut g = [0.0];
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let rhs_norm = crate::lsmr::vec_norm(&rhs);
+    let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert_eq!(image.norm().to_f64().to_bits(), 3);
+    assert_eq!(op.adjoint_applies.into_inner(), 1);
+}
