@@ -292,7 +292,7 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
 
 /// A genuinely indefinite preconditioner (`M⁻¹ = −I` ⇒ `vp = −‖p̃‖²`, relative
 /// magnitude 1) must still be rejected — the clamp only ever absorbs a
-/// negligible negative direction, never a real loss of positive-definiteness.
+/// negligible negative direction, never a real loss of semidefiniteness.
 #[test]
 fn test_mlsmr_rejects_indefinite_preconditioner() {
     struct NegIdentity;

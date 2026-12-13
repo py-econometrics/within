@@ -43,7 +43,8 @@ pub(super) struct RotationStep {
 }
 
 impl RotationStep {
-    /// First-iteration seed; `theta_bar = 0` vanishes the `t_hbar` ratio, matching `h̄₀ = 0`.
+    /// The rotation before the first iteration; `theta_bar = 0` vanishes the `t_hbar` ratio,
+    /// matching `h̄₀ = 0`.
     pub(super) fn initial() -> Self {
         Self {
             rho: 1.0,
@@ -284,11 +285,11 @@ impl SolutionState {
     }
 
     /// The correction so far, the pass going on.
-    pub(super) fn x(&self) -> &[f64] {
+    pub(super) fn correction(&self) -> &[f64] {
         &self.x
     }
 
-    pub(super) fn into_x(self) -> Vec<f64> {
+    pub(super) fn into_correction(self) -> Vec<f64> {
         self.x
     }
 }
@@ -297,89 +298,61 @@ impl SolutionState {
 pub(super) enum Audit {
     /// The measured `r`, or `r` and `Aᵀr`, meet the tolerance.
     Certified(LsmrStopReason),
-    /// Neither leg holds; `backward_error` is the measured `‖Aᵀr‖ / (L‖r‖)`.
+    /// Neither leg holds; `backward_error` is the measured, unpreconditioned `‖Aᵀr‖ / (ν‖r‖)`.
     Refuted { backward_error: f64 },
 }
 
-/// How far above its trigger a first pass's metric estimate is measured once. On #606's 19 panels
-/// under the ladder and fixed Schwarz (tol 1e-8): without it, 73,264 iterations in all, as with no
-/// calibration (a trigger's audit comes after the over-solve); at 10, 100, 1000: 47,200, 21,776,
-/// 31,071, 1000 losing mobility 0.001 under the ladder (4,364 → 15,105).
-const CALIBRATION_LEVEL: f64 = 100.0;
-
-/// Stopping criteria for one LSMR run: the certificate's tolerances, and the backward-error
-/// trigger that asks for an audit.
+/// The run's tolerances: what an audit certifies against, fixed for the run.
 #[derive(Clone, Copy)]
-pub(super) struct ConvergenceCriteria {
+pub(super) struct Tolerances {
     abs_tol: f64,
     rel_tol: f64,
-    trigger_rel: f64,
 }
 
-impl ConvergenceCriteria {
+impl Tolerances {
     pub(super) fn new(reference_norm: f64, tol: f64) -> Self {
         Self {
             abs_tol: tol * reference_norm,
             rel_tol: tol,
-            trigger_rel: tol,
         }
     }
 
-    /// The trigger for the pass after a refuted audit: the tolerance over the measured ratio of
-    /// the plain backward error to the metric one, which the metric estimate must undercut for
-    /// the plain one to meet it. Never looser than the tolerance.
-    pub(super) fn tightened(self, gap: f64) -> Self {
-        Self {
-            trigger_rel: self.rel_tol / gap.clamp(1.0, f64::MAX),
-            ..self
-        }
+    /// `tol·‖b‖`, which a measured `‖r‖` must meet.
+    pub(super) fn abs_tol(&self) -> f64 {
+        self.abs_tol
     }
 
-    /// The metric estimate at which a first pass measures once, before its trigger: a
-    /// preconditioner whose metric reads far above the plain error loosens the trigger early.
-    pub(super) fn calibration_level(&self) -> f64 {
-        CALIBRATION_LEVEL * self.trigger_rel
-    }
-
-    pub(super) fn start(self, alpha1: f64) -> ConvergenceState {
-        ConvergenceState {
-            criteria: self,
-            alpha: alpha1,
-            a_norm: alpha1,
-        }
+    /// `tol`, which a measured backward error must meet.
+    pub(super) fn rel_tol(&self) -> f64 {
+        self.rel_tol
     }
 
     /// The stop a measured `‖r‖` certifies, asking `gradient` for the measured `‖Aᵀr‖` and a
-    /// `floor ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward error.
+    /// norm floor `ν ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward
+    /// error. A non-finite `‖r‖` gets no verdict, and nothing to restart from.
     pub(super) fn certify(
         &self,
         residual: f64,
         gradient: impl FnOnce() -> Result<(Magnitude, f64), SolveError>,
-    ) -> Result<Audit, SolveError> {
+    ) -> Result<Option<Audit>, SolveError> {
+        if !residual.is_finite() {
+            return Ok(None);
+        }
         if residual <= self.abs_tol {
-            return Ok(Audit::Certified(LsmrStopReason::ResidualTolerance));
+            return Ok(Some(Audit::Certified(LsmrStopReason::ResidualTolerance)));
         }
         let (normar, floor) = gradient()?;
         let backward_error = backward_error(normar, floor, residual);
-        Ok(if backward_error <= self.rel_tol {
+        Ok(Some(if backward_error <= self.rel_tol {
             Audit::Certified(LsmrStopReason::NormalEquationTolerance)
         } else {
             Audit::Refuted { backward_error }
-        })
+        }))
     }
 }
 
-/// The leg of a trigger: a measurement refuting the residual leg finds the stream's residual drifted,
-/// which no trigger level corrects.
-#[derive(Clone, Copy)]
-pub(super) enum Trigger {
-    Residual,
-    BackwardError,
-}
-
-/// Mutable convergence observations for one LSMR run.
+/// Mutable convergence observations for one LSMR pass.
 pub(super) struct ConvergenceState {
-    criteria: ConvergenceCriteria,
     /// `α_k`, the diagonal of `B_k`'s column that the next `β_{k+1}` completes.
     alpha: f64,
     /// The largest column norm of `B_k` seen so far: a floor under `‖Â‖₂`, so the trigger cannot
@@ -389,34 +362,23 @@ pub(super) struct ConvergenceState {
 }
 
 impl ConvergenceState {
+    pub(super) fn start(alpha1: f64) -> Self {
+        Self {
+            alpha: alpha1,
+            a_norm: alpha1,
+        }
+    }
+
     pub(super) fn observe(&mut self, s: BidiagStep) {
         self.a_norm = self.a_norm.max(self.alpha.hypot(s.beta)).max(s.alpha);
         self.alpha = s.alpha;
     }
 
     /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the floor under `‖Â‖`.
-    pub(super) fn backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
+    pub(super) fn metric_backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
         // `β₁` cancels from the backward error, so the `u₁` form stays in range.
         let normar = Magnitude::from(r.normal_eq_qr.normar());
         backward_error(normar, self.a_norm, r.unit_residual())
-    }
-
-    /// Which of the stream's own `‖r_k‖` or its backward error `estimate` meets the trigger, the
-    /// residual first; only measuring `x` can certify a stop.
-    pub(super) fn trigger(&self, r: &LsmrRecurrenceState, estimate: f64) -> Option<Trigger> {
-        if r.residual_estimate() <= self.criteria.abs_tol {
-            Some(Trigger::Residual)
-        } else if estimate <= self.criteria.trigger_rel {
-            Some(Trigger::BackwardError)
-        } else {
-            None
-        }
-    }
-
-    /// The trigger a measured ratio of the metric backward error to the plain one calls for: the
-    /// metric estimate at which the plain error meets the tolerance, looser or tighter than it.
-    pub(super) fn recalibrate(&mut self, metric_over_plain: f64) {
-        self.criteria.trigger_rel = self.criteria.rel_tol * metric_over_plain;
     }
 
     /// The floor under `‖Â‖₂` this pass has seen.

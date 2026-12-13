@@ -46,11 +46,11 @@ jobs:
         run: pixi run -e ci coverage
 
   msrv:
-    name: MSRV (1.85.0)
+    name: MSRV
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@1.88.0
       - uses: Swatinem/rust-cache@v2
       - name: cargo check (workspace libraries, all features, at the declared MSRV)
         run: cargo check --workspace --all-features --lib --locked
@@ -64,7 +64,7 @@ jobs:
       # not a Rust library API, so cargo-semver-checks can't check it; scope to
       # the two crates actually published to crates.io.
       - name: cargo-semver-checks
-        uses: obi1kenobi/cargo-semver-checks-action@v2.9
+        uses: obi1kenobi/cargo-semver-checks-action@v2.10
         with:
           package: within, schwarz-precond
 

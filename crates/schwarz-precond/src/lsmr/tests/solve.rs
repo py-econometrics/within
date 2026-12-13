@@ -214,6 +214,101 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
     );
 }
 
+/// A null direction of `M⁻¹` that `A` annihilates too, on a coordinate axis (a zero column) or off
+/// one (two equal columns, kernel `(1, −1)`), is harmless: the solve certifies a least-squares
+/// solution. Both cases take `M⁻¹ = (AᵀA)⁺`.
+#[rstest]
+#[case::coordinate_kernel(&[1.0, 0.0, 0.0, 0.0, 2.0, 0.0], &[0.2, 0.0, 0.0, 0.0])]
+#[case::rotated_kernel(&[1.0, 1.0, 0.0, 0.0, 2.0, 2.0], &[0.05, 0.05, 0.05, 0.05])]
+fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
+    #[case] a: &[f64],
+    #[case] m: &[f64],
+) {
+    let a = DenseOp {
+        rows: 3,
+        cols: 2,
+        data: a.to_vec(),
+    };
+    let b = [1.0, 1.0, 1.0];
+    let result = mlsmr(
+        &a,
+        &b,
+        &DenseOp {
+            rows: 2,
+            cols: 2,
+            data: m.to_vec(),
+        },
+        1e-10,
+        100,
+        None,
+        MlsmrOptions::default(),
+    )
+    .expect("singular-preconditioner solve");
+
+    assert!(result.converged(), "{:?}", result.stop_reason);
+    let residual = normal_equation_residual(&a, &result.x, &b);
+    assert!(residual < 1e-10, "normal-equation residual: {residual}");
+}
+
+/// A null direction of `M⁻¹` off the coordinate axes that meets `range Aᵀ` is not certified
+/// either; both cases take `M⁻¹ = 0.5·[[1, −1], [−1, 1]]`, kernel `(1, 1)`. With two equal
+/// columns, `Aᵀb` lies in that kernel exactly: `α₁ = 0` and the start refuses. With `A` of full
+/// rank, the first pass reaches the best `x` in `range M⁻¹`, `(−0.5, 0.5)`, whose gradient lies
+/// in the kernel only up to rounding: the restart's `α₁` is about 1e-16, not 0, and the pass it
+/// tightens spends the budget. `unsolved` is that `x`'s `‖Aᵀr‖`.
+#[rstest]
+#[case::equal_columns(
+    &[1.0, 1.0, 0.0, 0.0, 2.0, 2.0],
+    &[1.0, 1.0, 1.0],
+    LsmrStopReason::FalseConvergence,
+    0,
+    18.0
+)]
+#[case::rounded_alpha(
+    &[1.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+    &[1.0, 2.0, 4.0],
+    LsmrStopReason::MaxIterations,
+    100,
+    60.5
+)]
+fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
+    #[case] a: &[f64],
+    #[case] b: &[f64],
+    #[case] stop_reason: LsmrStopReason,
+    #[case] iterations: usize,
+    #[case] unsolved_squared: f64,
+) {
+    let a = DenseOp {
+        rows: 3,
+        cols: 2,
+        data: a.to_vec(),
+    };
+    let result = mlsmr(
+        &a,
+        b,
+        &DenseOp {
+            rows: 2,
+            cols: 2,
+            data: vec![0.5, -0.5, -0.5, 0.5],
+        },
+        1e-10,
+        100,
+        None,
+        MlsmrOptions::default(),
+    )
+    .expect("singular-preconditioner solve");
+
+    assert!(!result.converged(), "{:?}", result.stop_reason);
+    assert_eq!(result.stop_reason, stop_reason);
+    assert_eq!(result.iterations, iterations);
+    let residual = normal_equation_residual(&a, &result.x, b);
+    let unsolved = unsolved_squared.sqrt();
+    assert!(
+        (residual / unsolved - 1.0).abs() < 1e-6,
+        "normal-equation residual: {residual}"
+    );
+}
+
 #[test]
 fn test_mlsmr_zero_column_and_zero_row() {
     let b = vec![2.0, 3.0];
@@ -370,7 +465,8 @@ fn an_overflowing_operator_norm_estimate_does_not_certify_a_stop() {
     );
 }
 
-/// `‖Aᵀb‖` far below `‖b‖` leaves only the backward-error leg; the plain audit must use it too.
+/// `‖Aᵀb‖` far below `‖b‖` leaves only the backward-error leg; the unpreconditioned audit must use
+/// it too.
 #[test]
 fn a_response_nearly_orthogonal_to_the_design_certifies() {
     let op = DenseOp {
@@ -383,9 +479,10 @@ fn a_response_nearly_orthogonal_to_the_design_certifies() {
     assert!(r.converged(), "{:?}", r.stop_reason);
 }
 
-/// The plain audit's reference is `‖Aᵀb‖`; a metric one rescales it and refuses an honest stop.
+/// The unpreconditioned audit's reference is `‖Aᵀb‖`; a metric one rescales it and refuses an
+/// honest stop.
 #[test]
-fn a_rescaling_preconditioner_does_not_deflate_the_plain_audit_reference() {
+fn a_rescaling_preconditioner_does_not_deflate_the_unpreconditioned_audit_reference() {
     let op = DenseOp {
         rows: 3,
         cols: 2,

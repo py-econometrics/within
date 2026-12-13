@@ -72,11 +72,13 @@ impl<K: KeptTerms> KeptTerms for [K] {
     }
 }
 
-/// Every kept term at any count, built once per solve, not per row: intercept-only terms read
-/// without a dispatch, any other mix each at its own shape.
+/// Every kept term at any count, built once per solve, not per row: intercept-only terms at their
+/// fixed width, any other mix each read through its block, as `e` is. The fixed width is what keeps
+/// a solve of three or more intercept-only kept terms fast: read through their blocks, it takes
+/// 36–46% longer.
 pub(super) enum DynamicKept<'p> {
     Plain(Vec<KeptRow<'p, Row<'p, true, 0>>>),
-    Mixed(Vec<KeptRow<'p, Rows<'p>>>),
+    Mixed(Vec<KeptRow<'p, TermBlock<'p>>>),
 }
 
 impl<'p> DynamicKept<'p> {
@@ -92,7 +94,7 @@ impl<'p> DynamicKept<'p> {
             || {
                 Self::Mixed(
                     terms()
-                        .map(|(term, at)| KeptRow::new(&term, term.rows(), at))
+                        .map(|(term, at)| KeptRow::new(&term, term, at))
                         .collect(),
                 )
             },
@@ -140,6 +142,15 @@ impl RowScale for Option<&[f64]> {
     fn at(&self, i: usize) -> f64 {
         self.map_or(1.0, |s| s[i])
     }
+}
+
+/// What rounding leaves of a column's part on `rows` rows of `e`'s level, `own` its energy there:
+/// within it, the level's part is 0, so a light level that identifies the column is not lost in a
+/// heavy one's cancellation. Measured, absorbed slopes round to at most 0.04·rows·ε, to 10⁶ rows,
+/// weighted or not; the near-combination slope the solver must keep lies 11ε above its 8-row span.
+/// A worst-case bound, `(2√w + 3 + 6v)·rows·ε/2` with CholeskyQR2's orthogonality, would mask it.
+pub(super) fn rounding_slack(rows: usize, own: f64) -> f64 {
+    rows as f64 * f64::EPSILON * own
 }
 
 /// `A = W^{1/2} D̃`'s rows split around `e`: `A_k`'s rows, and `P_l` on each of `e`'s segments
@@ -207,6 +218,18 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.row(i, |c, r| f(c, s * r));
     }
 
+    /// `A_e[i, c]`.
+    #[inline(always)]
+    fn entry(&self, i: usize, c: usize) -> f64 {
+        let mut a = 0.0;
+        self.row(i, |cc, v| {
+            if cc == c {
+                a = v;
+            }
+        });
+        a
+    }
+
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
     fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
@@ -214,9 +237,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.eliminated.moments(start, v, weight, m);
     }
 
-    /// `fit = G_l⁻¹ fit`.
+    /// `fit = G_l⁻¹ fit`, unrescued as in [`sum_projected`](Self::sum_projected): an overflowed
+    /// moment stays non-finite, which only [`join`](Self::join)'s refold from the segment repairs.
     #[inline(always)]
-    fn solve(&self, level: usize, fit: &mut [f64]) {
+    pub(super) fn solve(&self, level: usize, fit: &mut [f64]) {
         for (f, &g) in fit.iter_mut().zip(self.inverse(level)) {
             *f *= g;
         }
@@ -234,7 +258,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `v_i − A_e[i, :] · fit`.
     #[inline(always)]
-    fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
+    pub(super) fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
         let mut f = 0.0;
         self.eliminated.row(i, |c, r| f += r * fit[c]);
         v_i - self.scale(i) * f
@@ -313,57 +337,203 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     }
 
     /// `out_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
-    /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where
-    /// `keep(rows, own, energy)` holds for the level's `rows` and `own = ‖a_{j,l}‖²`.
-    pub(super) fn column_energies(
-        &self,
-        out: &mut [f64],
-        slack: &(impl Fn(usize, f64) -> f64 + Sync),
-    ) {
+    /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where it
+    /// exceeds the [`rounding_slack`] of the level's rows and `own = ‖a_{j,l}‖²`.
+    pub(super) fn column_energies(&self, out: &mut [f64]) {
         let n = out.len() / 2;
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, 3 * n));
         // Per level, `own[j] = ‖a_{j,l}‖²` and `absorbed[j]` gather over its rows; per column `c`,
-        // `a_{c,l}ᵀ a_j` gathers in `cross`. Each pass after the first reads each touched `j` and
-        // clears what it read.
+        // `a_{c,l}ᵀ a_j` gathers in `cross`, over the columns `c` with `g_{c,l} ≠ 0`. `own` gathers
+        // in the first such column's pass, and the last one's clearing pass also settles each `j` on
+        // its first touch and clears it, so later touches add nothing: two passes over the rows
+        // where `e` has one such column.
         let level = |level: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
             let (cross, rest) = scratch.split_at_mut(n);
             let (own, absorbed) = rest.split_at_mut(n);
-            for i in rows.clone() {
-                self.slots(i, |j, d| own[j] += d * d);
-            }
-            for (c, &g) in self.inverse(level).iter().enumerate() {
+            let inverse = self.inverse(level);
+            let mut settle = |j: usize, own: &mut [f64], absorbed: &mut [f64]| {
+                let (energy, slack) = (own[j] - absorbed[j], rounding_slack(rows.len(), own[j]));
+                if energy > slack {
+                    acc[j] += energy;
+                    acc[n + j] += energy - slack;
+                }
+                (own[j], absorbed[j]) = (0.0, 0.0);
+            };
+            let Some(first) = inverse.iter().position(|&g| g != 0.0) else {
+                // `G_l⁻¹` is zero: nothing is absorbed.
+                for i in rows.clone() {
+                    self.slots(i, |j, d| own[j] += d * d);
+                }
+                for i in rows.clone() {
+                    self.slots(i, |j, _| settle(j, own, absorbed));
+                }
+                return;
+            };
+            let last = inverse.iter().rposition(|&g| g != 0.0).unwrap_or(first);
+            for (c, &g) in inverse.iter().enumerate().skip(first) {
                 if g == 0.0 {
                     continue;
                 }
-                for i in rows.clone() {
-                    let mut a = 0.0;
-                    self.row(i, |cc, v| {
-                        if cc == c {
-                            a = v;
-                        }
-                    });
-                    self.slots(i, |j, d| cross[j] += a * d);
+                // `own` once per level: in the first column's pass only.
+                if c == first {
+                    for i in rows.clone() {
+                        let a = self.entry(i, c);
+                        self.slots(i, |j, d| {
+                            own[j] += d * d;
+                            cross[j] += a * d;
+                        });
+                    }
+                } else {
+                    for i in rows.clone() {
+                        let a = self.entry(i, c);
+                        self.slots(i, |j, d| cross[j] += a * d);
+                    }
                 }
+                let finish = c == last;
                 for i in rows.clone() {
                     self.slots(i, |j, _| {
                         // `g` before the second factor, so large weights do not overflow `cross²`.
                         absorbed[j] += cross[j] * g * cross[j];
                         cross[j] = 0.0;
+                        if finish {
+                            settle(j, own, absorbed);
+                        }
                     });
                 }
             }
-            for i in rows.clone() {
-                self.slots(i, |j, _| {
-                    let (energy, slack) = (own[j] - absorbed[j], slack(rows.len(), own[j]));
-                    if energy > slack {
-                        acc[j] += energy;
-                        acc[n + j] += energy - slack;
-                    }
-                    (own[j], absorbed[j]) = (0.0, 0.0);
-                });
-            }
         };
         (self.segments).sum(out, 3 * n, MemStack::new(&mut buffer), &level);
+    }
+
+    /// `S`'s entries between two channels of one kept level, for the kept terms in `terms`: per
+    /// level and channel pair `c < c'`, `out[pair] = S[j, j']` at [`LevelTerm::pair`]. Per `e`'s
+    /// level `l`, `Σ_i a_j(i) a_j'(i) − Σ_c (a_{c,l}ᵀ a_j)(a_{c,l}ᵀ a_j') g_{c,l}`, as
+    /// [`column_energies`](Self::column_energies) gathers the diagonal, without its slack. Each
+    /// leaf holds `out`'s length, one value per slot of `terms` and one per channel of the widest.
+    pub(super) fn level_cross(&self, terms: &[LevelTerm], out: &mut [f64]) {
+        let n_slots: usize = terms.iter().map(|t| t.range.len()).sum();
+        let widest = terms.iter().map(|t| t.width).max().unwrap_or(0);
+        let mut buffer = MemBuffer::new(self.segments.sum_scratch(out.len(), n_slots + widest));
+        // Per channel `ce` of `e`'s level `l`, `a_{ce,l}ᵀ a_j` gathers in `cross`; the pass after
+        // it reads each touched slot and clears it, so a kept level its rows share counts once.
+        let level = |l: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
+            let (cross, row) = scratch.split_at_mut(n_slots);
+            for i in rows.clone() {
+                self.level_rows(i, terms, row, |term, kept, d| {
+                    term.pairs(kept, |p, c, c2| acc[p] += d[c] * d[c2]);
+                });
+            }
+            for (ce, &g) in self.inverse(l).iter().enumerate() {
+                if g == 0.0 {
+                    continue;
+                }
+                for i in rows.clone() {
+                    let a_e = self.entry(i, ce);
+                    self.level_rows(i, terms, row, |term, kept, d| {
+                        for (c, d) in d.iter().enumerate() {
+                            cross[term.slot(kept, c)] += a_e * d;
+                        }
+                    });
+                }
+                for i in rows.clone() {
+                    self.level_rows(i, terms, row, |term, kept, _| {
+                        let cr = |c| cross[term.slot(kept, c)];
+                        term.pairs(kept, |p, c, c2| acc[p] -= cr(c) * g * cr(c2));
+                        for c in 0..term.width {
+                            cross[term.slot(kept, c)] = 0.0;
+                        }
+                    });
+                }
+            }
+        };
+        (self.segments).sum(out, n_slots + widest, MemStack::new(&mut buffer), &level);
+    }
+
+    /// `f(term, level, d)` for each of `terms` on row `i`: the term's level there, and its
+    /// channels' entries `d` in `row`.
+    #[inline(always)]
+    fn level_rows(
+        &self,
+        i: usize,
+        terms: &[LevelTerm],
+        row: &mut [f64],
+        mut f: impl FnMut(&LevelTerm, usize, &[f64]),
+    ) {
+        // The kept terms give their slots in order, each its channels in order at one level, so
+        // a cursor follows `terms` and channel 0's slot names the level.
+        let (mut t, mut c, mut level) = (0, 0, 0);
+        self.slots(i, |j, d| {
+            while t < terms.len() && j >= terms[t].range.end {
+                t += 1;
+            }
+            let Some(term) = terms.get(t).filter(|term| j >= term.range.start) else {
+                return;
+            };
+            if c == 0 {
+                level = j - term.range.start;
+                debug_assert!(level < term.n_levels, "a kept term's channel 0 comes first");
+            }
+            debug_assert_eq!(
+                j,
+                term.unknown(level, c),
+                "a kept term gives every channel in order"
+            );
+            row[c] = d;
+            c += 1;
+            if c == term.width {
+                f(term, level, &row[..c]);
+                c = 0;
+            }
+        });
+    }
+}
+
+/// A kept term with more than one channel, whose levels' blocks of `S` [`SplitRows::level_cross`]
+/// gathers: its unknowns, level count and width, and where its slots and level pairs start among
+/// all such terms'.
+pub(super) struct LevelTerm {
+    pub(super) range: Range<usize>,
+    pub(super) n_levels: usize,
+    pub(super) width: usize,
+    base: usize,
+    pair_base: usize,
+}
+
+impl LevelTerm {
+    /// Level `level`'s channel pair `c < c2` in `level_cross`'s output.
+    pub(super) fn pair(&self, level: usize, c: usize, c2: usize) -> usize {
+        let w = self.width;
+        self.pair_base + level * self.pairs_per_level() + c * w - c * (c + 1) / 2 + (c2 - c - 1)
+    }
+
+    fn pairs_per_level(&self) -> usize {
+        self.width * (self.width - 1) / 2
+    }
+
+    /// Where its level pairs end among all the terms'.
+    fn pairs_end(&self) -> usize {
+        self.pair_base + self.n_levels * self.pairs_per_level()
+    }
+
+    /// Channel `c` of level `level`'s unknown.
+    pub(super) fn unknown(&self, level: usize, c: usize) -> usize {
+        self.range.start + c * self.n_levels + level
+    }
+
+    /// Channel `c` of level `level`'s place among all the terms' slots.
+    fn slot(&self, level: usize, c: usize) -> usize {
+        self.base + self.unknown(level, c) - self.range.start
+    }
+
+    /// `f(pair, c, c2)` for each of level `level`'s channel pairs `c < c2`. Here and in its other
+    /// methods `level` is the term's own level.
+    #[inline(always)]
+    fn pairs(&self, level: usize, mut f: impl FnMut(usize, usize, usize)) {
+        for c in 0..self.width {
+            for c2 in c + 1..self.width {
+                f(self.pair(level, c, c2), c, c2);
+            }
+        }
     }
 }
 
@@ -454,6 +624,28 @@ impl<'s> SplitDesign<'s> {
             inverse: &self.eliminated_inverse,
             segments: self.incidence.segments(),
         }
+    }
+
+    /// The kept terms with more than one channel, in [`SplitRows::level_cross`]'s order, and the
+    /// length of its output.
+    pub(super) fn level_terms(&self) -> (Vec<LevelTerm>, usize) {
+        let layout = self.layout();
+        let (mut base, mut pair_base) = (0, 0);
+        let terms: Vec<LevelTerm> = (self.unknowns().blocks())
+            .filter(|&(t, _)| layout.terms()[t].n_columns() > 1)
+            .map(|(t, range)| {
+                let term = LevelTerm {
+                    n_levels: layout.terms()[t].n_levels(),
+                    width: layout.terms()[t].n_columns(),
+                    base,
+                    pair_base,
+                    range,
+                };
+                (base, pair_base) = (base + term.range.len(), term.pairs_end());
+                term
+            })
+            .collect();
+        (terms, pair_base)
     }
 
     /// `A` split around `e` at any shape.

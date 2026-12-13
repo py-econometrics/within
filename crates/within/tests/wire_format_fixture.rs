@@ -4,15 +4,21 @@
 //! Regenerate via the `#[ignore]`d `regenerate_wire_format_fixture` test.
 
 use rstest::rstest;
-use within::{BuildError, Effect, LsmrOptions, Preconditioner, Solver};
+use within::{Effect, LsmrOptions, Preconditioner, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
 use common::additive;
 
-const WIRE_FORMAT_VERSION: u32 = 24;
-const PRECOND_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v24.postcard");
-/// Same encoding, but a map over the full system's coefficients.
+const WIRE_FORMAT_VERSION: u32 = 26;
+const PRECOND_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v26.postcard");
+/// A map with a level subdomain: [`level_panel`]'s.
+const LEVELS_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v26_levels.postcard");
+/// Schwarz's local solvers before the level subdomain joined the pair factors.
+const PAIRS_ONLY_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v25.postcard");
+/// Factors in approx-chol 0.8's format.
+const APPROX_CHOL_0_8_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v24.postcard");
+/// approx-chol 0.8's factors in a map over the full system's coefficients.
 const FULL_SYSTEM_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v23.postcard");
 const PRE_BUMP_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v22.postcard");
 const EARLIER_PRE_BUMP_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v21.postcard");
@@ -114,18 +120,51 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
     }
 }
 
-/// A v23 map acts on every term's coefficients; the reduced system has fewer.
+/// How-it-works 6.4's panel, `worker + firm[t]`, and a response: the workers are eliminated, so the
+/// firms' slopes are kept and Schwarz holds their level blocks.
+type Panel = ([u32; 12], [u32; 12], [f64; 12], [f64; 12]);
+
+fn level_panel() -> Panel {
+    (
+        [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4],
+        [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+        [1.0, 2.0, 3.0, 4.0, 3.0, 4.0, 1.0, 2.0, 2.0, 3.0, 2.0, 3.0],
+        [
+            0.5, -1.0, 2.0, 1.5, -0.5, 3.0, 1.0, -2.0, 0.25, 1.75, -1.5, 2.5,
+        ],
+    )
+}
+
+fn level_effects<'a>(workers: &'a [u32], firms: &'a [u32], t: &'a [f64]) -> Vec<Effect<'a>> {
+    vec![
+        Effect::new(workers, true, []).expect("worker effect"),
+        Effect::new(firms, true, [t]).expect("firm slope effect"),
+    ]
+}
+
+/// The level fixture decodes and solves as a fresh build does.
 #[test]
-fn a_full_system_map_is_refused() {
-    let (f, g, z, _) = fixture_problem();
-    let full: Preconditioner = postcard::from_bytes(FULL_SYSTEM_BYTES).expect("v23 decodes");
-    assert!(matches!(
-        Solver::new(fixture_effects(&f, &g, &z), None, full),
-        Err(BuildError::PreconditionerDimensionMismatch { .. })
-    ));
+fn level_fixture_deserializes_and_solves() {
+    let (workers, firms, t, y) = level_panel();
+    let prebuilt: Preconditioner =
+        postcard::from_bytes(LEVELS_BYTES).expect("deserialize level fixture");
+    let solver = Solver::new(level_effects(&workers, &firms, &t), None, prebuilt)
+        .expect("build solver from level fixture");
+    let result = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    let fresh = Solver::new(level_effects(&workers, &firms, &t), None, additive())
+        .expect("fresh solver")
+        .solve(&y, &LsmrOptions::default())
+        .expect("fresh solve");
+    assert!(result.converged && fresh.converged);
+    for (a, b) in result.x.iter().zip(&fresh.x) {
+        assert!((a - b).abs() < 1e-9, "level fixture vs fresh: {a} vs {b}");
+    }
 }
 
 #[rstest]
+#[case::v25(PAIRS_ONLY_BYTES)]
+#[case::v24(APPROX_CHOL_0_8_BYTES)]
+#[case::v23(FULL_SYSTEM_BYTES)]
 #[case::v22(PRE_BUMP_BYTES)]
 #[case::v21(EARLIER_PRE_BUMP_BYTES)]
 #[case::v20(OLDER_PRE_BUMP_BYTES)]
@@ -134,25 +173,30 @@ fn legacy_fixture_no_longer_decodes(#[case] bytes: &[u8]) {
     assert!(postcard::from_bytes::<Preconditioner>(bytes).is_err());
 }
 
-/// Generate the wire-format fixture. Run with `--ignored` to overwrite
-/// `crates/within/tests/fixtures/preconditioner_v24.postcard`. Intended for
-/// intentional wire-format bumps only; CI runs the non-ignored tests above.
+/// Generate the wire-format fixtures. Run with `--ignored` to overwrite
+/// `crates/within/tests/fixtures/preconditioner_v26.postcard` and `…_v26_levels.postcard`.
+/// Intended for intentional wire-format bumps only; CI runs the non-ignored tests above.
 #[test]
 #[ignore]
 fn regenerate_wire_format_fixture() {
-    use std::io::Write;
     use std::path::PathBuf;
 
+    let write = |name: &str, solver: Solver| {
+        let prec = solver
+            .preconditioner()
+            .expect("Schwarz solver has a preconditioner");
+        let bytes = postcard::to_stdvec(prec).expect("serialize");
+        let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        path.push("tests/fixtures");
+        path.push(name);
+        std::fs::write(&path, &bytes).expect("write fixture bytes");
+        eprintln!("wrote {} bytes to {}", bytes.len(), path.display());
+    };
     let (f, g, z, _) = fixture_problem();
     let solver = Solver::new(fixture_effects(&f, &g, &z), None, additive()).expect("build solver");
-    let prec = solver
-        .preconditioner()
-        .expect("Schwarz solver has a preconditioner");
-    let bytes = postcard::to_stdvec(prec).expect("serialize");
-
-    let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("tests/fixtures/preconditioner_v24.postcard");
-    let mut out = std::fs::File::create(&path).expect("create fixture file");
-    out.write_all(&bytes).expect("write fixture bytes");
-    eprintln!("wrote {} bytes to {}", bytes.len(), path.display());
+    write("preconditioner_v26.postcard", solver);
+    let (workers, firms, t, _) = level_panel();
+    let solver =
+        Solver::new(level_effects(&workers, &firms, &t), None, additive()).expect("build solver");
+    write("preconditioner_v26_levels.postcard", solver);
 }

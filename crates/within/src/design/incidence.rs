@@ -130,11 +130,17 @@ impl<'a> Incidence<'a> {
         let (segments, perm) = match LevelSegments::of(&levels[sort_term], n_levels(sort_term)) {
             Some(segments) => (Arc::new(segments), None),
             None => {
-                let (offsets, perm) = RowIndex::argsort(&levels[sort_term], n_levels(sort_term));
-                for levels in levels.iter_mut() {
-                    *levels = Cow::Owned(perm.gather(levels));
+                // The other terms' levels come out of the grouping in the new row order.
+                let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
+                let columns: Vec<&[u32]> = others.iter().map(|&t| &*levels[t]).collect();
+                let (offsets, perm, grouped) =
+                    RowIndex::argsort(&levels[sort_term], n_levels(sort_term), &columns);
+                let segments = LevelSegments::new(offsets);
+                for (t, column) in others.into_iter().zip(grouped) {
+                    levels[t] = Cow::Owned(column);
                 }
-                (Arc::new(LevelSegments::new(offsets)), Some(perm))
+                levels[sort_term] = Cow::Owned(segments.levels());
+                (Arc::new(segments), Some(perm))
             }
         };
         // Factors nested in the sorted one come out sorted and need no row index.
@@ -201,5 +207,59 @@ impl<'a> Incidence<'a> {
 
     pub(crate) fn n_obs(&self) -> usize {
         self.terms[self.sort_term].levels.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use inflight::parallel::testing::assert_pool_independent;
+    use rand::rngs::SmallRng;
+    use rand::seq::SliceRandom;
+    use rand::SeedableRng;
+    use rstest::rstest;
+
+    use super::*;
+
+    /// Intercept terms with these level counts, the caller's labels their positions.
+    fn layout(n_levels: [usize; 3]) -> CoefficientLayout {
+        let terms = n_levels.map(|n_levels| TermLayout {
+            encoding: FactorEncoding::Identity { n_levels },
+            intercept: true,
+            n_slopes: 0,
+        });
+        CoefficientLayout {
+            terms: terms.into(),
+        }
+    }
+
+    /// A shuffled three-term design groups its rows by the middle term, its sort term, and every
+    /// term reads the caller's levels gathered by that row order, on any pool. Past 2^16 sort-term
+    /// levels the other two terms are carried through both passes of the grouping.
+    #[rstest]
+    #[case::one_pass(4_001)]
+    #[case::two_passes(70_001)]
+    fn every_term_reads_the_callers_levels_in_the_row_order_on_any_pool(
+        #[case] sort_levels: usize,
+    ) {
+        let (n, n_levels) = (200_000, [97, sort_levels, 13]);
+        let mut order: Vec<usize> = (0..n).collect();
+        order.shuffle(&mut SmallRng::seed_from_u64(634));
+        let caller: Vec<Vec<u32>> = (n_levels.iter())
+            .map(|&l| order.iter().map(|&i| (i % l) as u32).collect())
+            .collect();
+        assert_pool_independent(|| {
+            let columns = caller.iter().map(|c| Cow::Borrowed(&c[..])).collect();
+            let incidence = Incidence::new(columns, layout(n_levels));
+            assert_eq!(incidence.sort_term(), 1);
+            assert!(incidence.term(1).levels().is_sorted());
+            let rows = incidence.order().perm.as_ref().expect("shuffled rows");
+            (0..3)
+                .map(|t| {
+                    let levels = incidence.term(t).levels().to_vec();
+                    assert_eq!(levels, rows.gather(&caller[t]), "term {t}");
+                    levels
+                })
+                .collect::<Vec<_>>()
+        });
     }
 }

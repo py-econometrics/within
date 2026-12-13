@@ -1,0 +1,90 @@
+<svg viewBox="0 0 620 270" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">
+  <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <rect width="620" height="270" fill="white" rx="4"/>
+  <text x="310" y="20" text-anchor="middle" font-size="13" fill="#333" font-weight="600">The firm term's own block of G</text>
+  <text x="171" y="44" text-anchor="middle" font-size="11" fill="#333" font-weight="600">Raw tenure</text>
+  <text x="89" y="85.0" text-anchor="end" font-size="10" fill="#555">F1</text>
+  <rect x="95" y="62" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="113.0" y="84.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">4</text>
+  <rect x="133" y="62" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="151.0" y="84.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="171" y="62" width="36" height="36" rx="3" fill="#f8e8e8" stroke="#ccc" stroke-width="1"/>
+  <text x="189.0" y="84.0" text-anchor="middle" font-size="12" fill="#c66" font-weight="bold">3</text>
+  <rect x="209" y="62" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="227.0" y="84.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <text x="89" y="123.0" text-anchor="end" font-size="10" fill="#555">F2</text>
+  <rect x="95" y="100" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="113.0" y="122.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="133" y="100" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="151.0" y="122.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">5</text>
+  <rect x="171" y="100" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="189.0" y="122.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="209" y="100" width="36" height="36" rx="3" fill="#f8e8e8" stroke="#ccc" stroke-width="1"/>
+  <text x="227.0" y="122.0" text-anchor="middle" font-size="12" fill="#c66" font-weight="bold">4</text>
+  <text x="89" y="161.0" text-anchor="end" font-size="10" fill="#555">F1[z]</text>
+  <rect x="95" y="138" width="36" height="36" rx="3" fill="#f8e8e8" stroke="#ccc" stroke-width="1"/>
+  <text x="113.0" y="160.0" text-anchor="middle" font-size="12" fill="#c66" font-weight="bold">3</text>
+  <rect x="133" y="138" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="151.0" y="160.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="171" y="138" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="189.0" y="160.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">5</text>
+  <rect x="209" y="138" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="227.0" y="160.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <text x="89" y="199.0" text-anchor="end" font-size="10" fill="#555">F2[z]</text>
+  <rect x="95" y="176" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="113.0" y="198.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="133" y="176" width="36" height="36" rx="3" fill="#f8e8e8" stroke="#ccc" stroke-width="1"/>
+  <text x="151.0" y="198.0" text-anchor="middle" font-size="12" fill="#c66" font-weight="bold">4</text>
+  <rect x="171" y="176" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="189.0" y="198.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="209" y="176" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="227.0" y="198.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">6</text>
+  <text x="113.0" y="228" text-anchor="middle" font-size="10" fill="#555">F1</text>
+  <text x="151.0" y="228" text-anchor="middle" font-size="10" fill="#555">F2</text>
+  <text x="189.0" y="228" text-anchor="middle" font-size="10" fill="#555">F1[z]</text>
+  <text x="227.0" y="228" text-anchor="middle" font-size="10" fill="#555">F2[z]</text>
+  <text x="461" y="44" text-anchor="middle" font-size="11" fill="#333" font-weight="600">After orthogonalization</text>
+  <text x="379" y="85.0" text-anchor="end" font-size="10" fill="#555">F1</text>
+  <rect x="385" y="62" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="403.0" y="84.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">4</text>
+  <rect x="423" y="62" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="441.0" y="84.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="461" y="62" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="479.0" y="84.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="499" y="62" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="517.0" y="84.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <text x="379" y="123.0" text-anchor="end" font-size="10" fill="#555">F2</text>
+  <rect x="385" y="100" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="403.0" y="122.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="423" y="100" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="441.0" y="122.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">5</text>
+  <rect x="461" y="100" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="479.0" y="122.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="499" y="100" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="517.0" y="122.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <text x="379" y="161.0" text-anchor="end" font-size="10" fill="#555">F1[z]</text>
+  <rect x="385" y="138" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="403.0" y="160.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="423" y="138" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="441.0" y="160.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="461" y="138" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="479.0" y="160.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">1</text>
+  <rect x="499" y="138" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="517.0" y="160.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <text x="379" y="199.0" text-anchor="end" font-size="10" fill="#555">F2[z]</text>
+  <rect x="385" y="176" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="403.0" y="198.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="423" y="176" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="441.0" y="198.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="461" y="176" width="36" height="36" rx="3" fill="white" stroke="#ccc" stroke-width="1"/>
+  <text x="479.0" y="198.0" text-anchor="middle" font-size="12" fill="#bbb" font-weight="normal">0</text>
+  <rect x="499" y="176" width="36" height="36" rx="3" fill="#e8e8fb" stroke="#ccc" stroke-width="1"/>
+  <text x="517.0" y="198.0" text-anchor="middle" font-size="12" fill="#333" font-weight="bold">1</text>
+  <text x="403.0" y="228" text-anchor="middle" font-size="10" fill="#555">F1</text>
+  <text x="441.0" y="228" text-anchor="middle" font-size="10" fill="#555">F2</text>
+  <text x="479.0" y="228" text-anchor="middle" font-size="10" fill="#555">F1[z]</text>
+  <text x="517.0" y="228" text-anchor="middle" font-size="10" fill="#555">F2[z]</text>
+  <line x1="265" y1="138" x2="335" y2="138" stroke="#555" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <text x="300" y="130" text-anchor="middle" font-size="9" fill="#555">center, scale</text>
+  <text x="310" y="258" text-anchor="middle" font-size="10" fill="#c66" font-weight="600">Red: a firm's intercept and its own slope interact (Σz = 3, 4). After: diagonal, like a plain term's block.</text>
+</svg>

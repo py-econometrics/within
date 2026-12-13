@@ -217,11 +217,12 @@ fn test_intercept_only_effects_match_categories_bitwise() {
 
 /// Weakly-connected slope design: firms form a chain linked only by two
 /// mover observations per adjacent pair, and the worker factor carries a
-/// slope. The intercept and slope subdomains overlap on the firm block;
-/// multiplicity-weighted partition weights on that overlap blow this design
-/// up to hundreds of LSMR iterations that grow with slope count and scale
-/// (issue #94). With uniform weights on slope-carrying subdomains it
-/// converges in a few dozen. Regression guard for the slope-chain blind spot.
+/// slope. On the full system, `1/√c` weights on the firm block, where the
+/// intercept and slope subdomains overlap, blew this design up to hundreds of
+/// LSMR iterations that grew with slope count and scale (issue #94). On the
+/// reduced system the worker term is eliminated and every firm DOF has the
+/// same overlap; it converges in a few dozen. Regression guard for the
+/// slope-chain blind spot.
 #[test]
 fn test_slope_chain_design_converges_fast() {
     use within::{Effect, LsmrOptions, Solver};

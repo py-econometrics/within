@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::{PreconditionerConfig, Rung};
-use crate::system::Gramian;
+use crate::system::ReducedDesign;
 use crate::{BuildError, BuildWarning};
 use schwarz::FeSchwarz;
 
@@ -86,11 +86,20 @@ enum Map {
 }
 
 impl Rung<'_> {
-    /// Whether this rung can act on the system: Schwarz needs a pair block.
-    fn offers(&self, gramian: Gramian<'_>) -> bool {
+    /// Separate from any build so a deferred rung can reject its config at construction.
+    fn validate(&self) -> Result<(), BuildError> {
+        match self {
+            Self::Diagonal => Ok(()),
+            Self::Schwarz(schwarz) => schwarz::scaling_policy(&schwarz.local_solver).map(|_| ()),
+        }
+    }
+
+    /// Whether this rung can act on the system: Schwarz needs a pair block. Every kept channel
+    /// pairs with one of `e`'s, so its level subdomain never comes without one.
+    fn offers(&self, design: &ReducedDesign<'_>) -> bool {
         match self {
             Self::Diagonal => true,
-            Self::Schwarz(_) => gramian.has_pair_blocks(),
+            Self::Schwarz(_) => schwarz::has_pair_blocks(design),
         }
     }
 
@@ -101,12 +110,15 @@ impl Rung<'_> {
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no pair to act on).
-    fn build(&self, gramian: Gramian<'_>) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
+    /// Build the map; `None` when it has nothing to act on (Schwarz with no subdomain).
+    fn build(
+        &self,
+        design: &ReducedDesign<'_>,
+    ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         Ok(match self {
-            Self::Diagonal => (Some(Map::Diagonal(diagonal_map(gramian)?)), Vec::new()),
+            Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
-                let (schwarz, warnings) = schwarz::build(gramian, &schwarz.local_solver)?;
+                let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
                 (schwarz.map(Map::Schwarz), warnings)
             }
         })
@@ -240,8 +252,8 @@ impl Operator for Preconditioner {
     }
 }
 
-fn diagonal_map(gramian: Gramian<'_>) -> Result<DiagonalPreconditioner, BuildError> {
-    let mut diag = gramian.diagonal();
+fn diagonal_map(design: &ReducedDesign<'_>) -> Result<DiagonalPreconditioner, BuildError> {
+    let mut diag = design.diagonal().to_vec();
 
     // A zero diagonal is an unidentified DOF, so the pseudo-inverse keeps it in the null space.
     for (index, d) in diag.iter_mut().enumerate() {

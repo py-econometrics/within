@@ -10,7 +10,7 @@ pub struct Channel {
     pub column: usize,
 }
 
-/// A cross-factor channel pair: one Gramian cross-block per pair.
+/// A cross-factor channel pair: one cross-block of `G` per pair.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChannelPair {
     /// The channel indexing the cross-block's rows.

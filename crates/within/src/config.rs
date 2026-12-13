@@ -11,8 +11,6 @@ use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::BuildError;
-
 pub use schwarz_precond::{Staleness, StalenessError};
 
 /// Default block dimension at or below which a block is factored exactly.
@@ -49,48 +47,11 @@ pub struct LocalSolverConfig {
     pub approx_chol: ApproxCholConfig,
     /// Schur-complement reduction mode (default: approximate).
     pub schur: SchurMode,
-    /// Largest Cholesky dimension factored exactly, a signed block's two cover sheets counted; `0` disables.
+    /// Largest component of a pair block factored by exact dense Cholesky, counted by the levels on its kept side;
+    /// `0` disables. A frustrated component above it goes through its Gremban cover, of twice its kept side.
     pub dense_threshold: usize,
     /// Certification policy for the diagonal scaling of signed components.
     pub scaling: ScalingConfig,
-}
-
-impl LocalSolverConfig {
-    /// Separate from any build so a deferred escalation can reject the config at construction.
-    pub(crate) fn validate(&self) -> Result<(), BuildError> {
-        self.scaling_policy().map(|_| ())
-    }
-
-    pub(crate) fn scaling_policy(&self) -> Result<approx_chol::ScalingPolicy, BuildError> {
-        let ScalingConfig {
-            tolerance,
-            max_iterations,
-            ..
-        } = self.scaling;
-        approx_chol::ScalingPolicy::new(tolerance, max_iterations)
-            .ok_or(BuildError::InvalidScalingTolerance { value: tolerance })
-    }
-
-    pub(crate) fn factor_config(&self) -> approx_chol::Config {
-        // `split_merge: None` and a split of `1` are standard AC; a count above one is AC2.
-        let sampling = |copies: Option<NonZeroU32>| approx_chol::Sampling::CliqueTree {
-            copies: copies.unwrap_or(NonZeroU32::MIN),
-        };
-        approx_chol::Config {
-            seed: self.approx_chol.seed,
-            sampling: sampling(self.approx_chol.split_merge.and_then(NonZeroU32::new)),
-            exact_max_dim: self.dense_threshold,
-            complement: match self.schur {
-                SchurMode::Approximate(ApproxSchurConfig { split }) => {
-                    approx_chol::SchurMode::Approximate {
-                        sampling: sampling(Some(split)),
-                    }
-                }
-                SchurMode::Exact => approx_chol::SchurMode::Exact,
-            },
-            ..Default::default()
-        }
-    }
 }
 
 impl Default for LocalSolverConfig {
@@ -107,10 +68,13 @@ impl Default for LocalSolverConfig {
     }
 }
 
-/// Frustration is always a hard error; this governs only the dominance certificate.
+/// Certification policy for the diagonal scaling of signed components.
+///
+/// It governs only the dominance certificate. A frustrated component is not an error: it is factored
+/// as [`LocalSolverConfig::dense_threshold`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ScalingConfig {
-    /// Relative slack for weak dominance, in `[0, 1)`; PSD-boundary designs hover at ≈ 1e-12.
+    /// Relative tolerance for weak dominance, in `[0, 1)`; PSD-boundary designs hover at ≈ 1e-12.
     pub tolerance: f64,
     /// Scaling iteration budget per component.
     pub max_iterations: usize,
@@ -123,7 +87,7 @@ pub struct ScalingConfig {
 pub enum ScalingFailure {
     /// Clamp residual deficits and record a [`BuildWarning`](crate::BuildWarning).
     Warn,
-    /// Fail with [`BuildError::UnscalableComponent`].
+    /// Fail with [`BuildError::UnscalableComponent`](crate::BuildError::UnscalableComponent).
     Error,
 }
 
@@ -225,10 +189,6 @@ impl PreconditionerConfig {
         };
         first.into_iter().chain(second)
     }
-
-    pub(crate) fn validate(&self) -> Result<(), BuildError> {
-        self.rungs().try_for_each(|(rung, _)| rung.validate())
-    }
 }
 
 /// The map one rung of a ladder builds.
@@ -236,16 +196,6 @@ impl PreconditionerConfig {
 pub(crate) enum Rung<'c> {
     Diagonal,
     Schwarz(&'c Schwarz),
-}
-
-impl Rung<'_> {
-    /// Separate from any build so a deferred rung can reject its config at construction.
-    fn validate(&self) -> Result<(), BuildError> {
-        match self {
-            Self::Diagonal => Ok(()),
-            Self::Schwarz(schwarz) => schwarz.local_solver.validate(),
-        }
-    }
 }
 
 /// LSMR solver configuration: tolerances and reorthogonalization window.
@@ -262,7 +212,7 @@ pub struct LsmrOptions {
 impl Default for LsmrOptions {
     fn default() -> Self {
         Self {
-            tol: 1e-8,
+            tol: 1e-9,
             maxiter: 1000,
             local_size: None,
         }

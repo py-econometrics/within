@@ -9,7 +9,6 @@ use crate::config::{
     DEFAULT_DENSE_SCHUR_THRESHOLD,
 };
 use crate::design::Design;
-use crate::system::Gramian;
 use crate::system::ReducedDesign;
 use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, Threads};
 
@@ -20,8 +19,7 @@ fn make_test_data() -> (ReducedDesign<'static>, Vec<LocalDomain>) {
         .reduce(None)
         .unwrap();
     let (domain_pairs, _) =
-        build_local_domains(Gramian::new(&design), &LocalSolverConfig::default())
-            .expect("plain domains build");
+        build_local_domains(&design, &LocalSolverConfig::default()).expect("plain domains build");
     (design, domain_pairs)
 }
 
@@ -56,8 +54,7 @@ fn run_block_elim_nested_rayon_case() {
     };
     let design = synthetic_star_design(n_keep, elim_ratio);
     let n_dofs = design.unknowns().len();
-    let (mut domain_pairs, _) =
-        build_local_domains(Gramian::new(&design), &config).expect("domains");
+    let (mut domain_pairs, _) = build_local_domains(&design, &config).expect("domains");
     let [domain] = &domain_pairs[..] else {
         panic!("one component expected, got {}", domain_pairs.len())
     };
@@ -141,7 +138,7 @@ fn small_subdomain_solve(schur: SchurMode, dense_threshold: usize) -> Vec<f64> {
         ..Default::default()
     };
     let design = synthetic_star_design(8, 4);
-    let (domains, _) = build_local_domains(Gramian::new(&design), &config).expect("domains");
+    let (domains, _) = build_local_domains(&design, &config).expect("domains");
     let [domain] = &domains[..] else {
         panic!("one component expected, got {}", domains.len())
     };
@@ -173,24 +170,4 @@ fn test_dense_threshold_zero_disables_exact_route() {
     let approximate =
         small_subdomain_solve(SchurMode::Approximate(ApproxSchurConfig::default()), 0);
     assert_ne!(exact, approximate);
-}
-
-#[test]
-fn signed_wire_fixture_contains_uniform_weights() {
-    use crate::precond::{Map, Preconditioner};
-    use schwarz_precond::PartitionWeights;
-
-    let bytes = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/preconditioner_v24.postcard"
-    ));
-    let preconditioner: Preconditioner = postcard::from_bytes(bytes).expect("signed fixture");
-    let Map::Schwarz(additive) = &preconditioner.map else {
-        panic!("signed fixture must be additive Schwarz");
-    };
-    assert!(additive
-        .inner
-        .subdomains()
-        .iter()
-        .any(|subdomain| { matches!(subdomain.partition_weights(), PartitionWeights::Uniform) }));
 }

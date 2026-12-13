@@ -17,8 +17,8 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp>, BidiagStep), SolveError> {
-    let staged = StagedStart::cold(op, identity, b, local_size);
-    staged.restart(crate::lsmr::vec_norm(b))
+    let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
+    staged.restart()
 }
 
 /// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ or underflowed to 0.
@@ -195,7 +195,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.
 #[rstest]
-#[case::plain(0)]
+#[case::unwindowed(0)]
 #[case::reorthogonalized(3)]
 fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
     let op = DenseOp::vandermonde(30, 12);
@@ -207,8 +207,9 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
         let mut trace = Vec::new();
         for k in 0..10 {
             if measure_at == Some(k) {
-                let r = bidiag.residual_norm(&x, &b).expect("residual");
-                bidiag.plain_gradient(r).expect("gradient");
+                let mut staged = bidiag.stage(&x, &b).expect("residual");
+                staged.gradient().expect("gradient");
+                bidiag = staged.resume();
             }
             let step = bidiag.step().expect("step");
             trace.push((step.alpha.to_bits(), step.beta.to_bits()));
@@ -227,9 +228,10 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
 fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [f64; 3]) {
     let op = DiagOp(d);
     let identity = IdentityOp { n: 3 };
-    let (mut bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
-    let r = bidiag.residual_norm(&[0.0; 3], &b).expect("residual");
-    let measured = bidiag.plain_gradient(r).expect("gradient");
+    let (bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
+    let mut staged = bidiag.stage(&[0.0; 3], &b).expect("residual");
+    let r = staged.norm();
+    let (measured, _) = staged.gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let mut buf = crate::MemBuffer::new(op.scratch());
@@ -237,6 +239,60 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let image = image.expect("adjoint");
     assert!(image.k != 0, "the fixture reaches the scaled apply");
     assert_eq!((measured / image.norm()).to_f64(), 1.0);
-    let staged: Vec<u64> = bidiag.into_residual().iter().map(|v| v.to_bits()).collect();
+    let staged: Vec<u64> = staged.into_residual().iter().map(|v| v.to_bits()).collect();
     assert_eq!(staged, b.map(f64::to_bits));
+}
+
+/// `A = s·[1; 1]`, counting its `Aᵀ` applies.
+struct CountedColumn {
+    s: f64,
+    adjoint_applies: std::sync::atomic::AtomicUsize,
+}
+
+impl Operator for CountedColumn {
+    fn nrows(&self) -> usize {
+        2
+    }
+    fn ncols(&self) -> usize {
+        1
+    }
+    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        y.fill(self.s * x[0]);
+        Ok(())
+    }
+    fn apply_adjoint_with(
+        &self,
+        u: &[f64],
+        x: &mut [f64],
+        _: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.adjoint_applies
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        x[0] = self.s * u[0] + self.s * u[1];
+        Ok(())
+    }
+}
+
+/// Scaled down, an exactly zero image stays zero, so `‖rhs‖ ≥ 2` measures it in one apply. Scaled
+/// up, a zero image may be an underflow the second apply brings back.
+#[rstest]
+#[case::exact_zero_above_one(1.0, [3.0, -3.0], 1, false)]
+#[case::underflow_below_one(1e-320, [3e-20, 1e-20], 2, true)]
+fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
+    #[case] s: f64,
+    #[case] rhs: [f64; 2],
+    #[case] applies: usize,
+    #[case] nonzero: bool,
+) {
+    let op = CountedColumn {
+        s,
+        adjoint_applies: 0.into(),
+    };
+    let mut g = [0.0];
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let rhs_norm = crate::lsmr::vec_norm(&rhs);
+    let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert_eq!(op.adjoint_applies.into_inner(), applies);
+    assert_eq!(image.g_norm > 0.0, nonzero);
 }

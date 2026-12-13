@@ -12,7 +12,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  REFERENCE_FILE: benches/wallclock_reference.json
 
 jobs:
   refresh:
@@ -58,20 +57,4 @@ jobs:
       - name: Push refresh branch
         env:
           BEST_NS: ${{ steps.bench.outputs.best_ns }}
-          SOURCE_SHA: ${{ github.sha }}
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: |
-          if git diff --quiet -- "$REFERENCE_FILE"; then
-            printf 'Measured %s ns; within the refresh floor, so the reference is unchanged and no branch was pushed.\n' "$BEST_NS" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-          branch="perf/reference-$stamp"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add "$REFERENCE_FILE"
-          git commit -m "chore(perf): refresh wall-clock reference to ${BEST_NS}ns (#147)" -m "Measured on ${SOURCE_SHA}."
-          git push origin "$branch"
-          printf 'Refreshed the reference to %s ns, measured on `%s`.\n\n[Open the pull request](%s/compare/main...%s?expand=1) — opening it yourself runs the required checks, which a bot-opened pull request cannot.\n' \
-            "$BEST_NS" "$SOURCE_SHA" "$REPO_URL" "$branch" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/push-wallclock-reference.sh "perf/reference-$(date -u +%Y%m%dT%H%M%SZ)" "$BEST_NS" "$GITHUB_SHA"

@@ -67,7 +67,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .map(|c| c.iter().map(|a| a * a).sum())
         .collect();
     // An absorbed column's dense energy is within rounding of its own norm, not the largest one.
-    for ((&norm, &own), &energy) in norms.iter().zip(&own).zip(design.diag_s.values()) {
+    for ((&norm, &own), &energy) in norms.iter().zip(&own).zip(&design.diagonal) {
         let tolerance = 1e-10 * if energy == 0.0 { own } else { norm };
         assert!(
             (energy - norm).abs() <= tolerance,
@@ -75,8 +75,10 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         );
     }
     // An absorbed column's dense norm is rounding, which the floor rightly leaves out; a kept one
-    // gives up at most its `rows·ε·own` slack.
-    let largest = (norms.iter().zip(design.diag_s.values()))
+    // gives up its rounding slack level by level. Held to the rounding of one sum over all rows,
+    // `n_obs·ε·max own`, rather than to the code's per-level rule: any rule within rounding passes,
+    // and one several times past it fails on the long level.
+    let largest = (norms.iter().zip(&design.diagonal))
         .filter(|&(_, &energy)| energy > 0.0)
         .fold(0.0f64, |m, (&norm, _)| m.max(norm));
     let slack = design.n_obs() as f64 * f64::EPSILON * own.iter().fold(0.0f64, |m, &o| m.max(o));
@@ -112,7 +114,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .unwrap();
     let expect: Vec<f64> = columns
         .iter()
-        .zip(design.diag_s.values())
+        .zip(&design.diagonal)
         .map(|(column, &energy)| {
             let dot: f64 = column.iter().zip(&r).map(|(a, r)| a * r).sum();
             if energy == 0.0 {
@@ -162,7 +164,7 @@ mod design_tests {
         let design = Design::from_levels_for_test(vec![fa.clone(), fa])
             .reduce(None)
             .unwrap();
-        assert!(design.diag_s.values().iter().all(|&e| e == 0.0));
+        assert!(design.diagonal.iter().all(|&e| e == 0.0));
         assert_matches_dense(&design);
     }
 }
@@ -268,6 +270,86 @@ mod slope_design_tests {
         assert_matches_dense(&design);
     }
 
+    /// `level_cross` is `S`'s entries between a kept level's channels, weighted, on a term with 6
+    /// slopes, `e` with 2, an intercept-only term and a slope term without an intercept.
+    #[test]
+    fn level_cross_matches_the_dense_reduced_matrix() {
+        let n = 240;
+        let f0: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
+        let f1: Vec<u32> = (0..n).map(|i| (i % 5) as u32).collect();
+        let f3: Vec<u32> = (0..n).map(|i| (i % 3) as u32).collect();
+        let f4: Vec<u32> = (0..n).map(|i| ((i / 5) % 3) as u32).collect();
+        let zs: Vec<Vec<f64>> = (0..14)
+            .map(|k| (0..n).map(|i| noise(k * 1000 + i)).collect())
+            .collect();
+        let z = |k: usize| &zs[k][..];
+        let weights: Vec<f64> = (0..n).map(|i| 10f64.powf(2.0 * noise(9000 + i))).collect();
+        let effects = vec![
+            Effect::new(&f0, true, [z(0), z(7)]).unwrap(),
+            Effect::new(&f1, true, [z(1), z(2), z(3), z(8), z(9), z(10)]).unwrap(),
+            Effect::new(&f3, true, []).unwrap(),
+            Effect::new(&f4, false, [z(5), z(6)]).unwrap(),
+        ];
+        let design = Design::new(effects)
+            .unwrap()
+            .reduce(Some(&weights))
+            .unwrap();
+        assert_eq!(design.split.eliminated(), 0, "the fixture eliminates f0");
+        let (columns, own) = super::dense_reduced(&design);
+        let (terms, n_pairs) = design.split.level_terms();
+        assert_eq!(terms.len(), 2, "f1 and f4 have more than one channel");
+        let mut out = vec![0.0; n_pairs];
+        design.split.dynamic().level_cross(&terms, &mut out);
+        let mut checked = 0;
+        for t in &terms {
+            for level in 0..t.n_levels {
+                for c in 0..t.width {
+                    for c2 in c + 1..t.width {
+                        let (j, j2) = (t.unknown(level, c), t.unknown(level, c2));
+                        let dense: f64 = (columns[j].iter().zip(&columns[j2]))
+                            .map(|(a, b)| a * b)
+                            .sum();
+                        // Before elimination: `S`'s entries cancel from sums of that size.
+                        let scale = (own[j] * own[j2]).sqrt();
+                        let got = out[t.pair(level, c, c2)];
+                        assert!(
+                            (got - dense).abs() <= 1e-12 * scale.max(1e-300),
+                            "S[{j},{j2}] = {got:e}, dense {dense:e}"
+                        );
+                        checked += usize::from(dense.abs() > 1e-6 * scale);
+                    }
+                }
+            }
+        }
+        assert!(checked > 20, "test is vacuous: {checked} nonzero entries");
+    }
+
+    /// Enough of `e`'s levels that `level_cross`'s sum runs in several leaves: its entries are bit
+    /// for bit the same in any pool.
+    #[test]
+    fn level_cross_is_the_same_in_any_pool() {
+        let n: usize = 400_000;
+        let e: Vec<u32> = (0..n).map(|i| (i / 2) as u32).collect();
+        let f: Vec<u32> = (0..n).map(|i| (i % 7) as u32).collect();
+        let z: Vec<Vec<f64>> = (0..3)
+            .map(|k| (0..n).map(|i| noise(k * n + i)).collect())
+            .collect();
+        let effects = vec![
+            Effect::new(&e, true, [&z[0][..]]).unwrap(),
+            Effect::new(&f, true, [&z[1][..], &z[2][..]]).unwrap(),
+        ];
+        let design = Design::new(effects).unwrap().reduce(None).unwrap();
+        assert_eq!(design.split.eliminated(), 0, "the fixture eliminates `e`");
+        let (terms, n_pairs) = design.split.level_terms();
+        let leaves = design.split.incidence.segments().n_leaves(n_pairs);
+        assert!(leaves > 2, "one sum in {leaves} leaves");
+        inflight::parallel::testing::assert_pool_independent(|| {
+            let mut out = vec![0.0; n_pairs];
+            design.split.dynamic().level_cross(&terms, &mut out);
+            out.iter().map(|v| v.to_bits()).collect::<Vec<u64>>()
+        });
+    }
+
     /// A level of `e` long enough to run in pieces: the products match the dense reference, `b` and
     /// the fit's weighted residual are orthogonal to the level's span, and the products, `b` and
     /// the fit are bit for bit the same in any pool.
@@ -357,8 +439,40 @@ mod slope_design_tests {
             .reduce(Some(&weights))
             .unwrap();
         assert_eq!(design.split.eliminated(), 1, "the fixture eliminates `e`");
-        assert!(design.diag_s.values().iter().all(|&e| e == 0.0));
+        assert!(design.diagonal.iter().all(|&e| e == 0.0));
         assert_matches_dense(&design);
+    }
+
+    /// A kept slope 1.4 slacks off `e`'s span on one level of 10⁵ rows: rounding lifts its energy
+    /// above its dense norm, and only the slack keeps the norm floor under `‖A_r‖₂`.
+    #[test]
+    fn the_norm_floor_of_a_near_absorbed_slope_stays_under_its_norm() {
+        let n: usize = 100_000;
+        let levels = vec![0u32; n];
+        let z: Vec<f64> = (0..n).map(noise).collect();
+        let near: Vec<f64> = (0..n)
+            .map(|i| 3.0 + 1.37 * z[i] + 3e-5 * noise(n + i))
+            .collect();
+        let effects = vec![
+            Effect::new(&levels, false, [&near[..]]).unwrap(),
+            Effect::new(&levels, true, [&z[..]]).unwrap(),
+        ];
+        let design = Design::new(effects).unwrap().reduce(None).unwrap();
+        assert_eq!(design.split.eliminated(), 1, "the fixture eliminates `e`");
+        let (columns, own) = super::dense_reduced(&design);
+        // `A_r` is one column, so its norm is `‖A_r‖₂`.
+        let norm: f64 = columns[0].iter().map(|a| a * a).sum();
+        let (energy, slack) = (design.diagonal[0], n as f64 * f64::EPSILON * own[0]);
+        assert!(
+            slack < energy && energy < 2.0 * slack && energy > norm,
+            "energy {energy:e}, slack {slack:e}, dense norm² {norm:e}"
+        );
+        let floor = SystemMatrix::new(&design).norm_floor().unwrap();
+        assert!(
+            0.0 < floor && floor * floor <= norm,
+            "norm floor² {:e} vs ‖A_r‖₂² {norm:e}",
+            floor * floor
+        );
     }
 
     /// Many terms, slopes of every width and collinear copies, over many tasks and leaves.

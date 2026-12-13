@@ -1,9 +1,9 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
 use rstest::rstest;
 
-use super::super::bidiag::{BidiagStep, Bidiagonalization};
+use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
-use super::super::recurrence::{Audit, ConvergenceCriteria};
+use super::super::recurrence::{Audit, Tolerances};
 use super::super::{
     lsmr_from_bidiag, mlsmr, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason,
     MlsmrOptions, NormalEqReference, SolveStart,
@@ -33,26 +33,34 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn v(&self) -> &[f64] {
         &self.v
     }
-    fn residual_norm(&mut self, _x: &[f64], _rhs: &[f64]) -> Result<f64, SolveError> {
+    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
         self.audited.borrow_mut().push(self.steps);
         let &(residual, gradient) = self.audits.next().expect("a scripted audit");
         self.gradient = gradient;
-        Ok(residual)
+        Ok(Staged::new(self, TrueResidual::scripted(residual)))
     }
-    fn plain_gradient(&mut self, _residual_norm: f64) -> Result<Magnitude, SolveError> {
+    fn unpreconditioned_gradient(
+        &mut self,
+        _staged: &TrueResidual,
+    ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn restart(&mut self, _beta: f64) -> Result<BidiagStep, SolveError> {
+    fn restart(&mut self, _staged: TrueResidual) -> Result<BidiagStep, SolveError> {
         Ok(BidiagStep {
             alpha: 1.0,
             beta: 1.0,
         })
     }
-    fn into_residual(self) -> Vec<f64> {
-        Vec::new()
+    fn resume(&mut self, _staged: TrueResidual) {}
+    fn hidden_gradient(
+        &mut self,
+        _b: &[f64],
+        _b_norm: f64,
+    ) -> Result<Option<(f64, Magnitude)>, SolveError> {
+        unreachable!("every scripted pass starts at α₁ = 1")
     }
 }
 
@@ -99,7 +107,7 @@ fn run_script(
             x0: None,
             reference: NormalEqReference::new(None, step1),
         },
-        ConvergenceCriteria::new(1.0, tol),
+        Tolerances::new(1.0, tol),
         maxiter,
         escalation,
     )
@@ -133,7 +141,7 @@ fn a_stop_the_true_residual_confirms_is_certified() {
     assert_eq!(r.residual_norm, 1e-12);
 }
 
-/// A measured `‖Aᵀr‖ / (L‖r‖) = 1e-11` certifies a residual stop that `‖r‖ = 0.5` alone does not, and
+/// A measured `‖Aᵀr‖ / (ν‖r‖) = 1e-11` certifies a residual stop that `‖r‖ = 0.5` alone does not, and
 /// the result names the certificate that held.
 #[test]
 fn a_residual_stop_the_gradient_certifies_reports_the_normal_equation() {
@@ -177,7 +185,8 @@ fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[cas
     assert!(!r.converged());
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
     assert_eq!(r.iterations, 1);
-    // The scripted restart seeds `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the claimed 0.
+    // The scripted restart's first step is `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the
+    // claimed 0.
     let expected = if true_residual.is_finite() {
         1.0
     } else {
@@ -227,7 +236,7 @@ fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expect
     );
 }
 
-/// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (L‖r‖)` does. A floor below
+/// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (ν‖r‖)` does. A floor below
 /// `‖A‖₂` only refuses more, and nothing unmeasurable certifies.
 #[rstest]
 #[case::residual_alone(1e-11, 1.0, 1.0, true)]
@@ -243,11 +252,11 @@ fn each_certificate_leg_is_explicit(
     #[case] floor: f64,
     #[case] expected: bool,
 ) {
-    let criteria = ConvergenceCriteria::new(1.0, 1e-10);
-    let audit = criteria
+    let tolerances = Tolerances::new(1.0, 1e-10);
+    let audit = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(audit, Audit::Certified(_)), expected);
+    assert_eq!(matches!(audit, Some(Audit::Certified(_))), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.
@@ -338,7 +347,8 @@ fn the_backward_error_survives_the_ends_of_the_range(
     }
 }
 
-/// A restart re-seeds `ζ̄₀`, so its drops need a fresh handler, not the refuted pass's `previous`.
+/// A restart starts `ζ̄₀` afresh, so its drops need a fresh handler, not the refuted pass's
+/// `previous`.
 #[test]
 fn a_restarted_pass_gets_its_own_escalation_handler() {
     let policy = CountingPolicy::default();
@@ -421,26 +431,8 @@ fn an_early_audit_that_certifies_ends_the_run() {
     assert_eq!(r.iterations, 6);
 }
 
-/// The residual estimate meets `tol` at 14 while the backward error's stays ~0.6. A refuted
-/// residual leg is drift no trigger level corrects: the pass ends and restarts, whatever the ratio.
-#[test]
-fn a_refuted_residual_trigger_ends_the_pass() {
-    let (r, audited_at) = calibration_run((1.0, 0.5), &[(1.0, 1e-3), (1e-5, 0.0)]);
-    assert!(r.converged());
-    assert_eq!(audited_at, [14, 28]);
-}
-
-/// Measuring 1e-2 at iteration 6, the metric reads low (ratio ~0.63): the trigger tightens below
-/// `tol`, and the estimate meets it a step after it would have met `tol`.
-#[test]
-fn an_early_audit_tightens_a_trigger_the_metric_reads_low() {
-    let (r, audited_at) = calibration_run((0.5, 1.0), &[(1.0, 1e-2), (1.0, 1e-6)]);
-    assert!(r.converged());
-    assert_eq!(audited_at, [6, 13]);
-}
-
-/// A trigger whose audit finds the metric reading low ends the pass: the restart measures that gap
-/// and tightens the next pass's trigger, which makes no early audit of its own: it meets it 12
+/// A trigger whose audit finds the metric reading low ends the pass: the restart measures that
+/// ratio and tightens the next pass's trigger, which makes no early audit of its own: it meets it 12
 /// iterations into the pass, as the first pass met `tol`.
 #[test]
 fn a_trigger_the_metric_reads_low_ends_the_pass() {

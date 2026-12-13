@@ -1,99 +1,127 @@
-<svg viewBox="0 0 820 200" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">
-  <rect width="820" height="200" fill="white" rx="4"/>
-
-  <defs>
-    <marker id="parr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#888"/>
-    </marker>
-  </defs>
-
-  <text x="410" y="20" text-anchor="middle" font-size="13" fill="#333" font-weight="600">Local solve pipeline (one subdomain, e.g. Worker-Firm)</text>
-
-  <!-- Stage 1: Bipartite block -->
-  <rect x="15" y="40" width="115" height="80" rx="6" fill="#f8e8e8" stroke="#a66" stroke-width="1.5"/>
-  <text x="72" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Bipartite block</text>
-  <!-- Mini matrix sketch -->
-  <rect x="30" y="70" width="20" height="20" fill="#f0e0f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="55" y="70" width="15" height="20" fill="#e0e8f8" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="30" y="92" width="20" height="15" fill="#e0e8f8" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="55" y="92" width="15" height="15" fill="#e0d8f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <text x="40" y="84" text-anchor="middle" font-size="8" fill="#a06">D</text>
-  <text x="62" y="84" text-anchor="middle" font-size="8" fill="#46a">C</text>
-  <text x="40" y="102" text-anchor="middle" font-size="7" fill="#46a">C&#x1D40;</text>
-  <text x="62" y="102" text-anchor="middle" font-size="8" fill="#63a">D</text>
-
-  <!-- Arrow -->
-  <line x1="130" y1="80" x2="150" y2="80" stroke="#888" stroke-width="1.5" marker-end="url(#parr)"/>
-  <text x="140" y="73" text-anchor="middle" font-size="8" fill="#888">flip</text>
-  <text x="140" y="93" text-anchor="middle" font-size="8" fill="#888">signs</text>
-
-  <!-- Stage 2: Laplacian -->
-  <rect x="155" y="40" width="115" height="80" rx="6" fill="#e8e8f8" stroke="#66a" stroke-width="1.5"/>
-  <text x="212" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Laplacian</text>
-  <!-- Mini matrix sketch -->
-  <rect x="170" y="70" width="20" height="20" fill="#f0e0f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="195" y="70" width="15" height="20" fill="#d8d8f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="170" y="92" width="20" height="15" fill="#d8d8f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <rect x="195" y="92" width="15" height="15" fill="#e0d8f0" stroke="#ccc" stroke-width="0.5" rx="2"/>
-  <text x="180" y="84" text-anchor="middle" font-size="8" fill="#a06">D</text>
-  <text x="202" y="84" text-anchor="middle" font-size="8" fill="#33a">&#x2212;C</text>
-  <text x="180" y="102" text-anchor="middle" font-size="7" fill="#33a">&#x2212;C&#x1D40;</text>
-  <text x="202" y="102" text-anchor="middle" font-size="8" fill="#63a">D</text>
-
-  <!-- Arrow -->
-  <line x1="270" y1="80" x2="290" y2="80" stroke="#888" stroke-width="1.5" marker-end="url(#parr)"/>
-  <text x="280" y="73" text-anchor="middle" font-size="8" fill="#888">elim.</text>
-  <text x="280" y="93" text-anchor="middle" font-size="8" fill="#888">workers</text>
-
-  <!-- Stage 3: Schur complement -->
-  <rect x="295" y="40" width="140" height="80" rx="6" fill="#f8f0e0" stroke="#a86" stroke-width="1.5"/>
-  <text x="365" y="58" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Schur complement</text>
-  <text x="365" y="74" text-anchor="middle" font-size="10" fill="#555">S = D&#x1D63; &#x2212; C&#x1D40;D&#x207B;&#xB9;C</text>
-  <!-- Mini graph: firms connected -->
-  <circle cx="335" cy="100" r="10" fill="#bbf" stroke="#555" stroke-width="1"/>
-  <text x="335" y="104" text-anchor="middle" font-size="8" font-weight="bold" fill="#333">F1</text>
-  <circle cx="395" cy="100" r="10" fill="#bbf" stroke="#555" stroke-width="1"/>
-  <text x="395" y="104" text-anchor="middle" font-size="8" font-weight="bold" fill="#333">F2</text>
-  <line x1="345" y1="100" x2="385" y2="100" stroke="#a86" stroke-width="1.5"/>
-
-  <!-- Arrow -->
-  <line x1="435" y1="80" x2="455" y2="80" stroke="#888" stroke-width="1.5" marker-end="url(#parr)"/>
-  <text x="445" y="73" text-anchor="middle" font-size="8" fill="#888">approx</text>
-  <text x="445" y="93" text-anchor="middle" font-size="8" fill="#888">Cholesky</text>
-
-  <!-- Stage 4: Triangular factor -->
-  <rect x="460" y="40" width="130" height="80" rx="6" fill="#e8f4e8" stroke="#6a6" stroke-width="1.5"/>
-  <text x="525" y="58" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Triangular factor</text>
-  <text x="525" y="78" text-anchor="middle" font-size="10" fill="#555">S &#x2248; &#x1E3C;&#x1E3C;&#x1D40;</text>
-  <text x="525" y="98" text-anchor="middle" font-size="10" fill="#888">cheap to solve:</text>
-  <text x="525" y="112" text-anchor="middle" font-size="10" fill="#6a6">forward + back sub.</text>
-
-  <!-- Arrow to final -->
-  <line x1="590" y1="80" x2="610" y2="80" stroke="#888" stroke-width="1.5" marker-end="url(#parr)"/>
-
-  <!-- Stage 5: Recover full solution -->
-  <rect x="615" y="40" width="130" height="80" rx="6" fill="#f0f8f0" stroke="#6a6" stroke-width="1.5"/>
-  <text x="680" y="58" text-anchor="middle" font-size="11" font-weight="bold" fill="#333">Back-substitute</text>
-  <text x="680" y="78" text-anchor="middle" font-size="10" fill="#555">Solve for firms,</text>
-  <text x="680" y="93" text-anchor="middle" font-size="10" fill="#555">then recover</text>
-  <text x="680" y="108" text-anchor="middle" font-size="10" fill="#555">worker coefficients</text>
-
-  <!-- Bottom annotation bar -->
-  <rect x="15" y="140" width="730" height="50" rx="6" fill="#f8f8ff" stroke="#ddd" stroke-width="1"/>
-
-  <!-- Size annotations -->
-  <text x="72" y="158" text-anchor="middle" font-size="9" fill="#888">size: m&#x2091; + m&#x1D63;</text>
-  <text x="72" y="172" text-anchor="middle" font-size="9" fill="#888">(workers + firms)</text>
-
-  <text x="212" y="158" text-anchor="middle" font-size="9" fill="#888">same size,</text>
-  <text x="212" y="172" text-anchor="middle" font-size="9" fill="#888">Laplacian form</text>
-
-  <text x="365" y="158" text-anchor="middle" font-size="9" fill="#888">size: m&#x1D63; only</text>
-  <text x="365" y="172" text-anchor="middle" font-size="9" fill="#c55">(much smaller!)</text>
-
-  <text x="525" y="158" text-anchor="middle" font-size="9" fill="#888">&#x2248;linear time</text>
-  <text x="525" y="172" text-anchor="middle" font-size="9" fill="#888">factorization</text>
-
-  <text x="680" y="158" text-anchor="middle" font-size="9" fill="#888">recover full</text>
-  <text x="680" y="172" text-anchor="middle" font-size="9" fill="#888">solution cheaply</text>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 16.1.1 (20261108.1752)
+ -->
+<!-- Title: local_solve Pages: 1 -->
+<svg width="508pt" height="452pt"
+ viewBox="0.00 0.00 508.00 452.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 437.77)">
+<title>local_solve</title>
+<polygon fill="white" stroke="none" points="-14.4,14.4 -14.4,-437.77 494.07,-437.77 494.07,14.4 -14.4,14.4"/>
+<!-- v -->
+<g id="node1" class="node">
+<title>v</title>
+<path fill="#f5f5f5" stroke="#555555" d="M346.67,-423.37C346.67,-423.37 116,-423.37 116,-423.37 110,-423.37 104,-417.37 104,-411.37 104,-411.37 104,-396.85 104,-396.85 104,-390.85 110,-384.85 116,-384.85 116,-384.85 346.67,-384.85 346.67,-384.85 352.67,-384.85 358.67,-390.85 358.67,-396.85 358.67,-396.85 358.67,-411.37 358.67,-411.37 358.67,-417.37 352.67,-423.37 346.67,-423.37"/>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-407.16" font-family="Arial" font-size="11.00" fill="#333333">The pair&#39;s factor V: one column per observation,</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-393.66" font-family="Arial" font-size="11.00" fill="#333333">two nonzeros each (factor width 2)</text>
+</g>
+<!-- comp -->
+<g id="node2" class="node">
+<title>comp</title>
+<path fill="#ffffff" stroke="#555555" d="M309.92,-353.85C309.92,-353.85 152.75,-353.85 152.75,-353.85 146.75,-353.85 140.75,-347.85 140.75,-341.85 140.75,-341.85 140.75,-327.33 140.75,-327.33 140.75,-321.33 146.75,-315.33 152.75,-315.33 152.75,-315.33 309.92,-315.33 309.92,-315.33 315.92,-315.33 321.92,-321.33 321.92,-327.33 321.92,-327.33 321.92,-341.85 321.92,-341.85 321.92,-347.85 315.92,-353.85 309.92,-353.85"/>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-337.64" font-family="Arial" font-size="11.00" fill="#333333">Split into connected components</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-324.14" font-family="Arial" font-size="11.00" fill="#333333">(4.2)</text>
+</g>
+<!-- v&#45;&gt;comp -->
+<g id="edge1" class="edge">
+<title>v&#45;&gt;comp</title>
+<path fill="none" stroke="#555555" d="M231.33,-384.66C231.33,-377.81 231.33,-369.9 231.33,-362.45"/>
+<polygon fill="#555555" stroke="#555555" points="233.79,-362.53 231.34,-355.53 228.89,-362.53 233.79,-362.53"/>
+</g>
+<!-- kept -->
+<g id="node3" class="node">
+<title>kept</title>
+<path fill="#ffffff" stroke="#555555" d="M194.67,-274.08C194.67,-274.08 12,-274.08 12,-274.08 6,-274.08 0,-268.08 0,-262.08 0,-262.08 0,-247.56 0,-247.56 0,-241.56 6,-235.56 12,-235.56 12,-235.56 194.67,-235.56 194.67,-235.56 200.67,-235.56 206.67,-241.56 206.67,-247.56 206.67,-247.56 206.67,-262.08 206.67,-262.08 206.67,-268.08 200.67,-274.08 194.67,-274.08"/>
+<text xml:space="preserve" text-anchor="middle" x="103.33" y="-257.87" font-family="Arial" font-size="11.00" fill="#333333">Kept pair: switch q&#39;s levels against r&#39;s,</text>
+<text xml:space="preserve" text-anchor="middle" x="103.33" y="-244.37" font-family="Arial" font-size="11.00" fill="#333333">G_qr becomes a Laplacian &#160;(4.1)</text>
+</g>
+<!-- comp&#45;&gt;kept -->
+<g id="edge2" class="edge">
+<title>comp&#45;&gt;kept</title>
+<path fill="none" stroke="#555555" d="M200.68,-314.96C182.84,-304.12 160.2,-290.37 141.25,-278.86"/>
+<polygon fill="#555555" stroke="#555555" points="142.74,-276.89 135.48,-275.35 140.19,-281.08 142.74,-276.89"/>
+<text xml:space="preserve" text-anchor="middle" x="194.87" y="-291.31" font-family="Arial" font-size="9.50" fill="#555555"> kept pair</text>
+</g>
+<!-- cmpl -->
+<g id="node4" class="node">
+<title>cmpl</title>
+<path fill="#ffffff" stroke="#555555" d="M467.67,-274.08C467.67,-274.08 255,-274.08 255,-274.08 249,-274.08 243,-268.08 243,-262.08 243,-262.08 243,-247.56 243,-247.56 243,-241.56 249,-235.56 255,-235.56 255,-235.56 467.67,-235.56 467.67,-235.56 473.67,-235.56 479.67,-241.56 479.67,-247.56 479.67,-247.56 479.67,-262.08 479.67,-262.08 479.67,-268.08 473.67,-274.08 467.67,-274.08"/>
+<text xml:space="preserve" text-anchor="middle" x="361.33" y="-257.87" font-family="Arial" font-size="11.00" fill="#333333">Pair with e: no switching needed,</text>
+<text xml:space="preserve" text-anchor="middle" x="361.33" y="-244.37" font-family="Arial" font-size="11.00" fill="#333333">its complement comes out a Laplacian &#160;(3.4)</text>
+</g>
+<!-- comp&#45;&gt;cmpl -->
+<g id="edge3" class="edge">
+<title>comp&#45;&gt;cmpl</title>
+<path fill="none" stroke="#555555" d="M262.47,-314.96C280.59,-304.12 303.58,-290.37 322.82,-278.86"/>
+<polygon fill="#555555" stroke="#555555" points="323.95,-281.04 328.7,-275.34 321.44,-276.83 323.95,-281.04"/>
+<text xml:space="preserve" text-anchor="middle" x="327.74" y="-291.31" font-family="Arial" font-size="9.50" fill="#555555"> pair with e</text>
+</g>
+<!-- elim -->
+<g id="node5" class="node">
+<title>elim</title>
+<path fill="#ffffff" stroke="#555555" d="M382.67,-204.56C382.67,-204.56 80,-204.56 80,-204.56 74,-204.56 68,-198.56 68,-192.56 68,-192.56 68,-164.54 68,-164.54 68,-158.54 74,-152.54 80,-152.54 80,-152.54 382.67,-152.54 382.67,-152.54 388.67,-152.54 394.67,-158.54 394.67,-164.54 394.67,-164.54 394.67,-192.56 394.67,-192.56 394.67,-198.56 388.67,-204.56 382.67,-204.56"/>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-188.35" font-family="Arial" font-size="11.00" fill="#333333">Eliminate one side, every pivot its level weight:</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-174.85" font-family="Arial" font-size="11.00" fill="#333333">the larger side (kept pair) or e&#39;s side (forming the complement);</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-161.35" font-family="Arial" font-size="11.00" fill="#333333">exact cliques or clique trees &#160;(4.3)</text>
+</g>
+<!-- kept&#45;&gt;elim -->
+<g id="edge4" class="edge">
+<title>kept&#45;&gt;elim</title>
+<path fill="none" stroke="#555555" d="M135.63,-235.08C149.13,-227.25 165.14,-217.96 180.16,-209.24"/>
+<polygon fill="#555555" stroke="#555555" points="181.31,-211.41 186.13,-205.78 178.85,-207.17 181.31,-211.41"/>
+</g>
+<!-- cmpl&#45;&gt;elim -->
+<g id="edge5" class="edge">
+<title>cmpl&#45;&gt;elim</title>
+<path fill="none" stroke="#555555" d="M328.53,-235.08C314.7,-227.18 298.27,-217.79 282.89,-209.01"/>
+<polygon fill="#555555" stroke="#555555" points="284.52,-207.11 277.23,-205.77 282.09,-211.37 284.52,-207.11"/>
+</g>
+<!-- small -->
+<g id="node6" class="node">
+<title>small</title>
+<path fill="#ffffff" stroke="#555555" d="M191.29,-121.54C191.29,-121.54 27.38,-121.54 27.38,-121.54 21.37,-121.54 15.37,-115.54 15.37,-109.54 15.37,-109.54 15.37,-95.02 15.37,-95.02 15.37,-89.02 21.37,-83.02 27.37,-83.02 27.37,-83.02 191.29,-83.02 191.29,-83.02 197.29,-83.02 203.29,-89.02 203.29,-95.02 203.29,-95.02 203.29,-109.54 203.29,-109.54 203.29,-115.54 197.29,-121.54 191.29,-121.54"/>
+<text xml:space="preserve" text-anchor="middle" x="109.33" y="-105.33" font-family="Arial" font-size="11.00" fill="#333333">Kept side up to 24 levels:</text>
+<text xml:space="preserve" text-anchor="middle" x="109.33" y="-91.83" font-family="Arial" font-size="11.00" fill="#333333">dense GTH Cholesky, exact &#160;(4.5)</text>
+</g>
+<!-- elim&#45;&gt;small -->
+<g id="edge6" class="edge">
+<title>elim&#45;&gt;small</title>
+<path fill="none" stroke="#555555" d="M189.69,-152.2C175.82,-143.75 160.46,-134.4 146.91,-126.15"/>
+<polygon fill="#555555" stroke="#555555" points="148.56,-124.29 141.3,-122.74 146.01,-128.47 148.56,-124.29"/>
+</g>
+<!-- ac -->
+<g id="node7" class="node">
+<title>ac</title>
+<path fill="#ffffff" stroke="#555555" d="M459.79,-121.54C459.79,-121.54 250.88,-121.54 250.88,-121.54 244.88,-121.54 238.88,-115.54 238.88,-109.54 238.88,-109.54 238.88,-95.02 238.88,-95.02 238.88,-89.02 244.88,-83.02 250.88,-83.02 250.88,-83.02 459.79,-83.02 459.79,-83.02 465.79,-83.02 471.79,-89.02 471.79,-95.02 471.79,-95.02 471.79,-109.54 471.79,-109.54 471.79,-115.54 465.79,-121.54 459.79,-121.54"/>
+<text xml:space="preserve" text-anchor="middle" x="355.33" y="-105.33" font-family="Arial" font-size="11.00" fill="#333333">Larger: approximate Cholesky, clique trees,</text>
+<text xml:space="preserve" text-anchor="middle" x="355.33" y="-91.83" font-family="Arial" font-size="11.00" fill="#333333">minimum&#45;degree order, AC2 &#160;(4.4)</text>
+</g>
+<!-- elim&#45;&gt;ac -->
+<g id="edge7" class="edge">
+<title>elim&#45;&gt;ac</title>
+<path fill="none" stroke="#555555" d="M273.66,-152.2C287.76,-143.75 303.38,-134.4 317.14,-126.15"/>
+<polygon fill="#555555" stroke="#555555" points="318.11,-128.43 322.86,-122.73 315.59,-124.23 318.11,-128.43"/>
+</g>
+<!-- apply -->
+<g id="node8" class="node">
+<title>apply</title>
+<path fill="#e8e8fb" stroke="#555555" d="M346.67,-52.02C346.67,-52.02 116,-52.02 116,-52.02 110,-52.02 104,-46.02 104,-40.02 104,-40.02 104,-12 104,-12 104,-6 110,0 116,0 116,0 346.67,0 346.67,0 352.67,0 358.67,-6 358.67,-12 358.67,-12 358.67,-40.02 358.67,-40.02 358.67,-46.02 352.67,-52.02 346.67,-52.02"/>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-35.81" font-family="Arial" font-size="11.00" fill="#333333">Apply B: switch, substitute forward and back,</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-22.31" font-family="Arial" font-size="11.00" fill="#333333">back&#45;substitute the eliminated side, switch back;</text>
+<text xml:space="preserve" text-anchor="middle" x="231.33" y="-8.81" font-family="Arial" font-size="11.00" fill="#333333">floating components keep their null vector &#160;(4.6)</text>
+</g>
+<!-- small&#45;&gt;apply -->
+<g id="edge8" class="edge">
+<title>small&#45;&gt;apply</title>
+<path fill="none" stroke="#555555" d="M140.12,-82.54C152.98,-74.71 168.24,-65.42 182.56,-56.7"/>
+<polygon fill="#555555" stroke="#555555" points="183.5,-59 188.21,-53.27 180.95,-54.81 183.5,-59"/>
+</g>
+<!-- ac&#45;&gt;apply -->
+<g id="edge9" class="edge">
+<title>ac&#45;&gt;apply</title>
+<path fill="none" stroke="#555555" d="M324.04,-82.54C310.97,-74.71 295.47,-65.42 280.91,-56.7"/>
+<polygon fill="#555555" stroke="#555555" points="282.42,-54.75 275.16,-53.26 279.9,-58.96 282.42,-54.75"/>
+</g>
+</g>
 </svg>

@@ -80,11 +80,11 @@ class LsmrOptions:
     factorization needed.
 
     Attributes:
-        tol: Convergence tolerance. Default ``1e-8``.
+        tol: Convergence tolerance. Default ``1e-9``.
         maxiter: Maximum number of iterations. Default ``1000``.
         local_size: Number of past ``v`` vectors to reorthogonalize against
             via windowed modified Gram-Schmidt. ``None`` (default) disables —
-            the plain short recurrence is used. ``5..20`` is cheap insurance
+            the short recurrence runs alone. ``5..20`` is cheap insurance
             for ill-conditioned problems where rounding causes the
             bidiagonalization to lose orthogonality and convergence to
             stall. Memory cost is ``local_size * n_dofs`` doubles
@@ -99,7 +99,7 @@ class LsmrOptions:
     def local_size(self) -> int | None: ...
     def __init__(
         self,
-        tol: float = 1e-8,
+        tol: float = 1e-9,
         maxiter: int = 1000,
         local_size: int | None = None,
     ) -> None: ...
@@ -152,15 +152,22 @@ class SolveResult:
         layout: Address <-> flat-``x``-index translation for the coefficients.
         demeaned: Response vector after subtracting estimated fixed effects,
             shape ``(n_obs,)``.
-        converged: Whether the LSMR solver met the convergence tolerance.
+        converged: Whether the solve stopped certified: on the reduced, weighted
+            system LSMR iterates on, a measured residual ``||r|| <= tol * ||b||``
+            or backward error within ``tol``; or nothing to do (a zero
+            right-hand side, a start its audit certifies).
+            ``False`` at the iteration limit and on a stop its audits refuted,
+            however small ``residual`` reads.
         iterations: Total number of LSMR iterations performed.
-        residual: Relative normal-equation residual
-            ``||A_r^T r|| / ||A_r^T b||`` of the system LSMR iterates on, the
-            largest term partialled out, estimated from the LSMR
-            recurrence at no extra cost. Exact for an unpreconditioned solve;
-            measured in the preconditioner's metric otherwise. An ``Adaptive``
-            hand-off is rebased onto the original response, so the escalating
-            solve reports on the same footing as a cold one.
+        residual: Relative normal-equation residual of the system LSMR
+            iterates on, the largest term partialled out: usually the LSMR
+            recurrence's estimate, free at every iteration, on some exits a
+            measured value. It is not the certified quantity and bounds it in
+            neither direction; in a preconditioner's metric it can differ from
+            the unpreconditioned value by large factors. ``converged`` says
+            whether the tolerance was met. An ``Adaptive`` hand-off is rebased
+            onto the original response, so the escalating solve reports on the
+            same footing as a cold one.
         time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
         time_setup: Wall-clock time for the setup phase (operator + preconditioner
             construction), in seconds.
@@ -201,7 +208,7 @@ class BatchSolveResult:
             :class:`UnidentifiedDirection` records; shared across all RHS.
         layout: Address <-> flat-``x``-index translation for the coefficients.
         demeaned: Demeaned responses, shape ``(n_obs, k)`` (column-major).
-        converged: Whether each RHS converged.
+        converged: Whether each RHS stopped certified (see ``SolveResult.converged``).
         iterations: Total LSMR iterations for each RHS.
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
@@ -285,7 +292,7 @@ def solve(
         weights: Observation weights, shape ``(n_obs,)``, dtype ``float64``.
             Default: unit weights (unweighted).
         options: LSMR solver tuning. Pass ``LsmrOptions(...)`` to override
-            defaults. Default: ``LsmrOptions(tol=1e-8, maxiter=1000)``.
+            defaults. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Controls preconditioning. Accepted forms:
             ``None`` (the default) is ``PreconditionerConfig.Adaptive()``,
             which starts on the diagonal and escalates to additive Schwarz on
@@ -344,7 +351,7 @@ def solve_batch(
         Y: Response matrix, shape ``(n_obs, k)``, dtype ``float64``. Each column
             is a separate response vector.
         weights: Observation weights. Default: unit weights.
-        options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-8, maxiter=1000)``.
+        options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Preconditioner configuration; see :func:`solve` for the
             accepted forms.
         threads: Thread count; see :func:`solve`.

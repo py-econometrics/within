@@ -1,0 +1,30 @@
+// Regenerate: dot -Tsvg pipeline.dot -o ../pipeline.svg
+digraph pipeline {
+  graph [rankdir=TB, bgcolor=white, fontname="Arial", nodesep=0.6, ranksep=0.45, pad=0.2, newrank=true];
+  node  [shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555", fontname="Arial", fontsize=11, fontcolor="#333333", margin="0.18,0.08"];
+  edge  [color="#555555", fontname="Arial", fontsize=9.5, fontcolor="#555555", arrowsize=0.7];
+
+  in    [label="y, design D, weights W", fillcolor="#f5f5f5"];
+  orth  [label="Orthogonalize each term with slopes, level by level\n(chapter 6)"];
+  elim  [label="Eliminate the largest term e exactly:\ndemean by e, segment by segment  (chapter 2)"];
+  sys   [label="Reduced system: min ‖b − A_r x‖ over the other terms", fillcolor="#f5f5f5"];
+  lsmr  [label="Modified LSMR on A_r\n(chapter 3)", fillcolor="#e8e8fb"];
+  audit [label="Audit: measure r and A_rᵀr;\ncertify, calibrate or restart  (chapter 5)", fillcolor="#f8e8e8", color="#cc6666"];
+  out   [label="Recover e's coefficients, map back to the caller's basis:\nβ and ỹ", fillcolor="#f5f5f5"];
+
+  subgraph cluster_ladder {
+    label="Preconditioner ladder: M⁻¹ applied once per iteration"; labeljust=l; fontsize=10; fontcolor="#555555";
+    style="rounded,dashed"; color="#999999";
+    diag [label="Diagonal\ndiag(S)"];
+    schw [label="Additive Schwarz over channel pairs:\none Laplacian per pair, approximate Cholesky\n(chapters 3, 4)"];
+    diag -> schw [label=" on a stall"];
+  }
+
+  in -> orth -> elim -> sys -> lsmr;
+  lsmr -> diag [label=" starts on", minlen=2];
+  lsmr -> audit [label=" estimate meets\n its trigger"];
+  lsmr -> audit [label=" refuted:\n continue", dir=back];
+  audit -> out [label=" certified"];
+  {rank=same; lsmr; diag;}
+  {rank=same; audit; schw;}
+}

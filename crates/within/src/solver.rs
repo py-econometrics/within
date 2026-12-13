@@ -12,7 +12,7 @@ use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::system::{Fit, Gramian, ReducedDesign, SystemMatrix};
+use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
 #[cfg(test)]
@@ -126,16 +126,21 @@ pub struct SolveResult {
     /// back from internal order via `RowOrder::permute_out` before being
     /// stored, or it leaks the locality-sorted row order to the caller.
     pub demeaned: Vec<f64>,
-    /// Whether the iterative solver converged within `maxiter` iterations.
+    /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
+    /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
+    /// do (a zero right-hand side, or a start its audit certifies). `false` at `maxiter` and on a
+    /// stop its audits refuted, however small [`residual`](Self::residual) reads.
     pub converged: bool,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
-    /// Relative normal-equation residual `||A_r^T r|| / ||A_r^T b||` of the system LSMR
-    /// iterates on, the largest term partialled out (see the glossary's system matrix),
-    /// estimated from the LSMR recurrence (Fong & Saunders) at no extra cost.
-    /// Exact for an unpreconditioned solve; for a preconditioned solve it is
-    /// measured in the preconditioner's metric and typically sits a modest
-    /// factor below the true-metric value.
+    /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
+    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r M^{-1/2}`
+    /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
+    /// every iteration; on some exits (a final refuted audit, a start with no gradient in the
+    /// metric) a measured value instead. It is not the certified quantity and bounds it in
+    /// neither direction; in a preconditioner's metric it can differ from the unpreconditioned
+    /// value by large factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
+    /// whether the tolerance was met.
     pub residual: f64,
     /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
     pub time_total: f64,
@@ -163,7 +168,7 @@ pub struct BatchSolveResult {
     pub layout: CoefficientLayout,
     /// All demeaned responses concatenated (length = n_obs * n_rhs).
     pub demeaned: Vec<f64>,
-    /// Per-RHS convergence flags.
+    /// Per-RHS certified stops; see [`SolveResult::converged`].
     pub converged: Vec<bool>,
     /// Per-RHS iteration counts.
     pub iterations: Vec<usize>,
@@ -248,7 +253,6 @@ impl<'a> Solver<'a> {
     /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
     fn climb<'s>(
         &'s self,
-        gramian: Gramian<'_>,
         mut rung: Current<'s>,
         y: &[f64],
         lsmr: &LsmrOptions,
@@ -269,7 +273,7 @@ impl<'a> Solver<'a> {
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(gramian, &rung)?;
+                let (above, built) = self.ladder.above(&self.design, &rung)?;
                 seconds.build += built.as_secs_f64();
                 rung = above;
                 x = Some(result.x);
@@ -299,12 +303,9 @@ impl<'a> Solver<'a> {
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
-        let gramian = Gramian::new(&self.design);
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
-        ys.par_iter()
-            .map(|&y| self.climb(gramian, start, y, lsmr))
-            .collect()
+        ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
     }
 
     /// Construct a solver.
@@ -332,11 +333,10 @@ impl<'a> Solver<'a> {
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
         let design = design.into_design()?.reduce(weights)?;
-        let gramian = Gramian::new(&design);
         let ladder = match preconditioner.into() {
-            PreconditionerInput::Default => Ladder::new(gramian, PreconditionerConfig::default())?,
-            PreconditionerInput::Config(c) => Ladder::new(gramian, c)?,
-            PreconditionerInput::Prebuilt(p) => Ladder::resume(gramian, p)?,
+            PreconditionerInput::Default => Ladder::new(&design, PreconditionerConfig::default())?,
+            PreconditionerInput::Config(c) => Ladder::new(&design, c)?,
+            PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
         };
         Ok(Self { design, ladder })
     }
