@@ -314,20 +314,16 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 
     // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
     let staged = match start {
-        None => (b_norm > 0.0).then(|| {
-            (
-                StagedStart::cold(operator, preconditioner, b, local_size),
-                b_norm,
-            )
-        }),
+        None => (b_norm > 0.0)
+            .then(|| StagedStart::cold(operator, preconditioner, b, b_norm, local_size)),
         Some(x0) => {
-            let (staged, norm) = StagedStart::warm(operator, preconditioner, x0, b, local_size)?;
+            let staged = StagedStart::warm(operator, preconditioner, x0, b, local_size)?;
             // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
-            let norm = finite(norm, "warm-start residual norm")?;
-            (norm > 0.0).then_some((staged, norm))
+            let norm = finite(staged.norm(), "warm-start residual norm")?;
+            (norm > 0.0).then_some(staged)
         }
     };
-    let Some((mut staged, rhs_norm)) = staged else {
+    let Some(mut staged) = staged else {
         let (x, stop_reason) = match start {
             Some(x0) => (x0.to_vec(), LsmrStopReason::WarmStartExact),
             None => (vec![0.0; n], LsmrStopReason::ZeroRhs),
@@ -346,7 +342,8 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
         Some(_) if b_norm > 0.0 => Some(staged.metric_reference(b, b_norm)?),
         _ => None,
     };
-    let (bidiag, step1) = staged.restart(rhs_norm)?;
+    let rhs_norm = staged.norm();
+    let (bidiag, step1) = staged.restart()?;
     let reference = NormalEqReference::new(metric, step1);
     let solve_start = SolveStart {
         x0: start,

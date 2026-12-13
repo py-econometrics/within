@@ -20,6 +20,7 @@ struct ScriptedStream<'a> {
     v: Vec<f64>,
     step: BidiagStep,
     audits: std::slice::Iter<'a, (f64, f64)>,
+    residual: f64,
     gradient: f64,
     steps: usize,
     audited: &'a std::cell::RefCell<Vec<usize>>,
@@ -36,16 +37,19 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn residual_norm(&mut self, _x: &[f64], _rhs: &[f64]) -> Result<f64, SolveError> {
         self.audited.borrow_mut().push(self.steps);
         let &(residual, gradient) = self.audits.next().expect("a scripted audit");
-        self.gradient = gradient;
+        (self.residual, self.gradient) = (residual, gradient);
         Ok(residual)
     }
-    fn plain_gradient(&mut self, _residual_norm: f64) -> Result<Magnitude, SolveError> {
+    fn staged_norm(&self) -> f64 {
+        self.residual
+    }
+    fn plain_gradient(&mut self) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn restart(&mut self, _beta: f64) -> Result<BidiagStep, SolveError> {
+    fn restart(&mut self) -> Result<BidiagStep, SolveError> {
         Ok(BidiagStep {
             alpha: 1.0,
             beta: 1.0,
@@ -83,6 +87,7 @@ fn run_script(
             beta: step.1,
         },
         audits: audits.iter(),
+        residual: 0.0,
         gradient: 0.0,
         steps: 0,
         audited: &audited,
