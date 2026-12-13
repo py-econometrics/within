@@ -12,9 +12,7 @@ mod trigger;
 use std::borrow::Cow;
 
 use crate::{MemBuffer, MemStack, Operator, SolveError};
-use bidiag::{
-    axpby, normalize, par_norm, BidiagStep, Bidiagonalization, StagedResidual, StagedStart,
-};
+use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, Staged, StagedStart};
 use magnitude::Magnitude;
 use recurrence::{
     Audit, ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances,
@@ -521,7 +519,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         if trigger.ends_pass(asked, audited.audit.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
                         }
-                        (bidiag, x_now) = audited.staged.resume();
+                        (bidiag, x_now) = (audited.staged.resume(), audited.x);
                     }
                 }
                 if let Some(rule) = escalation.as_deref_mut() {
@@ -556,7 +554,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             PassEnd::Audited(audited) => {
                 // The audit holds its `x`; the restart's or the residual's applies need no more.
                 drop(solution);
-                finite_entries(audited.staged.x())?;
+                finite_entries(&audited.x)?;
                 audited
             }
             PassEnd::ExitAudit(stream) => {
@@ -568,7 +566,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let residual_norm = audited.staged.norm();
         let Some(audit) = audited.audit else {
             return Ok(LsmrResult {
-                x: audited.staged.resume().1,
+                x: audited.x,
                 iterations,
                 residual_norm,
                 normal_eq_residual: residual_norm,
@@ -578,16 +576,15 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         };
         let (x, stop_reason, normal_eq_residual, true_residual) = match audit {
             Audit::Certified(stop_reason) => {
-                let (x, residual) = audited.staged.into_residual();
-                (x, stop_reason, normal_eq_residual, Some(residual))
+                let residual = audited.staged.into_residual();
+                (audited.x, stop_reason, normal_eq_residual, Some(residual))
             }
             Audit::Refuted { backward_error }
                 if restarts < MAX_RESTARTS && iterations < maxiter =>
             {
                 restarts += 1;
-                let x;
-                (bidiag, step1, x) = audited.staged.restart()?;
-                base = Some(Cow::Owned(x));
+                (bidiag, step1) = audited.staged.restart()?;
+                base = Some(Cow::Owned(audited.x));
                 // The seed measures the metric backward error `α₁ / ‖Â‖` of the same `r`: a
                 // preconditioner's steady gap to the plain one, which recurrence drift cannot fake.
                 gap = Some(backward_error * convergence.a_norm() / step1.alpha);
@@ -595,9 +592,9 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             }
             Audit::Refuted { .. } => {
                 // The estimate is the refuted claim; a seed from the staged residual measures `x`.
-                let (_, step, x) = audited.staged.restart()?;
+                let (_, step) = audited.staged.restart()?;
                 let measured = reference.relative(Magnitude::product(step.alpha, step.beta));
-                (x, LsmrStopReason::FalseConvergence, measured, None)
+                (audited.x, LsmrStopReason::FalseConvergence, measured, None)
             }
         };
         return Ok(LsmrResult {
@@ -621,10 +618,11 @@ enum PassEnd<B> {
     Audited(Audited<B>),
 }
 
-/// An audit's measurement of one `x`: the staged `b − A x`, and its verdict where `‖b − A x‖` is
-/// finite.
+/// An audit's measurement of one `x`: `x`, the staged `b − A x`, and its verdict where `‖b − A x‖`
+/// is finite.
 struct Audited<B> {
-    staged: StagedResidual<B>,
+    x: Vec<f64>,
+    staged: Staged<B>,
     audit: Option<Audit>,
 }
 
@@ -635,14 +633,14 @@ fn audit<B: Bidiagonalization>(
     x: Vec<f64>,
     b: &[f64],
 ) -> Result<Audited<B>, SolveError> {
-    let mut staged = StagedResidual::measure(stream, x, b)?;
+    let mut staged = stream.stage(&x, b)?;
     let residual_norm = staged.norm();
     let audit = if residual_norm.is_finite() {
         Some(tolerances.certify(residual_norm, || staged.gradient())?)
     } else {
         None
     };
-    Ok(Audited { staged, audit })
+    Ok(Audited { x, staged, audit })
 }
 
 /// The pass's `x`: its `correction`, plus the restart's base where there is one.
