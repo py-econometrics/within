@@ -152,15 +152,22 @@ class SolveResult:
         layout: Address <-> flat-``x``-index translation for the coefficients.
         demeaned: Response vector after subtracting estimated fixed effects,
             shape ``(n_obs,)``.
-        converged: Whether the LSMR solver met the convergence tolerance.
+        converged: Whether the solve stopped certified: on the reduced, weighted
+            system LSMR iterates on, a measured residual ``||r|| <= tol * ||b||``
+            or backward error within ``tol``; or nothing to do (a zero
+            right-hand side, a start its audit certifies).
+            ``False`` at the iteration limit and on a stop its audits refuted,
+            however small ``residual`` reads.
         iterations: Total number of LSMR iterations performed.
-        residual: Relative normal-equation residual
-            ``||A_r^T r|| / ||A_r^T b||`` of the system LSMR iterates on, the
-            largest term partialled out, estimated from the LSMR
-            recurrence at no extra cost. Exact for an unpreconditioned solve;
-            measured in the preconditioner's metric otherwise. An ``Adaptive``
-            hand-off is rebased onto the original response, so the escalating
-            solve reports on the same footing as a cold one.
+        residual: Relative normal-equation residual of the system LSMR
+            iterates on, the largest term partialled out: usually the LSMR
+            recurrence's estimate, free at every iteration, on some exits a
+            measured value. It is not the certified quantity and bounds it in
+            neither direction; in a preconditioner's metric it can differ from
+            the unpreconditioned value by large factors. ``converged`` says
+            whether the tolerance was met. An ``Adaptive`` hand-off is rebased
+            onto the original response, so the escalating solve reports on the
+            same footing as a cold one.
         time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
         time_setup: Wall-clock time for the setup phase (operator + preconditioner
             construction), in seconds.
@@ -201,7 +208,7 @@ class BatchSolveResult:
             :class:`UnidentifiedDirection` records; shared across all RHS.
         layout: Address <-> flat-``x``-index translation for the coefficients.
         demeaned: Demeaned responses, shape ``(n_obs, k)`` (column-major).
-        converged: Whether each RHS converged.
+        converged: Whether each RHS stopped certified (see ``SolveResult.converged``).
         iterations: Total LSMR iterations for each RHS.
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
