@@ -134,12 +134,13 @@ pub struct SolveResult {
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
     /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
-    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r M^{-1/2}`
+    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r (M⁻¹)^{1/2}`
     /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
-    /// every iteration; on some exits (a final refuted audit, a start with no gradient in the
-    /// metric) a measured value instead. It is not the certified quantity and bounds it in
-    /// neither direction; in a preconditioner's metric it can differ from the unpreconditioned
-    /// value by large factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
+    /// every iteration; after a final refuted audit, that quantity measured; at a start with no
+    /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
+    /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there). It is not the certified quantity and bounds it in neither
+    /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large
+    /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
     pub residual: f64,
     /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
@@ -172,8 +173,8 @@ pub struct BatchSolveResult {
     pub converged: Vec<bool>,
     /// Per-RHS iteration counts.
     pub iterations: Vec<usize>,
-    /// Per-RHS relative normal-equation residual estimate; see
-    /// [`SolveResult::residual`].
+    /// Per-RHS relative normal-equation residual, usually the recurrence's estimate; see
+    /// [`SolveResult::residual`] for the exits that report a measured value.
     pub residual: Vec<f64>,
     /// Per-RHS solve times in seconds.
     pub time_solve: Vec<f64>,
@@ -290,7 +291,9 @@ impl<'a> Solver<'a> {
                 fit: rhs.fit(x, true_residual),
                 converged,
                 iterations: spent,
-                // Read from the LSMR recurrence at no extra cost; see `SolveResult::residual`.
+                // Usually the recurrence's estimate, at no extra cost; a measured value on the
+                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+                // `SolveResult::residual`.
                 residual: normal_eq_residual,
                 seconds,
             });

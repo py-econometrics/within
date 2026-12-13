@@ -18,7 +18,7 @@ fn cold_stream<'a, A: Operator>(
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp>, BidiagStep), SolveError> {
     let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
-    staged.restart()
+    staged.start()
 }
 
 /// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ or underflowed to 0.
@@ -208,7 +208,7 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
         for k in 0..10 {
             if measure_at == Some(k) {
                 let mut staged = bidiag.stage(&x, &b).expect("residual");
-                staged.gradient().expect("gradient");
+                staged.unpreconditioned_gradient().expect("gradient");
                 bidiag = staged.resume();
             }
             let step = bidiag.step().expect("step");
@@ -231,7 +231,7 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let (bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
     let mut staged = bidiag.stage(&[0.0; 3], &b).expect("residual");
     let r = staged.norm();
-    let (measured, _) = staged.gradient().expect("gradient");
+    let (measured, _) = staged.unpreconditioned_gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let mut buf = crate::MemBuffer::new(op.scratch());

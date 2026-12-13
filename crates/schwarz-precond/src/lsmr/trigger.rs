@@ -2,7 +2,7 @@
 //! measures moves it. It reads the run's [`Tolerances`], which audits certify against, and
 //! never moves them.
 
-use super::recurrence::{Audit, Tolerances};
+use super::recurrence::{Tolerances, Verdict};
 
 /// How far above its trigger a first pass's metric estimate is measured once. On #606's 19 panels
 /// under the ladder and fixed Schwarz (tol 1e-8): without it, 73,264 iterations in all, as with no
@@ -110,9 +110,9 @@ impl<'t> Trigger<'t> {
     /// tolerance, the pass going on; the pass's last calibration sets it back to the tolerance. An
     /// estimate reading better than the truth at a trigger is drift, or a ratio the restart
     /// measures: it ends the pass.
-    pub(super) fn ends_pass(&mut self, asked: Asked, verdict: Option<&Audit>) -> bool {
+    pub(super) fn ends_pass(&mut self, asked: Asked, verdict: Option<&Verdict>) -> bool {
         let ratio = match verdict {
-            Some(&Audit::Refuted { backward_error }) => Some(asked.estimate / backward_error),
+            Some(&Verdict::Refuted { backward_error }) => Some(asked.estimate / backward_error),
             _ => None,
         };
         // A ratio that is not finite, from a NaN backward error or an overflow against a subnormal
@@ -130,7 +130,7 @@ impl<'t> Trigger<'t> {
                 self.level = self.tolerances.rel_tol() * if asked.last { 1.0 } else { ratio };
                 false
             }
-            None => asked.leg.is_some() || matches!(verdict, Some(Audit::Certified(_))),
+            None => asked.leg.is_some() || matches!(verdict, Some(Verdict::Certified(_))),
         }
     }
 }
@@ -151,12 +151,12 @@ mod tests {
         Tolerances::new(1.0, TOL)
     }
 
-    fn refuted(backward_error: f64) -> Option<Audit> {
-        Some(Audit::Refuted { backward_error })
+    fn refuted(backward_error: f64) -> Option<Verdict> {
+        Some(Verdict::Refuted { backward_error })
     }
 
-    fn certified(stop: LsmrStopReason) -> Option<Audit> {
-        Some(Audit::Certified(stop))
+    fn certified(stop: LsmrStopReason) -> Option<Verdict> {
+        Some(Verdict::Certified(stop))
     }
 
     /// The audit `ask` asks for, which the case expects.
@@ -250,7 +250,7 @@ mod tests {
         #[case] loosen: bool,
         #[case] residual: f64,
         #[case] estimate: f64,
-        #[case] verdict: Option<Audit>,
+        #[case] verdict: Option<Verdict>,
         #[case] moved_to: Option<f64>,
         #[case] ends: bool,
     ) {

@@ -3,7 +3,7 @@ use rstest::rstest;
 
 use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
-use super::super::recurrence::{Audit, Tolerances};
+use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
     lsmr_from_bidiag, mlsmr, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason,
     MlsmrOptions, NormalEqReference, SolveStart,
@@ -48,7 +48,7 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn restart(&mut self, _staged: TrueResidual) -> Result<BidiagStep, SolveError> {
+    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep, SolveError> {
         Ok(BidiagStep {
             alpha: 1.0,
             beta: 1.0,
@@ -105,6 +105,7 @@ fn run_script(
         &[1.0, 1.0],
         SolveStart {
             x0: None,
+            b_norm: std::f64::consts::SQRT_2,
             reference: NormalEqReference::new(None, step1),
         },
         Tolerances::new(1.0, tol),
@@ -179,21 +180,40 @@ fn restarts_are_capped_before_the_stop_is_refused() {
 /// A spent budget or a non-numeric residual leaves nothing to restart with.
 #[rstest]
 #[case::budget_exhausted(1.0, 1)]
-#[case::non_finite_residual(f64::NAN, 5)]
+#[case::nan_residual(f64::NAN, 5)]
+#[case::infinite_residual(f64::INFINITY, 5)]
 fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[case] maxiter: usize) {
     let r = scripted_run(&[true_residual], 1.0, maxiter, None);
     assert!(!r.converged());
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
     assert_eq!(r.iterations, 1);
     // The scripted restart's first step is `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the
-    // claimed 0.
-    let expected = if true_residual.is_finite() {
-        1.0
+    // claimed 0. A residual that is not finite leaves no relative value, not its absolute norm.
+    if true_residual.is_finite() {
+        assert_eq!(r.normal_eq_residual, 1.0);
     } else {
-        true_residual
-    };
-    assert_eq!(r.normal_eq_residual.to_bits(), expected.to_bits());
+        assert!(r.normal_eq_residual.is_nan(), "{}", r.normal_eq_residual);
+    }
     assert!(r.true_residual.is_none());
+}
+
+/// A warm start on `b = 0` whose gradient `M⁻¹ = diag(0, 1)` hides: `Aᵀr = (−1, 0)` refutes the
+/// start, and with `Aᵀb = 0` there is no relative value to report.
+#[test]
+fn a_hidden_gradient_against_a_zero_rhs_reports_no_relative_value() {
+    let r = mlsmr(
+        &DiagOp(vec![1.0, 1.0]),
+        &[0.0, 0.0],
+        &DiagOp(vec![0.0, 1.0]),
+        1e-10,
+        10,
+        Some(&[1.0, 0.0]),
+        MlsmrOptions::default(),
+    )
+    .expect("solve");
+    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!(r.iterations, 0);
+    assert!(r.normal_eq_residual.is_nan(), "{}", r.normal_eq_residual);
 }
 
 /// `x₀ + Δx` cancels to `x = 0` on the only step allowed, so the stop is refused unrestarted.
@@ -253,10 +273,10 @@ fn each_certificate_leg_is_explicit(
     #[case] expected: bool,
 ) {
     let tolerances = Tolerances::new(1.0, 1e-10);
-    let audit = tolerances
+    let verdict = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(audit, Some(Audit::Certified(_))), expected);
+    assert_eq!(matches!(verdict, Some(Verdict::Certified(_))), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.
@@ -330,11 +350,12 @@ fn a_warm_start_near_the_solution_keeps_its_certificate() {
 #[case::vanished_residual(1.0, 1.0, 0.0, f64::INFINITY)]
 fn the_backward_error_survives_the_ends_of_the_range(
     #[case] normar: f64,
-    #[case] a_norm: f64,
+    #[case] norm_bound: f64,
     #[case] residual: f64,
     #[case] expected: f64,
 ) {
-    let ratio = super::super::recurrence::backward_error(Magnitude::from(normar), a_norm, residual);
+    let ratio =
+        super::super::recurrence::backward_error(Magnitude::from(normar), norm_bound, residual);
     if expected.is_infinite() {
         assert_eq!(ratio, expected);
     } else if expected < f64::MIN_POSITIVE {

@@ -15,7 +15,7 @@ Symbols follow the [glossary](../../GLOSSARY.md).
 |---|---|
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
 | $A_r^\top r_k$ | normal-equation residual (the gradient) |
-| $\hat A = A_r M^{-1/2}$ | the operator LSMR effectively sees (chapter 3) |
+| $\hat A = A_r (M^{-1})^{1/2}$ | the operator LSMR effectively sees (chapter 3), through the PSD root of the applied $M^{-1}$ |
 | $\nu$ | a lower bound on $\lVert A_r \rVert_2$ (the column-norm floor) |
 | `tol` | the tolerance (default $10^{-9}$) |
 
@@ -25,14 +25,14 @@ Symbols follow the [glossary](../../GLOSSARY.md).
 
 At every iteration LSMR's recurrence gives two numbers for free: an estimate of
 $\lVert r_k \rVert$ and an estimate of the normal-equation residual. With a preconditioner the
-second one is $\lVert \hat A^\top r_k \rVert = \lVert M^{-1/2} A_r^\top r_k \rVert$: the gradient
-**in $M$'s metric**. As Arridge, Betcke and Harhanen note for the factorization-free method,
+second one is $\lVert \hat A^\top r_k \rVert = \lVert (M^{-1})^{1/2} A_r^\top r_k \rVert$: the
+gradient **in the $M^{-1}$ metric**, a seminorm where $M^{-1}$ is singular. As Arridge, Betcke and Harhanen note for the factorization-free method,
 it minimizes the residual of the preconditioned normal equations, which "does not immediately
 relate to the original problem".
 
 Three things can separate the estimate from the truth:
 
-- **The metric.** $\lVert M^{-1/2} g \rVert$ and $\lVert g \rVert$ can differ by large factors. On
+- **The metric.** $\lVert (M^{-1})^{1/2} g \rVert$ and $\lVert g \rVert$ can differ by large factors. On
   the benchmark panels of [#606](https://github.com/py-econometrics/within/issues/606) the metric
   read the **backward error** (how far $A_r$ would have to move for $x_k$ to be exact, relative
   to its size; 5.3) 100–170× above the unpreconditioned one, so a solve stopping on the metric
@@ -51,8 +51,8 @@ So the estimates only **trigger**. A **pass** is one run of the bidiagonalizatio
 - the residual estimate against $\mathtt{tol}\cdot\lVert b \rVert$;
 - the backward-error estimate $\lVert \hat A^\top r_k \rVert / (\lVert \hat A \rVert\, \lVert r_k \rVert)$
   against a trigger level, initially `tol`. For $\lVert \hat A \rVert$ it uses the largest column
-  norm of the bidiagonal matrix seen so far: a floor under the true norm, so the estimate cannot
-  look better than the stream's own.
+  norm of the bidiagonal matrix seen so far, the **$\lVert \hat A \rVert$ estimate**: a lower bound
+  on the true norm, so the estimate cannot look better than the stream's own.
 
 A trigger asks for an **audit**, which measures the current $x_k$:
 
@@ -77,8 +77,10 @@ at most `tol` relative to its norm, or of $A_r$ moved by at most `tol` relative 
 the classical stopping rule of LSQR and LSMR, made safe by a floor: dividing by a lower bound
 $\nu$ instead of the true norm can only overstate the backward error, so a certified stop never
 claims more than it has. `within` takes $\nu$ as the largest column norm of $A_r$,
-$\sqrt{\max_j S_{jj}}$ less its rounding, already known from building $\mathrm{diag}(S)$:
-within 1.07× of $\lVert A_r \rVert_2$ on the benchmark designs. The tolerance asked is the
+$\sqrt{\max_j S_{jj}}$ less its summed slack (the column's rounding slacks over the levels where
+its part survives), already known from building $\mathrm{diag}(S)$: never above
+$\lVert A_r \rVert_2$ while the rounding stays inside the slack, and within 1.07× of it on the
+benchmark designs. The tolerance asked is the
 tolerance certified.
 
 ## 5.4 Calibration: learning the metric's bias
@@ -110,12 +112,13 @@ An audit that ends a pass without certifying **refutes** the stop. LSMR then **r
 $x_k$: a fresh bidiagonalization on the measured residual, with the trigger tightened by the
 measured ratio of the metric backward error to the unpreconditioned one (never looser than
 `tol`). A run restarts at most twice. If its last audit still refutes, it ends in **false
-convergence**: `converged = false`, with the measured residual reported.
+convergence**: `converged = false`, with `residual` the relative normal-equation residual measured
+at $x_k$ in the $M^{-1}$ metric (NaN if $\lVert r_k \rVert$ is not finite).
 
 Why can the estimate be small while the truth is not, beyond bias and drift? Because $M^{-1}$ can
 have a kernel. From a cold start, modified LSMR's iterates lie in $\mathrm{range}\, M^{-1}$
 (restarts keep them there), and at the best
-point of that subspace the $M$-metric gradient is exactly zero
+point of that subspace the gradient in the $M^{-1}$ metric is exactly zero
 ([A.9](../appendix_proofs.md#a9-the-kernel-rule)). That point solves the normal equations for
 every right-hand side if and only if
 
@@ -146,9 +149,9 @@ notice it; the audit is what does.
 
 | Field | Meaning |
 |---|---|
-| `converged` | the run stopped certified (5.3), or had nothing to do: a zero right-hand side, or a start (an exact warm start, say) whose gradient is zero in $M$'s metric and that the start's own audit certifies |
+| `converged` | the run stopped certified (5.3), or had nothing to do: a zero right-hand side, or a start (an exact warm start, say) whose gradient is zero in the $M^{-1}$ metric and that the start's own audit certifies |
 | `iterations` | summed over passes, restarts and ladder rungs |
-| `residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in $M$'s metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead |
+| `residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in the $M^{-1}$ metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead; at a start with $\alpha_1 = 0$, the unpreconditioned $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$, measured; NaN where no relative value exists |
 
 `residual` is the quantity LSMR tracks for free at every iteration; the certified quantities exist
 only where an audit measured them. A run that hits `maxiter` reports `converged = false`; so does
