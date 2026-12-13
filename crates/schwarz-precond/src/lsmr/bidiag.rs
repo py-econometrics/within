@@ -334,7 +334,8 @@ fn adjoint_image<A: Operator + ?Sized>(
     if rhs_norm.is_normal() {
         operator.apply_adjoint_with(rhs, g, stack)?;
         let g_norm = par_norm(g);
-        if k == 0 || g_norm.is_normal() {
+        // Scaled down, an exactly zero image stays zero; scaled up, it may be an underflow.
+        if k == 0 || g_norm.is_normal() || (k > 0 && g_norm == 0.0) {
             return Ok(AdjointImage { k: 0, g_norm });
         }
     }
