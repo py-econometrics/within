@@ -1,11 +1,21 @@
 repos:
-  - repo: https://github.com/doublify/pre-commit-rust
-    rev: v1.0
+  # CI's own fmt and clippy commands, on pixi's `ci` Rust as pixi.lock pins it (`--locked`
+  # fails on a stale lock, as CI's setup does): a local toolchain newer or older than CI's
+  # would pass or fail what CI does not. Manifests and locks change the verdict too.
+  - repo: local
     hooks:
       - id: fmt
-        args: ["--", "--check"]
+        name: cargo fmt (pixi ci)
+        entry: pixi run --locked -e ci cargo fmt --all -- --check
+        language: system
+        files: '(\.rs|Cargo\.toml|Cargo\.lock|pixi\.toml|pixi\.lock)$'
+        pass_filenames: false
       - id: clippy
-        args: ["--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]
+        name: cargo clippy (pixi ci)
+        entry: pixi run --locked -e ci cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        language: system
+        files: '(\.rs|Cargo\.toml|Cargo\.lock|pixi\.toml|pixi\.lock)$'
+        pass_filenames: false
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.9.10

@@ -6,7 +6,7 @@ platforms = ["linux-64", "win-64", "osx-arm64", "osx-64"]
 python = ">=3.10"
 
 [feature.build.dependencies]
-rust = ">=1.84"
+rust = ">=1.88"  # the workspace MSRV (Cargo.toml rust-version)
 maturin = ">=1.7"
 uv = ">=0.4"
 
