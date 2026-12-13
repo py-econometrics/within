@@ -1,0 +1,124 @@
+LDL h29_100000 per_worker_sum_vs_S max_abs_dev=1.42e-12 of max_entry=4.51e2
+LDL h29_100000 intercept_first first_block=249 rank=247 remaining_block=249 offdiag_mass_of_remaining_outside_mover_pattern=0.048
+LDL h29_100000 intercept_first width2 raise mean/max/share_of_rows: remaining=0.000/0.00/0.00 remaining_on_mover_pattern=0.089/0.44/0.96 first=0.004/0.04/0.43 plain_second=0.000/0.00/0.00
+LDL h29_100000 intercept_first remaining_vs_plain_second: rank=249 lam_min=1.15e-1 lam_max=1.00e0 kappa=8.7e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 intercept_first remaining_vs_per_worker: rank=249 lam_min=1.00e0 lam_max=2.52e1 kappa=2.5e1 below_1e-2_of_max=0 below_1e-1_of_max=115
+LDL h29_100000 intercept_first remaining_vs_width2: rank=249 lam_min=1.00e0 lam_max=1.00e0 kappa=1.0e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 intercept_first remaining_vs_width2_mover_pattern: rank=249 lam_min=6.80e-1 lam_max=1.00e0 kappa=1.5e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 intercept_first first_vs_width2: rank=248 lam_min=5.23e-1 lam_max=1.00e0 kappa=1.9e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 slope_first first_block=249 rank=249 remaining_block=249 offdiag_mass_of_remaining_outside_mover_pattern=0.002
+LDL h29_100000 slope_first width2 raise mean/max/share_of_rows: remaining=0.019/0.17/0.46 remaining_on_mover_pattern=0.106/0.40/1.00 first=0.000/0.00/0.00 plain_second=0.004/0.04/0.43
+LDL h29_100000 slope_first remaining_vs_plain_second: rank=247 lam_min=1.15e-1 lam_max=1.00e0 kappa=8.7e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 slope_first remaining_vs_per_worker: rank=244 lam_min=2.11e0 lam_max=4.93e3 kappa=2.3e3 below_1e-2_of_max=218 below_1e-1_of_max=242
+LDL h29_100000 slope_first remaining_vs_width2: rank=248 lam_min=3.37e-1 lam_max=1.00e0 kappa=3.0e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 slope_first remaining_vs_width2_mover_pattern: rank=249 lam_min=1.14e-1 lam_max=1.00e0 kappa=8.8e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL h29_100000 slope_first first_vs_width2: rank=249 lam_min=1.00e0 lam_max=1.00e0 kappa=1.0e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+RESULT h29_100000 arm=schwarz rep=0 its=28 stop=NormalEquationTolerance relM=4.6e-9 true_rel=9.4e-10 solve_s=0.022 ms_it=0.7947 A_s=0.008 At_s=0.012 schwarz_s=0.001 sweep_s=0.000 lsmr_rest_s=0.002 peak_rss_mb=93
+RESULT h29_100000 arm=term_given rep=0 its=9 stop=NormalEquationTolerance relM=4.1e-10 true_rel=4.3e-10 solve_s=0.008 ms_it=0.9410 A_s=0.003 At_s=0.004 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=93
+RESULT h29_100000 arm=ldl:intercept_first:exact rep=0 its=9 stop=NormalEquationTolerance relM=4.1e-10 true_rel=4.3e-10 solve_s=0.008 ms_it=0.8903 A_s=0.003 At_s=0.004 schwarz_s=0.000 sweep_s=0.000 lsmr_rest_s=0.001 peak_rss_mb=93
+RESULT h29_100000 arm=ldl:intercept_first:remaining=plain_second rep=0 its=24 stop=NormalEquationTolerance relM=1.5e-9 true_rel=6.2e-10 solve_s=0.018 ms_it=0.7609 A_s=0.006 At_s=0.009 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=93
+RESULT h29_100000 arm=ldl:intercept_first:remaining=per_worker rep=0 its=40 stop=NormalEquationTolerance relM=8.2e-10 true_rel=8.5e-10 solve_s=0.039 ms_it=0.9700 A_s=0.012 At_s=0.023 schwarz_s=0.000 sweep_s=0.002 lsmr_rest_s=0.002 peak_rss_mb=93
+RESULT h29_100000 arm=ldl:intercept_first:remaining=width2 rep=0 its=9 stop=NormalEquationTolerance relM=4.1e-10 true_rel=4.3e-10 solve_s=0.011 ms_it=1.2016 A_s=0.004 At_s=0.006 schwarz_s=0.000 sweep_s=0.000 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:intercept_first:remaining=width2_mover_pattern rep=0 its=11 stop=NormalEquationTolerance relM=3.7e-10 true_rel=2.3e-10 solve_s=0.017 ms_it=1.5026 A_s=0.005 At_s=0.010 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.002 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:intercept_first:both=width2 rep=0 its=12 stop=NormalEquationTolerance relM=4.8e-10 true_rel=3.6e-10 solve_s=0.014 ms_it=1.1753 A_s=0.005 At_s=0.007 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:intercept_first:both=width2_mover_pattern rep=0 its=12 stop=NormalEquationTolerance relM=8.6e-10 true_rel=4.6e-10 solve_s=0.011 ms_it=0.9216 A_s=0.004 At_s=0.006 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:exact rep=0 its=9 stop=NormalEquationTolerance relM=4.1e-10 true_rel=4.3e-10 solve_s=0.009 ms_it=1.0062 A_s=0.003 At_s=0.005 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:remaining=plain_second rep=0 its=24 stop=NormalEquationTolerance relM=1.7e-9 true_rel=6.8e-10 solve_s=0.019 ms_it=0.7802 A_s=0.007 At_s=0.010 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:remaining=per_worker rep=0 its=172 stop=FalseConvergence relM=2.9e-3 true_rel=2.9e-3 solve_s=0.126 ms_it=0.7297 A_s=0.046 At_s=0.064 schwarz_s=0.000 sweep_s=0.007 lsmr_rest_s=0.008 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:remaining=width2 rep=0 its=15 stop=NormalEquationTolerance relM=1.1e-9 true_rel=6.2e-10 solve_s=0.012 ms_it=0.7961 A_s=0.004 At_s=0.006 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:remaining=width2_mover_pattern rep=0 its=23 stop=NormalEquationTolerance relM=2.8e-9 true_rel=9.2e-10 solve_s=0.018 ms_it=0.7793 A_s=0.006 At_s=0.009 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:both=width2 rep=0 its=15 stop=NormalEquationTolerance relM=1.1e-9 true_rel=6.2e-10 solve_s=0.012 ms_it=0.7876 A_s=0.004 At_s=0.006 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+RESULT h29_100000 arm=ldl:slope_first:both=width2_mover_pattern rep=0 its=23 stop=NormalEquationTolerance relM=2.8e-9 true_rel=9.2e-10 solve_s=0.017 ms_it=0.7564 A_s=0.006 At_s=0.009 schwarz_s=0.000 sweep_s=0.001 lsmr_rest_s=0.001 peak_rss_mb=94
+LDL h30_100000 per_worker_sum_vs_S max_abs_dev=1.92e-13 of max_entry=2.16e1
+LDL h30_100000 intercept_first first_block=1428 rank=1379 remaining_block=1428 offdiag_mass_of_remaining_outside_mover_pattern=0.143
+LDL h30_100000 intercept_first width2 raise mean/max/share_of_rows: remaining=1.513/7.57/0.70 remaining_on_mover_pattern=1.763/7.63/0.90 first=0.027/0.80/0.35 plain_second=0.001/0.13/0.04
+LDL h30_100000 intercept_first remaining_vs_plain_second: rank=1406 lam_min=4.19e-5 lam_max=1.00e0 kappa=2.4e4 below_1e-2_of_max=45 below_1e-1_of_max=228
+LDL h30_100000 intercept_first remaining_vs_per_worker: rank=595 lam_min=1.00e0 lam_max=4.36e2 kappa=4.4e2 below_1e-2_of_max=427 below_1e-1_of_max=561
+LDL h30_100000 intercept_first remaining_vs_width2: rank=998 lam_min=5.10e-4 lam_max=1.00e0 kappa=2.0e3 below_1e-2_of_max=15 below_1e-1_of_max=107
+LDL h30_100000 intercept_first remaining_vs_width2_mover_pattern: rank=999 lam_min=5.03e-4 lam_max=1.00e0 kappa=2.0e3 below_1e-2_of_max=20 below_1e-1_of_max=121
+LDL h30_100000 intercept_first first_vs_width2: rank=1386 lam_min=3.36e-2 lam_max=1.00e0 kappa=3.0e1 below_1e-2_of_max=0 below_1e-1_of_max=8
+LDL h30_100000 slope_first first_block=1428 rank=1406 remaining_block=1428 offdiag_mass_of_remaining_outside_mover_pattern=0.042
+LDL h30_100000 slope_first width2 raise mean/max/share_of_rows: remaining=0.851/4.16/0.88 remaining_on_mover_pattern=1.032/4.84/0.99 first=0.001/0.13/0.04 plain_second=0.027/0.80/0.35
+LDL h30_100000 slope_first remaining_vs_plain_second: rank=1379 lam_min=4.19e-5 lam_max=1.00e0 kappa=2.4e4 below_1e-2_of_max=45 below_1e-1_of_max=228
+LDL h30_100000 slope_first remaining_vs_per_worker: rank=7 lam_min=1.00e0 lam_max=3.37e1 kappa=3.4e1 below_1e-2_of_max=0 below_1e-1_of_max=2
+LDL h30_100000 slope_first remaining_vs_width2: rank=991 lam_min=4.03e-5 lam_max=1.00e0 kappa=2.5e4 below_1e-2_of_max=25 below_1e-1_of_max=117
+LDL h30_100000 slope_first remaining_vs_width2_mover_pattern: rank=991 lam_min=4.14e-5 lam_max=1.00e0 kappa=2.4e4 below_1e-2_of_max=26 below_1e-1_of_max=130
+LDL h30_100000 slope_first first_vs_width2: rank=1408 lam_min=1.93e-8 lam_max=1.00e0 kappa=5.2e7 below_1e-2_of_max=1 below_1e-1_of_max=1
+RESULT h30_100000 arm=schwarz rep=0 its=468 stop=NormalEquationTolerance relM=1.1e-7 true_rel=6.9e-10 solve_s=0.828 ms_it=1.7682 A_s=0.292 At_s=0.417 schwarz_s=0.079 sweep_s=0.002 lsmr_rest_s=0.038 peak_rss_mb=1970
+RESULT h30_100000 arm=term_given rep=0 its=7 stop=NormalEquationTolerance relM=5.8e-16 true_rel=4.5e-17 solve_s=0.028 ms_it=3.9654 A_s=0.006 At_s=0.008 schwarz_s=0.000 sweep_s=0.012 lsmr_rest_s=0.001 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:exact rep=0 its=7 stop=NormalEquationTolerance relM=3.3e-16 true_rel=1.4e-16 solve_s=0.030 ms_it=4.2452 A_s=0.007 At_s=0.010 schwarz_s=0.000 sweep_s=0.013 lsmr_rest_s=0.001 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:remaining=plain_second rep=0 its=346 stop=NormalEquationTolerance relM=8.2e-8 true_rel=5.8e-10 solve_s=1.625 ms_it=4.6978 A_s=0.421 At_s=0.566 schwarz_s=0.000 sweep_s=0.535 lsmr_rest_s=0.104 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:remaining=per_worker rep=0 its=687 stop=FalseConvergence relM=1.3e-10 true_rel=2.5e-5 solve_s=3.882 ms_it=5.6508 A_s=1.152 At_s=1.419 schwarz_s=0.000 sweep_s=1.048 lsmr_rest_s=0.262 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:remaining=width2 rep=0 its=146 stop=NormalEquationTolerance relM=8.0e-8 true_rel=2.6e-10 solve_s=1.002 ms_it=6.8656 A_s=0.363 At_s=0.309 schwarz_s=0.000 sweep_s=0.222 lsmr_rest_s=0.109 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:remaining=width2_mover_pattern rep=0 its=159 stop=NormalEquationTolerance relM=8.3e-8 true_rel=3.4e-10 solve_s=1.126 ms_it=7.0825 A_s=0.354 At_s=0.428 schwarz_s=0.000 sweep_s=0.276 lsmr_rest_s=0.068 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:both=width2 rep=0 its=312 stop=NormalEquationTolerance relM=1.7e-8 true_rel=1.3e-10 solve_s=1.372 ms_it=4.3960 A_s=0.385 At_s=0.443 schwarz_s=0.000 sweep_s=0.440 lsmr_rest_s=0.104 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:intercept_first:both=width2_mover_pattern rep=0 its=265 stop=NormalEquationTolerance relM=5.6e-8 true_rel=4.4e-10 solve_s=1.281 ms_it=4.8340 A_s=0.399 At_s=0.451 schwarz_s=0.000 sweep_s=0.361 lsmr_rest_s=0.070 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:exact rep=0 its=7 stop=NormalEquationTolerance relM=3.9e-16 true_rel=1.9e-16 solve_s=0.031 ms_it=4.4987 A_s=0.010 At_s=0.009 schwarz_s=0.000 sweep_s=0.011 lsmr_rest_s=0.001 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:remaining=plain_second rep=0 its=361 stop=NormalEquationTolerance relM=3.4e-8 true_rel=4.1e-10 solve_s=1.297 ms_it=3.5940 A_s=0.349 At_s=0.377 schwarz_s=0.000 sweep_s=0.488 lsmr_rest_s=0.084 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:remaining=per_worker rep=0 its=97 stop=FalseConvergence relM=1.4e-3 true_rel=1.4e-3 solve_s=0.219 ms_it=2.2547 A_s=0.038 At_s=0.051 schwarz_s=0.000 sweep_s=0.125 lsmr_rest_s=0.004 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:remaining=width2 rep=0 its=292 stop=NormalEquationTolerance relM=5.4e-8 true_rel=5.4e-10 solve_s=0.625 ms_it=2.1405 A_s=0.096 At_s=0.151 schwarz_s=0.000 sweep_s=0.367 lsmr_rest_s=0.011 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:remaining=width2_mover_pattern rep=0 its=291 stop=NormalEquationTolerance relM=3.4e-8 true_rel=5.4e-10 solve_s=0.631 ms_it=2.1696 A_s=0.097 At_s=0.155 schwarz_s=0.000 sweep_s=0.368 lsmr_rest_s=0.012 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:both=width2 rep=0 its=299 stop=NormalEquationTolerance relM=3.6e-8 true_rel=4.6e-10 solve_s=0.644 ms_it=2.1524 A_s=0.113 At_s=0.144 schwarz_s=0.000 sweep_s=0.375 lsmr_rest_s=0.011 peak_rss_mb=1970
+RESULT h30_100000 arm=ldl:slope_first:both=width2_mover_pattern rep=0 its=270 stop=NormalEquationTolerance relM=8.0e-8 true_rel=6.6e-10 solve_s=0.649 ms_it=2.4049 A_s=0.127 At_s=0.160 schwarz_s=0.000 sweep_s=0.350 lsmr_rest_s=0.013 peak_rss_mb=1970
+LDL t21_100000 per_worker_sum_vs_S max_abs_dev=6.82e-13 of max_entry=5.43e2
+LDL t21_100000 intercept_first first_block=1740 rank=1707 remaining_block=1655 offdiag_mass_of_remaining_outside_mover_pattern=0.018
+LDL t21_100000 intercept_first width2 raise mean/max/share_of_rows: remaining=0.005/0.62/0.08 remaining_on_mover_pattern=0.187/0.99/0.77 first=0.018/1.95/0.08 plain_second=0.000/0.00/0.00
+LDL t21_100000 intercept_first remaining_vs_plain_second: rank=1655 lam_min=5.40e-4 lam_max=1.00e0 kappa=1.9e3 below_1e-2_of_max=45 below_1e-1_of_max=268
+LDL t21_100000 intercept_first remaining_vs_per_worker: rank=1518 lam_min=1.00e0 lam_max=2.56e2 kappa=2.6e2 below_1e-2_of_max=1133 below_1e-1_of_max=1474
+LDL t21_100000 intercept_first remaining_vs_width2: rank=1533 lam_min=2.29e-2 lam_max=1.00e0 kappa=4.4e1 below_1e-2_of_max=0 below_1e-1_of_max=1
+LDL t21_100000 intercept_first remaining_vs_width2_mover_pattern: rank=1534 lam_min=1.83e-2 lam_max=1.00e0 kappa=5.5e1 below_1e-2_of_max=0 below_1e-1_of_max=1
+LDL t21_100000 intercept_first first_vs_width2: rank=1709 lam_min=1.60e-1 lam_max=1.00e0 kappa=6.2e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+LDL t21_100000 slope_first first_block=1655 rank=1655 remaining_block=1740 offdiag_mass_of_remaining_outside_mover_pattern=0.006
+LDL t21_100000 slope_first width2 raise mean/max/share_of_rows: remaining=0.166/4.83/0.34 remaining_on_mover_pattern=0.460/4.26/1.00 first=0.000/0.00/0.00 plain_second=0.018/1.95/0.08
+LDL t21_100000 slope_first remaining_vs_plain_second: rank=1707 lam_min=5.40e-4 lam_max=1.00e0 kappa=1.9e3 below_1e-2_of_max=45 below_1e-1_of_max=268
+LDL t21_100000 slope_first remaining_vs_per_worker: rank=637 lam_min=1.00e0 lam_max=2.93e5 kappa=2.9e5 below_1e-2_of_max=628 below_1e-1_of_max=635
+LDL t21_100000 slope_first remaining_vs_width2: rank=1604 lam_min=2.94e-3 lam_max=1.00e0 kappa=3.4e2 below_1e-2_of_max=6 below_1e-1_of_max=22
+LDL t21_100000 slope_first remaining_vs_width2_mover_pattern: rank=1604 lam_min=3.04e-3 lam_max=1.00e0 kappa=3.3e2 below_1e-2_of_max=6 below_1e-1_of_max=25
+LDL t21_100000 slope_first first_vs_width2: rank=1655 lam_min=1.00e0 lam_max=1.00e0 kappa=1.0e0 below_1e-2_of_max=0 below_1e-1_of_max=0
+RESULT t21_100000 arm=schwarz rep=0 its=289 stop=NormalEquationTolerance relM=7.5e-10 true_rel=1.9e-11 solve_s=0.427 ms_it=1.4777 A_s=0.148 At_s=0.177 schwarz_s=0.075 sweep_s=0.002 lsmr_rest_s=0.025 peak_rss_mb=3144
+RESULT t21_100000 arm=term_given rep=0 its=13 stop=NormalEquationTolerance relM=9.2e-10 true_rel=5.6e-10 solve_s=0.044 ms_it=3.3863 A_s=0.007 At_s=0.007 schwarz_s=0.000 sweep_s=0.029 lsmr_rest_s=0.001 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:exact rep=0 its=13 stop=NormalEquationTolerance relM=9.2e-10 true_rel=5.6e-10 solve_s=0.050 ms_it=3.8432 A_s=0.006 At_s=0.010 schwarz_s=0.000 sweep_s=0.033 lsmr_rest_s=0.001 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:remaining=plain_second rep=0 its=167 stop=NormalEquationTolerance relM=7.3e-9 true_rel=8.5e-10 solve_s=0.667 ms_it=3.9932 A_s=0.135 At_s=0.133 schwarz_s=0.000 sweep_s=0.374 lsmr_rest_s=0.025 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:remaining=per_worker rep=0 its=1810 stop=FalseConvergence relM=8.1e-13 true_rel=8.8e-5 solve_s=6.893 ms_it=3.8082 A_s=1.181 At_s=1.394 schwarz_s=0.000 sweep_s=4.084 lsmr_rest_s=0.234 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:remaining=width2 rep=0 its=23 stop=NormalEquationTolerance relM=1.0e-9 true_rel=6.7e-10 solve_s=0.077 ms_it=3.3604 A_s=0.010 At_s=0.014 schwarz_s=0.000 sweep_s=0.051 lsmr_rest_s=0.002 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:remaining=width2_mover_pattern rep=0 its=26 stop=NormalEquationTolerance relM=2.5e-9 true_rel=8.0e-10 solve_s=0.093 ms_it=3.5689 A_s=0.013 At_s=0.017 schwarz_s=0.000 sweep_s=0.060 lsmr_rest_s=0.003 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:both=width2 rep=0 its=75 stop=NormalEquationTolerance relM=1.6e-9 true_rel=5.1e-10 solve_s=0.271 ms_it=3.6069 A_s=0.040 At_s=0.052 schwarz_s=0.000 sweep_s=0.172 lsmr_rest_s=0.006 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:intercept_first:both=width2_mover_pattern rep=0 its=69 stop=NormalEquationTolerance relM=3.9e-9 true_rel=1.1e-9 solve_s=0.255 ms_it=3.7023 A_s=0.041 At_s=0.049 schwarz_s=0.000 sweep_s=0.159 lsmr_rest_s=0.006 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:exact rep=0 its=13 stop=NormalEquationTolerance relM=9.2e-10 true_rel=5.6e-10 solve_s=0.051 ms_it=3.9251 A_s=0.008 At_s=0.011 schwarz_s=0.000 sweep_s=0.030 lsmr_rest_s=0.002 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:remaining=plain_second rep=0 its=158 stop=NormalEquationTolerance relM=1.4e-8 true_rel=7.9e-10 solve_s=0.685 ms_it=4.3324 A_s=0.097 At_s=0.151 schwarz_s=0.000 sweep_s=0.416 lsmr_rest_s=0.020 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:remaining=per_worker rep=0 its=5202 stop=FalseConvergence relM=4.1e-10 true_rel=5.7e-3 solve_s=28.017 ms_it=5.3858 A_s=7.250 At_s=6.740 schwarz_s=0.000 sweep_s=12.241 lsmr_rest_s=1.786 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:remaining=width2 rep=0 its=115 stop=NormalEquationTolerance relM=7.1e-10 true_rel=1.9e-10 solve_s=0.511 ms_it=4.4453 A_s=0.137 At_s=0.109 schwarz_s=0.000 sweep_s=0.251 lsmr_rest_s=0.015 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:remaining=width2_mover_pattern rep=0 its=99 stop=NormalEquationTolerance relM=6.7e-9 true_rel=4.5e-10 solve_s=0.953 ms_it=9.6225 A_s=0.332 At_s=0.273 schwarz_s=0.000 sweep_s=0.235 lsmr_rest_s=0.111 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:both=width2 rep=0 its=115 stop=NormalEquationTolerance relM=7.1e-10 true_rel=1.9e-10 solve_s=0.979 ms_it=8.5096 A_s=0.288 At_s=0.240 schwarz_s=0.000 sweep_s=0.258 lsmr_rest_s=0.193 peak_rss_mb=3144
+RESULT t21_100000 arm=ldl:slope_first:both=width2_mover_pattern rep=0 its=99 stop=NormalEquationTolerance relM=6.7e-9 true_rel=4.5e-10 solve_s=1.221 ms_it=12.3318 A_s=0.379 At_s=0.392 schwarz_s=0.000 sweep_s=0.234 lsmr_rest_s=0.216 peak_rss_mb=3144
+LDL t22_100000 per_worker_sum_vs_S max_abs_dev=1.56e-13 of max_entry=3.70e1
+LDL t22_100000 intercept_first first_block=2876 rank=2632 remaining_block=2621 offdiag_mass_of_remaining_outside_mover_pattern=0.005
+LDL t22_100000 intercept_first width2 raise mean/max/share_of_rows: remaining=0.072/3.40/0.32 remaining_on_mover_pattern=0.153/3.93/0.83 first=0.030/1.13/0.17 plain_second=0.002/0.88/0.03
+LDL t22_100000 intercept_first remaining_vs_plain_second: rank=2554 lam_min=3.20e-4 lam_max=1.00e0 kappa=3.1e3 below_1e-2_of_max=14 below_1e-1_of_max=336
+LDL t22_100000 intercept_first remaining_vs_per_worker: rank=1506 lam_min=1.00e0 lam_max=3.91e3 kappa=3.9e3 below_1e-2_of_max=1465 below_1e-1_of_max=1499
+LDL t22_100000 intercept_first remaining_vs_width2: rank=1658 lam_min=2.73e-9 lam_max=1.00e0 kappa=3.7e8 below_1e-2_of_max=2 below_1e-1_of_max=11
+LDL t22_100000 intercept_first remaining_vs_width2_mover_pattern: rank=1661 lam_min=1.60e-3 lam_max=1.00e0 kappa=6.3e2 below_1e-2_of_max=1 below_1e-1_of_max=13
+LDL t22_100000 intercept_first first_vs_width2: rank=2649 lam_min=1.94e-3 lam_max=1.00e0 kappa=5.2e2 below_1e-2_of_max=7 below_1e-1_of_max=40
+LDL t22_100000 slope_first first_block=2621 rank=2554 remaining_block=2876 offdiag_mass_of_remaining_outside_mover_pattern=0.035
+LDL t22_100000 slope_first width2 raise mean/max/share_of_rows: remaining=0.389/4.05/0.56 remaining_on_mover_pattern=0.675/3.11/1.00 first=0.002/0.88/0.03 plain_second=0.030/1.13/0.17
+LDL t22_100000 slope_first remaining_vs_plain_second: rank=2632 lam_min=3.20e-4 lam_max=1.00e0 kappa=3.1e3 below_1e-2_of_max=14 below_1e-1_of_max=336
+LDL t22_100000 slope_first remaining_vs_per_worker: rank=33 lam_min=1.02e0 lam_max=2.87e2 kappa=2.8e2 below_1e-2_of_max=9 below_1e-1_of_max=20
+LDL t22_100000 slope_first remaining_vs_width2: rank=1863 lam_min=1.37e-4 lam_max=1.00e0 kappa=7.3e3 below_1e-2_of_max=24 below_1e-1_of_max=87
+LDL t22_100000 slope_first remaining_vs_width2_mover_pattern: rank=1863 lam_min=1.54e-4 lam_max=1.00e0 kappa=6.5e3 below_1e-2_of_max=26 below_1e-1_of_max=103
+LDL t22_100000 slope_first first_vs_width2: rank=2555 lam_min=2.01e-2 lam_max=1.00e0 kappa=5.0e1 below_1e-2_of_max=0 below_1e-1_of_max=2
+RESULT t22_100000 arm=schwarz rep=0 its=233 stop=NormalEquationTolerance relM=1.1e-7 true_rel=7.9e-10 solve_s=0.216 ms_it=0.9258 A_s=0.060 At_s=0.086 schwarz_s=0.044 sweep_s=0.005 lsmr_rest_s=0.022 peak_rss_mb=6411
+RESULT t22_100000 arm=term_given rep=0 its=7 stop=NormalEquationTolerance relM=1.1e-15 true_rel=1.0e-16 solve_s=0.045 ms_it=6.4703 A_s=0.002 At_s=0.003 schwarz_s=0.000 sweep_s=0.039 lsmr_rest_s=0.001 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:exact rep=0 its=7 stop=NormalEquationTolerance relM=6.5e-16 true_rel=1.4e-16 solve_s=0.046 ms_it=6.5873 A_s=0.002 At_s=0.003 schwarz_s=0.000 sweep_s=0.040 lsmr_rest_s=0.001 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:remaining=plain_second rep=0 its=154 stop=NormalEquationTolerance relM=3.4e-8 true_rel=2.3e-10 solve_s=0.892 ms_it=5.7914 A_s=0.041 At_s=0.063 schwarz_s=0.000 sweep_s=0.772 lsmr_rest_s=0.016 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:remaining=per_worker rep=0 its=12235 stop=FalseConvergence relM=7.8e-9 true_rel=4.4e-5 solve_s=148.736 ms_it=12.1566 A_s=17.164 At_s=26.766 schwarz_s=0.000 sweep_s=72.537 lsmr_rest_s=32.269 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:remaining=width2 rep=0 its=52 stop=NormalEquationTolerance relM=2.0e-8 true_rel=3.2e-10 solve_s=0.506 ms_it=9.7343 A_s=0.051 At_s=0.083 schwarz_s=0.000 sweep_s=0.297 lsmr_rest_s=0.075 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:remaining=width2_mover_pattern rep=0 its=56 stop=NormalEquationTolerance relM=2.4e-8 true_rel=5.1e-10 solve_s=0.491 ms_it=8.7614 A_s=0.043 At_s=0.075 schwarz_s=0.000 sweep_s=0.323 lsmr_rest_s=0.050 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:both=width2 rep=0 its=524 stop=NormalEquationTolerance relM=3.6e-8 true_rel=9.6e-10 solve_s=5.897 ms_it=11.2542 A_s=0.690 At_s=0.982 schwarz_s=0.000 sweep_s=3.148 lsmr_rest_s=1.078 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:intercept_first:both=width2_mover_pattern rep=0 its=438 stop=NormalEquationTolerance relM=3.3e-8 true_rel=8.0e-10 solve_s=3.596 ms_it=8.2090 A_s=0.297 At_s=0.526 schwarz_s=0.000 sweep_s=2.340 lsmr_rest_s=0.432 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:exact rep=0 its=7 stop=NormalEquationTolerance relM=6.6e-16 true_rel=2.2e-16 solve_s=0.055 ms_it=7.8399 A_s=0.003 At_s=0.005 schwarz_s=0.000 sweep_s=0.044 lsmr_rest_s=0.002 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:remaining=plain_second rep=0 its=157 stop=NormalEquationTolerance relM=4.9e-8 true_rel=7.3e-10 solve_s=1.065 ms_it=6.7849 A_s=0.070 At_s=0.100 schwarz_s=0.000 sweep_s=0.856 lsmr_rest_s=0.038 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:remaining=per_worker rep=0 its=145 stop=FalseConvergence relM=0.0e0 true_rel=2.0e-3 solve_s=0.991 ms_it=6.8334 A_s=0.064 At_s=0.100 schwarz_s=0.000 sweep_s=0.793 lsmr_rest_s=0.034 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:remaining=width2 rep=0 its=283 stop=NormalEquationTolerance relM=1.4e-8 true_rel=3.1e-10 solve_s=2.754 ms_it=9.7326 A_s=0.293 At_s=0.453 schwarz_s=0.000 sweep_s=1.613 lsmr_rest_s=0.395 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:remaining=width2_mover_pattern rep=0 its=240 stop=NormalEquationTolerance relM=2.5e-8 true_rel=4.3e-10 solve_s=2.762 ms_it=11.5095 A_s=0.260 At_s=0.548 schwarz_s=0.000 sweep_s=1.322 lsmr_rest_s=0.633 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:both=width2 rep=0 its=333 stop=NormalEquationTolerance relM=4.0e-8 true_rel=9.1e-10 solve_s=3.690 ms_it=11.0814 A_s=0.458 At_s=0.648 schwarz_s=0.000 sweep_s=1.859 lsmr_rest_s=0.725 peak_rss_mb=6411
+RESULT t22_100000 arm=ldl:slope_first:both=width2_mover_pattern rep=0 its=288 stop=NormalEquationTolerance relM=1.8e-8 true_rel=4.3e-10 solve_s=3.591 ms_it=12.4694 A_s=0.425 At_s=0.543 schwarz_s=0.000 sweep_s=1.689 lsmr_rest_s=0.935 peak_rss_mb=6411

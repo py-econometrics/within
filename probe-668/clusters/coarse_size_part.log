@@ -1,0 +1,204 @@
+RUN h30_1000000 PART=4
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.716 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.085 harness_sys_mb=70.9
+SWEEP h30_1000000 part=4 slope_levels=16031 windows=5385 dofs_mean=4.9 dofs_max=8 window_unknowns=26298 other_unknowns=5 colours=9 largest_colour=2260 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.094 bytes_per_obs=8.0 build_s=0.128 (graph 0.052 cluster 0.001 fill 0.075) build_heap_peak_over_final_mb=2.7 heap_after_mb=176.4 serial_colours=8 serial_share=0.597
+CDIAG workers=333333 home=302156 straddle=16532 movers=34148 movers_home=17581 movers_straddle=16532
+CDIAG class=no_home_worker windows=81 unknowns=137 rank=113 kept=113
+CDIAG class=home_non_movers_only windows=2198 unknowns=4466 rank=3450 kept=3450
+CDIAG class=home_movers windows=3106 unknowns=21695 rank=18907 kept=6460
+CDIAG size=1-2 windows=2285 unknowns=4545 rank=3515 kept=3515
+CDIAG size=3-4 windows=585 unknowns=2336 rank=1753 kept=965
+CDIAG size=5-8 windows=2515 unknowns=19417 rank=17202 kept=5543
+CDIAG size=9-16 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=17-32 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=3.6383e-11 movers=1.0093e4 S_aa=1.8514e4
+CHEB h30_1000000 steps=4 interval=[1.052e-1, 3.155e0] of the scaled S1
+COARSE h30_1000000 cm=100000 ctau=0.01 columns=10028 (windows 10023, outside 5) columns_per_unknown=0.381 nnzS1=199168 nnzS1_over_nnzS=0.427 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.901 straddle_obs_share=0.057 windows_all_kept=0.437 windows_no_home=81 mu<= 1e-8:9945 1e-6:0 1e-4:0 1e-2:78 1e-1:0 0.5:0 1:0 build_s vectors=0.083 s1=0.005 factor=0.022
+RESULT h30_1000000 arm=coarse rep=0 its=86 stop=NormalEquationTolerance relM=6.8e-8 true_rel=1.7e-10 solve_s=4.199 ms_it=48.8216 A_s=0.766 At_s=1.561 schwarz_s=0.239 sweep_s=1.315 lsmr_rest_s=0.318 peak_rss_mb=313
+RUN h30_1000000 PART=16
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.717 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.059 harness_sys_mb=70.9
+SWEEP h30_1000000 part=16 slope_levels=16031 windows=2663 dofs_mean=9.9 dofs_max=32 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1383 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.298 bytes_per_obs=9.6 build_s=0.126 (graph 0.052 cluster 0.001 fill 0.073) build_heap_peak_over_final_mb=2.5 heap_after_mb=178.1 serial_colours=6 serial_share=0.591
+CDIAG workers=333333 home=308110 straddle=10578 movers=34148 movers_home=23535 movers_straddle=10578
+CDIAG class=no_home_worker windows=59 unknowns=98 rank=81 kept=81
+CDIAG class=home_non_movers_only windows=1135 unknowns=2302 rank=1743 kept=1743
+CDIAG class=home_movers windows=1469 unknowns=23898 rank=20352 kept=3671
+CDIAG size=1-2 windows=1198 unknowns=2376 rank=1807 kept=1807
+CDIAG size=3-4 windows=324 unknowns=1295 rank=897 kept=450
+CDIAG size=5-8 windows=282 unknowns=1945 rank=1603 kept=481
+CDIAG size=9-16 windows=284 unknowns=3503 rank=2821 kept=414
+CDIAG size=17-32 windows=575 unknowns=17179 rank=15048 kept=2343
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=3.6383e-11 movers=1.2868e4 S_aa=1.8514e4
+CHEB h30_1000000 steps=4 interval=[1.005e-1, 3.016e0] of the scaled S1
+COARSE h30_1000000 cm=100000 ctau=0.01 columns=5500 (windows 5495, outside 5) columns_per_unknown=0.209 nnzS1=180500 nnzS1_over_nnzS=0.387 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.921 straddle_obs_share=0.036 windows_all_kept=0.461 windows_no_home=59 mu<= 1e-8:5381 1e-6:0 1e-4:1 1e-2:113 1e-1:0 0.5:0 1:0 build_s vectors=0.081 s1=0.012 factor=0.043
+RESULT h30_1000000 arm=coarse rep=0 its=59 stop=NormalEquationTolerance relM=7.1e-8 true_rel=3.1e-10 solve_s=2.688 ms_it=45.5528 A_s=0.461 At_s=0.890 schwarz_s=0.171 sweep_s=0.928 lsmr_rest_s=0.238 peak_rss_mb=311
+RUN h30_1000000 PART=64
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.691 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.066 harness_sys_mb=70.9
+SWEEP h30_1000000 part=64 slope_levels=16031 windows=1843 dofs_mean=14.3 dofs_max=128 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1184 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.973 bytes_per_obs=15.0 build_s=0.182 (graph 0.046 cluster 0.001 fill 0.135) build_heap_peak_over_final_mb=3.7 heap_after_mb=200.4 serial_colours=7 serial_share=1.000
+CDIAG workers=333333 home=310229 straddle=8459 movers=34148 movers_home=25654 movers_straddle=8459
+CDIAG class=no_home_worker windows=39 unknowns=66 rank=55 kept=55
+CDIAG class=home_non_movers_only windows=835 unknowns=1701 rank=1308 kept=1308
+CDIAG class=home_movers windows=969 unknowns=24531 rank=20708 kept=2759
+CDIAG size=1-2 windows=879 unknowns=1746 rank=1345 kept=1345
+CDIAG size=3-4 windows=247 unknowns=986 rank=665 kept=322
+CDIAG size=5-8 windows=211 unknowns=1444 rank=1151 kept=298
+CDIAG size=9-16 windows=224 unknowns=2722 rank=2167 kept=266
+CDIAG size=17-32 windows=103 unknowns=2443 rank=1985 kept=228
+CDIAG size=33+ windows=179 unknowns=16957 rank=14758 kept=1663
+CDIAG trace_on_window_unknowns non_movers=3.6383e-11 movers=1.3811e4 S_aa=1.8514e4
+CHEB h30_1000000 steps=4 interval=[7.341e-2, 2.202e0] of the scaled S1
+COARSE h30_1000000 cm=100000 ctau=0.01 columns=4127 (windows 4122, outside 5) columns_per_unknown=0.157 nnzS1=402787 nnzS1_over_nnzS=0.864 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.928 straddle_obs_share=0.029 windows_all_kept=0.492 windows_no_home=39 mu<= 1e-8:3991 1e-6:0 1e-4:0 1e-2:131 1e-1:0 0.5:0 1:0 build_s vectors=0.244 s1=0.019 factor=0.156
+RESULT h30_1000000 arm=coarse rep=0 its=88 stop=NormalEquationTolerance relM=7.1e-8 true_rel=8.8e-11 solve_s=4.196 ms_it=47.6872 A_s=0.680 At_s=1.540 schwarz_s=0.235 sweep_s=1.409 lsmr_rest_s=0.333 peak_rss_mb=329
+RUN h30_1000000 PART=256
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.682 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.055 harness_sys_mb=70.9
+SWEEP h30_1000000 part=256 slope_levels=16031 windows=1470 dofs_mean=17.9 dofs_max=512 window_unknowns=26298 other_unknowns=5 colours=12 largest_colour=1151 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=3.622 bytes_per_obs=36.2 build_s=1.473 (graph 0.062 cluster 0.001 fill 1.410) build_heap_peak_over_final_mb=56.2 heap_after_mb=222.4 serial_colours=12 serial_share=1.000
+CDIAG workers=333333 home=312863 straddle=5825 movers=34148 movers_home=28288 movers_straddle=5825
+CDIAG class=no_home_worker windows=33 unknowns=55 rank=46 kept=46
+CDIAG class=home_non_movers_only windows=685 unknowns=1393 rank=1030 kept=1030
+CDIAG class=home_movers windows=752 unknowns=24850 rank=20984 kept=2235
+CDIAG size=1-2 windows=720 unknowns=1429 rank=1059 kept=1059
+CDIAG size=3-4 windows=210 unknowns=838 rank=515 kept=246
+CDIAG size=5-8 windows=168 unknowns=1165 rank=889 kept=228
+CDIAG size=9-16 windows=192 unknowns=2335 rank=1833 kept=215
+CDIAG size=17-32 windows=84 unknowns=1983 rank=1594 kept=145
+CDIAG size=33+ windows=96 unknowns=18548 rank=16170 kept=1418
+CDIAG trace_on_window_unknowns non_movers=3.6383e-11 movers=1.5261e4 S_aa=1.8514e4
+CHEB h30_1000000 steps=4 interval=[7.515e-2, 2.254e0] of the scaled S1
+COARSE h30_1000000 cm=100000 ctau=0.01 columns=3316 (windows 3311, outside 5) columns_per_unknown=0.126 nnzS1=1277704 nnzS1_over_nnzS=2.742 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.937 straddle_obs_share=0.020 windows_all_kept=0.505 windows_no_home=33 mu<= 1e-8:3182 1e-6:0 1e-4:0 1e-2:129 1e-1:0 0.5:0 1:0 build_s vectors=2.636 s1=0.147 factor=0.171
+RESULT h30_1000000 arm=coarse rep=0 its=50 stop=NormalEquationTolerance relM=3.5e-8 true_rel=2.1e-10 solve_s=3.302 ms_it=66.0353 A_s=0.368 At_s=0.889 schwarz_s=0.171 sweep_s=1.720 lsmr_rest_s=0.153 peak_rss_mb=469
+RUN t21_1000000 PART=4
+PANEL t21_1000000 n_obs=1000820 eliminated=t0 (71428 levels x 2) kept=15699x2+20x1 unknowns=31418 live=24719 threads=4 within_build_s=0.477 within_heap_mb=68.0 within_build_peak_mb=94.6 harness_sys_s=0.107 harness_sys_mb=54.4
+SWEEP t21_1000000 part=4 slope_levels=15699 windows=8260 dofs_mean=3.0 dofs_max=8 window_unknowns=24699 other_unknowns=20 colours=19 largest_colour=4931 nnzS=1108775 nnzS_per_obs=1.108 nnzPP=306093 nnzQQ=400 work_per_apply_nnzS=1.28 inv_values_per_obs=0.065 bytes_per_obs=15.7 build_s=0.149 (graph 0.072 cluster 0.003 fill 0.074) build_heap_peak_over_final_mb=3.3 heap_after_mb=140.9 serial_colours=17 serial_share=0.389
+CDIAG workers=71428 home=37382 straddle=30690 movers=34483 movers_home=3793 movers_straddle=30690
+CDIAG class=no_home_worker windows=4695 unknowns=9638 rank=9419 kept=9419
+CDIAG class=home_non_movers_only windows=1904 unknowns=5020 rank=4825 kept=4825
+CDIAG class=home_movers windows=1661 unknowns=10041 rank=9210 kept=5640
+CDIAG size=1-2 windows=5837 unknowns=11246 rank=10900 kept=10900
+CDIAG size=3-4 windows=1262 unknowns=4894 rank=4208 kept=3678
+CDIAG size=5-8 windows=1161 unknowns=8559 rank=8346 kept=5306
+CDIAG size=9-16 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=17-32 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=-9.9070e-14 movers=9.9795e3 S_aa=1.0256e5
+CHEB t21_1000000 steps=4 interval=[7.313e-2, 2.194e0] of the scaled S1
+COARSE t21_1000000 cm=100000 ctau=0.01 columns=19904 (windows 19884, outside 20) columns_per_unknown=0.805 nnzS1=1241280 nnzS1_over_nnzS=1.120 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.511 straddle_obs_share=0.443 windows_all_kept=0.851 windows_no_home=4695 mu<= 1e-8:19778 1e-6:0 1e-4:0 1e-2:106 1e-1:0 0.5:0 1:0 build_s vectors=0.068 s1=0.014 factor=0.181
+RESULT t21_1000000 arm=coarse rep=0 its=37 stop=NormalEquationTolerance relM=8.9e-9 true_rel=7.9e-10 solve_s=1.687 ms_it=45.6048 A_s=0.202 At_s=0.438 schwarz_s=0.105 sweep_s=0.880 lsmr_rest_s=0.062 peak_rss_mb=245
+RUN t21_1000000 PART=16
+PANEL t21_1000000 n_obs=1000820 eliminated=t0 (71428 levels x 2) kept=15699x2+20x1 unknowns=31418 live=24719 threads=4 within_build_s=0.305 within_heap_mb=68.0 within_build_peak_mb=94.4 harness_sys_s=0.047 harness_sys_mb=54.4
+SWEEP t21_1000000 part=16 slope_levels=15699 windows=7164 dofs_mean=3.4 dofs_max=32 window_unknowns=24699 other_unknowns=20 colours=22 largest_colour=4312 nnzS=1108775 nnzS_per_obs=1.108 nnzPP=306093 nnzQQ=400 work_per_apply_nnzS=1.28 inv_values_per_obs=0.143 bytes_per_obs=16.3 build_s=0.164 (graph 0.074 cluster 0.001 fill 0.088) build_heap_peak_over_final_mb=3.2 heap_after_mb=141.5 serial_colours=20 serial_share=0.405
+CDIAG workers=71428 home=39641 straddle=28431 movers=34483 movers_home=6052 movers_straddle=28431
+CDIAG class=no_home_worker windows=4295 unknowns=8804 rank=8589 kept=8589
+CDIAG class=home_non_movers_only windows=1665 unknowns=4079 rank=3893 kept=3893
+CDIAG class=home_movers windows=1204 unknowns=11816 rank=10969 kept=6254
+CDIAG size=1-2 windows=5374 unknowns=10386 rank=10049 kept=10049
+CDIAG size=3-4 windows=1104 unknowns=4277 rank=3605 kept=3127
+CDIAG size=5-8 windows=350 unknowns=2246 rank=2137 kept=1527
+CDIAG size=9-16 windows=124 unknowns=1432 rank=1386 kept=803
+CDIAG size=17-32 windows=212 unknowns=6358 rank=6274 kept=3230
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=-9.9070e-14 movers=1.5566e4 S_aa=1.0256e5
+CHEB t21_1000000 steps=4 interval=[7.322e-2, 2.197e0] of the scaled S1
+COARSE t21_1000000 cm=100000 ctau=0.01 columns=18756 (windows 18736, outside 20) columns_per_unknown=0.759 nnzS1=2956280 nnzS1_over_nnzS=2.666 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.543 straddle_obs_share=0.412 windows_all_kept=0.887 windows_no_home=4295 mu<= 1e-8:18459 1e-6:0 1e-4:3 1e-2:274 1e-1:0 0.5:0 1:0 build_s vectors=0.070 s1=0.026 factor=0.185
+RESULT t21_1000000 arm=coarse rep=0 its=36 stop=NormalEquationTolerance relM=5.9e-9 true_rel=5.6e-10 solve_s=1.524 ms_it=42.3209 A_s=0.161 At_s=0.283 schwarz_s=0.080 sweep_s=0.904 lsmr_rest_s=0.095 peak_rss_mb=312
+RUN t21_1000000 PART=64
+PANEL t21_1000000 n_obs=1000820 eliminated=t0 (71428 levels x 2) kept=15699x2+20x1 unknowns=31418 live=24719 threads=4 within_build_s=0.253 within_heap_mb=68.0 within_build_peak_mb=93.8 harness_sys_s=0.044 harness_sys_mb=54.4
+SWEEP t21_1000000 part=64 slope_levels=15699 windows=7063 dofs_mean=3.5 dofs_max=128 window_unknowns=24699 other_unknowns=20 colours=23 largest_colour=3777 nnzS=1108775 nnzS_per_obs=1.108 nnzPP=306093 nnzQQ=400 work_per_apply_nnzS=1.28 inv_values_per_obs=0.391 bytes_per_obs=18.3 build_s=0.158 (graph 0.062 cluster 0.001 fill 0.094) build_heap_peak_over_final_mb=4.0 heap_after_mb=156.0 serial_colours=21 serial_share=0.459
+CDIAG workers=71428 home=39742 straddle=28330 movers=34483 movers_home=6153 movers_straddle=28330
+CDIAG class=no_home_worker windows=4313 unknowns=8822 rank=8600 kept=8600
+CDIAG class=home_non_movers_only windows=1666 unknowns=4023 rank=3839 kept=3839
+CDIAG class=home_movers windows=1084 unknowns=11854 rank=11008 kept=6247
+CDIAG size=1-2 windows=5400 unknowns=10437 rank=10091 kept=10091
+CDIAG size=3-4 windows=1149 unknowns=4452 rank=3775 kept=3286
+CDIAG size=5-8 windows=316 unknowns=2020 rank=1917 kept=1363
+CDIAG size=9-16 windows=111 unknowns=1272 rank=1240 kept=717
+CDIAG size=17-32 windows=33 unknowns=740 rank=729 kept=420
+CDIAG size=33+ windows=54 unknowns=5778 rank=5695 kept=2809
+CDIAG trace_on_window_unknowns non_movers=-9.9070e-14 movers=1.5555e4 S_aa=1.0256e5
+CHEB t21_1000000 steps=4 interval=[7.330e-2, 2.199e0] of the scaled S1
+COARSE t21_1000000 cm=100000 ctau=0.01 columns=18706 (windows 18686, outside 20) columns_per_unknown=0.757 nnzS1=8019864 nnzS1_over_nnzS=7.233 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.544 straddle_obs_share=0.410 windows_all_kept=0.906 windows_no_home=4313 mu<= 1e-8:18406 1e-6:0 1e-4:6 1e-2:274 1e-1:0 0.5:0 1:0 build_s vectors=0.120 s1=0.203 factor=0.248
+RESULT t21_1000000 arm=coarse rep=0 its=29 stop=NormalEquationTolerance relM=3.5e-9 true_rel=5.9e-10 solve_s=1.044 ms_it=36.0034 A_s=0.094 At_s=0.158 schwarz_s=0.034 sweep_s=0.736 lsmr_rest_s=0.022 peak_rss_mb=464
+RUN t21_1000000 PART=256
+PANEL t21_1000000 n_obs=1000820 eliminated=t0 (71428 levels x 2) kept=15699x2+20x1 unknowns=31418 live=24719 threads=4 within_build_s=0.253 within_heap_mb=68.0 within_build_peak_mb=93.8 harness_sys_s=0.045 harness_sys_mb=54.4
+SWEEP t21_1000000 part=256 slope_levels=15699 windows=7081 dofs_mean=3.5 dofs_max=510 window_unknowns=24699 other_unknowns=20 colours=9 largest_colour=4470 nnzS=1108775 nnzS_per_obs=1.108 nnzPP=306093 nnzQQ=400 work_per_apply_nnzS=1.28 inv_values_per_obs=1.233 bytes_per_obs=25.0 build_s=0.410 (graph 0.056 cluster 0.001 fill 0.353) build_heap_peak_over_final_mb=36.6 heap_after_mb=167.0 serial_colours=7 serial_share=0.396
+CDIAG workers=71428 home=43112 straddle=24960 movers=34483 movers_home=9523 movers_straddle=24960
+CDIAG class=no_home_worker windows=4363 unknowns=8993 rank=8778 kept=8778
+CDIAG class=home_non_movers_only windows=1687 unknowns=4038 rank=3852 kept=3852
+CDIAG class=home_movers windows=1031 unknowns=11668 rank=10815 kept=5774
+CDIAG size=1-2 windows=5462 unknowns=10578 rank=10242 kept=10242
+CDIAG size=3-4 windows=1113 unknowns=4310 rank=3629 kept=3165
+CDIAG size=5-8 windows=343 unknowns=2196 rank=2080 kept=1458
+CDIAG size=9-16 windows=98 unknowns=1108 rank=1076 kept=647
+CDIAG size=17-32 windows=42 unknowns=928 rank=911 kept=499
+CDIAG size=33+ windows=23 unknowns=5579 rank=5507 kept=2393
+CDIAG trace_on_window_unknowns non_movers=-9.9070e-14 movers=2.4070e4 S_aa=1.0256e5
+CHEB t21_1000000 steps=4 interval=[7.307e-2, 2.192e0] of the scaled S1
+COARSE t21_1000000 cm=100000 ctau=0.01 columns=18424 (windows 18404, outside 20) columns_per_unknown=0.745 nnzS1=10165892 nnzS1_over_nnzS=9.169 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.593 straddle_obs_share=0.362 windows_all_kept=0.910 windows_no_home=4363 mu<= 1e-8:18154 1e-6:0 1e-4:3 1e-2:247 1e-1:0 0.5:0 1:0 build_s vectors=1.028 s1=1.381 factor=0.287
+RESULT t21_1000000 arm=coarse rep=0 its=36 stop=NormalEquationTolerance relM=4.2e-9 true_rel=5.8e-10 solve_s=1.362 ms_it=37.8410 A_s=0.101 At_s=0.176 schwarz_s=0.032 sweep_s=1.036 lsmr_rest_s=0.018 peak_rss_mb=755
+RUN h30_4000000 PART=4
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=2.053 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.226 harness_sys_mb=283.6
+SWEEP h30_4000000 part=4 slope_levels=63200 windows=22130 dofs_mean=4.3 dofs_max=8 window_unknowns=96145 other_unknowns=5 colours=14 largest_colour=8459 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.081 bytes_per_obs=7.7 build_s=0.515 (graph 0.249 cluster 0.007 fill 0.259) build_heap_peak_over_final_mb=10.8 heap_after_mb=704.7 serial_colours=10 serial_share=0.027
+CDIAG workers=1333333 home=1180819 straddle=82192 movers=134898 movers_home=52580 movers_straddle=82192
+CDIAG class=no_home_worker windows=486 unknowns=781 rank=639 kept=639
+CDIAG class=home_non_movers_only windows=10785 unknowns=21950 rank=16417 kept=16417
+CDIAG class=home_movers windows=10859 unknowns=73414 rank=63372 kept=28555
+CDIAG size=1-2 windows=11298 unknowns=22404 rank=16815 kept=16815
+CDIAG size=3-4 windows=2575 unknowns=10261 rank=7312 kept=4563
+CDIAG size=5-8 windows=8257 unknowns=63480 rank=56301 kept=24233
+CDIAG size=9-16 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=17-32 windows=0 unknowns=0 rank=0 kept=0
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=1.4751e-10 movers=3.1063e4 S_aa=7.3305e4
+CHEB h30_4000000 steps=4 interval=[1.012e-1, 3.036e0] of the scaled S1
+COARSE h30_4000000 cm=100000 ctau=0.01 columns=45616 (windows 45611, outside 5) columns_per_unknown=0.474 nnzS1=1089760 nnzS1_over_nnzS=0.596 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.878 straddle_obs_share=0.070 windows_all_kept=0.530 windows_no_home=486 mu<= 1e-8:45289 1e-6:0 1e-4:0 1e-2:322 1e-1:0 0.5:0 1:0 build_s vectors=0.296 s1=0.021 factor=0.045
+RESULT h30_4000000 arm=coarse rep=0 its=86 stop=NormalEquationTolerance relM=9.6e-8 true_rel=1.4e-10 solve_s=4.975 ms_it=57.8464 A_s=1.016 At_s=2.577 schwarz_s=0.211 sweep_s=1.025 lsmr_rest_s=0.145 peak_rss_mb=1167
+RUN h30_4000000 PART=16
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=1.983 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.214 harness_sys_mb=283.6
+SWEEP h30_4000000 part=16 slope_levels=63200 windows=12433 dofs_mean=7.7 dofs_max=32 window_unknowns=96145 other_unknowns=5 colours=9 largest_colour=6121 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.272 bytes_per_obs=9.2 build_s=0.465 (graph 0.237 cluster 0.005 fill 0.223) build_heap_peak_over_final_mb=10.3 heap_after_mb=710.9 serial_colours=6 serial_share=0.126
+CDIAG workers=1333333 home=1209904 straddle=53107 movers=134898 movers_home=81665 movers_straddle=53107
+CDIAG class=no_home_worker windows=353 unknowns=565 rank=465 kept=465
+CDIAG class=home_non_movers_only windows=7190 unknowns=14584 rank=10579 kept=10579
+CDIAG class=home_movers windows=4890 unknowns=80996 rank=69450 kept=16043
+CDIAG size=1-2 windows=7578 unknowns=15015 rank=10943 kept=10943
+CDIAG size=3-4 windows=1625 unknowns=6473 rank=4219 kept=2452
+CDIAG size=5-8 windows=711 unknowns=4769 rank=3660 kept=1778
+CDIAG size=9-16 windows=391 unknowns=4847 rank=4057 kept=1415
+CDIAG size=17-32 windows=2128 unknowns=65041 rank=57615 kept=10499
+CDIAG size=33+ windows=0 unknowns=0 rank=0 kept=0
+CDIAG trace_on_window_unknowns non_movers=1.4751e-10 movers=4.4569e4 S_aa=7.3305e4
+CHEB h30_4000000 steps=4 interval=[1.083e-1, 3.250e0] of the scaled S1
+COARSE h30_4000000 cm=100000 ctau=0.01 columns=27092 (windows 27087, outside 5) columns_per_unknown=0.282 nnzS1=916822 nnzS1_over_nnzS=0.502 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.903 straddle_obs_share=0.046 windows_all_kept=0.627 windows_no_home=353 mu<= 1e-8:26508 1e-6:0 1e-4:1 1e-2:578 1e-1:0 0.5:0 1:0 build_s vectors=0.298 s1=0.024 factor=0.041
+RESULT h30_4000000 arm=coarse rep=0 its=76 stop=NormalEquationTolerance relM=9.6e-8 true_rel=6.2e-10 solve_s=5.322 ms_it=70.0309 A_s=1.063 At_s=2.563 schwarz_s=0.259 sweep_s=1.246 lsmr_rest_s=0.191 peak_rss_mb=1172
+RUN h30_4000000 PART=64
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=2.502 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.275 harness_sys_mb=283.6
+SWEEP h30_4000000 part=64 slope_levels=63200 windows=7760 dofs_mean=12.4 dofs_max=128 window_unknowns=96145 other_unknowns=5 colours=8 largest_colour=4875 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=1.044 bytes_per_obs=15.4 build_s=0.919 (graph 0.282 cluster 0.010 fill 0.627) build_heap_peak_over_final_mb=11.0 heap_after_mb=753.3 serial_colours=4 serial_share=0.145
+CDIAG workers=1333333 home=1223942 straddle=39069 movers=134898 movers_home=95703 movers_straddle=39069
+CDIAG class=no_home_worker windows=277 unknowns=443 rank=355 kept=355
+CDIAG class=home_non_movers_only windows=4866 unknowns=9840 rank=7016 kept=7016
+CDIAG class=home_movers windows=2617 unknowns=85862 rank=72867 kept=11227
+CDIAG size=1-2 windows=5187 unknowns=10263 rank=7350 kept=7350
+CDIAG size=3-4 windows=1085 unknowns=4317 rank=2587 kept=1418
+CDIAG size=5-8 windows=423 unknowns=2780 rank=2098 kept=963
+CDIAG size=9-16 windows=193 unknowns=2425 rank=2085 kept=729
+CDIAG size=17-32 windows=195 unknowns=4658 rank=4008 kept=797
+CDIAG size=33+ windows=677 unknowns=71702 rank=62110 kept=7341
+CDIAG trace_on_window_unknowns non_movers=1.4751e-10 movers=5.1564e4 S_aa=7.3305e4
+CHEB h30_4000000 steps=4 interval=[8.893e-2, 2.668e0] of the scaled S1
+COARSE h30_4000000 cm=100000 ctau=0.01 columns=18603 (windows 18598, outside 5) columns_per_unknown=0.193 nnzS1=1797665 nnzS1_over_nnzS=0.983 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.915 straddle_obs_share=0.034 windows_all_kept=0.686 windows_no_home=277 mu<= 1e-8:17997 1e-6:0 1e-4:3 1e-2:598 1e-1:0 0.5:0 1:0 build_s vectors=0.867 s1=0.088 factor=0.190
+RESULT h30_4000000 arm=coarse rep=0 its=81 stop=NormalEquationTolerance relM=9.7e-8 true_rel=3.4e-10 solve_s=11.019 ms_it=136.0398 A_s=1.557 At_s=4.073 schwarz_s=0.576 sweep_s=4.151 lsmr_rest_s=0.661 peak_rss_mb=1231
+RUN h30_4000000 PART=256
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=2.367 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.237 harness_sys_mb=283.6
+SWEEP h30_4000000 part=256 slope_levels=63200 windows=5999 dofs_mean=16.0 dofs_max=512 window_unknowns=96145 other_unknowns=5 colours=12 largest_colour=4859 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=4.006 bytes_per_obs=39.0 build_s=4.937 (graph 0.226 cluster 0.004 fill 4.706) build_heap_peak_over_final_mb=63.0 heap_after_mb=851.5 serial_colours=9 serial_share=0.471
+CDIAG workers=1333333 home=1231791 straddle=31220 movers=134898 movers_home=103552 movers_straddle=31220
+CDIAG class=no_home_worker windows=214 unknowns=349 rank=275 kept=275
+CDIAG class=home_non_movers_only windows=3848 unknowns=7803 rank=5530 kept=5530
+CDIAG class=home_movers windows=1937 unknowns=87993 rank=74300 kept=9078
+CDIAG size=1-2 windows=4093 unknowns=8106 rank=5760 kept=5760
+CDIAG size=3-4 windows=978 unknowns=3890 rank=2244 kept=1175
+CDIAG size=5-8 windows=324 unknowns=2139 rank=1605 kept=708
+CDIAG size=9-16 windows=148 unknowns=1758 rank=1466 kept=505
+CDIAG size=17-32 windows=148 unknowns=3468 rank=2996 kept=540
+CDIAG size=33+ windows=308 unknowns=76784 rank=66034 kept=6195
+CDIAG trace_on_window_unknowns non_movers=1.4751e-10 movers=5.5938e4 S_aa=7.3305e4
+CHEB h30_4000000 steps=4 interval=[1.055e-1, 3.166e0] of the scaled S1
+COARSE h30_4000000 cm=100000 ctau=0.01 columns=14888 (windows 14883, outside 5) columns_per_unknown=0.155 nnzS1=5963118 nnzS1_over_nnzS=3.262 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.921 straddle_obs_share=0.027 windows_all_kept=0.702 windows_no_home=214 mu<= 1e-8:14265 1e-6:0 1e-4:3 1e-2:615 1e-1:0 0.5:0 1:0 build_s vectors=6.256 s1=0.552 factor=0.178
+RESULT h30_4000000 arm=coarse rep=0 its=77 stop=NormalEquationTolerance relM=8.9e-8 true_rel=9.1e-10 solve_s=10.474 ms_it=136.0317 A_s=1.207 At_s=2.913 schwarz_s=0.377 sweep_s=5.565 lsmr_rest_s=0.412 peak_rss_mb=1534

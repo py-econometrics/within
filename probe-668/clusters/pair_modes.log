@@ -1,0 +1,223 @@
+RUN h30_100000 tau=0.1 exact
+PANEL h30_100000 n_obs=103802 eliminated=t0 (33333 levels x 2) kept=1654x2+5x1 unknowns=3313 live=2861 threads=4 within_build_s=0.084 within_heap_mb=9.5 within_build_peak_mb=13.6 harness_sys_s=0.014 harness_sys_mb=7.1
+SWEEP h30_100000 part=16 slope_levels=1654 windows=343 dofs_mean=8.3 dofs_max=32 window_unknowns=2856 other_unknowns=5 colours=7 largest_colour=182 nnzS=51349 nnzS_per_obs=0.495 nnzPP=22952 nnzQQ=25 work_per_apply_nnzS=1.45 inv_values_per_obs=0.308 bytes_per_obs=10.4 build_s=0.022 (graph 0.009 cluster 0.000 fill 0.013) build_heap_peak_over_final_mb=0.3 heap_after_mb=18.0 serial_colours=7 serial_share=1.000
+APAIR h30_100000 tau=0.1 windows=343 pairs=689 pairs_with_modes=83 modes=85 window_columns=170 windows_with_columns=99 slow_mass_captured=- secs=0.051
+HIER h30_100000 matrix=1 unknowns=175 nnz=4897 last: dense pseudo-inverse, values=15400 build_s=0.010
+HIERSUM h30_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.300
+COARSE h30_100000 cm=32 ctau=1 columns=175 (windows 170, outside 5) columns_per_unknown=0.061 nnzS1=4897 nnzS1_over_nnzS=0.095 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.006 windows_no_home=0 mu<= 1e-8:170 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.051 s1=0.001 factor=0.010
+RESULT h30_100000 arm=coarse rep=0 its=71 stop=NormalEquationTolerance relM=7.9e-8 true_rel=5.8e-10 solve_s=0.654 ms_it=9.2059 A_s=0.130 At_s=0.217 schwarz_s=0.079 sweep_s=0.145 lsmr_rest_s=0.083 peak_rss_mb=42
+RUN h30_100000 tau=0.3 exact
+PANEL h30_100000 n_obs=103802 eliminated=t0 (33333 levels x 2) kept=1654x2+5x1 unknowns=3313 live=2861 threads=4 within_build_s=0.089 within_heap_mb=9.5 within_build_peak_mb=13.6 harness_sys_s=0.006 harness_sys_mb=7.1
+SWEEP h30_100000 part=16 slope_levels=1654 windows=343 dofs_mean=8.3 dofs_max=32 window_unknowns=2856 other_unknowns=5 colours=7 largest_colour=182 nnzS=51349 nnzS_per_obs=0.495 nnzPP=22952 nnzQQ=25 work_per_apply_nnzS=1.45 inv_values_per_obs=0.308 bytes_per_obs=10.4 build_s=0.021 (graph 0.007 cluster 0.000 fill 0.014) build_heap_peak_over_final_mb=0.3 heap_after_mb=18.0 serial_colours=7 serial_share=1.000
+APAIR h30_100000 tau=0.3 windows=343 pairs=689 pairs_with_modes=202 modes=216 window_columns=432 windows_with_columns=169 slow_mass_captured=- secs=0.065
+HIER h30_100000 matrix=1 unknowns=437 nnz=25427 last: dense pseudo-inverse, values=95703 build_s=0.069
+HIERSUM h30_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=1.864
+COARSE h30_100000 cm=32 ctau=1 columns=437 (windows 432, outside 5) columns_per_unknown=0.153 nnzS1=25427 nnzS1_over_nnzS=0.495 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.026 windows_no_home=0 mu<= 1e-8:432 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.066 s1=0.001 factor=0.069
+RESULT h30_100000 arm=coarse rep=0 its=46 stop=NormalEquationTolerance relM=7.8e-8 true_rel=3.7e-10 solve_s=0.347 ms_it=7.5450 A_s=0.086 At_s=0.113 schwarz_s=0.041 sweep_s=0.083 lsmr_rest_s=0.025 peak_rss_mb=53
+RUN h30_100000 tau=0.5 exact
+PANEL h30_100000 n_obs=103802 eliminated=t0 (33333 levels x 2) kept=1654x2+5x1 unknowns=3313 live=2861 threads=4 within_build_s=0.081 within_heap_mb=9.5 within_build_peak_mb=13.6 harness_sys_s=0.012 harness_sys_mb=7.1
+SWEEP h30_100000 part=16 slope_levels=1654 windows=343 dofs_mean=8.3 dofs_max=32 window_unknowns=2856 other_unknowns=5 colours=7 largest_colour=182 nnzS=51349 nnzS_per_obs=0.495 nnzPP=22952 nnzQQ=25 work_per_apply_nnzS=1.45 inv_values_per_obs=0.308 bytes_per_obs=10.4 build_s=0.019 (graph 0.006 cluster 0.001 fill 0.011) build_heap_peak_over_final_mb=0.3 heap_after_mb=18.0 serial_colours=7 serial_share=1.000
+APAIR h30_100000 tau=0.5 windows=343 pairs=689 pairs_with_modes=338 modes=373 window_columns=725 windows_with_columns=219 slow_mass_captured=- secs=0.052
+HIER h30_100000 matrix=1 unknowns=730 nnz=72114 last: dense pseudo-inverse, values=266815 build_s=0.486
+HIERSUM h30_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=5.196
+COARSE h30_100000 cm=32 ctau=1 columns=730 (windows 725, outside 5) columns_per_unknown=0.255 nnzS1=72114 nnzS1_over_nnzS=1.404 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.052 windows_no_home=0 mu<= 1e-8:725 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.052 s1=0.007 factor=0.487
+RESULT h30_100000 arm=coarse rep=0 its=37 stop=NormalEquationTolerance relM=7.2e-8 true_rel=2.8e-10 solve_s=0.526 ms_it=14.2247 A_s=0.115 At_s=0.173 schwarz_s=0.046 sweep_s=0.162 lsmr_rest_s=0.029 peak_rss_mb=85
+RUN t21_100000 tau=0.1 exact
+PANEL t21_100000 n_obs=100280 eliminated=t0 (7142 levels x 2) kept=2078x2+20x1 unknowns=4176 live=3415 threads=4 within_build_s=0.067 within_heap_mb=7.3 within_build_peak_mb=10.0 harness_sys_s=0.012 harness_sys_mb=5.5
+SWEEP t21_100000 part=16 slope_levels=2078 windows=759 dofs_mean=4.5 dofs_max=32 window_unknowns=3395 other_unknowns=20 colours=14 largest_colour=513 nnzS=155231 nnzS_per_obs=1.548 nnzPP=41689 nnzQQ=400 work_per_apply_nnzS=1.27 inv_values_per_obs=0.260 bytes_per_obs=23.2 build_s=0.028 (graph 0.012 cluster 0.000 fill 0.016) build_heap_peak_over_final_mb=0.4 heap_after_mb=15.5 serial_colours=14 serial_share=1.000
+APAIR t21_100000 tau=0.1 windows=759 pairs=1743 pairs_with_modes=12 modes=12 window_columns=24 windows_with_columns=22 slow_mass_captured=- secs=0.099
+HIER t21_100000 matrix=1 unknowns=44 nnz=1426 last: dense pseudo-inverse, values=990 build_s=0.000
+HIERSUM t21_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.006
+COARSE t21_100000 cm=32 ctau=1 columns=44 (windows 24, outside 20) columns_per_unknown=0.013 nnzS1=1426 nnzS1_over_nnzS=0.009 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.001 windows_no_home=0 mu<= 1e-8:24 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.099 s1=0.000 factor=0.000
+RESULT t21_100000 arm=coarse rep=0 its=13 stop=NormalEquationTolerance relM=9.5e-9 true_rel=6.4e-10 solve_s=0.096 ms_it=7.3676 A_s=0.022 At_s=0.023 schwarz_s=0.011 sweep_s=0.033 lsmr_rest_s=0.006 peak_rss_mb=36
+RUN t21_100000 tau=0.3 exact
+PANEL t21_100000 n_obs=100280 eliminated=t0 (7142 levels x 2) kept=2078x2+20x1 unknowns=4176 live=3415 threads=4 within_build_s=0.064 within_heap_mb=7.3 within_build_peak_mb=10.2 harness_sys_s=0.010 harness_sys_mb=5.5
+SWEEP t21_100000 part=16 slope_levels=2078 windows=759 dofs_mean=4.5 dofs_max=32 window_unknowns=3395 other_unknowns=20 colours=14 largest_colour=513 nnzS=155231 nnzS_per_obs=1.548 nnzPP=41689 nnzQQ=400 work_per_apply_nnzS=1.27 inv_values_per_obs=0.260 bytes_per_obs=23.2 build_s=0.035 (graph 0.016 cluster 0.000 fill 0.018) build_heap_peak_over_final_mb=0.5 heap_after_mb=15.5 serial_colours=14 serial_share=1.000
+APAIR t21_100000 tau=0.3 windows=759 pairs=1743 pairs_with_modes=32 modes=32 window_columns=64 windows_with_columns=52 slow_mass_captured=- secs=0.091
+HIER t21_100000 matrix=1 unknowns=84 nnz=3630 last: dense pseudo-inverse, values=3570 build_s=0.001
+HIERSUM t21_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.023
+COARSE t21_100000 cm=32 ctau=1 columns=84 (windows 64, outside 20) columns_per_unknown=0.025 nnzS1=3630 nnzS1_over_nnzS=0.023 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.003 windows_no_home=0 mu<= 1e-8:64 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.091 s1=0.001 factor=0.001
+RESULT t21_100000 arm=coarse rep=0 its=12 stop=NormalEquationTolerance relM=6.0e-9 true_rel=5.2e-10 solve_s=0.085 ms_it=7.1063 A_s=0.012 At_s=0.025 schwarz_s=0.022 sweep_s=0.024 lsmr_rest_s=0.002 peak_rss_mb=33
+RUN t21_100000 tau=0.5 exact
+PANEL t21_100000 n_obs=100280 eliminated=t0 (7142 levels x 2) kept=2078x2+20x1 unknowns=4176 live=3415 threads=4 within_build_s=0.093 within_heap_mb=7.3 within_build_peak_mb=10.0 harness_sys_s=0.013 harness_sys_mb=5.5
+SWEEP t21_100000 part=16 slope_levels=2078 windows=759 dofs_mean=4.5 dofs_max=32 window_unknowns=3395 other_unknowns=20 colours=14 largest_colour=513 nnzS=155231 nnzS_per_obs=1.548 nnzPP=41689 nnzQQ=400 work_per_apply_nnzS=1.27 inv_values_per_obs=0.260 bytes_per_obs=23.2 build_s=0.036 (graph 0.018 cluster 0.000 fill 0.017) build_heap_peak_over_final_mb=0.6 heap_after_mb=15.5 serial_colours=14 serial_share=1.000
+APAIR t21_100000 tau=0.5 windows=759 pairs=1743 pairs_with_modes=90 modes=94 window_columns=188 windows_with_columns=110 slow_mass_captured=- secs=0.107
+HIER t21_100000 matrix=1 unknowns=208 nnz=15696 last: dense pseudo-inverse, values=21736 build_s=0.013
+HIERSUM t21_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.140
+COARSE t21_100000 cm=32 ctau=1 columns=208 (windows 188, outside 20) columns_per_unknown=0.061 nnzS1=15696 nnzS1_over_nnzS=0.101 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.007 windows_no_home=0 mu<= 1e-8:188 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.108 s1=0.001 factor=0.013
+RESULT t21_100000 arm=coarse rep=0 its=11 stop=NormalEquationTolerance relM=9.4e-10 true_rel=1.2e-10 solve_s=0.042 ms_it=3.8538 A_s=0.008 At_s=0.013 schwarz_s=0.008 sweep_s=0.012 lsmr_rest_s=0.002 peak_rss_mb=37
+RUN t22_100000 tau=0.1 exact
+PANEL t22_100000 n_obs=100000 eliminated=t0 (20000 levels x 2) kept=5259x2+5x1 unknowns=10523 live=5502 threads=4 within_build_s=0.225 within_heap_mb=11.4 within_build_peak_mb=14.2 harness_sys_s=0.024 harness_sys_mb=6.7
+SWEEP t22_100000 part=16 slope_levels=5259 windows=1216 dofs_mean=4.5 dofs_max=32 window_unknowns=5497 other_unknowns=5 colours=4 largest_colour=632 nnzS=91300 nnzS_per_obs=0.913 nnzPP=36305 nnzQQ=25 work_per_apply_nnzS=1.40 inv_values_per_obs=0.410 bytes_per_obs=18.9 build_s=0.035 (graph 0.018 cluster 0.001 fill 0.017) build_heap_peak_over_final_mb=0.9 heap_after_mb=20.7 serial_colours=4 serial_share=1.000
+APAIR t22_100000 tau=0.1 windows=1216 pairs=1024 pairs_with_modes=60 modes=64 window_columns=128 windows_with_columns=98 slow_mass_captured=- secs=0.058
+HIER t22_100000 matrix=1 unknowns=133 nnz=1957 last: dense pseudo-inverse, values=8911 build_s=0.003
+HIERSUM t22_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.098
+COARSE t22_100000 cm=32 ctau=1 columns=133 (windows 128, outside 5) columns_per_unknown=0.024 nnzS1=1957 nnzS1_over_nnzS=0.021 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.005 windows_no_home=0 mu<= 1e-8:128 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.058 s1=0.014 factor=0.003
+RESULT t22_100000 arm=coarse rep=0 its=76 stop=NormalEquationTolerance relM=8.8e-8 true_rel=4.9e-10 solve_s=1.481 ms_it=19.4810 A_s=0.208 At_s=0.419 schwarz_s=0.311 sweep_s=0.254 lsmr_rest_s=0.289 peak_rss_mb=43
+RUN t22_100000 tau=0.3 exact
+PANEL t22_100000 n_obs=100000 eliminated=t0 (20000 levels x 2) kept=5259x2+5x1 unknowns=10523 live=5502 threads=4 within_build_s=0.088 within_heap_mb=11.4 within_build_peak_mb=14.3 harness_sys_s=0.010 harness_sys_mb=6.7
+SWEEP t22_100000 part=16 slope_levels=5259 windows=1216 dofs_mean=4.5 dofs_max=32 window_unknowns=5497 other_unknowns=5 colours=4 largest_colour=632 nnzS=91300 nnzS_per_obs=0.913 nnzPP=36305 nnzQQ=25 work_per_apply_nnzS=1.40 inv_values_per_obs=0.410 bytes_per_obs=18.9 build_s=0.019 (graph 0.008 cluster 0.001 fill 0.010) build_heap_peak_over_final_mb=0.9 heap_after_mb=20.7 serial_colours=4 serial_share=1.000
+APAIR t22_100000 tau=0.3 windows=1216 pairs=1024 pairs_with_modes=158 modes=170 window_columns=340 windows_with_columns=198 slow_mass_captured=- secs=0.048
+HIER t22_100000 matrix=1 unknowns=345 nnz=7047 last: dense pseudo-inverse, values=59685 build_s=0.034
+HIERSUM t22_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=0.654
+COARSE t22_100000 cm=32 ctau=1 columns=345 (windows 340, outside 5) columns_per_unknown=0.063 nnzS1=7047 nnzS1_over_nnzS=0.077 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.012 windows_no_home=0 mu<= 1e-8:340 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.049 s1=0.002 factor=0.034
+RESULT t22_100000 arm=coarse rep=0 its=71 stop=NormalEquationTolerance relM=9.7e-8 true_rel=5.8e-10 solve_s=0.927 ms_it=13.0615 A_s=0.092 At_s=0.303 schwarz_s=0.191 sweep_s=0.176 lsmr_rest_s=0.165 peak_rss_mb=46
+RUN t22_100000 tau=0.5 exact
+PANEL t22_100000 n_obs=100000 eliminated=t0 (20000 levels x 2) kept=5259x2+5x1 unknowns=10523 live=5502 threads=4 within_build_s=0.087 within_heap_mb=11.4 within_build_peak_mb=13.7 harness_sys_s=0.008 harness_sys_mb=6.7
+SWEEP t22_100000 part=16 slope_levels=5259 windows=1216 dofs_mean=4.5 dofs_max=32 window_unknowns=5497 other_unknowns=5 colours=4 largest_colour=632 nnzS=91300 nnzS_per_obs=0.913 nnzPP=36305 nnzQQ=25 work_per_apply_nnzS=1.40 inv_values_per_obs=0.410 bytes_per_obs=18.9 build_s=0.021 (graph 0.010 cluster 0.000 fill 0.011) build_heap_peak_over_final_mb=1.2 heap_after_mb=20.7 serial_colours=4 serial_share=1.000
+APAIR t22_100000 tau=0.5 windows=1216 pairs=1024 pairs_with_modes=306 modes=351 window_columns=694 windows_with_columns=344 slow_mass_captured=- secs=0.060
+HIER t22_100000 matrix=1 unknowns=699 nnz=20939 last: dense pseudo-inverse, values=244650 build_s=0.365
+HIERSUM t22_100000 matrices=1 nnz_all_over_nnzS=0.000 inverse_values_over_nnzS=2.680
+COARSE t22_100000 cm=32 ctau=1 columns=699 (windows 694, outside 5) columns_per_unknown=0.127 nnzS1=20939 nnzS1_over_nnzS=0.229 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.035 windows_no_home=0 mu<= 1e-8:694 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.060 s1=0.002 factor=0.365
+RESULT t22_100000 arm=coarse rep=0 its=54 stop=NormalEquationTolerance relM=8.5e-8 true_rel=4.0e-10 solve_s=0.621 ms_it=11.4961 A_s=0.082 At_s=0.152 schwarz_s=0.112 sweep_s=0.150 lsmr_rest_s=0.125 peak_rss_mb=82
+RUN h30_1000000 tau=0.1 CDEG=0
+LOAD 35.54 25.07 19.15
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.668 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.090 harness_sys_mb=70.9
+SWEEP h30_1000000 part=16 slope_levels=16031 windows=2663 dofs_mean=9.9 dofs_max=32 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1383 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.298 bytes_per_obs=9.6 build_s=0.146 (graph 0.071 cluster 0.001 fill 0.074) build_heap_peak_over_final_mb=3.1 heap_after_mb=178.1 serial_colours=6 serial_share=0.591
+APAIR h30_1000000 tau=0.1 windows=2663 pairs=3716 pairs_with_modes=586 modes=644 window_columns=1288 windows_with_columns=827 slow_mass_captured=- secs=0.200
+COARSE h30_1000000 cm=32 ctau=1 columns=1293 (windows 1288, outside 5) columns_per_unknown=0.049 nnzS1=25323 nnzS1_over_nnzS=0.054 nnzL=23678 nnzL_over_nnzS=0.051 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.008 windows_no_home=0 mu<= 1e-8:1288 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.200 s1=0.002 factor=0.002
+RESULT h30_1000000 arm=coarse rep=0 its=85 stop=NormalEquationTolerance relM=7.3e-8 true_rel=1.3e-10 solve_s=2.597 ms_it=30.5535 A_s=0.502 At_s=1.155 schwarz_s=0.192 sweep_s=0.588 lsmr_rest_s=0.160 peak_rss_mb=319
+RUN h30_1000000 tau=0.1 CDEG=4
+LOAD 34.61 25.05 19.17
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.504 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.058 harness_sys_mb=70.9
+SWEEP h30_1000000 part=16 slope_levels=16031 windows=2663 dofs_mean=9.9 dofs_max=32 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1383 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.298 bytes_per_obs=9.6 build_s=0.127 (graph 0.057 cluster 0.001 fill 0.069) build_heap_peak_over_final_mb=2.6 heap_after_mb=178.1 serial_colours=6 serial_share=0.591
+APAIR h30_1000000 tau=0.1 windows=2663 pairs=3716 pairs_with_modes=586 modes=644 window_columns=1288 windows_with_columns=827 slow_mass_captured=- secs=0.206
+CHEB h30_1000000 steps=4 interval=[1.382e-1, 4.146e0] of the scaled S1
+COARSE h30_1000000 cm=32 ctau=1 columns=1293 (windows 1288, outside 5) columns_per_unknown=0.049 nnzS1=25323 nnzS1_over_nnzS=0.054 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.008 windows_no_home=0 mu<= 1e-8:1288 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.206 s1=0.006 factor=0.013
+RESULT h30_1000000 arm=coarse rep=0 its=98 stop=NormalEquationTolerance relM=7.0e-8 true_rel=2.0e-10 solve_s=2.108 ms_it=21.5108 A_s=0.454 At_s=0.963 schwarz_s=0.157 sweep_s=0.425 lsmr_rest_s=0.108 peak_rss_mb=307
+RUN h30_1000000 tau=0.3 CDEG=0
+LOAD 33.28 24.93 19.17
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.540 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.061 harness_sys_mb=70.9
+SWEEP h30_1000000 part=16 slope_levels=16031 windows=2663 dofs_mean=9.9 dofs_max=32 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1383 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.298 bytes_per_obs=9.6 build_s=0.151 (graph 0.070 cluster 0.001 fill 0.080) build_heap_peak_over_final_mb=2.5 heap_after_mb=178.1 serial_colours=6 serial_share=0.591
+APAIR h30_1000000 tau=0.3 windows=2663 pairs=3716 pairs_with_modes=1230 modes=1384 window_columns=2766 windows_with_columns=1357 slow_mass_captured=- secs=0.226
+COARSE h30_1000000 cm=32 ctau=1 columns=2771 (windows 2766, outside 5) columns_per_unknown=0.105 nnzS1=86991 nnzS1_over_nnzS=0.187 nnzL=346865 nnzL_over_nnzS=0.744 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.017 windows_no_home=0 mu<= 1e-8:2766 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.226 s1=0.004 factor=0.007
+RESULT h30_1000000 arm=coarse rep=0 its=70 stop=NormalEquationTolerance relM=6.7e-8 true_rel=1.0e-10 solve_s=1.655 ms_it=23.6433 A_s=0.361 At_s=0.783 schwarz_s=0.120 sweep_s=0.297 lsmr_rest_s=0.094 peak_rss_mb=314
+RUN h30_1000000 tau=0.3 CDEG=4
+LOAD 33.28 24.93 19.17
+PANEL h30_1000000 n_obs=1036999 eliminated=t0 (333333 levels x 2) kept=16031x2+5x1 unknowns=32067 live=26303 threads=4 within_build_s=0.567 within_heap_mb=94.3 within_build_peak_mb=135.0 harness_sys_s=0.064 harness_sys_mb=70.9
+SWEEP h30_1000000 part=16 slope_levels=16031 windows=2663 dofs_mean=9.9 dofs_max=32 window_unknowns=26298 other_unknowns=5 colours=7 largest_colour=1383 nnzS=465981 nnzS_per_obs=0.449 nnzPP=206264 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.298 bytes_per_obs=9.6 build_s=0.156 (graph 0.065 cluster 0.001 fill 0.090) build_heap_peak_over_final_mb=3.4 heap_after_mb=178.1 serial_colours=6 serial_share=0.591
+APAIR h30_1000000 tau=0.3 windows=2663 pairs=3716 pairs_with_modes=1230 modes=1384 window_columns=2766 windows_with_columns=1357 slow_mass_captured=- secs=0.223
+CHEB h30_1000000 steps=4 interval=[1.604e-1, 4.811e0] of the scaled S1
+COARSE h30_1000000 cm=32 ctau=1 columns=2771 (windows 2766, outside 5) columns_per_unknown=0.105 nnzS1=86991 nnzS1_over_nnzS=0.187 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.017 windows_no_home=0 mu<= 1e-8:2766 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.223 s1=0.004 factor=0.008
+RESULT h30_1000000 arm=coarse rep=0 its=86 stop=NormalEquationTolerance relM=7.2e-8 true_rel=2.0e-10 solve_s=2.147 ms_it=24.9602 A_s=0.454 At_s=1.002 schwarz_s=0.129 sweep_s=0.455 lsmr_rest_s=0.107 peak_rss_mb=300
+RUN h30_4000000 tau=0.1 CDEG=0
+LOAD 32.38 24.88 19.18
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=2.481 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.259 harness_sys_mb=283.6
+SWEEP h30_4000000 part=16 slope_levels=63200 windows=12433 dofs_mean=7.7 dofs_max=32 window_unknowns=96145 other_unknowns=5 colours=9 largest_colour=6121 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.272 bytes_per_obs=9.2 build_s=0.574 (graph 0.272 cluster 0.006 fill 0.296) build_heap_peak_over_final_mb=10.6 heap_after_mb=710.9 serial_colours=6 serial_share=0.126
+APAIR h30_4000000 tau=0.1 windows=12433 pairs=18017 pairs_with_modes=1903 modes=2037 window_columns=4073 windows_with_columns=2793 slow_mass_captured=- secs=0.847
+COARSE h30_4000000 cm=32 ctau=1 columns=4078 (windows 4073, outside 5) columns_per_unknown=0.042 nnzS1=74758 nnzS1_over_nnzS=0.041 nnzL=68711 nnzL_over_nnzS=0.038 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.003 windows_no_home=0 mu<= 1e-8:4073 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.847 s1=0.008 factor=0.004
+RESULT h30_4000000 arm=coarse rep=0 its=103 stop=NormalEquationTolerance relM=9.7e-8 true_rel=1.0e-10 solve_s=8.993 ms_it=87.3126 A_s=1.682 At_s=4.479 schwarz_s=0.586 sweep_s=1.689 lsmr_rest_s=0.558 peak_rss_mb=1154
+RUN h30_4000000 tau=0.1 CDEG=4
+LOAD 30.45 24.72 19.19
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=2.227 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.225 harness_sys_mb=283.6
+SWEEP h30_4000000 part=16 slope_levels=63200 windows=12433 dofs_mean=7.7 dofs_max=32 window_unknowns=96145 other_unknowns=5 colours=9 largest_colour=6121 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.272 bytes_per_obs=9.2 build_s=0.535 (graph 0.245 cluster 0.005 fill 0.285) build_heap_peak_over_final_mb=10.6 heap_after_mb=710.9 serial_colours=6 serial_share=0.126
+APAIR h30_4000000 tau=0.1 windows=12433 pairs=18017 pairs_with_modes=1903 modes=2037 window_columns=4073 windows_with_columns=2793 slow_mass_captured=- secs=0.877
+CHEB h30_4000000 steps=4 interval=[1.629e-1, 4.886e0] of the scaled S1
+COARSE h30_4000000 cm=32 ctau=1 columns=4078 (windows 4073, outside 5) columns_per_unknown=0.042 nnzS1=74758 nnzS1_over_nnzS=0.041 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.003 windows_no_home=0 mu<= 1e-8:4073 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.878 s1=0.022 factor=0.037
+RESULT h30_4000000 arm=coarse rep=0 its=108 stop=NormalEquationTolerance relM=9.5e-8 true_rel=1.7e-10 solve_s=5.491 ms_it=50.8440 A_s=1.158 At_s=3.114 schwarz_s=0.280 sweep_s=0.802 lsmr_rest_s=0.137 peak_rss_mb=1154
+RUN h30_4000000 tau=0.3 CDEG=0
+LOAD 28.50 24.50 19.18
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=1.826 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.204 harness_sys_mb=283.6
+SWEEP h30_4000000 part=16 slope_levels=63200 windows=12433 dofs_mean=7.7 dofs_max=32 window_unknowns=96145 other_unknowns=5 colours=9 largest_colour=6121 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.272 bytes_per_obs=9.2 build_s=0.432 (graph 0.192 cluster 0.005 fill 0.234) build_heap_peak_over_final_mb=10.3 heap_after_mb=710.9 serial_colours=6 serial_share=0.126
+APAIR h30_4000000 tau=0.3 windows=12433 pairs=18017 pairs_with_modes=4653 modes=5425 window_columns=10844 windows_with_columns=5110 slow_mass_captured=- secs=0.674
+COARSE h30_4000000 cm=32 ctau=1 columns=10849 (windows 10844, outside 5) columns_per_unknown=0.113 nnzS1=339827 nnzS1_over_nnzS=0.186 nnzL=1677135 nnzL_over_nnzS=0.917 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.013 windows_no_home=0 mu<= 1e-8:10844 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.674 s1=0.012 factor=0.037
+RESULT h30_4000000 arm=coarse rep=0 its=92 stop=NormalEquationTolerance relM=1.0e-7 true_rel=8.7e-11 solve_s=4.335 ms_it=47.1167 A_s=0.882 At_s=2.405 schwarz_s=0.181 sweep_s=0.766 lsmr_rest_s=0.101 peak_rss_mb=1151
+RUN h30_4000000 tau=0.3 CDEG=4
+LOAD 25.20 23.92 19.03
+PANEL h30_4000000 n_obs=4148558 eliminated=t0 (1333333 levels x 2) kept=63200x2+5x1 unknowns=126405 live=96150 threads=4 within_build_s=1.852 within_heap_mb=377.8 within_build_peak_mb=540.6 harness_sys_s=0.193 harness_sys_mb=283.6
+SWEEP h30_4000000 part=16 slope_levels=63200 windows=12433 dofs_mean=7.7 dofs_max=32 window_unknowns=96145 other_unknowns=5 colours=9 largest_colour=6121 nnzS=1828020 nnzS_per_obs=0.441 nnzPP=881393 nnzQQ=25 work_per_apply_nnzS=1.48 inv_values_per_obs=0.272 bytes_per_obs=9.2 build_s=0.455 (graph 0.209 cluster 0.005 fill 0.241) build_heap_peak_over_final_mb=10.0 heap_after_mb=710.9 serial_colours=6 serial_share=0.126
+APAIR h30_4000000 tau=0.3 windows=12433 pairs=18017 pairs_with_modes=4653 modes=5425 window_columns=10844 windows_with_columns=5110 slow_mass_captured=- secs=0.664
+CHEB h30_4000000 steps=4 interval=[1.827e-1, 5.481e0] of the scaled S1
+COARSE h30_4000000 cm=32 ctau=1 columns=10849 (windows 10844, outside 5) columns_per_unknown=0.113 nnzS1=339827 nnzS1_over_nnzS=0.186 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.013 windows_no_home=0 mu<= 1e-8:10844 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=0.664 s1=0.012 factor=0.013
+RESULT h30_4000000 arm=coarse rep=0 its=101 stop=NormalEquationTolerance relM=9.4e-8 true_rel=1.0e-10 solve_s=4.847 ms_it=47.9869 A_s=1.005 At_s=2.773 schwarz_s=0.206 sweep_s=0.747 lsmr_rest_s=0.116 peak_rss_mb=1153
+RUN t21_4000000 tau=0.1 CDEG=0
+LOAD 23.16 23.53 18.95
+PANEL t21_4000000 n_obs=4000476 eliminated=t0 (285714 levels x 2) kept=69283x2+20x1 unknowns=138586 live=108663 threads=4 within_build_s=0.960 within_heap_mb=278.5 within_build_peak_mb=389.2 harness_sys_s=0.193 harness_sys_mb=217.8
+SWEEP t21_4000000 part=16 slope_levels=69283 windows=28807 dofs_mean=3.8 dofs_max=32 window_unknowns=108643 other_unknowns=20 colours=43 largest_colour=22528 nnzS=5092561 nnzS_per_obs=1.273 nnzPP=1546057 nnzQQ=400 work_per_apply_nnzS=1.30 inv_values_per_obs=0.174 bytes_per_obs=18.7 build_s=0.528 (graph 0.253 cluster 0.006 fill 0.269) build_heap_peak_over_final_mb=13.9 heap_after_mb=583.1 serial_colours=40 serial_share=0.418
+APAIR t21_4000000 tau=0.1 windows=28807 pairs=95191 pairs_with_modes=199 modes=199 window_columns=398 windows_with_columns=373 slow_mass_captured=- secs=4.375
+COARSE t21_4000000 cm=32 ctau=1 columns=418 (windows 398, outside 20) columns_per_unknown=0.004 nnzS1=18664 nnzS1_over_nnzS=0.004 nnzL=11874 nnzL_over_nnzS=0.002 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.000 windows_no_home=0 mu<= 1e-8:398 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=4.376 s1=0.006 factor=0.001
+RESULT t21_4000000 arm=coarse rep=0 its=32 stop=NormalEquationTolerance relM=4.0e-8 true_rel=3.9e-10 solve_s=1.676 ms_it=52.3858 A_s=0.294 At_s=0.737 schwarz_s=0.117 sweep_s=0.474 lsmr_rest_s=0.055 peak_rss_mb=858
+RUN t21_4000000 tau=0.1 CDEG=4
+LOAD 22.43 23.37 18.92
+PANEL t21_4000000 n_obs=4000476 eliminated=t0 (285714 levels x 2) kept=69283x2+20x1 unknowns=138586 live=108663 threads=4 within_build_s=0.970 within_heap_mb=278.5 within_build_peak_mb=389.2 harness_sys_s=0.211 harness_sys_mb=217.8
+SWEEP t21_4000000 part=16 slope_levels=69283 windows=28807 dofs_mean=3.8 dofs_max=32 window_unknowns=108643 other_unknowns=20 colours=43 largest_colour=22528 nnzS=5092561 nnzS_per_obs=1.273 nnzPP=1546057 nnzQQ=400 work_per_apply_nnzS=1.30 inv_values_per_obs=0.174 bytes_per_obs=18.7 build_s=0.566 (graph 0.272 cluster 0.007 fill 0.287) build_heap_peak_over_final_mb=15.7 heap_after_mb=583.1 serial_colours=40 serial_share=0.418
+APAIR t21_4000000 tau=0.1 windows=28807 pairs=95191 pairs_with_modes=199 modes=199 window_columns=398 windows_with_columns=373 slow_mass_captured=- secs=4.805
+CHEB t21_4000000 steps=4 interval=[1.068e-1, 3.205e0] of the scaled S1
+COARSE t21_4000000 cm=32 ctau=1 columns=418 (windows 398, outside 20) columns_per_unknown=0.004 nnzS1=18664 nnzS1_over_nnzS=0.004 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.000 windows_no_home=0 mu<= 1e-8:398 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=4.806 s1=0.005 factor=0.001
+RESULT t21_4000000 arm=coarse rep=0 its=46 stop=NormalEquationTolerance relM=4.7e-8 true_rel=5.5e-10 solve_s=2.077 ms_it=45.1509 A_s=0.362 At_s=0.932 schwarz_s=0.133 sweep_s=0.594 lsmr_rest_s=0.056 peak_rss_mb=847
+RUN t21_4000000 tau=0.3 CDEG=0
+LOAD 22.16 23.29 18.95
+PANEL t21_4000000 n_obs=4000476 eliminated=t0 (285714 levels x 2) kept=69283x2+20x1 unknowns=138586 live=108663 threads=4 within_build_s=0.919 within_heap_mb=278.5 within_build_peak_mb=389.2 harness_sys_s=0.207 harness_sys_mb=217.8
+SWEEP t21_4000000 part=16 slope_levels=69283 windows=28807 dofs_mean=3.8 dofs_max=32 window_unknowns=108643 other_unknowns=20 colours=43 largest_colour=22528 nnzS=5092561 nnzS_per_obs=1.273 nnzPP=1546057 nnzQQ=400 work_per_apply_nnzS=1.30 inv_values_per_obs=0.174 bytes_per_obs=18.7 build_s=0.514 (graph 0.236 cluster 0.007 fill 0.270) build_heap_peak_over_final_mb=13.6 heap_after_mb=583.1 serial_colours=40 serial_share=0.418
+APAIR t21_4000000 tau=0.3 windows=28807 pairs=95191 pairs_with_modes=601 modes=619 window_columns=1238 windows_with_columns=1026 slow_mass_captured=- secs=4.130
+COARSE t21_4000000 cm=32 ctau=1 columns=1258 (windows 1238, outside 20) columns_per_unknown=0.012 nnzS1=81812 nnzS1_over_nnzS=0.016 nnzL=165760 nnzL_over_nnzS=0.033 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.002 windows_no_home=0 mu<= 1e-8:1238 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=4.131 s1=0.007 factor=0.004
+RESULT t21_4000000 arm=coarse rep=0 its=20 stop=NormalEquationTolerance relM=3.0e-8 true_rel=5.5e-10 solve_s=0.887 ms_it=44.3469 A_s=0.159 At_s=0.387 schwarz_s=0.055 sweep_s=0.259 lsmr_rest_s=0.027 peak_rss_mb=852
+RUN t21_4000000 tau=0.3 CDEG=4
+LOAD 21.11 23.05 18.89
+PANEL t21_4000000 n_obs=4000476 eliminated=t0 (285714 levels x 2) kept=69283x2+20x1 unknowns=138586 live=108663 threads=4 within_build_s=0.880 within_heap_mb=278.5 within_build_peak_mb=389.2 harness_sys_s=0.204 harness_sys_mb=217.8
+SWEEP t21_4000000 part=16 slope_levels=69283 windows=28807 dofs_mean=3.8 dofs_max=32 window_unknowns=108643 other_unknowns=20 colours=43 largest_colour=22528 nnzS=5092561 nnzS_per_obs=1.273 nnzPP=1546057 nnzQQ=400 work_per_apply_nnzS=1.30 inv_values_per_obs=0.174 bytes_per_obs=18.7 build_s=0.569 (graph 0.281 cluster 0.007 fill 0.280) build_heap_peak_over_final_mb=15.0 heap_after_mb=583.1 serial_colours=40 serial_share=0.418
+APAIR t21_4000000 tau=0.3 windows=28807 pairs=95191 pairs_with_modes=601 modes=619 window_columns=1238 windows_with_columns=1026 slow_mass_captured=- secs=4.132
+CHEB t21_4000000 steps=4 interval=[1.331e-1, 3.994e0] of the scaled S1
+COARSE t21_4000000 cm=32 ctau=1 columns=1258 (windows 1238, outside 20) columns_per_unknown=0.012 nnzS1=81812 nnzS1_over_nnzS=0.016 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.002 windows_no_home=0 mu<= 1e-8:1238 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=4.132 s1=0.007 factor=0.006
+RESULT t21_4000000 arm=coarse rep=0 its=45 stop=NormalEquationTolerance relM=1.7e-8 true_rel=6.1e-10 solve_s=2.136 ms_it=47.4654 A_s=0.376 At_s=0.962 schwarz_s=0.128 sweep_s=0.613 lsmr_rest_s=0.058 peak_rss_mb=847
+RUN t22_4000000 tau=0.1 CDEG=0
+LOAD 19.08 22.56 18.76
+PANEL t22_4000000 n_obs=4000000 eliminated=t0 (800000 levels x 2) kept=168636x2+5x1 unknowns=337277 live=157336 threads=4 within_build_s=1.893 within_heap_mb=426.4 within_build_peak_mb=525.5 harness_sys_s=0.198 harness_sys_mb=266.3
+SWEEP t22_4000000 part=16 slope_levels=168636 windows=46161 dofs_mean=3.4 dofs_max=32 window_unknowns=157331 other_unknowns=5 colours=14 largest_colour=37775 nnzS=2823242 nnzS_per_obs=0.706 nnzPP=1249907 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.213 bytes_per_obs=13.7 build_s=0.456 (graph 0.231 cluster 0.010 fill 0.214) build_heap_peak_over_final_mb=32.9 heap_after_mb=771.9 serial_colours=11 serial_share=0.263
+APAIR t22_4000000 tau=0.1 windows=46161 pairs=59986 pairs_with_modes=547 modes=555 window_columns=1110 windows_with_columns=956 slow_mass_captured=- secs=1.703
+COARSE t22_4000000 cm=32 ctau=1 columns=1115 (windows 1110, outside 5) columns_per_unknown=0.007 nnzS1=20705 nnzS1_over_nnzS=0.007 nnzL=13572 nnzL_over_nnzS=0.005 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.002 windows_no_home=0 mu<= 1e-8:1110 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=1.704 s1=0.004 factor=0.001
+RESULT t22_4000000 arm=coarse rep=0 its=51 stop=NormalEquationTolerance relM=1.0e-7 true_rel=2.9e-10 solve_s=3.050 ms_it=59.7952 A_s=0.448 At_s=1.370 schwarz_s=0.337 sweep_s=0.754 lsmr_rest_s=0.140 peak_rss_mb=1111
+RUN t22_4000000 tau=0.1 CDEG=4
+LOAD 19.71 22.63 18.81
+PANEL t22_4000000 n_obs=4000000 eliminated=t0 (800000 levels x 2) kept=168636x2+5x1 unknowns=337277 live=157336 threads=4 within_build_s=1.886 within_heap_mb=426.4 within_build_peak_mb=525.5 harness_sys_s=0.201 harness_sys_mb=266.3
+SWEEP t22_4000000 part=16 slope_levels=168636 windows=46161 dofs_mean=3.4 dofs_max=32 window_unknowns=157331 other_unknowns=5 colours=14 largest_colour=37775 nnzS=2823242 nnzS_per_obs=0.706 nnzPP=1249907 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.213 bytes_per_obs=13.7 build_s=0.545 (graph 0.229 cluster 0.010 fill 0.305) build_heap_peak_over_final_mb=30.9 heap_after_mb=771.9 serial_colours=11 serial_share=0.263
+APAIR t22_4000000 tau=0.1 windows=46161 pairs=59986 pairs_with_modes=547 modes=555 window_columns=1110 windows_with_columns=956 slow_mass_captured=- secs=1.828
+CHEB t22_4000000 steps=4 interval=[1.430e-1, 4.291e0] of the scaled S1
+COARSE t22_4000000 cm=32 ctau=1 columns=1115 (windows 1110, outside 5) columns_per_unknown=0.007 nnzS1=20705 nnzS1_over_nnzS=0.007 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.002 windows_no_home=0 mu<= 1e-8:1110 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=1.830 s1=0.042 factor=0.022
+RESULT t22_4000000 arm=coarse rep=0 its=53 stop=NormalEquationTolerance relM=9.8e-8 true_rel=5.6e-10 solve_s=6.400 ms_it=120.7593 A_s=0.767 At_s=2.425 schwarz_s=0.589 sweep_s=1.979 lsmr_rest_s=0.641 peak_rss_mb=1033
+RUN t22_4000000 tau=0.3 CDEG=0
+LOAD 25.79 23.81 19.29
+PANEL t22_4000000 n_obs=4000000 eliminated=t0 (800000 levels x 2) kept=168636x2+5x1 unknowns=337277 live=157336 threads=4 within_build_s=2.241 within_heap_mb=426.4 within_build_peak_mb=525.5 harness_sys_s=0.219 harness_sys_mb=266.3
+SWEEP t22_4000000 part=16 slope_levels=168636 windows=46161 dofs_mean=3.4 dofs_max=32 window_unknowns=157331 other_unknowns=5 colours=14 largest_colour=37775 nnzS=2823242 nnzS_per_obs=0.706 nnzPP=1249907 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.213 bytes_per_obs=13.7 build_s=0.514 (graph 0.238 cluster 0.011 fill 0.264) build_heap_peak_over_final_mb=30.4 heap_after_mb=771.9 serial_colours=11 serial_share=0.263
+APAIR t22_4000000 tau=0.3 windows=46161 pairs=59986 pairs_with_modes=1386 modes=1421 window_columns=2842 windows_with_columns=2054 slow_mass_captured=- secs=1.826
+COARSE t22_4000000 cm=32 ctau=1 columns=2847 (windows 2842, outside 5) columns_per_unknown=0.018 nnzS1=87269 nnzS1_over_nnzS=0.031 nnzL=145621 nnzL_over_nnzS=0.052 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.005 windows_no_home=0 mu<= 1e-8:2842 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=1.827 s1=0.006 factor=0.005
+RESULT t22_4000000 arm=coarse rep=0 its=38 stop=NormalEquationTolerance relM=8.6e-8 true_rel=3.5e-10 solve_s=3.179 ms_it=83.6698 A_s=0.509 At_s=1.342 schwarz_s=0.380 sweep_s=0.728 lsmr_rest_s=0.221 peak_rss_mb=1030
+RUN t22_4000000 tau=0.3 CDEG=4
+LOAD 27.97 24.30 19.49
+PANEL t22_4000000 n_obs=4000000 eliminated=t0 (800000 levels x 2) kept=168636x2+5x1 unknowns=337277 live=157336 threads=4 within_build_s=2.151 within_heap_mb=426.4 within_build_peak_mb=525.5 harness_sys_s=0.226 harness_sys_mb=266.3
+SWEEP t22_4000000 part=16 slope_levels=168636 windows=46161 dofs_mean=3.4 dofs_max=32 window_unknowns=157331 other_unknowns=5 colours=14 largest_colour=37775 nnzS=2823242 nnzS_per_obs=0.706 nnzPP=1249907 nnzQQ=25 work_per_apply_nnzS=1.44 inv_values_per_obs=0.213 bytes_per_obs=13.7 build_s=0.527 (graph 0.249 cluster 0.012 fill 0.265) build_heap_peak_over_final_mb=30.8 heap_after_mb=771.9 serial_colours=11 serial_share=0.263
+APAIR t22_4000000 tau=0.3 windows=46161 pairs=59986 pairs_with_modes=1386 modes=1421 window_columns=2842 windows_with_columns=2054 slow_mass_captured=- secs=2.088
+CHEB t22_4000000 steps=4 interval=[1.430e-1, 4.291e0] of the scaled S1
+COARSE t22_4000000 cm=32 ctau=1 columns=2847 (windows 2842, outside 5) columns_per_unknown=0.018 nnzS1=87269 nnzS1_over_nnzS=0.031 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.005 windows_no_home=0 mu<= 1e-8:2842 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=2.089 s1=0.007 factor=0.009
+RESULT t22_4000000 arm=coarse rep=0 its=44 stop=NormalEquationTolerance relM=9.5e-8 true_rel=5.7e-10 solve_s=2.976 ms_it=67.6270 A_s=0.502 At_s=1.325 schwarz_s=0.336 sweep_s=0.704 lsmr_rest_s=0.108 peak_rss_mb=1096
+RUN h25_4000000 tau=0.1 CDEG=0
+LOAD 27.81 24.40 19.58
+PANEL h25_4000000 n_obs=4000895 eliminated=t0 (285714 levels x 1) kept=117589x2+20x1 unknowns=235198 live=219761 threads=4 within_build_s=0.614 within_heap_mb=295.4 within_build_peak_mb=380.0 harness_sys_s=0.162 harness_sys_mb=219.8
+SWEEP h25_4000000 part=16 slope_levels=117589 windows=37166 dofs_mean=5.9 dofs_max=32 window_unknowns=219741 other_unknowns=20 colours=23 largest_colour=28434 nnzS=9730719 nnzS_per_obs=2.432 nnzPP=2199771 nnzQQ=400 work_per_apply_nnzS=1.23 inv_values_per_obs=0.603 bytes_per_obs=37.9 build_s=0.879 (graph 0.355 cluster 0.015 fill 0.509) build_heap_peak_over_final_mb=25.4 heap_after_mb=680.3 serial_colours=14 serial_share=0.072
+APAIR h25_4000000 tau=0.1 windows=37166 pairs=74669 pairs_with_modes=439 modes=439 window_columns=878 windows_with_columns=844 slow_mass_captured=- secs=4.072
+COARSE h25_4000000 cm=32 ctau=1 columns=898 (windows 878, outside 20) columns_per_unknown=0.004 nnzS1=35616 nnzS1_over_nnzS=0.004 nnzL=19816 nnzL_over_nnzS=0.002 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.000 windows_no_home=0 mu<= 1e-8:878 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=4.073 s1=0.012 factor=0.001
+RESULT h25_4000000 arm=coarse rep=0 its=13 stop=NormalEquationTolerance relM=2.1e-8 true_rel=4.1e-10 solve_s=0.972 ms_it=74.7372 A_s=0.095 At_s=0.503 schwarz_s=0.048 sweep_s=0.302 lsmr_rest_s=0.023 peak_rss_mb=980
+RUN h25_4000000 tau=0.1 CDEG=4
+LOAD 27.58 24.41 19.61
+PANEL h25_4000000 n_obs=4000895 eliminated=t0 (285714 levels x 1) kept=117589x2+20x1 unknowns=235198 live=219761 threads=4 within_build_s=0.532 within_heap_mb=295.4 within_build_peak_mb=380.0 harness_sys_s=0.146 harness_sys_mb=219.8
+SWEEP h25_4000000 part=16 slope_levels=117589 windows=37166 dofs_mean=5.9 dofs_max=32 window_unknowns=219741 other_unknowns=20 colours=23 largest_colour=28434 nnzS=9730719 nnzS_per_obs=2.432 nnzPP=2199771 nnzQQ=400 work_per_apply_nnzS=1.23 inv_values_per_obs=0.603 bytes_per_obs=37.9 build_s=0.652 (graph 0.277 cluster 0.013 fill 0.362) build_heap_peak_over_final_mb=27.2 heap_after_mb=680.3 serial_colours=14 serial_share=0.072
+APAIR h25_4000000 tau=0.1 windows=37166 pairs=74669 pairs_with_modes=439 modes=439 window_columns=878 windows_with_columns=844 slow_mass_captured=- secs=3.457
+CHEB h25_4000000 steps=4 interval=[9.454e-2, 2.836e0] of the scaled S1
+COARSE h25_4000000 cm=32 ctau=1 columns=898 (windows 878, outside 20) columns_per_unknown=0.004 nnzS1=35616 nnzS1_over_nnzS=0.004 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.000 windows_no_home=0 mu<= 1e-8:878 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=3.459 s1=0.007 factor=0.002
+RESULT h25_4000000 arm=coarse rep=0 its=15 stop=NormalEquationTolerance relM=2.6e-9 true_rel=2.0e-10 solve_s=1.184 ms_it=78.9162 A_s=0.116 At_s=0.611 schwarz_s=0.058 sweep_s=0.370 lsmr_rest_s=0.028 peak_rss_mb=956
+RUN h25_4000000 tau=0.3 CDEG=0
+LOAD 26.18 24.17 19.56
+PANEL h25_4000000 n_obs=4000895 eliminated=t0 (285714 levels x 1) kept=117589x2+20x1 unknowns=235198 live=219761 threads=4 within_build_s=0.538 within_heap_mb=295.4 within_build_peak_mb=380.0 harness_sys_s=0.144 harness_sys_mb=219.8
+SWEEP h25_4000000 part=16 slope_levels=117589 windows=37166 dofs_mean=5.9 dofs_max=32 window_unknowns=219741 other_unknowns=20 colours=23 largest_colour=28434 nnzS=9730719 nnzS_per_obs=2.432 nnzPP=2199771 nnzQQ=400 work_per_apply_nnzS=1.23 inv_values_per_obs=0.603 bytes_per_obs=37.9 build_s=0.624 (graph 0.269 cluster 0.011 fill 0.343) build_heap_peak_over_final_mb=23.8 heap_after_mb=680.3 serial_colours=14 serial_share=0.072
+APAIR h25_4000000 tau=0.3 windows=37166 pairs=74669 pairs_with_modes=3456 modes=3456 window_columns=6912 windows_with_columns=5168 slow_mass_captured=- secs=3.527
+COARSE h25_4000000 cm=32 ctau=1 columns=6932 (windows 6912, outside 20) columns_per_unknown=0.032 nnzS1=366330 nnzS1_over_nnzS=0.038 nnzL=668256 nnzL_over_nnzS=0.069 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.001 windows_no_home=0 mu<= 1e-8:6912 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=3.529 s1=0.015 factor=0.021
+RESULT h25_4000000 arm=coarse rep=0 its=12 stop=NormalEquationTolerance relM=3.2e-8 true_rel=9.7e-10 solve_s=0.950 ms_it=79.1842 A_s=0.090 At_s=0.478 schwarz_s=0.052 sweep_s=0.303 lsmr_rest_s=0.026 peak_rss_mb=956
+RUN h25_4000000 tau=0.3 CDEG=4
+LOAD 23.77 23.72 19.45
+PANEL h25_4000000 n_obs=4000895 eliminated=t0 (285714 levels x 1) kept=117589x2+20x1 unknowns=235198 live=219761 threads=4 within_build_s=0.543 within_heap_mb=295.4 within_build_peak_mb=380.0 harness_sys_s=0.147 harness_sys_mb=219.8
+SWEEP h25_4000000 part=16 slope_levels=117589 windows=37166 dofs_mean=5.9 dofs_max=32 window_unknowns=219741 other_unknowns=20 colours=23 largest_colour=28434 nnzS=9730719 nnzS_per_obs=2.432 nnzPP=2199771 nnzQQ=400 work_per_apply_nnzS=1.23 inv_values_per_obs=0.603 bytes_per_obs=37.9 build_s=0.661 (graph 0.282 cluster 0.012 fill 0.366) build_heap_peak_over_final_mb=23.8 heap_after_mb=680.3 serial_colours=14 serial_share=0.072
+APAIR h25_4000000 tau=0.3 windows=37166 pairs=74669 pairs_with_modes=3456 modes=3456 window_columns=6912 windows_with_columns=5168 slow_mass_captured=- secs=3.577
+CHEB h25_4000000 steps=4 interval=[1.124e-1, 3.371e0] of the scaled S1
+COARSE h25_4000000 cm=32 ctau=1 columns=6932 (windows 6912, outside 20) columns_per_unknown=0.032 nnzS1=366330 nnzS1_over_nnzS=0.038 nnzL=0 nnzL_over_nnzS=0.000 home_obs_share=0.000 straddle_obs_share=0.000 windows_all_kept=0.001 windows_no_home=0 mu<= 1e-8:6912 1e-6:0 1e-4:0 1e-2:0 1e-1:0 0.5:0 1:0 build_s vectors=3.579 s1=0.026 factor=0.017
+RESULT h25_4000000 arm=coarse rep=0 its=12 stop=NormalEquationTolerance relM=3.4e-8 true_rel=5.7e-10 solve_s=1.070 ms_it=89.1463 A_s=0.112 At_s=0.534 schwarz_s=0.053 sweep_s=0.330 lsmr_rest_s=0.041 peak_rss_mb=965
+DONE1

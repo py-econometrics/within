@@ -1,0 +1,12 @@
+POTENTIAL h29_100000 common_slope_energy: slope_only=5.0277e5 with_raw_means=5.2447e5 with_potential=4.6570e5
+CHANBLOCKS h29_100000 centred=false potential=true by_term=false live=518 blocks(size/rank)=249/247,249/249,20/18 levels_sheared=249 eliminated_levels_touching_1:2:>=3_levels_per_term=1872:2652:476 0:0:5000
+RESULT h29_100000 arm=chan_potential rep=0 its=43 stop=NormalEquationTolerance relM=4.3e-9 true_rel=7.5e-10 solve_s=0.262 ms_it=6.1026 A_s=0.127 At_s=0.096 schwarz_s=0.000 sweep_s=0.003 lsmr_rest_s=0.037 peak_rss_mb=46
+POTENTIAL h30_100000 common_slope_energy: slope_only=4.0286e3 with_raw_means=4.1256e3 with_potential=1.2590e3
+CHANBLOCKS h30_100000 centred=false potential=true by_term=false live=2861 blocks(size/rank)=1428/1379,1428/1397,5/3 levels_sheared=1428 eliminated_levels_touching_1:2:>=3_levels_per_term=30028:3255:50 0:11072:22261
+RESULT h30_100000 arm=chan_potential rep=0 its=911 stop=NormalEquationTolerance relM=6.3e-8 true_rel=5.7e-10 solve_s=9.464 ms_it=10.3888 A_s=2.868 At_s=3.391 schwarz_s=0.000 sweep_s=2.052 lsmr_rest_s=1.152 peak_rss_mb=606
+POTENTIAL t21_100000 common_slope_energy: slope_only=2.3850e5 with_raw_means=2.4330e5 with_potential=1.4736e5
+CHANBLOCKS t21_100000 centred=false potential=true by_term=false live=3415 blocks(size/rank)=1740/1707,1655/1624,20/18 levels_sheared=1655 eliminated_levels_touching_1:2:>=3_levels_per_term=3740:2432:970 0:0:7142
+RESULT t21_100000 arm=chan_potential rep=0 its=276 stop=NormalEquationTolerance relM=3.3e-9 true_rel=6.4e-10 solve_s=3.242 ms_it=11.7464 A_s=1.181 At_s=0.947 schwarz_s=0.000 sweep_s=0.647 lsmr_rest_s=0.467 peak_rss_mb=853
+POTENTIAL t22_100000 common_slope_energy: slope_only=1.2886e4 with_raw_means=1.3212e4 with_potential=3.5126e3
+CHANBLOCKS t22_100000 centred=false potential=true by_term=false live=5502 blocks(size/rank)=2876/2632,2621/2447,5/3 levels_sheared=2621 eliminated_levels_touching_1:2:>=3_levels_per_term=16285:3494:221 0:0:20000
+RESULT t22_100000 arm=chan_potential rep=0 its=473 stop=NormalEquationTolerance relM=1.2e-9 true_rel=1.2e-10 solve_s=8.501 ms_it=17.9734 A_s=1.105 At_s=1.984 schwarz_s=0.000 sweep_s=2.669 lsmr_rest_s=2.743 peak_rss_mb=2027

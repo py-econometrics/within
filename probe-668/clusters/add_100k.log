@@ -1,0 +1,44 @@
+ADDITIVE h30_100000 lmax_WS=2.557 theta=1.0000
+RESULT h30_100000 arm=schwarz rep=0 its=468 ms_it=1.0749 sweep_s=0.001
+RESULT h30_100000 arm=additive rep=0 its=219 ms_it=1.0973 sweep_s=0.013
+RESULT h30_100000 arm=clusters rep=0 its=125 ms_it=1.2000 sweep_s=0.017
+ADDITIVE h30_100000 lmax_WS=2.557 theta=0.3910
+RESULT h30_100000 arm=schwarz rep=0 its=468 ms_it=1.0187 sweep_s=0.001
+RESULT h30_100000 arm=additive rep=0 its=214 ms_it=1.1582 sweep_s=0.014
+RESULT h30_100000 arm=clusters rep=0 its=125 ms_it=1.1584 sweep_s=0.016
+ADDITIVE t30_100000 lmax_WS=2.854 theta=1.0000
+RESULT t30_100000 arm=schwarz rep=0 its=4409 ms_it=1.0333 sweep_s=0.007
+RESULT t30_100000 arm=additive rep=0 its=4337 ms_it=1.0929 sweep_s=0.273
+RESULT t30_100000 arm=clusters rep=0 its=1208 ms_it=1.1625 sweep_s=0.169
+ADDITIVE t30_100000 lmax_WS=2.854 theta=0.3504
+RESULT t30_100000 arm=schwarz rep=0 its=4409 ms_it=1.0294 sweep_s=0.007
+RESULT t30_100000 arm=additive rep=0 its=2658 ms_it=1.0920 sweep_s=0.171
+RESULT t30_100000 arm=clusters rep=0 its=1208 ms_it=1.1615 sweep_s=0.170
+ADDITIVE t21_100000 lmax_WS=1.997 theta=1.0000
+RESULT t21_100000 arm=schwarz rep=0 its=289 ms_it=0.8585 sweep_s=0.001
+RESULT t21_100000 arm=additive rep=0 its=74 ms_it=0.9836 sweep_s=0.004
+RESULT t21_100000 arm=clusters rep=0 its=32 ms_it=1.1461 sweep_s=0.008
+ADDITIVE t21_100000 lmax_WS=1.997 theta=0.5007
+RESULT t21_100000 arm=schwarz rep=0 its=289 ms_it=0.8582 sweep_s=0.001
+RESULT t21_100000 arm=additive rep=0 its=72 ms_it=0.9388 sweep_s=0.004
+RESULT t21_100000 arm=clusters rep=0 its=32 ms_it=1.1665 sweep_s=0.008
+ADDITIVE t22_100000 lmax_WS=1.993 theta=1.0000
+RESULT t22_100000 arm=schwarz rep=0 its=233 ms_it=1.0793 sweep_s=0.004
+RESULT t22_100000 arm=additive rep=0 its=188 ms_it=1.1298 sweep_s=0.013
+RESULT t22_100000 arm=clusters rep=0 its=90 ms_it=1.3473 sweep_s=0.022
+ADDITIVE t22_100000 lmax_WS=1.993 theta=0.5017
+RESULT t22_100000 arm=schwarz rep=0 its=233 ms_it=0.9883 sweep_s=0.003
+RESULT t22_100000 arm=additive rep=0 its=188 ms_it=1.0774 sweep_s=0.014
+RESULT t22_100000 arm=clusters rep=0 its=90 ms_it=1.3333 sweep_s=0.022
+ADDITIVE h30_100000 lmax_WS=2.557 theta=1.0000
+DENSE h30_100000 arm=additive nonzero=2342 lmax=2.947e0 lmin=4.275e-4 kappa=6.892e3 below_cut_x_lmax 3e-1:361 1e-1:203 3e-2:101 1e-2:46 3e-3:17 1e-3:8 1e-4:0 1e-5:0 1e-6:0 lowest/lmax 1.45e-4 2.03e-4 4.24e-4 4.60e-4 4.67e-4 5.14e-4 6.41e-4 7.24e-4 1.27e-3 1.38e-3 1.39e-3 1.53e-3
+DENSE h30_100000 arm=clusters nonzero=2342 lmax=1.000e0 lmin=7.515e-4 kappa=1.331e3 below_cut_x_lmax 3e-1:154 1e-1:71 3e-2:25 1e-2:12 3e-3:6 1e-3:1 1e-4:0 1e-5:0 1e-6:0 lowest/lmax 7.52e-4 1.13e-3 2.36e-3 2.54e-3 2.60e-3 2.80e-3 3.59e-3 3.97e-3 6.83e-3 7.73e-3 8.02e-3 8.88e-3
+ADDITIVE h30_100000 lmax_WS=2.557 theta=0.3910
+DENSE h30_100000 arm=additive nonzero=2342 lmax=1.667e0 lmin=2.766e-4 kappa=6.025e3 below_cut_x_lmax 3e-1:538 1e-1:211 3e-2:103 1e-2:44 3e-3:17 1e-3:8 1e-4:0 1e-5:0 1e-6:0 lowest/lmax 1.66e-4 1.96e-4 4.01e-4 4.38e-4 5.60e-4 5.68e-4 6.27e-4 6.59e-4 1.32e-3 1.40e-3 1.46e-3 1.47e-3
+DENSE h30_100000 arm=clusters nonzero=2342 lmax=1.000e0 lmin=7.515e-4 kappa=1.331e3 below_cut_x_lmax 3e-1:154 1e-1:71 3e-2:25 1e-2:12 3e-3:6 1e-3:1 1e-4:0 1e-5:0 1e-6:0 lowest/lmax 7.52e-4 1.13e-3 2.36e-3 2.54e-3 2.60e-3 2.80e-3 3.59e-3 3.97e-3 6.83e-3 7.73e-3 8.02e-3 8.88e-3
+ADDITIVE t30_100000 lmax_WS=2.854 theta=1.0000
+DENSE t30_100000 arm=additive nonzero=3037 lmax=3.734e0 lmin=7.150e-7 kappa=5.222e6 below_cut_x_lmax 3e-1:755 1e-1:306 3e-2:202 1e-2:135 3e-3:88 1e-3:62 1e-4:47 1e-5:30 1e-6:7 lowest/lmax 1.92e-7 2.14e-7 2.15e-7 4.23e-7 4.34e-7 7.02e-7 8.18e-7 1.09e-6 1.23e-6 1.53e-6 1.59e-6 1.86e-6
+DENSE t30_100000 arm=clusters nonzero=3037 lmax=1.000e0 lmin=1.455e-6 kappa=6.872e5 below_cut_x_lmax 3e-1:235 1e-1:153 3e-2:98 1e-2:68 3e-3:54 1e-3:47 1e-4:37 1e-5:9 1e-6:0 lowest/lmax 1.46e-6 1.52e-6 1.57e-6 2.93e-6 3.09e-6 4.71e-6 5.50e-6 6.56e-6 8.36e-6 1.01e-5 1.15e-5 1.37e-5
+ADDITIVE t30_100000 lmax_WS=2.854 theta=0.3504
+DENSE t30_100000 arm=additive nonzero=3037 lmax=1.882e0 lmin=4.102e-7 kappa=4.588e6 below_cut_x_lmax 3e-1:876 1e-1:309 3e-2:200 1e-2:130 3e-3:87 1e-3:61 1e-4:47 1e-5:31 1e-6:6 lowest/lmax 2.18e-7 2.47e-7 2.52e-7 4.39e-7 5.13e-7 8.00e-7 1.13e-6 1.42e-6 1.53e-6 1.61e-6 1.70e-6 1.86e-6
+DENSE t30_100000 arm=clusters nonzero=3037 lmax=1.000e0 lmin=1.455e-6 kappa=6.872e5 below_cut_x_lmax 3e-1:235 1e-1:153 3e-2:98 1e-2:68 3e-3:54 1e-3:47 1e-4:37 1e-5:9 1e-6:0 lowest/lmax 1.46e-6 1.52e-6 1.57e-6 2.93e-6 3.09e-6 4.71e-6 5.50e-6 6.56e-6 8.36e-6 1.01e-5 1.15e-5 1.37e-5
