@@ -9,8 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself.
-- `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets.
+- `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
+- `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 
 ## [0.5.0] - 2026-12-13
 
