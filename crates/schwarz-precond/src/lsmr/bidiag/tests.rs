@@ -17,8 +17,8 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp>, BidiagStep), SolveError> {
-    let staged = StagedStart::cold(op, identity, b, local_size);
-    staged.restart(crate::lsmr::vec_norm(b))
+    let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
+    staged.restart()
 }
 
 /// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ or underflowed to 0.
@@ -207,8 +207,8 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
         let mut trace = Vec::new();
         for k in 0..10 {
             if measure_at == Some(k) {
-                let r = bidiag.residual_norm(&x, &b).expect("residual");
-                bidiag.plain_gradient(r).expect("gradient");
+                bidiag.residual_norm(&x, &b).expect("residual");
+                bidiag.plain_gradient().expect("gradient");
             }
             let step = bidiag.step().expect("step");
             trace.push((step.alpha.to_bits(), step.beta.to_bits()));
@@ -229,7 +229,7 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let identity = IdentityOp { n: 3 };
     let (mut bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
     let r = bidiag.residual_norm(&[0.0; 3], &b).expect("residual");
-    let measured = bidiag.plain_gradient(r).expect("gradient");
+    let measured = bidiag.plain_gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let mut buf = crate::MemBuffer::new(op.scratch());
