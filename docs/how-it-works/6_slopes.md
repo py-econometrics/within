@@ -212,8 +212,8 @@ $\sigma = (+1, -1)$); slope pairs generically are not.
   goes through its **Gremban cover**, a Laplacian-type system of twice the size whose solution
   gives the component's exactly
   ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). The
-  cover is approx-chol's default route (`FrustratedRoute::Cover`); it also offers signed
-  elimination on the block itself.
+  cover is the route `within` names in approx-chol's config (`FrustratedRoute::Cover(Auto)`);
+  approx-chol also offers signed elimination on the block itself.
 
 ### In the example
 

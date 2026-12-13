@@ -47,7 +47,8 @@ pub struct LocalSolverConfig {
     pub approx_chol: ApproxCholConfig,
     /// Schur-complement reduction mode (default: approximate).
     pub schur: SchurMode,
-    /// Largest Cholesky dimension factored exactly, a signed block's two cover sheets counted; `0` disables.
+    /// Largest component of a pair block factored by exact dense Cholesky, counted by the levels on its kept side;
+    /// `0` disables. A frustrated component above it goes through its Gremban cover, of twice its kept side.
     pub dense_threshold: usize,
     /// Certification policy for the diagonal scaling of signed components.
     pub scaling: ScalingConfig,
@@ -67,7 +68,10 @@ impl Default for LocalSolverConfig {
     }
 }
 
-/// Frustration is always a hard error; this governs only the dominance certificate.
+/// Certification policy for the diagonal scaling of signed components.
+///
+/// It governs only the dominance certificate. A frustrated component is not an error: it is factored
+/// as [`LocalSolverConfig::dense_threshold`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ScalingConfig {
     /// Relative slack for weak dominance, in `[0, 1)`; PSD-boundary designs hover at ≈ 1e-12.
