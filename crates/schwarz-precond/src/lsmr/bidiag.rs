@@ -373,14 +373,13 @@ pub(super) trait Bidiagonalization: Sized {
     fn restart(&mut self, staged: TrueResidual) -> Result<BidiagStep, SolveError>;
     /// Take back the scratch the staged residual holds, to step on past it; [`Staged`] asks.
     fn resume(&mut self, staged: TrueResidual);
-    /// After `α₁ = 0`, a gradient the metric hid: `‖Aᵀ rhs‖ / ‖rhs‖` and `‖Aᵀ b‖`.
+    /// After `α₁ = 0`, a gradient the metric hid: `‖Aᵀ rhs‖ / ‖rhs‖` and `‖Aᵀ b‖`, or none where
+    /// `‖Aᵀ rhs‖` is measured exactly zero, which certifies the start.
     fn hidden_gradient(
         &mut self,
-        _b: &[f64],
-        _b_norm: f64,
-    ) -> Result<Option<(f64, Magnitude)>, SolveError> {
-        Ok(None)
-    }
+        b: &[f64],
+        b_norm: f64,
+    ) -> Result<Option<(f64, Magnitude)>, SolveError>;
 }
 
 /// `rhs − A x` and its norm, held together: [`stage`](Bidiagonalization::stage) measures both, and a

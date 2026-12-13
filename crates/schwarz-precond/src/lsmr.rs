@@ -460,13 +460,16 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         if step1.alpha == 0.0 {
             let x = base.map_or_else(|| vec![0.0; n], Cow::into_owned);
             let b_norm = vec_norm(b);
+            // No residual is staged here: `β₁` is the restart's measured `‖r‖` and the hidden
+            // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
+            // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
             let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
                 None => (true, 0.0),
                 Some((per_unit_residual, plain)) => {
                     let normar = Magnitude::product(step1.beta, per_unit_residual);
                     let converged = matches!(
                         tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
-                        Audit::Certified(_)
+                        Some(Audit::Certified(_))
                     );
                     let relative = if plain.is_normal() {
                         (normar / plain).to_f64()
@@ -635,11 +638,7 @@ fn audit<B: Bidiagonalization>(
 ) -> Result<Audited<B>, SolveError> {
     let mut staged = stream.stage(&x, b)?;
     let residual_norm = staged.norm();
-    let audit = if residual_norm.is_finite() {
-        Some(tolerances.certify(residual_norm, || staged.gradient())?)
-    } else {
-        None
-    };
+    let audit = tolerances.certify(residual_norm, || staged.gradient())?;
     Ok(Audited { x, staged, audit })
 }
 
