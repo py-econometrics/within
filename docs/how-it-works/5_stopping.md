@@ -78,8 +78,8 @@ the classical stopping rule of LSQR and LSMR, made safe by a floor: dividing by 
 $\nu$ instead of the true norm can only overstate the backward error, so a certified stop never
 claims more than it has. `within` takes $\nu$ as the largest column norm of $A_r$,
 $\sqrt{\max_j S_{jj}}$ less its rounding, already known from building $\mathrm{diag}(S)$:
-within 1.07× of $\lVert A_r \rVert_2$ on the benchmark designs. There is no slack: the tolerance
-asked is the tolerance certified.
+within 1.07× of $\lVert A_r \rVert_2$ on the benchmark designs. The tolerance asked is the
+tolerance certified.
 
 ## 5.4 Calibration: learning the metric's bias
 
