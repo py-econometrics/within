@@ -61,7 +61,8 @@ impl<'t> Trigger<'t> {
     /// unpreconditioned error loosens it. A pass after a refuted audit triggers at the tolerance
     /// times the measured `ratio`, the metric backward error over the unpreconditioned one, where
     /// the metric estimate must reach for the unpreconditioned one to meet it: never looser than
-    /// the tolerance, so no early audit.
+    /// the tolerance, so no early audit. A `ratio` of 0 (the restart's `α₁` underflowing) sets the
+    /// level to 0, which turns the backward-error leg off for that pass.
     pub(super) fn new(tolerances: &'t Tolerances, ratio: Option<f64>) -> Self {
         let tol = tolerances.rel_tol();
         let (level, early) = match ratio {

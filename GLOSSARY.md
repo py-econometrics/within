@@ -218,7 +218,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   metric through $\hat A$, or the same quantity of $A_r$ itself, as an audit measures it. With
   $M = I$ the two agree: unpreconditioned LSMR.
 - **First step** $(\alpha_1, \beta_1)$ (not: seed): the bidiagonalization's step from its start
-  vector, $b$ or a measured residual $r$, with $\beta_1 = \lVert r \rVert$. On a restart,
+  vector, $b$ or a measured residual $r$, with $\beta_1$ that vector's norm. On a restart,
   $\alpha_1 / \lVert \hat A \rVert$ is the backward error of $r$ in $M$'s metric.
 - **Norm floor** $\nu$ (API: `norm_floor`): a lower bound on $\lVert A_r \rVert_2$, which a
   measured backward error divides by; `within` takes the largest column norm of $A_r$.

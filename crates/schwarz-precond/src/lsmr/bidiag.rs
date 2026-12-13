@@ -552,8 +552,8 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         b_norm: f64,
     ) -> Result<Option<(f64, Magnitude)>, SolveError> {
         // At `α₁ = 0` the stream holds `p̃ = Aᵀu` for the unit `u`, so `‖p̃‖ = ‖Aᵀ rhs‖ / ‖rhs‖`.
-        let per_unit_residual = par_norm(&self.bufs.p_tilde);
-        if per_unit_residual == 0.0 {
+        let gradient_per_unit_residual = par_norm(&self.bufs.p_tilde);
+        if gradient_per_unit_residual == 0.0 {
             return Ok(None);
         }
         let bufs = &mut self.bufs;
@@ -566,7 +566,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
             &mut bufs.atu,
             stack,
         )?;
-        Ok(Some((per_unit_residual, b_image.norm())))
+        Ok(Some((gradient_per_unit_residual, b_image.norm())))
     }
 }
 

@@ -466,8 +466,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
             let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
                 None => (true, 0.0),
-                Some((per_unit_residual, unpreconditioned_reference)) => {
-                    let normar = Magnitude::product(step1.beta, per_unit_residual);
+                Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
+                    let normar = Magnitude::product(step1.beta, gradient_per_unit_residual);
                     let converged = matches!(
                         tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
                         Some(Audit::Certified(_))
