@@ -17,6 +17,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
 - `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
+- An LSMR gradient `Aᵀr` with `‖r‖ ≥ 2` and a subnormal image keeps its digits: it is no longer measured again on `r` scaled down, which only rounded it (#PR).
 
 ## [0.5.0] - 2026-12-13
 
