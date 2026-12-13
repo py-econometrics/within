@@ -46,7 +46,7 @@ jobs:
         run: pixi run -e ci coverage
 
   msrv:
-    name: MSRV (1.85.0)
+    name: MSRV
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
