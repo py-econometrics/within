@@ -14,6 +14,10 @@
     "INTEL(R) XEON(R) PLATINUM 8573C x4": {
       "best_ns": 100199862.0,
       "commit": "6779ee1bfcbecf52408f069d02c61f1dbb096bdb"
+    },
+    "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz x4": {
+      "best_ns": 104674545.0,
+      "commit": "b9063c5416705dadb13466749040dc20e18b2f20"
     }
   }
 }
