@@ -195,7 +195,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.
 #[rstest]
-#[case::plain(0)]
+#[case::unwindowed(0)]
 #[case::reorthogonalized(3)]
 fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
     let op = DenseOp::vandermonde(30, 12);

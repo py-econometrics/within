@@ -56,16 +56,17 @@ pub(super) struct Trigger<'t> {
 }
 
 impl<'t> Trigger<'t> {
-    /// A first pass (`gap` none) triggers at `tol`, measured once early where the metric estimate
-    /// reaches [`CALIBRATION_LEVEL`] times it, so a metric reading far above the plain error
-    /// loosens it. A pass after a refuted audit triggers at the tolerance over the measured `gap`,
-    /// the plain backward error over the metric one, which the metric estimate must undercut for
-    /// the plain one to meet it: never looser than the tolerance, so no early audit.
-    pub(super) fn new(tolerances: &'t Tolerances, gap: Option<f64>) -> Self {
+    /// A first pass (`ratio` none) triggers at `tol`, measured once early where the metric
+    /// estimate reaches [`CALIBRATION_LEVEL`] times it, so a metric reading far above the
+    /// unpreconditioned error loosens it. A pass after a refuted audit triggers at the tolerance
+    /// times the measured `ratio`, the metric backward error over the unpreconditioned one, where
+    /// the metric estimate must reach for the unpreconditioned one to meet it: never looser than
+    /// the tolerance, so no early audit.
+    pub(super) fn new(tolerances: &'t Tolerances, ratio: Option<f64>) -> Self {
         let tol = tolerances.rel_tol();
-        let (level, early) = match gap {
+        let (level, early) = match ratio {
             None => (tol, Some(CALIBRATION_LEVEL * tol)),
-            Some(gap) => (tol / gap.clamp(1.0, f64::MAX), None),
+            Some(ratio) => (tol * ratio.clamp(0.0, 1.0), None),
         };
         Self {
             tolerances,
@@ -103,12 +104,13 @@ impl<'t> Trigger<'t> {
 
     /// Whether the audit `asked` for ends the pass; `None` for a residual that is not finite.
     ///
-    /// A refuted audit measures the ratio of the metric backward error to the plain one, and the
-    /// trigger moves to the estimate at which the plain error meets the tolerance, the pass going
-    /// on; the pass's last calibration sets it back to the tolerance. An estimate reading better
-    /// than the truth at a trigger is drift, or a gap the restart measures: it ends the pass.
-    pub(super) fn ends_pass(&mut self, asked: Asked, audit: Option<&Audit>) -> bool {
-        let ratio = match audit {
+    /// A refuted audit measures the ratio of the metric backward error to the unpreconditioned
+    /// one, and the trigger moves to the estimate at which the unpreconditioned error meets the
+    /// tolerance, the pass going on; the pass's last calibration sets it back to the tolerance. An
+    /// estimate reading better than the truth at a trigger is drift, or a ratio the restart
+    /// measures: it ends the pass.
+    pub(super) fn ends_pass(&mut self, asked: Asked, verdict: Option<&Audit>) -> bool {
+        let ratio = match verdict {
             Some(&Audit::Refuted { backward_error }) => Some(asked.estimate / backward_error),
             _ => None,
         };
@@ -127,7 +129,7 @@ impl<'t> Trigger<'t> {
                 self.level = self.tolerances.rel_tol() * if asked.last { 1.0 } else { ratio };
                 false
             }
-            None => asked.leg.is_some() || matches!(audit, Some(Audit::Certified(_))),
+            None => asked.leg.is_some() || matches!(verdict, Some(Audit::Certified(_))),
         }
     }
 }
@@ -164,8 +166,8 @@ mod tests {
         }
     }
 
-    /// A first pass whose early audit at 16·tol found the metric 8 times the plain error: the
-    /// trigger at 8·tol, one calibration made.
+    /// A first pass whose early audit at 16·tol found the metric 8 times the unpreconditioned
+    /// error: the trigger at 8·tol, one calibration made.
     fn loosened(tolerances: &Tolerances) -> Trigger<'_> {
         let mut trigger = Trigger::new(tolerances, None);
         let asked = audit_asked(&mut trigger, FAR, 16.0 * TOL);
@@ -218,13 +220,13 @@ mod tests {
         assert_eq!(trigger.ask(FAR, 2.0 * TOL), Next::Continue);
     }
 
-    /// A restarted pass's trigger is `tol` over the gap, never looser, and makes no early audit.
+    /// A restarted pass's trigger is `tol` times the ratio, never looser, and makes no early audit.
     #[rstest]
-    #[case::tighter(8.0, TOL / 8.0)]
-    #[case::never_looser(0.125, TOL)]
-    fn a_restarted_pass_triggers_at_tol_over_the_gap(#[case] gap: f64, #[case] level: f64) {
+    #[case::tighter(0.125, TOL / 8.0)]
+    #[case::never_looser(8.0, TOL)]
+    fn a_restarted_pass_triggers_at_tol_times_the_ratio(#[case] ratio: f64, #[case] level: f64) {
         let tolerances = tolerances();
-        let mut trigger = Trigger::new(&tolerances, Some(gap));
+        let mut trigger = Trigger::new(&tolerances, Some(ratio));
         assert_eq!(trigger.level, level);
         assert_eq!(trigger.ask(FAR, 50.0 * level), Next::Continue);
         audit_asked(&mut trigger, FAR, level);
@@ -247,7 +249,7 @@ mod tests {
         #[case] loosen: bool,
         #[case] residual: f64,
         #[case] estimate: f64,
-        #[case] audit: Option<Audit>,
+        #[case] verdict: Option<Audit>,
         #[case] moved_to: Option<f64>,
         #[case] ends: bool,
     ) {
@@ -259,7 +261,7 @@ mod tests {
         };
         let before = trigger.level;
         let asked = audit_asked(&mut trigger, residual, estimate);
-        assert_eq!(trigger.ends_pass(asked, audit.as_ref()), ends);
+        assert_eq!(trigger.ends_pass(asked, verdict.as_ref()), ends);
         assert_eq!(trigger.level, moved_to.unwrap_or(before));
     }
 

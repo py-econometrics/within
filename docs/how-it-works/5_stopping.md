@@ -35,7 +35,7 @@ Three things can separate the estimate from the truth:
 - **The metric.** $\lVert M^{-1/2} g \rVert$ and $\lVert g \rVert$ can differ by large factors. On
   the benchmark panels of [#606](https://github.com/py-econometrics/within/issues/606) the metric
   read the **backward error** (how far $A_r$ would have to move for $x_k$ to be exact, relative
-  to its size; 5.3) 100–170× above the plain one, so a solve stopping on the metric
+  to its size; 5.3) 100–170× above the unpreconditioned one, so a solve stopping on the metric
   estimate ran far past the tolerance asked.
 - **The scale.** A relative test needs $\lVert \hat A \rVert$, which is unknown. A running
   estimate of it can overstate it by orders of magnitude, and an overstated norm makes a stop look
@@ -108,9 +108,9 @@ took the total from 73,264 iterations to 21,776, every stop certified
 
 An audit that ends a pass without certifying **refutes** the stop. LSMR then **restarts** from
 $x_k$: a fresh bidiagonalization on the measured residual, with the trigger tightened by the
-measured gap between the metric and the true backward error (never looser than `tol`). A run
-restarts at most twice. If its last audit still refutes, it ends in **false convergence**:
-`converged = false`, with the measured residual reported.
+measured ratio of the metric backward error to the unpreconditioned one (never looser than
+`tol`). A run restarts at most twice. If its last audit still refutes, it ends in **false
+convergence**: `converged = false`, with the measured residual reported.
 
 Why can the estimate be small while the truth is not, beyond bias and drift? Because $M^{-1}$ can
 have a kernel. From a cold start, modified LSMR's iterates lie in $\mathrm{range}\, M^{-1}$
@@ -165,7 +165,7 @@ reported as converged.
 | The pass loop: calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`lsmr_from_bidiag`, `audit`, `MAX_RESTARTS`) |
 | A pass's trigger: its legs, the early audit, recalibration | `crates/schwarz-precond/src/lsmr/trigger.rs` (`Trigger`, `CALIBRATION_LEVEL`, `MAX_CALIBRATIONS`) |
 | Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`ConvergenceState`, `Tolerances`) |
-| Measured residual, plain gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
+| Measured residual, unpreconditioned gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
 | $\nu$ for $A_r$: the largest column norm | `crates/within/src/system.rs` (`Design::reduce`), read by `crates/within/src/system/operator.rs` (`norm_floor`) |
 | Stop reasons and `converged` | `crates/schwarz-precond/src/lsmr.rs` (`LsmrStopReason`, `LsmrResult::converged`) |
 

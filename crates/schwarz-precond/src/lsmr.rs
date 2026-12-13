@@ -75,19 +75,20 @@ pub enum LsmrStopReason {
     /// The right-hand side was exactly zero.
     ZeroRhs,
     /// The start's gradient vanished in the preconditioner's metric (`α₁ = 0`), and the measured
-    /// `‖r‖` or `‖Aᵀr‖ / (L‖r‖)` certifies the start itself.
+    /// `‖r‖` or `‖Aᵀr‖ / (ν‖r‖)` certifies the start itself.
     InitialNormalEquationResidualZero,
     /// A measured `‖rₖ‖ ≤ tol·‖b‖`; for a zero `b`, `tol·‖b − A x₀‖`, as no backward error below
     /// `1/κ(A)` exists there.
     ResidualTolerance,
-    /// `‖Aᵀrₖ‖ / (‖A‖₂ ‖rₖ‖)` met the relative tolerance, certified by measured `rₖ` and `Aᵀrₖ`.
+    /// `‖Aᵀrₖ‖ / (ν ‖rₖ‖)` met the relative tolerance, certified by measured `rₖ` and `Aᵀrₖ`, with
+    /// `ν ≤ ‖A‖₂` the [`norm_floor`](crate::Operator::norm_floor).
     NormalEquationTolerance,
     /// The iteration budget was exhausted before convergence.
     MaxIterations,
     /// The warm start already solved the system: `b − A x0` was exactly zero.
     WarmStartExact,
     /// A tolerance stop, and each restart from it, refuted by its audit: the measured `‖b − A x‖`
-    /// and `‖Aᵀ(b − A x)‖ / (L ‖b − A x‖)`, with `L` the [`norm_floor`](crate::Operator::norm_floor),
+    /// and `‖Aᵀ(b − A x)‖ / (ν ‖b − A x‖)`, with `ν` the [`norm_floor`](crate::Operator::norm_floor),
     /// both missed the tolerance, or `‖b − A x‖` was not finite; or an `α₁ = 0` start whose hidden
     /// gradient misses it.
     FalseConvergence,
@@ -230,7 +231,7 @@ pub struct MlsmrOptions<'a> {
     pub local_size: Option<usize>,
 }
 
-/// `M = I`: [`mlsmr`] with it is plain LSMR.
+/// `M = I`: [`mlsmr`] with it is unpreconditioned LSMR.
 #[derive(Clone, Copy, Debug)]
 pub struct IdentityOp {
     /// Dimension of the solution.
@@ -454,7 +455,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut iterations = 0;
     let mut restarts = 0;
     let mut x_now = Vec::new();
-    let mut gap = None;
+    let mut ratio = None;
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
@@ -465,14 +466,14 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
             let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
                 None => (true, 0.0),
-                Some((per_unit_residual, plain)) => {
+                Some((per_unit_residual, unpreconditioned_reference)) => {
                     let normar = Magnitude::product(step1.beta, per_unit_residual);
                     let converged = matches!(
                         tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
                         Some(Audit::Certified(_))
                     );
-                    let relative = if plain.is_normal() {
-                        (normar / plain).to_f64()
+                    let relative = if unpreconditioned_reference.is_normal() {
+                        (normar / unpreconditioned_reference).to_f64()
                     } else {
                         1.0
                     };
@@ -499,7 +500,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut recurrence = LsmrRecurrenceState::init(step1);
         let mut solution = SolutionState::init(bidiag.v(), step1.beta);
         let mut prev_rot = RotationStep::initial();
-        let mut trigger = Trigger::new(&tolerances, gap);
+        let mut trigger = Trigger::new(&tolerances, ratio);
         let ended = 'pass: {
             while iterations < maxiter {
                 iterations += 1;
@@ -509,7 +510,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 solution.update(bidiag.v(), curr_rot, prev_rot);
 
                 // The tolerance test catches breakdown when the residual recurrences collapse.
-                let estimate = convergence.backward_error_estimate(&recurrence);
+                let estimate = convergence.metric_backward_error_estimate(&recurrence);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
@@ -519,7 +520,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         correction.extend_from_slice(solution.correction());
                         let x = with_base(correction, base.as_deref());
                         let audited = audit(bidiag, &tolerances, x, b)?;
-                        if trigger.ends_pass(asked, audited.audit.as_ref()) {
+                        if trigger.ends_pass(asked, audited.verdict.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
                         }
                         (bidiag, x_now) = (audited.staged.resume(), audited.x);
@@ -567,7 +568,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             }
         };
         let residual_norm = audited.staged.norm();
-        let Some(audit) = audited.audit else {
+        let Some(verdict) = audited.verdict else {
             return Ok(LsmrResult {
                 x: audited.x,
                 iterations,
@@ -577,7 +578,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 true_residual: None,
             });
         };
-        let (x, stop_reason, normal_eq_residual, true_residual) = match audit {
+        let (x, stop_reason, normal_eq_residual, true_residual) = match verdict {
             Audit::Certified(stop_reason) => {
                 let residual = audited.staged.into_residual();
                 (audited.x, stop_reason, normal_eq_residual, Some(residual))
@@ -588,13 +589,15 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                 restarts += 1;
                 (bidiag, step1) = audited.staged.restart()?;
                 base = Some(Cow::Owned(audited.x));
-                // The seed measures the metric backward error `α₁ / ‖Â‖` of the same `r`: a
-                // preconditioner's steady gap to the plain one, which recurrence drift cannot fake.
-                gap = Some(backward_error * convergence.a_norm() / step1.alpha);
+                // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`:
+                // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                // recurrence drift cannot fake.
+                ratio = Some(step1.alpha / convergence.a_norm() / backward_error);
                 continue;
             }
             Audit::Refuted { .. } => {
-                // The estimate is the refuted claim; a seed from the staged residual measures `x`.
+                // The estimate is the refuted claim; a first step from the staged residual
+                // measures `x`.
                 let (_, step) = audited.staged.restart()?;
                 let measured = reference.relative(Magnitude::product(step.alpha, step.beta));
                 (audited.x, LsmrStopReason::FalseConvergence, measured, None)
@@ -626,7 +629,7 @@ enum PassEnd<B> {
 struct Audited<B> {
     x: Vec<f64>,
     staged: Staged<B>,
-    audit: Option<Audit>,
+    verdict: Option<Audit>,
 }
 
 /// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
@@ -638,8 +641,8 @@ fn audit<B: Bidiagonalization>(
 ) -> Result<Audited<B>, SolveError> {
     let mut staged = stream.stage(&x, b)?;
     let residual_norm = staged.norm();
-    let audit = tolerances.certify(residual_norm, || staged.gradient())?;
-    Ok(Audited { x, staged, audit })
+    let verdict = tolerances.certify(residual_norm, || staged.gradient())?;
+    Ok(Audited { x, staged, verdict })
 }
 
 /// The pass's `x`: its `correction`, plus the restart's base where there is one.
