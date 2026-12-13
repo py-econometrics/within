@@ -3,7 +3,7 @@
 Tested on macOS arm64, R 4.6.1, Rust/cargo 1.100.0, on a source package built
 after `rextendr::vendor_crates()`:
 
-`CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.3.0.tar.gz`
+`CARGO_NET_OFFLINE=true R CMD check --as-cran --no-manual withinr_0.4.0.tar.gz`
 
 0 errors, 1 warning, 0 notes. The warning is environmental: `checkbashisms`
 was not installed on the test machine. Installation, documentation, examples,
@@ -15,7 +15,7 @@ The repository CI runs the same check on Linux, macOS, and Windows, plus Rust
 build (`cargo build -j 2 --offline`). Before submission, record those results
 here and run the full manual check on a machine with LaTeX.
 
-The check reports an installed size of 15.8 Mb, all of it the compiled Rust
+The check reports an installed size of 15.6 Mb, all of it the compiled Rust
 library in `libs`. Compilation takes two to three minutes: the release profile
 uses link-time optimization with one codegen unit, as the rextendr template
 sets it.
