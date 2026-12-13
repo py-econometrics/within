@@ -209,11 +209,17 @@ $\sigma = (+1, -1)$); slope pairs generically are not.
   diagonal): chapter 4 applies unchanged.
 - **Frustrated** (not balanced): no switching works. A component with at most `dense_threshold`
   levels on its kept side (24) is factored as it is, signed, by dense elimination. A larger one
-  goes through its **Gremban cover**, a Laplacian-type system of twice the size whose solution
-  gives the component's exactly
-  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). The
+  goes through its **Gremban cover**, a Laplacian-type system on two copies of each level whose
+  solution gives the component's exactly
+  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). One
+  side of the cover is then eliminated as chapter 4 eliminates a plain pair's, leaving two copies
+  of the kept side to factor. With the complement formed exactly this is the same as covering the
+  exact complement, and the cover adds no error. Sampled (the default), each eliminated level's
+  star is drawn once on each sheet, its neighbours placed on the sheet their sign says, so the
+  two sheets no longer mirror each other and the sampled system is unbiased rather than exact. The
+  eliminated side's own factor, $D_e^{-1}C$, is kept once, signed: the cover never doubles it. The
   cover is the route `within` names in approx-chol's config (`FrustratedRoute::Cover(Auto)`);
-  approx-chol also offers signed elimination on the block itself.
+  approx-chol also offers signed elimination on one sheet.
 
 ### In the example
 
@@ -254,7 +260,8 @@ floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 
 | Channels, slopes per term | `crates/within/src/design/channel.rs`, `design/effect.rs` |
 | Orthogonalization: level moments, CholeskyQR2, dropped slopes, back-transform | `crates/within/src/system/basis.rs`, `system/basis/level_moments.rs` |
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
-| Dominance scaling, balance, clamp | approx-chol 0.8.2 `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
+| Dominance scaling, balance, clamp | approx-chol `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
+| The route a frustrated component takes | `crates/within/src/precond/schwarz/pairs.rs` (`factor_config`) |
 | Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
 
 ## References

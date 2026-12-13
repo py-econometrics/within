@@ -165,15 +165,16 @@ sampled clique tree, so the fill stays near-linear in the number of edges:
 Applying $B_{qr}$ is then a forward and a back substitution through $\mathcal L$, around the
 diagonal: work proportional to the factor's nonzeros.
 
-## 4.5 Small blocks are factored exactly
+## 4.5 Small components are factored exactly
 
-A block whose kept side has at most `dense_threshold` levels (default 24, configurable) skips
+A component whose kept side has at most `dense_threshold` levels (default 24, configurable) skips
 sampling: its
 Schur complement is formed exactly and factored by dense Cholesky, by GTH elimination (Grassmann,
 Taksar and Heyman, 1985), whose pivots are sums of nonnegative terms, so none cancels. At this size
-the exact factor costs at most $O(24^3)$ per block. `dense_threshold = 0` samples every block.
+the exact factor costs at most $O(24^3)$ per component. `dense_threshold = 0` samples every
+component.
 
-In the example every block is far below 24 levels, so every local solve is exact: the
+In the example every component is far below 24 levels, so every local solve is exact: the
 approximation of this chapter only appears on real panels.
 
 ## 4.6 The whole local solve
@@ -212,7 +213,7 @@ by size.
 | Dense GTH Cholesky | approx-chol `src/factor/cholesky/dense.rs` |
 | Floating components: projection and gauge | approx-chol `src/factor.rs` |
 
-`within` pins approx-chol 0.8.2.
+`within` builds against approx-chol 0.9.0 (`Cargo.lock`).
 
 ## References
 

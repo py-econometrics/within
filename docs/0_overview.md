@@ -61,4 +61,4 @@ proofs alongside. The [glossary](../GLOSSARY.md) defines every term and symbol t
 | `crates/within` | The design, orthogonalization, the reduced system, the ladder and the Schwarz rung |
 | `crates/schwarz-precond` | Modified LSMR with its audits, and the generic additive Schwarz preconditioner |
 | `crates/within-py` | The Python bindings (`within-py` on PyPI) |
-| [approx-chol](https://github.com/aai-institute/approx-chol) | The local solver: approximate Cholesky for factor-width-2 blocks (a dependency, pinned at 0.8.2) |
+| [approx-chol](https://github.com/aai-institute/approx-chol) | The local solver: approximate Cholesky for factor-width-2 blocks (a dependency, 0.9.0 in `Cargo.lock`) |
