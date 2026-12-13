@@ -31,7 +31,7 @@ take. "(not: …)" lists synonyms we don't use.
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
 | $x_k$, $r_k = b - A_r x_k$ | iterate, residual |
-| $\hat A = A_r M^{-1/2}$, $\nu$ | the operator modified LSMR effectively sees, the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
+| $\hat A = A_r (M^{-1})^{1/2}$, $\nu$ | the operator modified LSMR effectively sees ($(M^{-1})^{1/2}$ the PSD root of the applied, possibly singular $M^{-1}$), the column-norm floor $\nu \le \lVert A_r \rVert_2$ |
 | $\rho_k$ | contraction ratio |
 
 ## Panel and design
@@ -133,7 +133,8 @@ take. "(not: …)" lists synonyms we don't use.
   intercepts it is the weighted **cross-tabulation**, $\ge 0$; with a slope it is signed.
 - **Rounding slack:** the allowance, measured and proportional to the level's rows and the
   column's energy there, within which a kept column's part on one of $e$'s levels counts as $0$.
-  *Slack* names only this; a bound the caller sets is a tolerance.
+  *Slack* names only this; a bound the caller sets is a tolerance. What a column's energy loses
+  in all is its **summed slack**, over the levels where its part survives.
 
 ## Preconditioning
 
@@ -214,20 +215,31 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Iteration** (not: sweep, which is MAP's): one step of the bidiagonalization and its update
   of $x_k$.
 - **Residual** $r_k = b - A_r x_k$; the **normal-equation residual** is $A_r^\top r_k$.
-- **Metric / unpreconditioned** (not: plain): a quantity as the iteration sees it, in $M$'s
-  metric through $\hat A$, or the same quantity of $A_r$ itself, as an audit measures it. With
-  $M = I$ the two agree: unpreconditioned LSMR.
+- **Metric / unpreconditioned** (not: plain, $M$'s metric): a quantity as the iteration sees it,
+  through $\hat A$, so that a gradient $g$ is measured in the **$M^{-1}$ metric**
+  $\sqrt{g^\top M^{-1} g}$ (a seminorm where $M^{-1}$ is singular; no $M$ need exist), or the same
+  quantity of $A_r$ itself, as an audit measures it. With $M = I$ the two agree: unpreconditioned
+  LSMR. Orthogonally, an **estimate** comes from the recurrence and a **measured** value from an
+  apply of $A_r$ at $x_k$.
 - **First step** $(\alpha_1, \beta_1)$ (not: seed): the bidiagonalization's step from its start
-  vector, $b$ or a measured residual $r$, with $\beta_1$ that vector's norm. On a restart,
-  $\alpha_1 / \lVert \hat A \rVert$ is the backward error of $r$ in $M$'s metric.
+  vector, $b$ or a measured residual $r$, with $\beta_1$ that vector's norm. A **start** begins a
+  sequence; a **restart** is a start after a refuted audit, never the run's first. On a restart,
+  $\alpha_1$ over the refuted pass's $\lVert \hat A \rVert$ estimate is the backward error of $r$
+  in the $M^{-1}$ metric.
 - **Norm floor** $\nu$ (API: `norm_floor`): a lower bound on $\lVert A_r \rVert_2$, which a
-  measured backward error divides by; `within` takes the largest column norm of $A_r$.
+  measured backward error divides by; `within` takes the largest column norm of $A_r$, less its
+  rounding slacks.
+- **$\lVert \hat A \rVert$ estimate** (API: `metric_norm_estimate`; not: floor): the largest
+  column norm of the bidiagonal $B_k$ a pass has seen, a lower bound on $\lVert \hat A \rVert_2$,
+  which the metric backward-error estimate divides by.
 - **Relative normal-equation residual** (API: `residual`): $\lVert A_r^\top r_k \rVert /
-  \lVert A_r^\top b \rVert$, in $M$'s metric when preconditioned.
+  \lVert A_r^\top b \rVert$, in the $M^{-1}$ metric when preconditioned. Reported as the
+  recurrence's estimate, except after a final refuted audit (the metric value, measured) and at a
+  start with $\alpha_1 = 0$ (the unpreconditioned value, measured).
 - **Trigger:** the level at which the recurrence's estimate asks for an audit: `tol` relative to
   $\lVert b \rVert$ (to the start's residual where $b = 0$) for the least-squares residual, and
   `tol` for the backward-error estimate $\lVert \hat A^\top r_k \rVert / (\lVert \hat A \rVert \lVert r_k \rVert)$,
-  in $M$'s metric, the one calibration audits and restarts move.
+  in the $M^{-1}$ metric, the one calibration audits and restarts move.
 - **Tolerance stop:** the estimate meeting its trigger; the audit it asks for ends the pass unless
   it moves the trigger.
 - **Audit:** the residual and the unpreconditioned gradient $A_r^\top r_k$ measured at $x_k$;
@@ -235,11 +247,11 @@ approx-chol computes each local solve; these are the terms its configuration nam
   **refutes** the stop restarts from $x_k$ while restarts and iterations remain. A **calibration
   audit** comes mid-pass, early in a first pass or at a trigger, and either ends the pass as an
   exit audit does or moves the backward-error trigger by the measured ratio of the backward error
-  in $M$'s metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
+  in the $M^{-1}$ metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
   to `tol`. A restart's first step measures the same ratio, and its pass triggers at `tol` times
   it, never looser.
 - **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M^{-1}$
-  meets $\mathrm{range}\, A_r^\top$, where the $M$-metric gradient vanishes but the true one
+  meets $\mathrm{range}\, A_r^\top$, where the gradient in the $M^{-1}$ metric vanishes but the true one
   does not.
 - **Reorthogonalization window** (API: `local_size`): the number of recent basis vectors each
   new one is reorthogonalized against.

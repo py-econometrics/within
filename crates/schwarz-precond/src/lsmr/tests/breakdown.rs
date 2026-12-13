@@ -330,7 +330,13 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         None,
         MlsmrOptions::default(),
     );
-    assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
+    let Err(err) = result else {
+        panic!("an indefinite preconditioner solved");
+    };
+    assert_eq!(
+        err.to_string(),
+        "invalid solver input at mlsmr: preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)"
+    );
 }
 
 /// Reorthogonalization cancels the last Krylov direction to noise whose `⟨v, p̃⟩` rounds negative.

@@ -65,7 +65,8 @@ pub enum SolveError {
         #[source]
         source: LocalSolveError,
     },
-    /// Solver input was invalid before any iteration was attempted.
+    /// Solver input was invalid: refused before any iteration, or, for a preconditioner whose
+    /// `M⁻¹` turns out indefinite, when an iteration's `⟨p̃, M⁻¹p̃⟩` shows it (context `mlsmr`).
     #[error("invalid solver input at {context}: {message}")]
     InvalidInput {
         /// Context string identifying the validation site.

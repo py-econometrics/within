@@ -391,7 +391,7 @@ fn test_mlsmr_local_reorth_unpreconditioned() {
     );
 }
 
-/// Same shape but preconditioned: the M-weighted MGS path needs to stay
+/// Same shape but preconditioned: the `M⁻¹`-weighted MGS path needs to stay
 /// numerically consistent and not lose convergence vs the no-reorth case.
 #[test]
 fn test_mlsmr_local_reorth_preconditioned() {

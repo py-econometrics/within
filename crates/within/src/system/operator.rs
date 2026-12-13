@@ -73,8 +73,9 @@ impl Operator for SystemMatrix<'_> {
         self.design.split.dynamic().scratch(self.ncols())
     }
 
-    /// The largest column norm less its rounding, kept since `diag(S)` was built: within 1.07× of
-    /// `‖A_r‖₂` on the bench designs.
+    /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
+    /// `‖A_r‖₂` while the rounding stays inside the slack (pinned near `e`'s span by the operator
+    /// tests), and within 1.07× of it on the bench designs.
     fn norm_floor(&self) -> Result<f64, schwarz_precond::SolveError> {
         Ok(self.design.floor)
     }

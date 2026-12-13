@@ -62,31 +62,32 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     use crate::system::SystemMatrix;
     use schwarz_precond::Operator;
     let (columns, own) = dense_reduced(design);
-    let norms: Vec<f64> = columns
+    let energies: Vec<f64> = columns
         .iter()
         .map(|c| c.iter().map(|a| a * a).sum())
         .collect();
-    // An absorbed column's dense energy is within rounding of its own norm, not the largest one.
-    for ((&norm, &own), &energy) in norms.iter().zip(&own).zip(&design.diagonal) {
-        let tolerance = 1e-10 * if energy == 0.0 { own } else { norm };
+    // An absorbed column's dense energy is within rounding of its own energy, not the largest one.
+    for ((&dense, &own), &energy) in energies.iter().zip(&own).zip(&design.diagonal) {
+        let tolerance = 1e-10 * if energy == 0.0 { own } else { dense };
         assert!(
-            (energy - norm).abs() <= tolerance,
-            "diag(S) {energy} vs {norm}"
+            (energy - dense).abs() <= tolerance,
+            "diag(S) {energy} vs dense energy {dense}"
         );
     }
-    // An absorbed column's dense norm is rounding, which the floor rightly leaves out; a kept one
-    // gives up its rounding slack level by level. Held to the rounding of one sum over all rows,
-    // `n_obs·ε·max own`, rather than to the code's per-level rule: any rule within rounding passes,
-    // and one several times past it fails on the long level.
-    let largest = (norms.iter().zip(&design.diagonal))
+    // An absorbed column's dense energy is rounding, which the floor rightly leaves out; one `e`
+    // does not absorb gives up its rounding slack level by level. Held to the rounding of one sum
+    // over all rows, `n_obs·ε·max own`, rather than to the code's per-level rule: any rule within
+    // rounding passes, and one several times past it fails on the long level.
+    let largest = (energies.iter().zip(&design.diagonal))
         .filter(|&(_, &energy)| energy > 0.0)
-        .fold(0.0f64, |m, (&norm, _)| m.max(norm));
-    let slack = design.n_obs() as f64 * f64::EPSILON * own.iter().fold(0.0f64, |m, &o| m.max(o));
+        .fold(0.0f64, |m, (&dense, _)| m.max(dense));
+    let all_rows_rounding =
+        design.n_obs() as f64 * f64::EPSILON * own.iter().fold(0.0f64, |m, &o| m.max(o));
     let floor = SystemMatrix::new(design).norm_floor().unwrap();
     assert!(
         floor * floor <= largest * (1.0 + 1e-10)
-            && floor * floor >= largest - slack - 1e-10 * largest,
-        "norm floor² {} vs largest column energy {largest}, slack {slack}",
+            && floor * floor >= largest - all_rows_rounding - 1e-10 * largest,
+        "norm floor² {} vs largest column energy {largest}, all-rows rounding {all_rows_rounding}",
         floor * floor
     );
     let (n, n_kept) = (design.n_obs(), design.unknowns().len());

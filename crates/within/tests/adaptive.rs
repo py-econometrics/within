@@ -66,7 +66,7 @@ fn the_escalated_answer_matches_a_cold_additive_solve(#[values(false, true)] wei
     // ...invisible in the answer: the fitted values `Dx` agree with a cold Schwarz solve.
     // Raw coefficients agree only up to `null(D)` — a warm-started resume shares the unique
     // fitted values but its min-norm correction picks a different null-space representative.
-    common::assert_converged_with_small_residual(&escalated, 1e-6);
+    common::assert_converged(&escalated);
     common::assert_normal_equations_satisfied(&cats, weights.as_deref(), &y, &escalated, 1e-6);
     common::assert_solutions_close(&escalated.demeaned, &reference.demeaned, 1e-6);
 }

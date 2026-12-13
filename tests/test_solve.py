@@ -157,7 +157,7 @@ class TestSolveDefaults:
         result = solve(as_solver_categories(cats), y)
         assert result.converged
         assert result.iterations > 0
-        assert result.residual < 1e-6
+        # `residual` is an estimate, not the certified quantity: accuracy is the oracle's.
         assert_normal_equations_satisfied(cats, y, result, 1e-6)
 
 

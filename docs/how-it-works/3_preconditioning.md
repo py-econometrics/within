@@ -44,7 +44,7 @@ preconditioned LSMR of Arridge, Betcke and Harhanen (2014). It runs the Golub–
 bidiagonalization in a weighted inner product and carries one extra vector, so that each
 iteration needs a single application of $M^{-1}$ and never a factor $M^{1/2}$. The same weighted
 bidiagonalization appears independently in Arioli (2013), with error-based stopping criteria.
-It behaves like LSMR on $A_r M^{-1/2}$: its speed now depends on
+It behaves like LSMR on $A_r (M^{-1})^{1/2}$: its speed now depends on
 the spread of the eigenvalues of $M^{-1}S$. A good $M$ is close to $S$ in the directions where
 $S$ is small, and cheap to apply. Each iteration costs:
 

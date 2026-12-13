@@ -92,10 +92,13 @@ pub enum ScalingFailure {
 }
 
 impl Default for ScalingConfig {
+    /// approx-chol's own [`ScalingPolicy`](approx_chol::ScalingPolicy) default, which holds the
+    /// tolerance and iteration budget once; a failure warns.
     fn default() -> Self {
+        let policy = approx_chol::ScalingPolicy::default();
         Self {
-            tolerance: 1e-9,
-            max_iterations: 2048,
+            tolerance: policy.tolerance(),
+            max_iterations: policy.max_iterations(),
             on_failure: ScalingFailure::Warn,
         }
     }

@@ -161,9 +161,12 @@ class SolveResult:
         iterations: Total number of LSMR iterations performed.
         residual: Relative normal-equation residual of the system LSMR
             iterates on, the largest term partialled out: usually the LSMR
-            recurrence's estimate, free at every iteration, on some exits a
-            measured value. It is not the certified quantity and bounds it in
-            neither direction; in a preconditioner's metric it can differ from
+            recurrence's estimate, free at every iteration; after a final
+            refuted audit, or at a start with no gradient in the
+            preconditioner's metric (then unpreconditioned), a measured value;
+            NaN where the measured residual is not finite. It is not the
+            certified quantity and bounds it in neither direction; in the
+            preconditioner's metric it can differ from
             the unpreconditioned value by large factors. ``converged`` says
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the

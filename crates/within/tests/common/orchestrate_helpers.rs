@@ -51,12 +51,14 @@ pub fn make_deterministic_y(design: &Design<'_>) -> Vec<f64> {
         .collect()
 }
 
-pub fn assert_converged_with_small_residual(result: &SolveResult, tol: f64) {
-    assert!(result.converged, "solver did not converge");
+/// The solve certified its tolerance. `result.residual` is an estimate that bounds the certified
+/// quantity in neither direction, so accuracy is checked against an oracle such as
+/// [`assert_normal_equations_satisfied`], never through it.
+pub fn assert_converged(result: &SolveResult) {
     assert!(
-        result.residual < tol,
-        "residual too large: {}",
-        result.residual
+        result.converged,
+        "solver did not converge in {} iterations",
+        result.iterations
     );
 }
 
