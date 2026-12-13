@@ -25,7 +25,7 @@ order. Pass \code{factor(x)}, whose \code{levels()} name the codes.}
 
 \item{weights}{Observation weights, or \code{NULL} for unit weights.}
 
-\item{options}{\code{\link[=LsmrOptions]{LsmrOptions()}}, or \code{NULL} for the defaults (\code{tol = 1e-8},
+\item{options}{\code{\link[=LsmrOptions]{LsmrOptions()}}, or \code{NULL} for the defaults (\code{tol = 1e-9},
 \code{maxiter = 1000}).}
 
 \item{preconditioner}{\code{NULL} (the default) is

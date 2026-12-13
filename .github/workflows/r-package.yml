@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   # The package as r-universe and CRAN get it: built from `withinr/` alone,
-  # against the core revision pinned in `withinr/src/rust/Cargo.toml`.
+  # against the released core that `withinr/src/rust/Cargo.lock` names.
   check:
     name: R (${{ matrix.os }}, Rust ${{ matrix.rust }})
     runs-on: ${{ matrix.os }}
@@ -21,7 +21,7 @@ jobs:
         rust: [stable]
         include:
           - os: ubuntu-latest
-            rust: 1.85.0
+            rust: 1.88.0
     env:
       R_KEEP_PKG_SOURCE: yes
     steps:
@@ -94,7 +94,7 @@ jobs:
 
   # withinr against within-py, bit for bit (tests/test_withinr_parity.py).
   # Both sides must run one core, so withinr is built against this checkout's
-  # `crates/within` here, not against the pinned revision.
+  # `crates/within` here, not against the released one.
   parity:
     name: R against Python
     runs-on: ubuntu-latest
@@ -116,13 +116,13 @@ jobs:
         run: |
           mkdir -p withinr/.cargo
           cat > withinr/.cargo/config.toml <<'EOF'
-          [patch."https://github.com/py-econometrics/within"]
+          [patch.crates-io]
           within = { path = "../crates/within" }
           EOF
       - name: Check that withinr builds against the workspace core
-        # Cargo ignores a patch whose version does not match the pinned
-        # dependency (after a version bump on main) and builds the pinned
-        # revision; the comparison would then run two different cores.
+        # Cargo ignores a patch whose version does not match the dependency
+        # (after a version bump on main) and builds the released core; the
+        # comparison would then run two different cores.
         # Run from `withinr/`, where the patch is configured.
         shell: bash
         working-directory: withinr

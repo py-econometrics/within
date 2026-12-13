@@ -4,11 +4,12 @@ version = 4
 
 [[package]]
 name = "approx-chol"
-version = "0.8.2"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d3d661d458c965133e57b6364ba9f378316bbce4e418496cb116a6195c4ae7c"
+checksum = "7384deb29317ec09913a066015f0a92de6dc977b619bf2c1677f6263fabcc762"
 dependencies = [
  "dyn-stack",
+ "inflight",
  "num-traits",
  "rand",
  "rayon",
@@ -210,9 +211,9 @@ dependencies = [
 
 [[package]]
 name = "inflight"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7777a85cdee3e6c4314185bb8ee9614252fa6b105f2602d7464038848f5f18de"
+checksum = "da24a9a9e05a923c549579e9895219a02451348a086bbf2c5f3535d9578cb89c"
 dependencies = [
  "dyn-stack",
  "rayon",
@@ -427,7 +428,8 @@ dependencies = [
 [[package]]
 name = "schwarz-precond"
 version = "0.5.0"
-source = "git+https://github.com/py-econometrics/within?rev=afff266746e018330dbeebc5a23b646eb2428377#afff266746e018330dbeebc5a23b646eb2428377"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7281e82acdd8732ee9cd6e6a6427e9404059d5b00294ee40c6af847585702054"
 dependencies = [
  "dyn-stack",
  "inflight",
@@ -543,7 +545,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "within"
 version = "0.5.0"
-source = "git+https://github.com/py-econometrics/within?rev=afff266746e018330dbeebc5a23b646eb2428377#afff266746e018330dbeebc5a23b646eb2428377"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2db7f109a4a2999c34eba8d2ddf6c09ddbb616384e759aeb9286a1007296df5"
 dependencies = [
  "approx-chol",
  "inflight",

@@ -27,7 +27,7 @@ normalize_config <- function(fields, class) {
 #' @examples
 #' LsmrOptions(tol = 1e-10, maxiter = 5000)
 #' @export
-LsmrOptions <- function(tol = 1e-8, maxiter = 1000L, local_size = NULL) {
+LsmrOptions <- function(tol = 1e-9, maxiter = 1000L, local_size = NULL) {
   normalize_config(
     list(tol = tol, maxiter = maxiter, local_size = local_size),
     "within_lsmr_options"

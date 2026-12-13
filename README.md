@@ -326,7 +326,7 @@ Rust changes require rebuilding before running Python code (`pixi run develop`).
 `withinr/` is a standard [extendr](https://extendr.rs/) package scaffolded with
 [rextendr](https://extendr.github.io/rextendr/). The scaffold, the generated
 `.Call` wrappers, `NAMESPACE` and `man/` are committed, so there is no
-preparation step. You need R >= 4.2 with build tools and cargo >= 1.85 on
+preparation step. You need R >= 4.2 with build tools and cargo >= 1.88 on
 `PATH`; the development commands also need the R packages `pkgload`,
 `roxygen2` and `rextendr`.
 
@@ -339,10 +339,10 @@ pixi run -e r test-r                                 # R against Python, in pixi
 
 `roxygenise()` compiles the crate, which makes extendr rewrite
 `R/extendr-wrappers.R`, and then updates `NAMESPACE` and `man/`; commit all
-three. The package compiles the `within` crate at the commit pinned in
-`withinr/src/rust/Cargo.toml`, not the checkout's `crates/within`. See
-[withinr/README.md](withinr/README.md) for building against the checkout,
-moving the pin, and vendoring for CRAN.
+three. The package compiles the `within` crate as released on crates.io, not
+the checkout's `crates/within`. See [withinr/README.md](withinr/README.md) for
+building against the checkout, moving to a newer release, and vendoring for
+CRAN.
 
 ## License
 

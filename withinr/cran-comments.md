@@ -11,7 +11,7 @@ and all tests passed. The numerical tests compare weighted and varying-slope
 residuals with base R least squares.
 
 The repository CI runs the same check on Linux, macOS, and Windows, plus Rust
-1.85 on Linux, and fails unless the install log shows the offline two-job
+1.88 on Linux, and fails unless the install log shows the offline two-job
 build (`cargo build -j 2 --offline`). Before submission, record those results
 here and run the full manual check on a machine with LaTeX.
 
@@ -25,7 +25,7 @@ sets it.
 The source tarball is approximately 3.1 MB because it includes the locked Rust
 dependencies in `src/rust/vendor.tar.xz`, written by `rextendr::vendor_crates()`.
 Compilation is offline; no code is downloaded during installation. The within
-core is a pinned git dependency and is vendored with the other crates.
+core comes from crates.io and is vendored with the other crates.
 Authorship and licenses are listed in `LICENSE.note`, written by
 `rextendr::write_license_note()`, with the original notices preserved in the
 vendored sources.

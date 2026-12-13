@@ -2,7 +2,7 @@
 name = "withinr"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 
 [lib]
@@ -21,12 +21,11 @@ extendr-api = { version = "0.9", features = ["result_list"] }
 ndarray = "0.17"
 rayon = "1.12"
 
-# The core, pinned to a commit of this repository's `crates/within`. The
-# package must build from its own directory (r-universe, CRAN), so a path
-# dependency into the monorepo is not an option. Replace the pin with
-# `within = "0.5"` once that release is on crates.io; the adapter does not
-# compile against the published 0.4.0.
-within = { git = "https://github.com/py-econometrics/within", rev = "afff266746e018330dbeebc5a23b646eb2428377" }
+# The core, as released on crates.io: the package must build from its own
+# directory (r-universe, CRAN), so a path dependency into the monorepo is not
+# an option. `.cargo/config.toml` can patch it to the checkout's
+# `crates/within`; see withinr/README.md.
+within = "0.5"
 
 [profile.release]
 lto = true

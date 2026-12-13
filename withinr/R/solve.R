@@ -75,7 +75,7 @@ batch_result <- function(raw, Y) {
 #'   value wrapped in `I()` counts as one); anything else, such as
 #'   `bit64::integer64`, is an error. Convert it with `as.double()`.
 #' @param weights Observation weights, or `NULL` for unit weights.
-#' @param options [LsmrOptions()], or `NULL` for the defaults (`tol = 1e-8`,
+#' @param options [LsmrOptions()], or `NULL` for the defaults (`tol = 1e-9`,
 #'   `maxiter = 1000`).
 #' @param preconditioner `NULL` (the default) is
 #'   `PreconditionerConfig$Adaptive()`, which starts on the diagonal and

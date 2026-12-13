@@ -17,7 +17,7 @@ plain checkout installs with `R CMD INSTALL`, `devtools::install()`, or from
 r-universe; no preparation step is needed.
 
 Prerequisites: R >= 4.2 with build tools (Rtools on Windows) and Rust/cargo >=
-1.85 on `PATH` (in this repo `pixi` provides one: `export
+1.88 on `PATH` (in this repo `pixi` provides one: `export
 PATH="$PWD/.pixi/envs/default/bin:$PATH"`). Run the commands below from the
 repository root.
 
@@ -48,10 +48,11 @@ afterwards unless `DEBUG` is set.
 
 ### The Rust core
 
-`src/rust/Cargo.toml` depends on the `within` crate at a pinned commit of this
-repository, so the package builds from its own directory. To move the pin, edit
-`rev`, then refresh the lockfile and the license note. Run the second command
-in a UTF-8 locale, or author names lose their non-ASCII characters:
+`src/rust/Cargo.toml` depends on the `within` crate as released on crates.io
+(`within = "0.5"`), so the package builds from its own directory; `Cargo.lock`
+holds the exact version. To move to a newer release, refresh the lockfile and
+the license note. Run the second command in a UTF-8 locale, or author names
+lose their non-ASCII characters:
 
 ```sh
 cargo update --manifest-path withinr/src/rust/Cargo.toml -p within
@@ -59,11 +60,11 @@ Rscript -e 'rextendr::write_license_note("withinr")'
 ```
 
 To build the adapter against the checkout's `crates/within` instead (for core
-changes that are not on the pinned commit), add an untracked
+changes that are not released yet), add an untracked
 `withinr/.cargo/config.toml`:
 
 ```toml
-[patch."https://github.com/py-econometrics/within"]
+[patch.crates-io]
 within = { path = "../crates/within" }
 ```
 
@@ -99,7 +100,6 @@ is documented where it lives.
 | `Robj` arguments, converted by hand | `src/rust/src/convert.rs` | extendr's typed arguments report "Expected Doubles got Integers" without the argument name, reject integer vectors for doubles, and cannot express "matrix, list of `Effect`, or `Design`". |
 | Classes assembled in R | `R/solver.R`, `R/design.R`, `R/solve.R` | `#[extendr] impl` methods are bare `.Call`s without defaults, coercion, active bindings or S3 methods. |
 | Thread pools | `src/rust/src/budget.rs` | extendr has no threading model. |
-| Core as a pinned git dependency | `src/rust/Cargo.toml` | Not an extendr matter: within 0.5 is not on crates.io yet. |
 
 ## API
 

@@ -4,7 +4,7 @@
 \alias{LsmrOptions}
 \title{Modified LSMR solver options}
 \usage{
-LsmrOptions(tol = 1e-08, maxiter = 1000L, local_size = NULL)
+LsmrOptions(tol = 1e-09, maxiter = 1000L, local_size = NULL)
 }
 \arguments{
 \item{tol}{Convergence tolerance.}
