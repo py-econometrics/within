@@ -21,13 +21,15 @@ struct Panel {
     weights: Vec<f64>,
 }
 
-const WORKERS: u32 = 40_000;
-const SPELL: usize = 3;
+// Above 2^16, the most keys inflight groups in one pass: the worker's rows are grouped in two
+// passes, whose inner chunks follow the threads.
+const WORKERS: u32 = 66_000;
+const SPELL: usize = 2;
 const FIRMS: u32 = 2_000;
-// 4 rows per region and 60 per firm: below and above the 12 rows per level that split by row.
-const REGIONS: u32 = 30_000;
+// 8.8 rows per region and 66 per firm: below and above the 12 rows per level that split by row.
+const REGIONS: u32 = 15_000;
 
-/// 120k rows and 74k coefficients: both exceed the length below which a sum runs on one thread.
+/// 132k rows and 85k coefficients: both exceed the length below which a sum runs on one thread.
 /// Order matters on it: with the firm's per-level sum cut into one leaf per thread, every case fails
 /// at 2 threads.
 #[fixture]
