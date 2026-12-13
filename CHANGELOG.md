@@ -7,11 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
+
 ### Fixed
 
 - `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
+- `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
 
 ## [0.5.0] - 2026-12-13
 
