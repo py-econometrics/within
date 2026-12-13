@@ -131,6 +131,9 @@ take. "(not: …)" lists synonyms we don't use.
 - **Cross block** $C_{qr}$ of channels $q, r$ of different terms:
   $C_{qr}[j, k] = \sum_{i:\, \ell_q(i) = j,\, \ell_r(i) = k} w_i\, u_q(i)\, u_r(i)$. For two
   intercepts it is the weighted **cross-tabulation**, $\ge 0$; with a slope it is signed.
+- **Rounding slack:** the allowance, measured and proportional to the level's rows and the
+  column's energy there, within which a kept column's part on one of $e$'s levels counts as $0$.
+  *Slack* names only this; a bound the caller sets is a tolerance.
 
 ## Preconditioning
 

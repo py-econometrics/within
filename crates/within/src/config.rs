@@ -74,7 +74,7 @@ impl Default for LocalSolverConfig {
 /// as [`LocalSolverConfig::dense_threshold`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ScalingConfig {
-    /// Relative slack for weak dominance, in `[0, 1)`; PSD-boundary designs hover at ≈ 1e-12.
+    /// Relative tolerance for weak dominance, in `[0, 1)`; PSD-boundary designs hover at ≈ 1e-12.
     pub tolerance: f64,
     /// Scaling iteration budget per component.
     pub max_iterations: usize,
