@@ -214,6 +214,14 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Iteration** (not: sweep, which is MAP's): one step of the bidiagonalization and its update
   of $x_k$.
 - **Residual** $r_k = b - A_r x_k$; the **normal-equation residual** is $A_r^\top r_k$.
+- **Metric / unpreconditioned** (not: plain): a quantity as the iteration sees it, in $M$'s
+  metric through $\hat A$, or the same quantity of $A_r$ itself, as an audit measures it. With
+  $M = I$ the two agree: unpreconditioned LSMR.
+- **First step** $(\alpha_1, \beta_1)$ (not: seed): the bidiagonalization's step from its start
+  vector, $b$ or a measured residual $r$, with $\beta_1$ that vector's norm. On a restart,
+  $\alpha_1 / \lVert \hat A \rVert$ is the backward error of $r$ in $M$'s metric.
+- **Norm floor** $\nu$ (API: `norm_floor`): a lower bound on $\lVert A_r \rVert_2$, which a
+  measured backward error divides by; `within` takes the largest column norm of $A_r$.
 - **Relative normal-equation residual** (API: `residual`): $\lVert A_r^\top r_k \rVert /
   \lVert A_r^\top b \rVert$, in $M$'s metric when preconditioned.
 - **Trigger:** the level at which the recurrence's estimate asks for an audit: `tol` relative to
@@ -228,7 +236,8 @@ approx-chol computes each local solve; these are the terms its configuration nam
   audit** comes mid-pass, early in a first pass or at a trigger, and either ends the pass as an
   exit audit does or moves the backward-error trigger by the measured ratio of the backward error
   in $M$'s metric to the unpreconditioned one, the pass going on; a pass's last one sets it back
-  to `tol`.
+  to `tol`. A restart's first step measures the same ratio, and its pass triggers at `tol` times
+  it, never looser.
 - **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M^{-1}$
   meets $\mathrm{range}\, A_r^\top$, where the $M$-metric gradient vanishes but the true one
   does not.

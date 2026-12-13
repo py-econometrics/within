@@ -465,7 +465,8 @@ fn an_overflowing_operator_norm_estimate_does_not_certify_a_stop() {
     );
 }
 
-/// `‖Aᵀb‖` far below `‖b‖` leaves only the backward-error leg; the plain audit must use it too.
+/// `‖Aᵀb‖` far below `‖b‖` leaves only the backward-error leg; the unpreconditioned audit must use
+/// it too.
 #[test]
 fn a_response_nearly_orthogonal_to_the_design_certifies() {
     let op = DenseOp {
@@ -478,9 +479,10 @@ fn a_response_nearly_orthogonal_to_the_design_certifies() {
     assert!(r.converged(), "{:?}", r.stop_reason);
 }
 
-/// The plain audit's reference is `‖Aᵀb‖`; a metric one rescales it and refuses an honest stop.
+/// The unpreconditioned audit's reference is `‖Aᵀb‖`; a metric one rescales it and refuses an
+/// honest stop.
 #[test]
-fn a_rescaling_preconditioner_does_not_deflate_the_plain_audit_reference() {
+fn a_rescaling_preconditioner_does_not_deflate_the_unpreconditioned_audit_reference() {
     let op = DenseOp {
         rows: 3,
         cols: 2,

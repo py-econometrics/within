@@ -39,7 +39,10 @@ impl Bidiagonalization for ScriptedStream<'_> {
         self.gradient = gradient;
         Ok(Staged::new(self, TrueResidual::scripted(residual)))
     }
-    fn plain_gradient(&mut self, _staged: &TrueResidual) -> Result<Magnitude, SolveError> {
+    fn unpreconditioned_gradient(
+        &mut self,
+        _staged: &TrueResidual,
+    ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
@@ -138,7 +141,7 @@ fn a_stop_the_true_residual_confirms_is_certified() {
     assert_eq!(r.residual_norm, 1e-12);
 }
 
-/// A measured `‖Aᵀr‖ / (L‖r‖) = 1e-11` certifies a residual stop that `‖r‖ = 0.5` alone does not, and
+/// A measured `‖Aᵀr‖ / (ν‖r‖) = 1e-11` certifies a residual stop that `‖r‖ = 0.5` alone does not, and
 /// the result names the certificate that held.
 #[test]
 fn a_residual_stop_the_gradient_certifies_reports_the_normal_equation() {
@@ -182,7 +185,8 @@ fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[cas
     assert!(!r.converged());
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
     assert_eq!(r.iterations, 1);
-    // The scripted restart seeds `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the claimed 0.
+    // The scripted restart's first step is `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the
+    // claimed 0.
     let expected = if true_residual.is_finite() {
         1.0
     } else {
@@ -232,7 +236,7 @@ fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expect
     );
 }
 
-/// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (L‖r‖)` does. A floor below
+/// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (ν‖r‖)` does. A floor below
 /// `‖A‖₂` only refuses more, and nothing unmeasurable certifies.
 #[rstest]
 #[case::residual_alone(1e-11, 1.0, 1.0, true)]
@@ -343,7 +347,8 @@ fn the_backward_error_survives_the_ends_of_the_range(
     }
 }
 
-/// A restart re-seeds `ζ̄₀`, so its drops need a fresh handler, not the refuted pass's `previous`.
+/// A restart starts `ζ̄₀` afresh, so its drops need a fresh handler, not the refuted pass's
+/// `previous`.
 #[test]
 fn a_restarted_pass_gets_its_own_escalation_handler() {
     let policy = CountingPolicy::default();
@@ -426,8 +431,8 @@ fn an_early_audit_that_certifies_ends_the_run() {
     assert_eq!(r.iterations, 6);
 }
 
-/// A trigger whose audit finds the metric reading low ends the pass: the restart measures that gap
-/// and tightens the next pass's trigger, which makes no early audit of its own: it meets it 12
+/// A trigger whose audit finds the metric reading low ends the pass: the restart measures that
+/// ratio and tightens the next pass's trigger, which makes no early audit of its own: it meets it 12
 /// iterations into the pass, as the first pass met `tol`.
 #[test]
 fn a_trigger_the_metric_reads_low_ends_the_pass() {

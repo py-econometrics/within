@@ -43,7 +43,8 @@ pub(super) struct RotationStep {
 }
 
 impl RotationStep {
-    /// First-iteration seed; `theta_bar = 0` vanishes the `t_hbar` ratio, matching `h̄₀ = 0`.
+    /// The rotation before the first iteration; `theta_bar = 0` vanishes the `t_hbar` ratio,
+    /// matching `h̄₀ = 0`.
     pub(super) fn initial() -> Self {
         Self {
             rho: 1.0,
@@ -297,7 +298,7 @@ impl SolutionState {
 pub(super) enum Audit {
     /// The measured `r`, or `r` and `Aᵀr`, meet the tolerance.
     Certified(LsmrStopReason),
-    /// Neither leg holds; `backward_error` is the measured `‖Aᵀr‖ / (L‖r‖)`.
+    /// Neither leg holds; `backward_error` is the measured, unpreconditioned `‖Aᵀr‖ / (ν‖r‖)`.
     Refuted { backward_error: f64 },
 }
 
@@ -327,8 +328,8 @@ impl Tolerances {
     }
 
     /// The stop a measured `‖r‖` certifies, asking `gradient` for the measured `‖Aᵀr‖` and a
-    /// `floor ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward error.
-    /// A non-finite `‖r‖` gets no verdict, and nothing to restart from.
+    /// norm floor `ν ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward
+    /// error. A non-finite `‖r‖` gets no verdict, and nothing to restart from.
     pub(super) fn certify(
         &self,
         residual: f64,
@@ -374,7 +375,7 @@ impl ConvergenceState {
     }
 
     /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the floor under `‖Â‖`.
-    pub(super) fn backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
+    pub(super) fn metric_backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
         // `β₁` cancels from the backward error, so the `u₁` form stays in range.
         let normar = Magnitude::from(r.normal_eq_qr.normar());
         backward_error(normar, self.a_norm, r.unit_residual())

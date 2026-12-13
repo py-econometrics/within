@@ -367,10 +367,11 @@ pub(super) trait Bidiagonalization: Sized {
     /// `rhs − A x` and its norm, one `A` apply, on scratch the stream gives up while staged.
     fn stage(self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self>, SolveError>;
     /// `‖Aᵀr‖` for the residual this stream staged, on scratch that spares it; [`Staged`] asks.
-    fn plain_gradient(&mut self, staged: &TrueResidual) -> Result<Magnitude, SolveError>;
-    /// The operator's [`norm_floor`](crate::Operator::norm_floor), `L ≤ ‖A‖₂`, asked for once.
+    fn unpreconditioned_gradient(&mut self, staged: &TrueResidual)
+        -> Result<Magnitude, SolveError>;
+    /// The operator's [`norm_floor`](crate::Operator::norm_floor), `ν ≤ ‖A‖₂`, asked for once.
     fn norm_floor(&mut self) -> Result<f64, SolveError>;
-    /// Seed a fresh sequence from the residual this stream staged, `β₁` its norm; [`Staged`] asks.
+    /// Start a fresh sequence from the residual this stream staged, `β₁` its norm; [`Staged`] asks.
     fn restart(&mut self, staged: TrueResidual) -> Result<BidiagStep, SolveError>;
     /// Take back the scratch the staged residual holds, to step on past it; [`Staged`] asks.
     fn resume(&mut self, staged: TrueResidual);
@@ -419,9 +420,9 @@ impl<B: Bidiagonalization> Staged<B> {
         self.residual.norm
     }
 
-    /// The measured `‖Aᵀr‖`, one `Aᵀ` apply, and the operator's norm floor `L ≤ ‖A‖₂`.
+    /// The measured `‖Aᵀr‖`, one `Aᵀ` apply, and the operator's norm floor `ν ≤ ‖A‖₂`.
     pub(super) fn gradient(&mut self) -> Result<(Magnitude, f64), SolveError> {
-        let gradient = self.stream.plain_gradient(&self.residual)?;
+        let gradient = self.stream.unpreconditioned_gradient(&self.residual)?;
         Ok((gradient, self.stream.norm_floor()?))
     }
 
@@ -432,7 +433,7 @@ impl<B: Bidiagonalization> Staged<B> {
         stream
     }
 
-    /// A fresh sequence seeded from the staged residual: the stream and its `(α₁, β₁)`.
+    /// A fresh sequence started from the staged residual: the stream and its first step `(α₁, β₁)`.
     pub(super) fn restart(self) -> Result<(B, BidiagStep), SolveError> {
         let mut stream = self.stream;
         let step1 = stream.restart(self.residual)?;
@@ -491,7 +492,10 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         Ok(Staged::new(self, TrueResidual { r, norm }))
     }
 
-    fn plain_gradient(&mut self, staged: &TrueResidual) -> Result<Magnitude, SolveError> {
+    fn unpreconditioned_gradient(
+        &mut self,
+        staged: &TrueResidual,
+    ) -> Result<Magnitude, SolveError> {
         let bufs = &mut self.bufs;
         // The stream needs `u`, and the staged `r` must stay exact for `restart` and `into_residual`.
         let image = adjoint_image(
@@ -548,8 +552,8 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         b_norm: f64,
     ) -> Result<Option<(f64, Magnitude)>, SolveError> {
         // At `α₁ = 0` the stream holds `p̃ = Aᵀu` for the unit `u`, so `‖p̃‖ = ‖Aᵀ rhs‖ / ‖rhs‖`.
-        let plain = par_norm(&self.bufs.p_tilde);
-        if plain == 0.0 {
+        let gradient_per_unit_residual = par_norm(&self.bufs.p_tilde);
+        if gradient_per_unit_residual == 0.0 {
             return Ok(None);
         }
         let bufs = &mut self.bufs;
@@ -562,7 +566,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
             &mut bufs.atu,
             stack,
         )?;
-        Ok(Some((plain, b_image.norm())))
+        Ok(Some((gradient_per_unit_residual, b_image.norm())))
     }
 }
 
@@ -615,7 +619,7 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
 }
 
 /// A start vector staged before its first restart, which is all it offers besides its norm and
-/// the start's metric reference: an unseeded stream cannot be stepped.
+/// the start's metric reference: a stream without its first step cannot be stepped.
 pub(super) struct StagedStart<'a, A: Operator + ?Sized, M: Operator + ?Sized>(
     Staged<ModifiedGolubKahan<'a, A, M>>,
 );
@@ -652,7 +656,8 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         self.0.norm()
     }
 
-    /// Seed the sequence from the staged start with `β₁` its norm, yielding the stream and `(α₁, β₁)`.
+    /// The sequence begun from the staged vector, `β₁` its norm: the stream and its first step
+    /// `(α₁, β₁)`.
     pub(super) fn restart(self) -> Result<(ModifiedGolubKahan<'a, A, M>, BidiagStep), SolveError> {
         self.0.restart()
     }
