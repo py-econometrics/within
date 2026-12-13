@@ -47,7 +47,7 @@ After both, two lanes:
 | **C** | one irreducible block (connected component) of a P or H; a level without cross entries is its own |
 | **GDD** | $\Lambda C \Lambda$ weakly diagonally dominant for a positive diagonal $\Lambda$; exists for every C (factor width 2, Boman et al. 2005) |
 | **SDDM** | balanced after switching: a Laplacian plus a nonnegative surplus; **floating** (surplus 0, null vector $z = \Lambda\sigma\mathbf 1$) or **grounded** (positive definite) |
-| **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$; surplus as edges or on a ground vertex (`Auto`) |
+| **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$, two copies of each level; eliminating one side leaves $2n_k$ ($n_k$ the kept side's levels); surplus as edges or on a ground vertex (`Auto`) |
 | **LDLᵀ** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
 | **B** | the local solve, block diagonal over components: inverse on grounded, kernel-matched pseudo-inverse in the orthogonal gauge on floating |
 | **M⁻¹** | Schwarz: $\sum_{(q,r)} R_{qr}^\top\Omega_{qr}B_{qr}\Omega_{qr}R_{qr}$, symmetric PSD (A.6); diagonal: $\mathrm{diag}(S)^{+}$; identity |
@@ -63,8 +63,8 @@ After both, two lanes:
 | scale | C → GDD | $\Lambda = \mu/\sqrt{a_{ii}}$, $\mu$ a Perron vector of the comparison matrix (Daitch–Spielman scales; inexact inverse iteration with CG); **certified** by rows within `tolerance`, a null vector closing within $\sqrt\varepsilon$, or the Perron vector within `tolerance` | exact | $x = \Lambda\tilde x$ |
 | clamp | uncertified C → WDD | lift each violating diagonal to dominance under the computed $\Lambda$; warning or error (`on_failure`) | quality | — |
 | switch | balanced GDD → SDDM | signature $\sigma$; plain pairs $\sigma = (+\mathbf 1_q, -\mathbf 1_r)$; floating iff every scaled row is within the rounding band | exact | $x = \sigma\tilde x$ |
-| cover | frustrated GDD → Cover | Gremban cover (default route) above `dense_threshold`; at or below it, dense factorization of the signed block as it is; alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
-| eliminate | bipartite SDDM → SDDM on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8) | exact, or sampled clique trees (unbiased, kernel kept surely) | back-substitution |
+| cover | frustrated GDD → Cover | Gremban cover (`within`'s route, set in `factor_config`) above `dense_threshold`; at or below it, dense factorization of the signed block as it is; alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
+| eliminate | bipartite SDDM → SDDM on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8); on a cover, each eliminated level's star once per sheet, sampled independently, and the eliminated side's factor $D_e^{-1}C$ kept once, signed | exact, or sampled clique trees (unbiased, kernel kept surely; on a cover the sheets no longer mirror each other) | back-substitution |
 | factor | SDDM → LDLᵀ | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
 | pseudo-solve | LDLᵀ → B | pullbacks in reverse; floating: project $b$ off $z$, regauge the solution orthogonal to $z$ | — | is the pullback |
 | recompose | {B} → M⁻¹ | the partition-of-unity sum | quality: **the** approximation locus | — |
@@ -153,6 +153,12 @@ have. Grounded components (most slope pairs) only shrink it.
   (`FrustratedRoute::Cover(Auto)` by default, above the dense threshold), elimination of one side, minimum-degree AC2,
   dense GTH up to 24, floating projection and gauge, the audits and the kernel rule. Numbers in
   the chapters were checked numerically on the running examples.
+- **Re-checked 2026-12-13**, against `within` at `684e28f6` and approx-chol 0.9.0: the cover route,
+  which `within` now names rather than takes as approx-chol's default (#690); the dense threshold,
+  applied per component by its kept side; and the cover: a frustrated component's cover is
+  eliminated on one side, exact or with each eliminated star sampled once per sheet, leaving two
+  copies of the kept side to factor, while the eliminated side's own factor is kept once, signed.
+  The source files the chapters and appendix cite are where they were in 0.8.2.
 - **Not re-checked since 2026-07-11** (then against the full system): the scaling iteration's
   internals beyond its certificate, and the cover's surplus handling (`Auto`'s twist band).
 - **Standard, adopted:** FWL and residual invariance; congruences (Sylvester); the grounding
