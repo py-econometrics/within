@@ -125,7 +125,7 @@ fn par_dot(a: &[f64], b: &[f64]) -> f64 {
 /// Why [`alpha_from_vp`] refused a pair.
 #[derive(Debug)]
 enum AlphaError {
-    /// `⟨v, p̃⟩ < −√ε·‖v‖‖p̃‖`: an indefinite `M`, or a `v` that drifted from `M⁻¹ p̃`.
+    /// `⟨v, p̃⟩ < −√ε·‖v‖‖p̃‖`: an indefinite `M⁻¹`, or a `v` that drifted from `M⁻¹ p̃`.
     NegativeMetric,
     Invalid(SolveError),
 }
@@ -141,14 +141,14 @@ impl From<AlphaError> for SolveError {
         match err {
             AlphaError::NegativeMetric => SolveError::InvalidInput {
                 context: "mlsmr",
-                message: "preconditioner not positive definite (⟨v, Mv⟩ < 0)".to_string(),
+                message: "preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)".to_string(),
             },
             AlphaError::Invalid(err) => err,
         }
     }
 }
 
-/// `α = √⟨v, p̃⟩`; a `vp` negative within `√ε·‖v‖‖p̃‖` clamps to 0, an indefinite `M` raises.
+/// `α = √⟨v, p̃⟩`; a `vp` negative within `√ε·‖v‖‖p̃‖` clamps to 0, an indefinite `M⁻¹` raises.
 fn alpha_from_vp(v: &[f64], p_tilde: &[f64]) -> Result<f64, AlphaError> {
     // A NaN `vp` may be `∞ − ∞` from finite vectors; the norms below reject a NaN entry.
     let vp = par_dot(v, p_tilde);

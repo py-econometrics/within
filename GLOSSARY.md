@@ -137,8 +137,10 @@ take. "(not: …)" lists synonyms we don't use.
 
 ## Preconditioning
 
-- **Preconditioner** $M \approx S$: a symmetric PSD $m_k \times m_k$ operator; LSMR applies
-  $M^{-1}$ once per iteration.
+- **Preconditioner** $M \approx S$: the approximation of $S$ the solve is built on. LSMR applies
+  $M^{-1}$ once per iteration, a symmetric PSD $m_k \times m_k$ operator that may be singular
+  (the diagonal's $\mathrm{diag}(S)^{+}$), so the contract and its check are on the operator
+  applied, not on $M$.
 - **Identity** (API: `Off`): $M = I$, unpreconditioned.
 - **Diagonal** (not: Jacobi in prose): $M = \mathrm{diag}(S)$; a zero diagonal entry is
   inverted to $0$.
