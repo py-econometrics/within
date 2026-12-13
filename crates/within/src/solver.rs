@@ -126,16 +126,21 @@ pub struct SolveResult {
     /// back from internal order via `RowOrder::permute_out` before being
     /// stored, or it leaks the locality-sorted row order to the caller.
     pub demeaned: Vec<f64>,
-    /// Whether the iterative solver converged within `maxiter` iterations.
+    /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
+    /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
+    /// do (a zero right-hand side, or a start its audit certifies). `false` at `maxiter` and on a
+    /// stop its audits refuted, however small [`residual`](Self::residual) reads.
     pub converged: bool,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
-    /// Relative normal-equation residual `||A_r^T r|| / ||A_r^T b||` of the system LSMR
-    /// iterates on, the largest term partialled out (see the glossary's system matrix),
-    /// estimated from the LSMR recurrence (Fong & Saunders) at no extra cost.
-    /// Exact for an unpreconditioned solve; for a preconditioned solve it is
-    /// measured in the preconditioner's metric and typically sits a modest
-    /// factor below the true-metric value.
+    /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
+    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r M^{-1/2}`
+    /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
+    /// every iteration; on some exits (a final refuted audit, a start with no gradient in the
+    /// metric) a measured value instead. It is not the certified quantity and bounds it in
+    /// neither direction; in a preconditioner's metric it can differ from the unpreconditioned
+    /// value by large factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
+    /// whether the tolerance was met.
     pub residual: f64,
     /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
     pub time_total: f64,
@@ -163,7 +168,7 @@ pub struct BatchSolveResult {
     pub layout: CoefficientLayout,
     /// All demeaned responses concatenated (length = n_obs * n_rhs).
     pub demeaned: Vec<f64>,
-    /// Per-RHS convergence flags.
+    /// Per-RHS certified stops; see [`SolveResult::converged`].
     pub converged: Vec<bool>,
     /// Per-RHS iteration counts.
     pub iterations: Vec<usize>,
