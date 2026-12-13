@@ -207,8 +207,9 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
         let mut trace = Vec::new();
         for k in 0..10 {
             if measure_at == Some(k) {
-                bidiag.residual_norm(&x, &b).expect("residual");
-                bidiag.plain_gradient().expect("gradient");
+                let mut staged = bidiag.stage(&x, &b).expect("residual");
+                staged.gradient().expect("gradient");
+                bidiag = staged.resume();
             }
             let step = bidiag.step().expect("step");
             trace.push((step.alpha.to_bits(), step.beta.to_bits()));
@@ -227,9 +228,10 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
 fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [f64; 3]) {
     let op = DiagOp(d);
     let identity = IdentityOp { n: 3 };
-    let (mut bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
-    let r = bidiag.residual_norm(&[0.0; 3], &b).expect("residual");
-    let measured = bidiag.plain_gradient().expect("gradient");
+    let (bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
+    let mut staged = bidiag.stage(&[0.0; 3], &b).expect("residual");
+    let r = staged.norm();
+    let (measured, _) = staged.gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let mut buf = crate::MemBuffer::new(op.scratch());
@@ -237,6 +239,6 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let image = image.expect("adjoint");
     assert!(image.k != 0, "the fixture reaches the scaled apply");
     assert_eq!((measured / image.norm()).to_f64(), 1.0);
-    let staged: Vec<u64> = bidiag.into_residual().iter().map(|v| v.to_bits()).collect();
+    let staged: Vec<u64> = staged.into_residual().iter().map(|v| v.to_bits()).collect();
     assert_eq!(staged, b.map(f64::to_bits));
 }

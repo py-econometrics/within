@@ -1,7 +1,7 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
 use rstest::rstest;
 
-use super::super::bidiag::{BidiagStep, Bidiagonalization};
+use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::recurrence::{Audit, Tolerances};
 use super::super::{
@@ -20,7 +20,6 @@ struct ScriptedStream<'a> {
     v: Vec<f64>,
     step: BidiagStep,
     audits: std::slice::Iter<'a, (f64, f64)>,
-    residual: f64,
     gradient: f64,
     steps: usize,
     audited: &'a std::cell::RefCell<Vec<usize>>,
@@ -34,30 +33,25 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn v(&self) -> &[f64] {
         &self.v
     }
-    fn residual_norm(&mut self, _x: &[f64], _rhs: &[f64]) -> Result<f64, SolveError> {
+    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
         self.audited.borrow_mut().push(self.steps);
         let &(residual, gradient) = self.audits.next().expect("a scripted audit");
-        (self.residual, self.gradient) = (residual, gradient);
-        Ok(residual)
+        self.gradient = gradient;
+        Ok(Staged::new(self, TrueResidual::scripted(residual)))
     }
-    fn staged_norm(&self) -> f64 {
-        self.residual
-    }
-    fn plain_gradient(&mut self) -> Result<Magnitude, SolveError> {
+    fn plain_gradient(&mut self, _staged: &TrueResidual) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn restart(&mut self) -> Result<BidiagStep, SolveError> {
+    fn restart(&mut self, _staged: TrueResidual) -> Result<BidiagStep, SolveError> {
         Ok(BidiagStep {
             alpha: 1.0,
             beta: 1.0,
         })
     }
-    fn into_residual(self) -> Vec<f64> {
-        Vec::new()
-    }
+    fn resume(&mut self, _staged: TrueResidual) {}
 }
 
 /// Counts the handlers a run asks for, one per pass.
@@ -87,7 +81,6 @@ fn run_script(
             beta: step.1,
         },
         audits: audits.iter(),
-        residual: 0.0,
         gradient: 0.0,
         steps: 0,
         audited: &audited,
