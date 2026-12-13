@@ -197,6 +197,25 @@ fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[cas
     assert!(r.true_residual.is_none());
 }
 
+/// A warm start on `b = 0` whose gradient `M⁻¹ = diag(0, 1)` hides: `Aᵀr = (−1, 0)` refutes the
+/// start, and with `Aᵀb = 0` there is no relative value to report.
+#[test]
+fn a_hidden_gradient_against_a_zero_rhs_reports_no_relative_value() {
+    let r = mlsmr(
+        &DiagOp(vec![1.0, 1.0]),
+        &[0.0, 0.0],
+        &DiagOp(vec![0.0, 1.0]),
+        1e-10,
+        10,
+        Some(&[1.0, 0.0]),
+        MlsmrOptions::default(),
+    )
+    .expect("solve");
+    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!(r.iterations, 0);
+    assert!(r.normal_eq_residual.is_nan(), "{}", r.normal_eq_residual);
+}
+
 /// `x₀ + Δx` cancels to `x = 0` on the only step allowed, so the stop is refused unrestarted.
 #[rstest]
 fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.0)] m_inv: f64) {
@@ -254,10 +273,10 @@ fn each_certificate_leg_is_explicit(
     #[case] expected: bool,
 ) {
     let tolerances = Tolerances::new(1.0, 1e-10);
-    let audit = tolerances
+    let verdict = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(audit, Some(Verdict::Certified(_))), expected);
+    assert_eq!(matches!(verdict, Some(Verdict::Certified(_))), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.

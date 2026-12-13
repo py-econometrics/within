@@ -137,8 +137,8 @@ pub struct SolveResult {
     /// largest term partialled out (see the glossary's system matrix), with `Â = A_r (M⁻¹)^{1/2}`
     /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
     /// every iteration; after a final refuted audit, that quantity measured; at a start with no
-    /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where the
-    /// measured `‖r‖` is not finite. It is not the certified quantity and bounds it in neither
+    /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
+    /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there). It is not the certified quantity and bounds it in neither
     /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large
     /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
@@ -292,7 +292,8 @@ impl<'a> Solver<'a> {
                 converged,
                 iterations: spent,
                 // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits. See `SolveResult::residual`.
+                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+                // `SolveResult::residual`.
                 residual: normal_eq_residual,
                 seconds,
             });

@@ -444,8 +444,8 @@ mod slope_design_tests {
         assert_matches_dense(&design);
     }
 
-    /// A kept slope 1.4 slacks off `e`'s span on one level of 10⁵ rows: rounding lifts its energy
-    /// above its dense norm, and only the slack keeps the norm floor under `‖A_r‖₂`.
+    /// A slope `e` does not absorb, 1.4 rounding slacks off `e`'s span, on one level of 10⁵ rows: rounding lifts its energy
+    /// above its dense energy, and only the slack keeps the norm floor under `‖A_r‖₂`.
     #[test]
     fn the_norm_floor_of_a_near_absorbed_slope_stays_under_its_norm() {
         let n: usize = 100_000;
@@ -461,17 +461,17 @@ mod slope_design_tests {
         let design = Design::new(effects).unwrap().reduce(None).unwrap();
         assert_eq!(design.split.eliminated(), 1, "the fixture eliminates `e`");
         let (columns, own) = super::dense_reduced(&design);
-        // `A_r` is one column, so its norm is `‖A_r‖₂`.
-        let norm: f64 = columns[0].iter().map(|a| a * a).sum();
-        let (energy, slack) = (design.diagonal[0], n as f64 * f64::EPSILON * own[0]);
+        // `A_r` is one column, so its dense energy is `‖A_r‖₂²`.
+        let dense: f64 = columns[0].iter().map(|a| a * a).sum();
+        let (energy, all_rows_rounding) = (design.diagonal[0], n as f64 * f64::EPSILON * own[0]);
         assert!(
-            slack < energy && energy < 2.0 * slack && energy > norm,
-            "energy {energy:e}, slack {slack:e}, dense norm² {norm:e}"
+            all_rows_rounding < energy && energy < 2.0 * all_rows_rounding && energy > dense,
+            "energy {energy:e}, all-rows rounding {all_rows_rounding:e}, dense energy {dense:e}"
         );
         let floor = SystemMatrix::new(&design).norm_floor().unwrap();
         assert!(
-            0.0 < floor && floor * floor <= norm,
-            "norm floor² {:e} vs ‖A_r‖₂² {norm:e}",
+            0.0 < floor && floor * floor <= dense,
+            "norm floor² {:e} vs ‖A_r‖₂² {dense:e}",
             floor * floor
         );
     }

@@ -125,10 +125,12 @@ fn par_dot(a: &[f64], b: &[f64]) -> f64 {
 /// Why [`alpha_from_vp`] refused a pair.
 #[derive(Debug)]
 enum AlphaError {
-    /// `⟨v, p̃⟩ < −√ε·‖v‖‖p̃‖`: an indefinite `M⁻¹`, or a `v` that drifted from `M⁻¹ p̃`. An
-    /// `n`-term dot product rounds by at most `γₙ |v|ᵀ|p̃| ≤ n·u·‖v‖‖p̃‖` (Higham, *Accuracy and
-    /// Stability of Numerical Algorithms*, 2nd ed., §3.1), so `√ε ≈ 1.5e-8` admits rounding alone
-    /// up to `n ≈ 1.3e8` terms in the worst case, and far more at the typical `√n·u`.
+    /// `⟨v, p̃⟩ < −√ε·‖v‖‖p̃‖`: an indefinite `M⁻¹`, or a `v` that drifted from `M⁻¹ p̃`. The
+    /// threshold covers the dot product's own rounding, at most `γₙ |v|ᵀ|p̃| ≤ γₙ ‖v‖‖p̃‖` with
+    /// `γₙ = nu/(1 − nu) ≈ nu` (Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed.,
+    /// §3.1): `√ε ≈ 1.5e-8` admits it up to `n ≈ 1.3e8` terms in the worst case, and far more at
+    /// the typical `√n·u`. The error of `v = M⁻¹p̃` itself, which the threshold also absorbs, is
+    /// not bounded here: the tests bracket the threshold from both sides.
     NegativeMetric,
     Invalid(SolveError),
 }
@@ -366,7 +368,7 @@ fn adjoint_image<A: Operator + ?Sized>(
 /// Stream feeding LSMR `(α, β)` pairs and the matching normalized `v_k`.
 ///
 /// A stream that measures a true residual gives up the scratch holding it, so it is [`Staged`]
-/// until a restart or a resume hands the vector back: only a stream holding none can step.
+/// until a start or a resume hands the vector back: only a stream holding none can step.
 pub(super) trait Bidiagonalization: Sized {
     /// Advance one step. After the call, `v()` is the normalized `v_{k+1}`.
     fn step(&mut self) -> Result<BidiagStep, SolveError>;
@@ -411,7 +413,7 @@ impl TrueResidual {
     }
 }
 
-/// A stream holding a staged true residual. It cannot step; a restart, a resume, or handing
+/// A stream holding a staged true residual. It cannot step; a start, a resume, or handing
 /// the residual back spends it.
 pub(super) struct Staged<B> {
     stream: B,

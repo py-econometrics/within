@@ -216,7 +216,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   of $x_k$.
 - **Residual** $r_k = b - A_r x_k$; the **normal-equation residual** is $A_r^\top r_k$.
 - **Metric / unpreconditioned** (not: plain, $M$'s metric): a quantity as the iteration sees it,
-  through $\hat A$, so that a gradient $g$ is measured in the **$M^{-1}$ metric**
+  through $\hat A$, so that a gradient $g$ has its size in the **$M^{-1}$ metric**
   $\sqrt{g^\top M^{-1} g}$ (a seminorm where $M^{-1}$ is singular; no $M$ need exist), or the same
   quantity of $A_r$ itself, as an audit measures it. With $M = I$ the two agree: unpreconditioned
   LSMR. Orthogonally, an **estimate** comes from the recurrence and a **measured** value from an
@@ -229,13 +229,14 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Norm floor** $\nu$ (API: `norm_floor`): a lower bound on $\lVert A_r \rVert_2$, which a
   measured backward error divides by; `within` takes the largest column norm of $A_r$, less its
   rounding slacks.
-- **$\lVert \hat A \rVert$ estimate** (API: `metric_norm_estimate`; not: floor): the largest
+- **$\lVert \hat A \rVert$ estimate** (code: `metric_norm_estimate`; not: floor): the largest
   column norm of the bidiagonal $B_k$ a pass has seen, a lower bound on $\lVert \hat A \rVert_2$,
   which the metric backward-error estimate divides by.
 - **Relative normal-equation residual** (API: `residual`): $\lVert A_r^\top r_k \rVert /
   \lVert A_r^\top b \rVert$, in the $M^{-1}$ metric when preconditioned. Reported as the
   recurrence's estimate, except after a final refuted audit (the metric value, measured) and at a
-  start with $\alpha_1 = 0$ (the unpreconditioned value, measured).
+  start with $\alpha_1 = 0$ (the unpreconditioned value, measured); NaN where no relative value
+  exists (a measured $\lVert r \rVert$ not finite, or $A_r^\top b$ not normal there).
 - **Trigger:** the level at which the recurrence's estimate asks for an audit: `tol` relative to
   $\lVert b \rVert$ (to the start's residual where $b = 0$) for the least-squares residual, and
   `tol` for the backward-error estimate $\lVert \hat A^\top r_k \rVert / (\lVert \hat A \rVert \lVert r_k \rVert)$,

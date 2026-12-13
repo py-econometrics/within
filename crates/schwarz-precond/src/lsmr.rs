@@ -44,13 +44,15 @@ pub struct LsmrResult {
     pub x: Vec<f64>,
     /// Total number of iterations performed.
     pub iterations: usize,
-    /// `‖b − A x‖`: recomputed at a tolerance stop, the recurrence's estimate at any other.
+    /// `‖b − A x‖`: measured at an audited stop and at an `α₁ = 0` start, the recurrence's
+    /// estimate at any other.
     pub residual_norm: f64,
     /// The relative normal-equation residual. Usually the recurrence's estimate of
     /// `‖Âᵀ(b − A x)‖ / ‖Âᵀb‖`, in the `M⁻¹` metric when preconditioned; after a final refuted
     /// audit, that metric quantity measured at `x`; at an `α₁ = 0` start, the measured,
-    /// unpreconditioned `‖Aᵀ(b − A x)‖ / ‖Aᵀb‖`. NaN where `‖b − A x‖` measured not finite. It bounds
-    /// the certified quantity in neither direction.
+    /// unpreconditioned `‖Aᵀ(b − A x)‖ / ‖Aᵀb‖`. NaN where no relative value exists: a measured
+    /// `‖b − A x‖` that is not finite, or an `α₁ = 0` start with `Aᵀb` not normal. It bounds the
+    /// certified quantity in neither direction.
     pub normal_eq_residual: f64,
     /// Reason the solver stopped.
     pub stop_reason: LsmrStopReason,
@@ -470,7 +472,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
             let x = base.map_or_else(|| vec![0.0; n], Cow::into_owned);
-            // No residual is staged here: `β₁` is the restart's measured `‖r‖` and the hidden
+            // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
             // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
             // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
             let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
@@ -481,10 +483,11 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
                         Some(Verdict::Certified(_))
                     );
+                    // A zero `Aᵀb` (a warm start on `b = 0`) leaves no relative value.
                     let relative = if unpreconditioned_reference.is_normal() {
                         (normar / unpreconditioned_reference).to_f64()
                     } else {
-                        1.0
+                        f64::NAN
                     };
                     (converged, relative)
                 }
