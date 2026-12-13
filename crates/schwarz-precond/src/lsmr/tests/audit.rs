@@ -52,6 +52,13 @@ impl Bidiagonalization for ScriptedStream<'_> {
         })
     }
     fn resume(&mut self, _staged: TrueResidual) {}
+    fn hidden_gradient(
+        &mut self,
+        _b: &[f64],
+        _b_norm: f64,
+    ) -> Result<Option<(f64, Magnitude)>, SolveError> {
+        unreachable!("every scripted pass starts at α₁ = 1")
+    }
 }
 
 /// Counts the handlers a run asks for, one per pass.
@@ -245,7 +252,7 @@ fn each_certificate_leg_is_explicit(
     let audit = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(audit, Audit::Certified(_)), expected);
+    assert_eq!(matches!(audit, Some(Audit::Certified(_))), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.

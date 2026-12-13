@@ -328,21 +328,25 @@ impl Tolerances {
 
     /// The stop a measured `‖r‖` certifies, asking `gradient` for the measured `‖Aᵀr‖` and a
     /// `floor ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward error.
+    /// A non-finite `‖r‖` gets no verdict, and nothing to restart from.
     pub(super) fn certify(
         &self,
         residual: f64,
         gradient: impl FnOnce() -> Result<(Magnitude, f64), SolveError>,
-    ) -> Result<Audit, SolveError> {
+    ) -> Result<Option<Audit>, SolveError> {
+        if !residual.is_finite() {
+            return Ok(None);
+        }
         if residual <= self.abs_tol {
-            return Ok(Audit::Certified(LsmrStopReason::ResidualTolerance));
+            return Ok(Some(Audit::Certified(LsmrStopReason::ResidualTolerance)));
         }
         let (normar, floor) = gradient()?;
         let backward_error = backward_error(normar, floor, residual);
-        Ok(if backward_error <= self.rel_tol {
+        Ok(Some(if backward_error <= self.rel_tol {
             Audit::Certified(LsmrStopReason::NormalEquationTolerance)
         } else {
             Audit::Refuted { backward_error }
-        })
+        }))
     }
 }
 
