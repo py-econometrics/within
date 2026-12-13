@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself.
+- `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets.
+
 ## [0.5.0] - 2026-12-13
 
 ### Changed
