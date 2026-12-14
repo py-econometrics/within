@@ -18,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
 - `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
 - LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ ≥ 2` keeps its digits when it is subnormal: it is no longer measured again on `v` scaled down, which only rounded it. This is the audit's gradient `Aᵀr`, and `‖Aᵀb‖` for an `α₁ = 0` start's hidden gradient and a warm start's metric reference (#709).
-- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ < 1` takes one apply where it is not finite: measuring it again on `v` scaled up could only overflow further (#PR).
+- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ < 1` takes one apply where it is not finite: measuring it again on `v` scaled up could only overflow further (#711).
 - `residual` is NaN where no relative value exists, not an absolute `‖r‖` or a placeholder 1: a stop whose measured residual is not finite, or a start with no gradient in the metric against `Aᵀb = 0`; its docs (`SolveResult`, `BatchSolveResult`, `LsmrResult`) name the exits that report a measured value, and at a start with no gradient in the metric that value is unpreconditioned (#710).
 - The stopping docs write the preconditioner's metric as the `M⁻¹` (semi-)inner product, which needs no `M` and holds for a singular `M⁻¹`; `SolveError::InvalidInput`'s docs cover the indefinite-preconditioner error, which a start or an iteration may raise mid-solve (#710).
 
