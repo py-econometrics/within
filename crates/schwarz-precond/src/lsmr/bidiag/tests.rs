@@ -300,7 +300,7 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
 /// Scaled up, an image that overflows only overflows further: `A = f64::MAX·[1; 1]` and
 /// `rhs = (0.6, 0.6)` give a non-finite `Aᵀ rhs` in one apply.
 #[test]
-fn a_non_finite_image_is_kept_below_unit_norm() {
+fn a_non_finite_image_below_unit_norm_takes_one_apply() {
     let op = CountedColumn {
         s: f64::MAX,
         adjoint_applies: 0.into(),
