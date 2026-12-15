@@ -5,6 +5,8 @@ members = [
     "crates/within-py",
 ]
 resolver = "2"
+# Prototype for inflight#62: the probe and its harness build on their own.
+exclude = ["probe-62"]
 
 [workspace.package]
 version = "0.5.0"
@@ -17,13 +19,14 @@ categories = ["mathematics", "science", "algorithms"]
 [workspace.dependencies]
 schwarz-precond = { version = "0.5.0", path = "crates/schwarz-precond" }
 faer = { version = "0.24.4", default-features = false, features = ["std"] }
-inflight = { version = "0.5.0", features = ["rayon"] }
+inflight = { version = "0.6.0", features = ["rayon"] }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", features = ["use-std"] }
 thiserror = "2"
 rstest = { version = "0.26.1", default-features = false }
 once_cell = "1.21"
+stop-probe = { path = "probe-62/stop-probe" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

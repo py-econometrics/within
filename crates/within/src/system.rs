@@ -65,13 +65,16 @@ impl<'a> Design<'a> {
     /// `D̃ = D·R` for caller-order `weights` (`None` unweighted) with `e` eliminated: reuses `E`
     /// and orthogonalizes each term's slopes in place.
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
+        stop_probe::point("reduce");
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
+        stop_probe::point("reduce.weights");
         let slopes: Vec<OrthogonalSlopes> = slopes
             .into_par_iter()
             .enumerate()
             .map(|(term, slopes)| slopes.orthogonalize(incidence.term(term), &weights))
             .collect();
+        stop_probe::point("reduce.slopes");
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
         let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
@@ -87,7 +90,9 @@ impl<'a> Design<'a> {
         // slack.
         let n = split.unknowns().len();
         let mut energies = vec![0.0; 2 * n];
+        stop_probe::point("reduce.energies");
         split.dynamic().column_energies(&mut energies);
+        stop_probe::point("reduce.energies.end");
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
@@ -95,6 +100,7 @@ impl<'a> Design<'a> {
         let absorbed = (diagonal.iter().enumerate())
             .filter_map(|(j, &d)| (d == 0.0).then_some(j))
             .collect();
+        stop_probe::point("reduce.end");
         Ok(ReducedDesign {
             diagonal,
             floor,

@@ -116,7 +116,10 @@ impl Rung<'_> {
         design: &ReducedDesign<'_>,
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         Ok(match self {
-            Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
+            Self::Diagonal => {
+                stop_probe::point("diagonal");
+                (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new())
+            }
             Self::Schwarz(schwarz) => {
                 let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
                 (schwarz.map(Map::Schwarz), warnings)

@@ -1,0 +1,19 @@
+[package]
+name = "harness-62"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype for inflight#62 only: within's phases timed, traced between safe points, and stopped at a chosen instant."
+
+[workspace]
+
+[dependencies]
+within = { path = "../../crates/within" }
+stop-probe = { path = "../stop-probe" }
+rayon = "1.12"
+rand = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

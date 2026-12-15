@@ -25,9 +25,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "approx-chol"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7384deb29317ec09913a066015f0a92de6dc977b619bf2c1677f6263fabcc762"
+version = "0.10.0"
 dependencies = [
  "dyn-stack",
  "inflight",
@@ -35,6 +33,7 @@ dependencies = [
  "rand",
  "rayon",
  "serde",
+ "stop-probe",
 ]
 
 [[package]]
@@ -698,9 +697,9 @@ dependencies = [
 
 [[package]]
 name = "inflight"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da24a9a9e05a923c549579e9895219a02451348a086bbf2c5f3535d9578cb89c"
+checksum = "c5058c7bb5c23df97aa0264b0bc7a362c8fa2b7a663dc2948f337529f658de18"
 dependencies = [
  "dyn-stack",
  "rayon",
@@ -1363,6 +1362,7 @@ dependencies = [
  "rayon",
  "rstest",
  "serde",
+ "stop-probe",
  "thiserror 2.0.21",
 ]
 
@@ -1447,6 +1447,13 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "stop-probe"
+version = "0.0.0"
+dependencies = [
+ "inflight",
+]
 
 [[package]]
 name = "syn"
@@ -1735,6 +1742,7 @@ dependencies = [
  "rustc-hash",
  "schwarz-precond",
  "serde",
+ "stop-probe",
  "thiserror 2.0.21",
 ]
 
@@ -1746,6 +1754,7 @@ dependencies = [
  "postcard",
  "pyo3",
  "rayon",
+ "stop-probe",
  "within",
 ]
 

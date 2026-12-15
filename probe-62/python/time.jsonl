@@ -1,0 +1,2 @@
+{"mode": "time", "rows": 10000000, "threads": 1, "at_s": 0.0, "raised": null, "iterations": 18, "total_s": 1.6271}
+{"mode": "time", "rows": 10000000, "threads": 4, "at_s": 0.0, "raised": null, "iterations": 18, "total_s": 0.9157}

@@ -1,0 +1,204 @@
+diff --git a/crates/approx-chol/Cargo.toml b/crates/approx-chol/Cargo.toml
+index 7c54fff..9f18be9 100644
+--- a/crates/approx-chol/Cargo.toml
++++ b/crates/approx-chol/Cargo.toml
+@@ -20,6 +20,7 @@ unsafe_code = "deny"
+ [dependencies]
+ dyn-stack = { version = "0.13.2", default-features = false, features = ["alloc"] }
+ inflight = { version = "0.6.0", features = ["rayon"] }
++stop-probe = { path = "/Users/kristof/Projects/worktrees/within-62/probe-62/stop-probe" }
+ num-traits = "0.2.18"
+ rand = "0.10.0"
+ rayon = "1.6"
+diff --git a/crates/approx-chol/src/factor.rs b/crates/approx-chol/src/factor.rs
+index 1771af4..b2ce25b 100644
+--- a/crates/approx-chol/src/factor.rs
++++ b/crates/approx-chol/src/factor.rs
+@@ -96,7 +96,10 @@ impl<T: Real> ApproxInverse<T> {
+             threads
+                 .schedule(1)
+                 .map_init(workspace, coupled, |reused, k, block, nested| {
+-                    block.factor(order.slots(k), config, nested, reused)
++                    stop_probe::point("ac.factor.block");
++                    let made = block.factor(order.slots(k), config, nested, reused);
++                    stop_probe::point("ac.factor.block.end");
++                    made
+                 });
+         let blocks = Blocks::from(factored.into_boxed_slice());
+         Self::new(order, blocks, inverse_pivots)
+diff --git a/crates/approx-chol/src/factor/cholesky/approximate.rs b/crates/approx-chol/src/factor/cholesky/approximate.rs
+index 4388360..f0c4544 100644
+--- a/crates/approx-chol/src/factor/cholesky/approximate.rs
++++ b/crates/approx-chol/src/factor/cholesky/approximate.rs
+@@ -46,6 +46,9 @@ impl<T: Real, I: Index> CliqueTreeElimination<T, I> {
+     }
+ }
+ 
++/// Prototype for inflight#62: a safe point every `PROBE_MASK + 1` pivots.
++const PROBE_MASK: usize = (1 << 10) - 1;
++
+ /// A block this small keeps its buffers for the task's next, its graph's slab never compacted; a larger one frees them.
+ const REUSED_UP_TO: usize = 1024;
+ 
+@@ -156,6 +159,9 @@ impl<T: Real, I: Index, C: Copies> Elimination<T, I, C> {
+         } = self;
+         let mut landings = Landings::default();
+         for remaining in (0..pivots).rev() {
++            if remaining & PROBE_MASK == 0 {
++                stop_probe::point("ac.pivot");
++            }
+             let v = order.next_vertex();
+             fill.clear();
+             let row = graph.neighbors(v);
+@@ -224,6 +230,9 @@ impl<T: Real, I: Index, C: Copies> Elimination<T, I, C> {
+         let Self { clique, fill, .. } = self;
+         let (mut begin, mut run) = (0, 0);
+         for (p, v) in order.iter().map(|v| v.index()).enumerate() {
++            if p & PROBE_MASK == 0 {
++                stop_probe::point("ac.pivot.first");
++            }
+             if lengths.get(run + 1).is_some_and(|&(first, _)| first == p) {
+                 run += 1;
+             }
+diff --git a/crates/approx-chol/src/factor/schur.rs b/crates/approx-chol/src/factor/schur.rs
+index f0968a2..53d7688 100644
+--- a/crates/approx-chol/src/factor/schur.rs
++++ b/crates/approx-chol/src/factor/schur.rs
+@@ -180,7 +180,13 @@ impl<T: Real, I: Index> BipartiteBlock<T, I> {
+             threads,
+             ground,
+             |mut sums, k| {
+-                for (e, &c_ek) in ct.row(k) {
++                if k & 1023 == 0 {
++                    stop_probe::point("ac.exact.rows");
++                }
++                for (n_e, (e, &c_ek)) in ct.row(k).enumerate() {
++                    if n_e & 4095 == 4095 {
++                        stop_probe::point("ac.exact.rows.inner");
++                    }
+                     for (j, &c_ej) in c.row(e).skip_while(|&(j, _)| j <= k) {
+                         let w = share(c_ek.abs(), c_ej.abs(), inv_pivot[e]);
+                         sums.add(vertex(j, c_ek, c_ej), w);
+@@ -300,6 +306,7 @@ impl<T: Real, I: Index> Stars<'_, T, I> {
+         let per_task = crate::grain(c.n_rows(), c.nnz() as u64, 14);
+         let stars = self.layout.rows(c.n_rows());
+         let piece = |task: usize| {
++            stop_probe::point("ac.sample.task");
+             let (mut sampler, mut buckets) =
+                 (CliqueTreeSampler::new(copies), vec![Vec::new(); count]);
+             for s in task * per_task..stars.min((task + 1) * per_task) {
+@@ -352,6 +359,7 @@ impl<T: Real, I: Index> Fill<T, I> {
+         let mut sorted = vec![(I::zero(), T::zero()); most];
+         let mut rows = SddRows::new(route, kept, ground);
+         for b in 0..count {
++            stop_probe::point("ac.merge.bucket");
+             let first = b * stride;
+             let len = (n - first).min(stride);
+             let places = threads.places(&pieces[..], 1, len, |_, fills, counts| {
+diff --git a/crates/approx-chol/src/sgdd/decomposition.rs b/crates/approx-chol/src/sgdd/decomposition.rs
+index d9fafd4..adf6f5e 100644
+--- a/crates/approx-chol/src/sgdd/decomposition.rs
++++ b/crates/approx-chol/src/sgdd/decomposition.rs
+@@ -166,7 +166,10 @@ impl<A, I: Index> Cuts<A, I> {
+         self.blocks(components, threads, &block, |assembly, split| {
+             let blocks = split.map(0..components.coupled.len(), |k, _, threads| {
+                 let (vertices, entries) = assembly.cut(k);
+-                block(vertices, entries, threads)
++                stop_probe::point("ac.reduce.block");
++                let made = block(vertices, entries, threads);
++                stop_probe::point("ac.reduce.block.end");
++                made
+             });
+             drop(assembly);
+             blocks
+@@ -192,7 +195,12 @@ impl<A, I: Index> Cuts<A, I> {
+             });
+             // Kept past extraction, an owned assembly raised the Gram peak 11–22%.
+             drop(assembly);
+-            split.map(live, |_, x, threads| then(x, threads))
++            split.map(live, |_, x, threads| {
++                stop_probe::point("ac.reduce.then");
++                let made = then(x, threads);
++                stop_probe::point("ac.reduce.then.end");
++                made
++            })
+         })
+     }
+ 
+@@ -371,7 +379,12 @@ impl<B: Send, T> Packed<B, T> {
+             coupled,
+             pivots,
+         } = self;
+-        let coupled = (threads.schedule(1)).map(coupled, |_, block, nested| f(block, nested));
++        let coupled = (threads.schedule(1)).map(coupled, |_, block, nested| {
++            stop_probe::point("ac.packed");
++            let made = f(block, nested);
++            stop_probe::point("ac.packed.end");
++            made
++        });
+         Packed {
+             order,
+             coupled,
+diff --git a/crates/approx-chol/src/sgdd/decomposition/assembly/cells.rs b/crates/approx-chol/src/sgdd/decomposition/assembly/cells.rs
+index 0fa3efc..871e391 100644
+--- a/crates/approx-chol/src/sgdd/decomposition/assembly/cells.rs
++++ b/crates/approx-chol/src/sgdd/decomposition/assembly/cells.rs
+@@ -237,6 +237,7 @@ fn in_pieces<T: Real, J: PrimInt + Sync, I: Index>(
+         &mut done[..],
+     );
+     threads.for_each_item(input, |p, (columns, values, counts, done)| {
++        stop_probe::point("ac.cells.piece");
+         let v = v.part(starts[p]..starts[p + 1]);
+         *done = sum_rows(v, firsts[p], n_left, columns, values, counts);
+     });
+diff --git a/crates/approx-chol/src/sgdd/reduction/gram.rs b/crates/approx-chol/src/sgdd/reduction/gram.rs
+index 5624a36..3dfb375 100644
+--- a/crates/approx-chol/src/sgdd/reduction/gram.rs
++++ b/crates/approx-chol/src/sgdd/reduction/gram.rs
+@@ -21,12 +21,17 @@ impl<T: Real, I: Index> Reduced<T, I> {
+         policy: &ScalingPolicy,
+         threads: Threads,
+     ) -> Result<Self, BuildError> {
+-        let (cuts, components) = assemble_values::<T, J, I, S>(cells, v, threads)?.arrange()?;
++        stop_probe::point("ac.gram");
++        let assembled = assemble_values::<T, J, I, S>(cells, v, threads)?;
++        stop_probe::point("ac.gram.assembled");
++        let (cuts, components) = assembled.arrange()?;
++        stop_probe::point("ac.gram.arranged");
+         components.cut(|components| {
+             // Built by whichever block first fails dominance: a dominant input pays only once a block's band fails.
+             let nulls = OnceLock::<(Vec<f64>, Vec<I>)>::new();
+             let live = |vertices, entries| SymmetricBlock { vertices, entries };
+             let signed = cuts.extract_then(components, threads, live, |a, threads| {
++                stop_probe::point("ac.gram.reduce");
+                 // `V` proves a scaling exists.
+                 a.reduce(policy, |a| {
+                     // Serial: a rayon task stolen inside `get_or_init` could re-enter it.
+@@ -54,6 +59,7 @@ impl<T: Real, I: Index> Reduced<T, I> {
+                     block
+                 })
+             })?;
++            stop_probe::point("ac.gram.signed");
+             // `u` freed before the column pass: only the certified set outlives the scaling.
+             let read = nulls.into_inner().map(|(_, certified)| certified);
+             let certified = LazyCell::new(|| {
+diff --git a/crates/approx-chol/src/sgdd/scaling/perron.rs b/crates/approx-chol/src/sgdd/scaling/perron.rs
+index 0f4b045..ee01419 100644
+--- a/crates/approx-chol/src/sgdd/scaling/perron.rs
++++ b/crates/approx-chol/src/sgdd/scaling/perron.rs
+@@ -223,6 +223,7 @@ impl<'n, 'a, T: Real, I: Index> InverseIteration<'n, 'a, T, I> {
+         let start = self.iterations;
+         let mut last_adoption = start;
+         while self.iterations < self.max_iterations && !goal(&self.best.1) {
++            stop_probe::point("ac.cg");
+             self.iterations += 1;
+             let m = direction.len();
+             let image = &mut self.work[..m];
+@@ -285,6 +286,7 @@ impl<'n, 'a, T: Real, I: Index> InverseIteration<'n, 'a, T, I> {
+ 
+     /// One INI 1 step from `x_k = best`, `α_k = high_k + max(g, rounding · high_k)`: CG until `‖f_k‖₂ ≤ γ min(x_k)`. `(α_k I − N)⁻¹` is nonnegative and commutes with `N`, so `y = (α_k I − N)⁻¹ (x_k + f_k)` is positive, which [`Bracket::of`] checks in rounding, and an exact solve never raises the top. A `y` that lowers the top is taken, the approach's own goal; whether one was. The approach ends at the first that is not, which still goes to [`consider`](Self::consider), at the budget, or at curvature `≤ 0`, whose iterate and `|direction|` are considered as [`solve`](Self::solve) considers them.
+     fn noda_step(&mut self, goal: &impl Fn(&Bracket) -> bool) -> bool {
++        stop_probe::point("ac.noda");
+         let n = self.n;
+         let (x, bracket) = &self.best;
+         let top = bracket.high;

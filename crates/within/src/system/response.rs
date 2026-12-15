@@ -49,6 +49,7 @@ impl<'r> Response<'r> {
     pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Fit {
         let design = self.design;
         let x_e = recover(design, &self.y, &x);
+        stop_probe::point("fit.recovered");
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
                 design.weights.unscale(&mut residual);
@@ -56,6 +57,7 @@ impl<'r> Response<'r> {
             }
             _ => demean(design, &self.y, &x, &x_e),
         };
+        stop_probe::point("fit.demeaned");
         let mut beta = design.place(&x, &x_e);
         design.back_transform(&mut beta);
         Fit {
@@ -104,7 +106,9 @@ impl SplitDesign<'_> {
 /// recovers what the first left in rounding.
 fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
     let rows = design.dynamic();
-    rows.partial_out(&mut rows.residual(y, x))
+    let mut residual = rows.residual(y, x);
+    stop_probe::point("fit.residual");
+    rows.partial_out(&mut residual)
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.

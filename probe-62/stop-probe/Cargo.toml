@@ -1,0 +1,9 @@
+[package]
+name = "stop-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype for inflight#62 only: safe points that check a real inflight token, trace when asked, and stop by unwinding."
+
+[dependencies]
+inflight = "0.6.0"

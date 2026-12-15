@@ -180,13 +180,13 @@ pub(super) fn form(
     let stage = match &shape {
         BlockShape::Kept { .. } => {
             let reduced = Sgdd::reduce(factor, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             Stage::Kept(reduced, approx)
         }
         BlockShape::Complement { side, .. } => {
             let reduced =
                 Complement::reduce_onto(factor, *side, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             Stage::Complement(reduced.form(approx, Threads::All))
         }
     };

@@ -348,6 +348,9 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         // its first touch and clears it, so later touches add nothing: two passes over the rows
         // where `e` has one such column.
         let level = |level: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
+            if level & 4095 == 0 {
+                stop_probe::point("energies.level");
+            }
             let (cross, rest) = scratch.split_at_mut(n);
             let (own, absorbed) = rest.split_at_mut(n);
             let inverse = self.inverse(level);

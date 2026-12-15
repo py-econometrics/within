@@ -258,8 +258,10 @@ impl<'a> Solver<'a> {
         y: &[f64],
         lsmr: &LsmrOptions,
     ) -> Result<RhsSolution, WithinError> {
+        stop_probe::point("solve.response");
         let started = Instant::now();
         let rhs = self.design.response(y)?;
+        stop_probe::point("solve.rhs");
         let mut seconds = Seconds {
             prepare: started.elapsed().as_secs_f64(),
             ..Seconds::default()
@@ -274,7 +276,9 @@ impl<'a> Solver<'a> {
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
+                stop_probe::point("rung.build");
                 let (above, built) = self.ladder.above(&self.design, &rung)?;
+                stop_probe::point("rung.built");
                 seconds.build += built.as_secs_f64();
                 rung = above;
                 x = Some(result.x);
@@ -287,8 +291,11 @@ impl<'a> Solver<'a> {
                 normal_eq_residual,
                 ..
             } = result;
+            stop_probe::point("fit");
+            let fit = rhs.fit(x, true_residual);
+            stop_probe::point("fit.end");
             return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
+                fit,
                 converged,
                 iterations: spent,
                 // Usually the recurrence's estimate, at no extra cost; a measured value on the
@@ -335,12 +342,15 @@ impl<'a> Solver<'a> {
     ) -> Result<Self, BuildError> {
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
+        stop_probe::point("setup");
         let design = design.into_design()?.reduce(weights)?;
+        stop_probe::point("setup.ladder");
         let ladder = match preconditioner.into() {
             PreconditionerInput::Default => Ladder::new(&design, PreconditionerConfig::default())?,
             PreconditionerInput::Config(c) => Ladder::new(&design, c)?,
             PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
         };
+        stop_probe::point("setup.end");
         Ok(Self { design, ladder })
     }
 

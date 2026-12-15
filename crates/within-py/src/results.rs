@@ -292,3 +292,49 @@ where
     emit_build_warnings(py, &warnings)?;
     into_py_batch_result(py, result)
 }
+
+/// Prototype for inflight#62: `work` beside the main thread, which polls for signals every 50 ms
+/// with the GIL released; a signal raises the probe's flag, a `timeout` is a deadline its safe
+/// points check, and a stopped call raises `KeyboardInterrupt` or `TimeoutError`.
+pub(crate) fn guarded<T: Send>(
+    py: Python<'_>,
+    timeout: Option<f64>,
+    work: impl FnOnce() -> T + Send,
+) -> PyResult<T> {
+    use std::panic::{self, AssertUnwindSafe};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+    stop_probe::install_deadline(timeout.map(|s| Instant::now() + Duration::from_secs_f64(s)));
+    let (done, main) = (AtomicBool::new(false), std::thread::current());
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let result = panic::catch_unwind(AssertUnwindSafe(work));
+            done.store(true, Ordering::Release);
+            main.unpark();
+            result
+        });
+        let mut signal = None;
+        loop {
+            let finished = done.load(Ordering::Acquire);
+            if signal.is_none() {
+                if let Err(e) = py.check_signals() {
+                    stop_probe::raise();
+                    signal = Some(e);
+                }
+            }
+            if finished {
+                break;
+            }
+            py.detach(|| std::thread::park_timeout(Duration::from_millis(50)));
+        }
+        match worker.join().expect("the worker catches its own panics") {
+            Ok(value) => signal.map_or(Ok(value), Err),
+            Err(payload) if payload.is::<stop_probe::Stopped>() => {
+                Err(signal.unwrap_or_else(|| {
+                    pyo3::exceptions::PyTimeoutError::new_err("interrupted at its deadline")
+                }))
+            }
+            Err(payload) => panic::resume_unwind(payload),
+        }
+    })
+}

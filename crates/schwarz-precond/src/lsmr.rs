@@ -287,6 +287,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
 ) -> Result<LsmrResult, SolveError> {
+    stop_probe::point("lsmr.start");
     validate_lsmr_inputs(operator, b, tol)?;
     let n = operator.ncols();
     if preconditioner.nrows() != n || preconditioner.ncols() != n {
@@ -330,6 +331,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
             (norm > 0.0).then_some(staged)
         }
     };
+    stop_probe::point("lsmr.staged");
     let Some(mut staged) = staged else {
         let (x, stop_reason) = match start {
             Some(x0) => (x0.to_vec(), LsmrStopReason::WarmStartExact),
@@ -382,6 +384,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
     let mut floor = 0.0f64;
     let mut x_norm = par_norm(&x);
     for _ in 0..POWER_STEPS {
+        stop_probe::point("lsmr.power");
         // Unit vectors on both sides keep `AᵀA x` from overflowing where `‖A‖₂ > 1e154`.
         if !x_norm.is_normal() {
             break;
@@ -515,6 +518,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut trigger = Trigger::new(&tolerances, ratio);
         let ended = 'pass: {
             while iterations < maxiter {
+                stop_probe::point("lsmr.iter");
                 iterations += 1;
                 let step = bidiag.step()?;
                 convergence.observe(step);
@@ -653,8 +657,10 @@ fn audit<B: Bidiagonalization>(
     x: Vec<f64>,
     b: &[f64],
 ) -> Result<Audited<B>, SolveError> {
+    stop_probe::point("lsmr.audit");
     let mut staged = stream.stage(&x, b)?;
     let residual_norm = staged.norm();
+    stop_probe::point("lsmr.audit.staged");
     let verdict = tolerances.certify(residual_norm, || staged.unpreconditioned_gradient())?;
     Ok(Audited { x, staged, verdict })
 }

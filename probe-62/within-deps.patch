@@ -1,0 +1,73 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index f61c36a..bc683d3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -25,9 +25,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
+ 
+ [[package]]
+ name = "approx-chol"
+-version = "0.9.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7384deb29317ec09913a066015f0a92de6dc977b619bf2c1677f6263fabcc762"
++version = "0.10.0"
+ dependencies = [
+  "dyn-stack",
+  "inflight",
+@@ -698,9 +696,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "inflight"
+-version = "0.5.0"
++version = "0.6.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "da24a9a9e05a923c549579e9895219a02451348a086bbf2c5f3535d9578cb89c"
++checksum = "c5058c7bb5c23df97aa0264b0bc7a362c8fa2b7a663dc2948f337529f658de18"
+ dependencies = [
+  "dyn-stack",
+  "rayon",
+diff --git a/Cargo.toml b/Cargo.toml
+index dd2357d..ba50f9b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -17,7 +17,7 @@ categories = ["mathematics", "science", "algorithms"]
+ [workspace.dependencies]
+ schwarz-precond = { version = "0.5.0", path = "crates/schwarz-precond" }
+ faer = { version = "0.24.4", default-features = false, features = ["std"] }
+-inflight = { version = "0.5.0", features = ["rayon"] }
++inflight = { version = "0.6.0", features = ["rayon"] }
+ rayon = "1.12"
+ serde = { version = "1", features = ["derive"] }
+ postcard = { version = "1", features = ["use-std"] }
+diff --git a/crates/within/Cargo.toml b/crates/within/Cargo.toml
+index 50d5129..2599449 100644
+--- a/crates/within/Cargo.toml
++++ b/crates/within/Cargo.toml
+@@ -12,7 +12,7 @@ categories.workspace = true
+ 
+ [dependencies]
+ schwarz-precond = { workspace = true, features = ["serde"] }
+-approx-chol = { version = "0.9.0", features = ["serde"] }
++approx-chol = { path = "/tmp/p62/ac/crates/approx-chol", features = ["serde"] }
+ inflight.workspace = true
+ serde = { workspace = true, features = ["rc"] }
+ postcard.workspace = true
+diff --git a/crates/within/src/precond/schwarz/pairs.rs b/crates/within/src/precond/schwarz/pairs.rs
+index 4b8723e..3518b7a 100644
+--- a/crates/within/src/precond/schwarz/pairs.rs
++++ b/crates/within/src/precond/schwarz/pairs.rs
+@@ -180,13 +180,13 @@ pub(super) fn form(
+     let stage = match &shape {
+         BlockShape::Kept { .. } => {
+             let reduced = Sgdd::reduce(factor, scaling, Threads::All).map_err(failed)?;
+-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
++            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+             Stage::Kept(reduced, approx)
+         }
+         BlockShape::Complement { side, .. } => {
+             let reduced =
+                 Complement::reduce_onto(factor, *side, scaling, Threads::All).map_err(failed)?;
+-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
++            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+             Stage::Complement(reduced.form(approx, Threads::All))
+         }
+     };

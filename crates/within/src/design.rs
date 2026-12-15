@@ -63,6 +63,7 @@ impl<'a> Design<'a> {
     }
 
     fn build(effects: Vec<Effect<'a>>) -> Result<Self, BuildError> {
+        stop_probe::point("design");
         let n_obs = effects.first().map_or(0, |e| e.levels.len());
         for (column, e) in effects.iter().enumerate() {
             if e.levels.len() != n_obs {
@@ -82,6 +83,7 @@ impl<'a> Design<'a> {
         let mut slopes = Vec::with_capacity(effects.len());
         for e in effects {
             let f = FactorEncoding::encode_labels(e.levels);
+            stop_probe::point("design.term");
             let term = TermLayout {
                 encoding: f.encoding,
                 intercept: e.intercept,
@@ -101,6 +103,7 @@ impl<'a> Design<'a> {
         }
 
         let incidence = Incidence::new(levels, layout);
+        stop_probe::point("design.incidence");
         // Level columns before any slope: interleaving them measured +2–4% here.
         let slopes = slopes
             .into_iter()
@@ -111,6 +114,7 @@ impl<'a> Design<'a> {
                     .collect(),
             })
             .collect();
+        stop_probe::point("design.end");
         Ok(Design {
             incidence: Arc::new(incidence),
             slopes,

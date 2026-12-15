@@ -19,8 +19,8 @@ use crate::convert::{
     readonly_u32_2d, value_err, warn_c_contiguous,
 };
 use crate::results::{
-    emit_build_warnings, run_batch, run_batch_with_warnings, run_solve, run_solve_with_warnings,
-    PyBatchSolveResult, PySolveResult,
+    emit_build_warnings, guarded, run_batch, run_batch_with_warnings, run_solve,
+    run_solve_with_warnings, PyBatchSolveResult, PySolveResult,
 };
 
 /// Build a one-shot solver and hand back build warnings for the caller to re-emit.
@@ -58,7 +58,8 @@ fn build_and_solve_batch<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None))]
+#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, timeout=None))]
+#[allow(clippy::too_many_arguments, reason = "prototype for inflight#62")]
 pub fn solve<'py>(
     py: Python<'py>,
     design: &Bound<'py, PyAny>,
@@ -67,6 +68,7 @@ pub fn solve<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
+    timeout: Option<f64>,
 ) -> PyResult<PySolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -86,11 +88,17 @@ pub fn solve<'py>(
         }),
         DesignSource::Categories(categories) => {
             let cats = categories.as_array();
-            run_solve_with_warnings(py, budget, move || {
-                let y_cow = coerce_to_slice(&y_arr);
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve(cats, &y_cow, w_cow.as_deref(), &params, precond)
-            })
+            // Prototype for inflight#62: the categories path alone is guarded.
+            let (result, warnings) = guarded(py, timeout, move || {
+                budget.run(move || {
+                    let y_cow = coerce_to_slice(&y_arr);
+                    let w_cow = w_view.as_ref().map(coerce_to_slice);
+                    build_and_solve(cats, &y_cow, w_cow.as_deref(), &params, precond)
+                })
+            })?
+            .map_err(crate::convert::IntoPyErr::into_py_err)?;
+            crate::results::emit_build_warnings(py, &warnings)?;
+            Ok(crate::results::into_py_result(py, result))
         }
         DesignSource::Effects(terms) => run_solve_with_warnings(py, budget, move || {
             let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();

@@ -74,6 +74,7 @@ fn build_additive(domains: Vec<LocalDomain>, n_dofs: usize) -> Result<FeSchwarz,
 }
 
 fn build_entry(domain: LocalDomain) -> Result<SubdomainEntry<BlockSolver>, BuildError> {
+    stop_probe::point("schwarz.entry");
     let LocalDomain { core, solver } = domain;
     SubdomainEntry::try_new(core, solver).map_err(BuildError::Preconditioner)
 }
@@ -92,7 +93,9 @@ fn build_local_domains(
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
+    stop_probe::point("schwarz");
     let blocks = pair_blocks(design);
+    stop_probe::point("schwarz.pairs");
     let mut domains: Vec<Option<LocalDomain>> = blocks.iter().map(|_| None).collect();
     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
     let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
@@ -102,24 +105,33 @@ fn build_local_domains(
     rayon::scope(|scope| {
         for ((domain_slot, pair_warnings), block) in queue {
             let pair = block.pair;
+            stop_probe::point("domain.form");
             let formed = form(block, approx, scaling, |clamps| {
                 *pair_warnings = unscalable(pair, clamps, on_failure)?;
                 Ok(())
             })?;
-            scope.spawn(move |_| *domain_slot = domain(formed));
+            stop_probe::point("domain.formed");
+            scope.spawn(move |_| {
+                stop_probe::point("domain.factor");
+                *domain_slot = domain(formed);
+                stop_probe::point("domain.factor.end");
+            });
         }
         Ok::<(), BuildError>(())
     })?;
     let mut domains: Vec<LocalDomain> = domains.into_iter().flatten().collect();
     let warnings = warnings.into_iter().flatten().collect();
 
+    stop_probe::point("schwarz.levels");
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
     // Built inside the closure: its gathered entries are freed once the level subdomain is.
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
 
+    stop_probe::point("schwarz.weights");
     compute_partition_weights(&mut domains, design.unknowns().len());
+    stop_probe::point("schwarz.weights.end");
 
     Ok((domains, warnings))
 }
