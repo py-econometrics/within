@@ -15,6 +15,9 @@ use crate::precond::Preconditioner;
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, WithinError};
 
+mod block;
+mod pseudo;
+mod recycle;
 #[cfg(test)]
 mod tests;
 
@@ -254,9 +257,31 @@ impl<'a> Solver<'a> {
     /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
     fn climb<'s>(
         &'s self,
+        rung: Current<'s>,
+        y: &[f64],
+        lsmr: &LsmrOptions,
+    ) -> Result<RhsSolution, WithinError> {
+        self.climb_by(rung, y, lsmr, &|rung, a, b, lsmr, spent, x| {
+            rung.run(a, b, lsmr, spent, x)
+        })
+    }
+
+    /// PROTOTYPE(#660): [`climb`](Self::climb) with each rung's run through `run`.
+    #[allow(clippy::type_complexity)]
+    fn climb_by<'s>(
+        &'s self,
         mut rung: Current<'s>,
         y: &[f64],
         lsmr: &LsmrOptions,
+        run: &(dyn Fn(
+            &Current<'s>,
+            &SystemMatrix<'_>,
+            &[f64],
+            &LsmrOptions,
+            usize,
+            Option<&[f64]>,
+        ) -> Result<LsmrResult, schwarz_precond::SolveError>
+              + Sync),
     ) -> Result<RhsSolution, WithinError> {
         let started = Instant::now();
         let rhs = self.design.response(y)?;
@@ -270,7 +295,7 @@ impl<'a> Solver<'a> {
         let a = SystemMatrix::new(&self.design);
         loop {
             let started = Instant::now();
-            let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
+            let result = run(&rung, &a, rhs.rhs(), lsmr, spent, x.as_deref())?;
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
@@ -308,6 +333,15 @@ impl<'a> Solver<'a> {
     ) -> Result<Vec<RhsSolution>, WithinError> {
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
+        if pseudo::enabled() && ys.len() > 1 {
+            return self.solve_pseudo(start, ys, lsmr);
+        }
+        if block::enabled() && ys.len() > 1 {
+            return self.solve_block(start, ys, lsmr);
+        }
+        if let Some(k) = recycle::count().filter(|_| ys.len() > 1) {
+            return self.solve_recycled(start, ys, lsmr, k);
+        }
         ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
     }
 

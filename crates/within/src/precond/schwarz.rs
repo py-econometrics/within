@@ -335,6 +335,20 @@ impl LevelInverses {
             x.copy_from_slice(&y);
         }
     }
+
+    /// [`solve`](Self::solve) on `K` row-major columns, each as alone.
+    fn solve_block<const K: usize>(&self, x: &mut [[f64; K]], stack: &mut MemStack) {
+        for (slots, block) in self.blocks() {
+            let k = slots.len();
+            let x = &mut x[slots];
+            let (mut y, _) = stack.make_with(k, |_| [0.0; K]);
+            for (y, row) in y.iter_mut().zip(block.chunks_exact(k)) {
+                *y =
+                    std::array::from_fn(|c| row.iter().zip(x.iter()).map(|(&r, x)| r * x[c]).sum());
+            }
+            x.copy_from_slice(&y);
+        }
+    }
 }
 
 fn budget(threads: Threads) -> approx_chol::Threads {
@@ -374,6 +388,33 @@ impl LocalSolver for BlockSolver {
             }),
             Self::Levels(levels) => {
                 levels.solve(x, stack);
+                Ok(())
+            }
+        }
+    }
+
+    fn block_scratch(&self, k: usize, threads: Threads) -> StackReq {
+        match self {
+            Self::Pair { inverse } => inverse.scratch(k, budget(threads)),
+            Self::Levels(levels) => StackReq::new::<f64>(levels.widest() * k),
+        }
+    }
+
+    fn solve_local_block<const K: usize>(
+        &self,
+        x: &mut [[f64; K]],
+        threads: Threads,
+        stack: &mut MemStack,
+    ) -> Result<(), LocalSolveError> {
+        match self {
+            Self::Pair { inverse } => inverse.apply_with(x, budget(threads), stack).map_err(|e| {
+                LocalSolveError::BackendFailed {
+                    context: "BlockSolver::solve_local_block",
+                    message: e.to_string(),
+                }
+            }),
+            Self::Levels(levels) => {
+                levels.solve_block(x, stack);
                 Ok(())
             }
         }
@@ -472,6 +513,42 @@ mod tests {
         counts.sort_unstable();
         counts.dedup();
         assert!(counts.len() > 1, "test is vacuous: counts {counts:?}");
+    }
+
+    /// PROTOTYPE(#660): Schwarz and the diagonal, on pair and level subdomains alike, give each
+    /// column of a block apply its own bits.
+    #[test]
+    fn a_block_apply_is_each_column_alone() {
+        let n = 400;
+        let levels = |m: u32, s: usize| -> Vec<u32> {
+            (0..n).map(|i| ((i * s + i / 7) as u32) % m).collect()
+        };
+        let (a, b, c) = (levels(37, 1), levels(11, 3), levels(5, 7));
+        let z =
+            |s: usize| -> Vec<f64> { (0..n).map(|i| ((i * s % 97) as f64 / 13.0).sin()).collect() };
+        let (z1, z2) = (z(5), z(11));
+        let w: Vec<f64> = (0..n).map(|i| 0.5 + (i % 7) as f64 / 3.0).collect();
+        for weights in [None, Some(&w[..])] {
+            let design = Design::new(vec![
+                Effect::new(&a, true, []).expect("a"),
+                Effect::new(&b, true, [&z1[..], &z2[..]]).expect("b"),
+                Effect::new(&c, true, [&z1[..]]).expect("c"),
+            ])
+            .expect("design")
+            .reduce(weights)
+            .unwrap();
+            let (schwarz, _) = build(&design, &LocalSolverConfig::default()).expect("build");
+            let schwarz = schwarz.expect("subdomains");
+            let has_levels = schwarz
+                .inner
+                .subdomains()
+                .iter()
+                .any(|e| matches!(e.solver(), BlockSolver::Levels(_)));
+            assert!(has_levels, "test is vacuous without a level subdomain");
+            for k in [1, 2, 3, 8] {
+                schwarz_precond::block::assert_columns_alone(schwarz.operator(), k);
+            }
+        }
     }
 
     #[test]

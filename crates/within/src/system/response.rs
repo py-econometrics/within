@@ -44,6 +44,11 @@ impl<'r> Response<'r> {
         &self.rhs
     }
 
+    /// `b`'s storage, for a solver that hands it on: [`Response::fit`] reads `y` alone.
+    pub(crate) fn rhs_mut(&mut self) -> &mut Vec<f64> {
+        &mut self.rhs
+    }
+
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
     /// weight erased a row.
     pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Fit {

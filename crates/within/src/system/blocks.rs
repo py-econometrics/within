@@ -185,17 +185,35 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `(A_k x)_i`.
     #[inline(always)]
     fn dot(&self, i: usize, x: &[f64]) -> f64 {
-        // Fold from -0.0, the additive identity, so it folds away.
-        let mut acc = -0.0;
-        self.kept.slots(i, |j, d| acc += x[j] * d);
-        self.scale(i) * acc
+        self.dot_block::<1>(i, x.as_chunks().0)[0]
     }
 
-    /// `acc += value · A_k[i, :]ᵀ`.
+    /// `(A_k x)_i` on `K` columns, each as alone.
     #[inline(always)]
-    fn add(&self, i: usize, value: f64, acc: &mut [f64]) {
-        let value = self.scale(i) * value;
-        self.kept.slots(i, |j, d| acc[j] += value * d);
+    fn dot_block<const K: usize>(&self, i: usize, x: &[[f64; K]]) -> [f64; K] {
+        // Fold from -0.0, the additive identity, so it folds away.
+        let mut acc = [-0.0; K];
+        self.kept.slots(i, |j, d| {
+            let xj = &x[j];
+            for c in 0..K {
+                acc[c] += xj[c] * d;
+            }
+        });
+        let s = self.scale(i);
+        acc.map(|a| s * a)
+    }
+
+    /// `acc += value · A_k[i, :]ᵀ` on `K` columns.
+    #[inline(always)]
+    fn add<const K: usize>(&self, i: usize, value: [f64; K], acc: &mut [[f64; K]]) {
+        let s = self.scale(i);
+        let value = value.map(|v| s * v);
+        self.kept.slots(i, |j, d| {
+            let a = &mut acc[j];
+            for c in 0..K {
+                a[c] += value[c] * d;
+            }
+        });
     }
 
     /// `e`'s column count.
@@ -232,7 +250,13 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
     #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
+    fn moments<const K: usize>(
+        &self,
+        start: usize,
+        v: &[[f64; K]],
+        scale: f64,
+        m: &mut [[f64; K]],
+    ) {
         let weight = |i: usize| self.scale(i) * scale;
         self.eliminated.moments(start, v, weight, m);
     }
@@ -240,33 +264,59 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `fit = G_l⁻¹ fit`, unrescued as in [`sum_projected`](Self::sum_projected): an overflowed
     /// moment stays non-finite, which only [`join`](Self::join)'s refold from the segment repairs.
     #[inline(always)]
-    pub(super) fn solve(&self, level: usize, fit: &mut [f64]) {
+    pub(super) fn solve<const K: usize>(&self, level: usize, fit: &mut [[f64; K]]) {
         for (f, &g) in fit.iter_mut().zip(self.inverse(level)) {
-            *f *= g;
+            f.iter_mut().for_each(|f| *f *= g);
         }
     }
 
     /// `fit = G_l⁻¹ m`, `m = A_{e,l}ᵀ v` in `fit`, refolded from `v`, level `level`'s segment
     /// from row `start`, if a moment overflowed.
+    /// A column whose fit overflowed refolds alone, so the others keep the bits of their own.
     #[inline(always)]
-    fn join(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
+    fn join<const K: usize>(
+        &self,
+        level: usize,
+        start: usize,
+        v: &[[f64; K]],
+        fit: &mut [[f64; K]],
+    ) {
         self.solve(level, fit);
-        if fit.iter().any(|f| !f.is_finite()) {
-            self.refold(level, start, v, fit);
+        if fit.iter().any(|f| f.iter().any(|f| !f.is_finite())) {
+            for c in 0..K {
+                if fit.iter().all(|f| f[c].is_finite()) {
+                    continue;
+                }
+                let column: Vec<[f64; 1]> = v.iter().map(|v| [v[c]]).collect();
+                let mut alone: Vec<[f64; 1]> = vec![[0.0]; fit.len()];
+                self.refold(level, start, &column, &mut alone);
+                fit.iter_mut().zip(&alone).for_each(|(f, a)| f[c] = a[0]);
+            }
         }
     }
 
-    /// `v_i − A_e[i, :] · fit`.
+    /// `v_i − A_e[i, :] · fit` on `K` columns.
     #[inline(always)]
-    pub(super) fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
-        let mut f = 0.0;
-        self.eliminated.row(i, |c, r| f += r * fit[c]);
-        v_i - self.scale(i) * f
+    pub(super) fn remove<const K: usize>(
+        &self,
+        i: usize,
+        v_i: [f64; K],
+        fit: &[[f64; K]],
+    ) -> [f64; K] {
+        let mut f = [0.0; K];
+        self.eliminated.row(i, |c, r| {
+            let fc = &fit[c];
+            for l in 0..K {
+                f[l] += r * fc[l];
+            }
+        });
+        let s = self.scale(i);
+        std::array::from_fn(|l| v_i[l] - s * f[l])
     }
 
     /// `segment ← segment − A_e fit` over the rows of `segment` from row `start`.
     #[inline(always)]
-    fn remove_fit(&self, start: usize, segment: &mut [f64], fit: &[f64]) {
+    fn remove_fit<const K: usize>(&self, start: usize, segment: &mut [[f64; K]], fit: &[[f64; K]]) {
         for (k, v) in segment.iter_mut().enumerate() {
             *v = self.remove(start + k, *v, fit);
         }
@@ -274,8 +324,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `fit` from `v` scaled to a unit peak, so its moments stay finite.
     #[cold]
-    fn refold(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
-        let peak = v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    fn refold(&self, level: usize, start: usize, v: &[[f64; 1]], fit: &mut [[f64; 1]]) {
+        let peak = v.iter().fold(0.0f64, |m, x| m.max(x[0].abs()));
         // A segment with no finite value has no scale; its fit stays non-finite.
         if peak == 0.0 || !peak.is_finite() {
             return;
@@ -284,7 +334,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.moments(start, v, 2f64.powi(-exponent), fit);
         self.solve(level, fit);
         let unscale = 2f64.powi(exponent);
-        fit.iter_mut().for_each(|f| *f *= unscale);
+        fit.iter_mut().for_each(|f| f[0] *= unscale);
     }
 
     /// What [`map_projected`](Self::map_projected) and [`sum_projected`](Self::sum_projected)
@@ -293,9 +343,18 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.segments.scratch(n, self.width())
     }
 
-    /// `y = (I − P_e) A_k x`, rescued.
-    pub(super) fn map_projected(&self, y: &mut [f64], stack: &mut MemStack, x: &[f64])
-    where
+    /// PROTOTYPE(#660): [`scratch`](Self::scratch) for a block apply of `K` columns.
+    pub(super) fn block_scratch<const K: usize>(&self, n: usize) -> StackReq {
+        self.segments.block_scratch::<K>(n, self.width())
+    }
+
+    /// `y = (I − P_e) A_k x`, rescued, on `K` columns, each as alone.
+    pub(super) fn map_projected<const K: usize>(
+        &self,
+        y: &mut [[f64; K]],
+        stack: &mut MemStack,
+        x: &[[f64; K]],
+    ) where
         T: Copy,
     {
         let pass = ProjectMap { rows: self, x };
@@ -303,9 +362,13 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             .map_fitted(y, self.width(), stack, &pass, None);
     }
 
-    /// `out = A_kᵀ (I − P_e) v`, unrescued.
-    pub(super) fn sum_projected(&self, out: &mut [f64], stack: &mut MemStack, v: &[f64])
-    where
+    /// `out = A_kᵀ (I − P_e) v`, unrescued, on `K` columns, each as alone.
+    pub(super) fn sum_projected<const K: usize>(
+        &self,
+        out: &mut [[f64; K]],
+        stack: &mut MemStack,
+        v: &[[f64; K]],
+    ) where
         T: Copy,
     {
         let pass = ProjectSum { rows: self, v };
@@ -320,7 +383,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         let mut fits = [vec![0.0; self.inverse.len()], vec![0.0; self.inverse.len()]];
         for fits in &mut fits {
             let (pass, stack) = (PartialOut { rows: self }, MemStack::new(&mut buffer));
-            (self.segments).map_fitted(v, width, stack, &pass, Some(fits));
+            let (v, fits) = (v.as_chunks_mut().0, fits.as_chunks_mut().0);
+            (self.segments).map_fitted::<1>(v, width, stack, &pass, Some(fits));
         }
         let [mut first, second] = fits;
         for (f, s) in first.iter_mut().zip(&second) {
@@ -538,29 +602,31 @@ impl LevelTerm {
 }
 
 /// [`SplitRows::map_projected`]'s pass.
-struct ProjectMap<'a, 's, T, R, W> {
+struct ProjectMap<'a, 's, T, R, W, const K: usize> {
     rows: &'a SplitRows<'s, T, R, W>,
-    x: &'a [f64],
+    x: &'a [[f64; K]],
 }
 
-impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, '_, T, R, W> {
+impl<T: KeptTerms + Copy, R: TermRow, W: RowScale, const K: usize> FittedMap<K>
+    for ProjectMap<'_, '_, T, R, W, K>
+{
     #[inline]
-    fn moments(&self, _: usize, start: usize, segment: &mut [f64], m: &mut [f64]) {
+    fn moments(&self, _: usize, start: usize, segment: &mut [[f64; K]], m: &mut [[f64; K]]) {
         // Copied: read through `self`, each row reloads `rows` after a store to `segment`.
         let rows = *self.rows;
         for (k, y) in segment.iter_mut().enumerate() {
-            *y = rows.dot(start + k, self.x);
+            *y = rows.dot_block(start + k, self.x);
         }
         rows.moments(start, segment, 1.0, m);
     }
 
     #[inline]
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]) {
+    fn fit(&self, level: usize, start: usize, segment: &[[f64; K]], m: &mut [[f64; K]]) {
         self.rows.join(level, start, segment, m);
     }
 
     #[inline]
-    fn apply(&self, _: usize, start: usize, segment: &mut [f64], fit: &[f64]) {
+    fn apply(&self, _: usize, start: usize, segment: &mut [[f64; K]], fit: &[[f64; K]]) {
         self.rows.remove_fit(start, segment, fit);
     }
 }
@@ -570,42 +636,44 @@ struct PartialOut<'a, 's, T, R, W> {
     rows: &'a SplitRows<'s, T, R, W>,
 }
 
-impl<T: KeptTerms, R: TermRow, W: RowScale> FittedMap for PartialOut<'_, '_, T, R, W> {
+impl<T: KeptTerms, R: TermRow, W: RowScale> FittedMap<1> for PartialOut<'_, '_, T, R, W> {
     #[inline]
-    fn moments(&self, _: usize, start: usize, segment: &mut [f64], m: &mut [f64]) {
+    fn moments(&self, _: usize, start: usize, segment: &mut [[f64; 1]], m: &mut [[f64; 1]]) {
         self.rows.moments(start, segment, 1.0, m);
     }
 
     #[inline]
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]) {
+    fn fit(&self, level: usize, start: usize, segment: &[[f64; 1]], m: &mut [[f64; 1]]) {
         self.rows.join(level, start, segment, m);
     }
 
     #[inline]
-    fn apply(&self, _: usize, start: usize, segment: &mut [f64], fit: &[f64]) {
+    fn apply(&self, _: usize, start: usize, segment: &mut [[f64; 1]], fit: &[[f64; 1]]) {
         self.rows.remove_fit(start, segment, fit);
     }
 }
 
 /// [`SplitRows::sum_projected`]'s pass.
-struct ProjectSum<'a, 's, T, R, W> {
+struct ProjectSum<'a, 's, T, R, W, const K: usize> {
     rows: &'a SplitRows<'s, T, R, W>,
-    v: &'a [f64],
+    v: &'a [[f64; K]],
 }
 
-impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedSum for ProjectSum<'_, '_, T, R, W> {
+impl<T: KeptTerms + Copy, R: TermRow, W: RowScale, const K: usize> FittedSum<K>
+    for ProjectSum<'_, '_, T, R, W, K>
+{
     #[inline]
-    fn moments(&self, _: usize, rows: Range<usize>, m: &mut [f64]) {
+    fn moments(&self, _: usize, rows: Range<usize>, m: &mut [[f64; K]]) {
         self.rows.moments(rows.start, &self.v[rows], 1.0, m);
     }
 
     #[inline]
-    fn fit(&self, level: usize, m: &mut [f64]) {
+    fn fit(&self, level: usize, m: &mut [[f64; K]]) {
         self.rows.solve(level, m);
     }
 
     #[inline]
-    fn apply(&self, _: usize, rows: Range<usize>, fit: &[f64], acc: &mut [f64]) {
+    fn apply(&self, _: usize, rows: Range<usize>, fit: &[[f64; K]], acc: &mut [[f64; K]]) {
         // Copied: read through `self`, each row reloads `split` after a store to `acc`.
         let split = *self.rows;
         for (i, &v_i) in rows.clone().zip(&self.v[rows]) {

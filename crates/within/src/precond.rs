@@ -55,6 +55,40 @@ impl Operator for DiagonalPreconditioner {
         Ok(())
     }
 
+    fn block_scratch(&self, _: usize) -> StackReq {
+        StackReq::EMPTY
+    }
+
+    /// PROTOTYPE(#660): `Y = D X` on `k` row-major columns.
+    fn apply_block_with(
+        &self,
+        k: usize,
+        x: &[f64],
+        y: &mut [f64],
+        _: &mut MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        for ((yr, xr), &di) in y
+            .chunks_exact_mut(k)
+            .zip(x.chunks_exact(k))
+            .zip(self.inv_diag.iter())
+        {
+            for (yi, &xi) in yr.iter_mut().zip(xr) {
+                *yi = di * xi;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_adjoint_block_with(
+        &self,
+        k: usize,
+        x: &[f64],
+        y: &mut [f64],
+        stack: &mut MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        self.apply_block_with(k, x, y, stack)
+    }
+
     /// A diagonal operator is symmetric (`M^T = M`), so the adjoint is `apply`.
     fn apply_adjoint_with(
         &self,
@@ -249,6 +283,30 @@ impl Operator for Preconditioner {
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         self.apply_with(x, y, stack)
+    }
+
+    fn block_scratch(&self, k: usize) -> StackReq {
+        self.map.operator().block_scratch(k)
+    }
+
+    fn apply_block_with(
+        &self,
+        k: usize,
+        x: &[f64],
+        y: &mut [f64],
+        stack: &mut MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        self.map.operator().apply_block_with(k, x, y, stack)
+    }
+
+    fn apply_adjoint_block_with(
+        &self,
+        k: usize,
+        x: &[f64],
+        y: &mut [f64],
+        stack: &mut MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
+        self.apply_block_with(k, x, y, stack)
     }
 }
 

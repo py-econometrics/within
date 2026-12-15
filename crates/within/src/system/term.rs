@@ -30,14 +30,25 @@ pub(crate) trait TermRow: Sync + Copy {
     /// `f(c, r_c(i))` for each column `c`, in order.
     fn row(&self, i: usize, f: impl FnMut(usize, f64));
 
-    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`.
+    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`, on `K` columns row-major.
     #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: impl Fn(usize) -> f64, fit: &mut [f64]) {
-        fit.fill(0.0);
-        for (k, &vk) in v.iter().enumerate() {
+    fn moments<const K: usize>(
+        &self,
+        start: usize,
+        v: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        fit: &mut [[f64; K]],
+    ) {
+        fit.fill([0.0; K]);
+        for (k, vk) in v.iter().enumerate() {
             let i = start + k;
-            let sv = scale(i) * vk;
-            self.row(i, |c, r| fit[c] += r * sv);
+            let s = scale(i);
+            let sv = vk.map(|v| s * v);
+            self.row(i, |c, r| {
+                for l in 0..K {
+                    fit[c][l] += r * sv[l];
+                }
+            });
         }
     }
 }
@@ -69,12 +80,23 @@ impl<const I: bool, const S: usize> TermRow for Row<'_, I, S> {
 
     /// The moments in registers: on the heap they cost 12%.
     #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: impl Fn(usize) -> f64, fit: &mut [f64]) {
-        let mut sums = [0.0; FUSED_WIDTH];
-        for (k, &vk) in v.iter().enumerate() {
+    fn moments<const K: usize>(
+        &self,
+        start: usize,
+        v: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        fit: &mut [[f64; K]],
+    ) {
+        let mut sums = [[0.0; K]; FUSED_WIDTH];
+        for (k, vk) in v.iter().enumerate() {
             let i = start + k;
-            let sv = scale(i) * vk;
-            self.row(i, |c, r| sums[c] += r * sv);
+            let s = scale(i);
+            let sv = vk.map(|v| s * v);
+            self.row(i, |c, r| {
+                for l in 0..K {
+                    sums[c][l] += r * sv[l];
+                }
+            });
         }
         fit.copy_from_slice(&sums[..self.width()]);
     }

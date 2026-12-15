@@ -37,23 +37,32 @@ pub(crate) struct LevelSegments {
 /// A map that fits each level from its segment's moments: [`moments`](Self::moments) over runs of a
 /// level's rows add up to the level's, [`fit`](Self::fit) turns them into its fit, and
 /// [`apply`](Self::apply) runs on runs of its rows with it.
-pub(crate) trait FittedMap: Sync {
+/// Values are `[f64; K]`, `K` columns row-major, each as it would be alone.
+pub(crate) trait FittedMap<const K: usize>: Sync {
     /// `m`, the moments of the rows from `start` of level `level`, `segment` their values.
-    fn moments(&self, level: usize, start: usize, segment: &mut [f64], m: &mut [f64]);
+    fn moments(&self, level: usize, start: usize, segment: &mut [[f64; K]], m: &mut [[f64; K]]);
     /// Level `level`'s moments `m` into its fit; `segment` is all its rows, from `start`.
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]);
+    fn fit(&self, level: usize, start: usize, segment: &[[f64; K]], m: &mut [[f64; K]]);
     /// The rows from `start` of level `level`, `segment` their values, with its `fit`.
-    fn apply(&self, level: usize, start: usize, segment: &mut [f64], fit: &[f64]);
+    fn apply(&self, level: usize, start: usize, segment: &mut [[f64; K]], fit: &[[f64; K]]);
 }
 
 /// A sum that fits each level from its moments, as [`FittedMap`]: `apply` adds into `acc`.
-pub(crate) trait FittedSum: Sync {
+pub(crate) trait FittedSum<const K: usize>: Sync {
     /// `m`, the moments of rows `rows` of level `level`.
-    fn moments(&self, level: usize, rows: Range<usize>, m: &mut [f64]);
+    fn moments(&self, level: usize, rows: Range<usize>, m: &mut [[f64; K]]);
     /// Level `level`'s moments `m` into its fit.
-    fn fit(&self, level: usize, m: &mut [f64]);
+    fn fit(&self, level: usize, m: &mut [[f64; K]]);
     /// Rows `rows` of level `level` into `acc`, with its `fit`.
-    fn apply(&self, level: usize, rows: Range<usize>, fit: &[f64], acc: &mut [f64]);
+    fn apply(&self, level: usize, rows: Range<usize>, fit: &[[f64; K]], acc: &mut [[f64; K]]);
+}
+
+/// `a += b`, column by column.
+#[inline(always)]
+fn add<const K: usize>(a: &mut [f64; K], b: &[f64; K]) {
+    for c in 0..K {
+        a[c] += b[c];
+    }
 }
 
 /// Runs of positions: run `k` from position `rows[k]`, in level `levels[k]`, to the next run's
@@ -267,7 +276,12 @@ impl LevelSegments {
 
     /// Each long level's fit, in each of its pieces' `len` values of `fits`, each piece's moments
     /// before: the pieces' moments summed in order, then `fit(level, moments)`.
-    fn join_pieces(&self, fits: &mut [f64], len: usize, mut fit: impl FnMut(usize, &mut [f64])) {
+    fn join_pieces<const K: usize>(
+        &self,
+        fits: &mut [[f64; K]],
+        len: usize,
+        mut fit: impl FnMut(usize, &mut [[f64; K]]),
+    ) {
         let mut start = 0;
         for group in self.runs.levels[..self.n_runs()].chunk_by(|a, b| a == b) {
             let pieces = start * len..(start + group.len()) * len;
@@ -277,7 +291,7 @@ impl LevelSegments {
             }
             let (head, rest) = fits[pieces].split_at_mut(len);
             for piece in rest.chunks_exact(len) {
-                head.iter_mut().zip(piece).for_each(|(h, p)| *h += p);
+                head.iter_mut().zip(piece).for_each(|(h, p)| add(h, p));
             }
             fit(group[0], head);
             for piece in rest.chunks_exact_mut(len) {
@@ -289,15 +303,15 @@ impl LevelSegments {
     /// `pass` on each level's segment of `v`, its moments `len` values; each level's fit into
     /// `fits`, level-major, if given. A long level's rows run in pieces at once, its moments
     /// before its fit before its applies.
-    pub(crate) fn map_fitted(
+    pub(crate) fn map_fitted<const K: usize>(
         &self,
-        v: &mut [f64],
+        v: &mut [[f64; K]],
         len: usize,
         stack: &mut MemStack,
-        pass: &impl FittedMap,
-        mut fits: Option<&mut [f64]>,
+        pass: &impl FittedMap<K>,
+        mut fits: Option<&mut [[f64; K]]>,
     ) {
-        let (mut scratch, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
+        let (mut scratch, _) = stack.make_with(self.n_runs() * len, |_| [0.0; K]);
         if self.runs.len() > self.tasks.len() {
             let parts = (
                 Pieces::new(&mut *v, &self.runs.rows),
@@ -343,17 +357,17 @@ impl LevelSegments {
 
     /// `out = Σ_l` `pass` on each level, its applies into their leaf's zeroed `acc`; long levels
     /// as in [`map_fitted`](Self::map_fitted), the leaves added up as in [`sum`](Self::sum).
-    pub(crate) fn sum_fitted(
+    pub(crate) fn sum_fitted<const K: usize>(
         &self,
-        out: &mut [f64],
+        out: &mut [[f64; K]],
         len: usize,
         stack: &mut MemStack,
-        pass: &impl FittedSum,
+        pass: &impl FittedSum<K>,
     ) {
         let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
         let n_leaves = self.n_runs().div_ceil(per_leaf);
-        let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
-        let (mut fits, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
+        let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| [0.0; K]);
+        let (mut fits, _) = stack.make_with(self.n_runs() * len, |_| [0.0; K]);
         if self.runs.len() > self.tasks.len() {
             let moments = Chunks::equal(&mut fits, self.n_runs());
             Threads::All.for_each_item(moments, |run, m| {
@@ -371,7 +385,7 @@ impl LevelSegments {
         Threads::All.fold_tree(
             leaves,
             |((start, fits), first)| {
-                first.fill(0.0);
+                first.fill([0.0; K]);
                 let runs = start..start + fits.n_items();
                 for (run, m) in runs.zip(fits.into_values().chunks_exact_mut(len)) {
                     let level = self.runs.levels[run];
@@ -390,7 +404,7 @@ impl LevelSegments {
             },
             |left, right| {
                 for (a, b) in left.iter_mut().zip(&*right) {
-                    *a += b;
+                    add(a, b);
                 }
                 left
             },
@@ -441,6 +455,12 @@ impl LevelSegments {
         // `map`'s per task, at most one per run.
         let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
         StackReq::new::<f64>(rest).and(StackReq::new::<f64>(self.n_runs() * len))
+    }
+
+    /// PROTOTYPE(#660): [`scratch`](Self::scratch) for a fitted pass on `K` columns.
+    pub(crate) fn block_scratch<const K: usize>(&self, n: usize, len: usize) -> StackReq {
+        let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
+        StackReq::new::<[f64; K]>(rest).and(StackReq::new::<[f64; K]>(self.n_runs() * len))
     }
 
     /// [`sum`](Self::sum)'s leaves for a sum of length `n`.
