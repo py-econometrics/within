@@ -16,6 +16,7 @@ serde = ["dep:serde"]
 [dependencies]
 dyn-stack = { version = "0.13.2", default-features = false, features = ["alloc"] }
 inflight.workspace = true
+rayon.workspace = true  # PROTOTYPE(#660) Q2: block LSMR
 serde = { workspace = true, optional = true }
 thiserror.workspace = true
 

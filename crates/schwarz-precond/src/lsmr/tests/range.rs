@@ -129,11 +129,13 @@ fn an_operator_at_the_top_of_the_range_solves_to_its_backward_error() {
     assert!(backward_error <= 1e-10, "{backward_error:e}");
 }
 
-/// Past raw `‖A‖ ≈ 1e244` the unnormalized-`u` products overflow, which the solve reports.
+/// Past raw `‖A‖ ≈ 1e244` the products of an unnormalized step overflow. The operator is
+/// applied at a scale that holds them, and two steps reach the solution: `x₁ = b₁ / a₁₁`, and an
+/// `x₂` far below the subnormals.
 #[rstest]
-#[case::adjoint_product(&[1e300, 0.0, 1e50, 1e300])]
-#[case::next_step_coefficient(&[1.0, 0.0, 1e-50, 1e300])]
-fn an_operator_past_the_unnormalized_headroom_fails_loudly(#[case] data: &[f64]) {
+#[case::adjoint_product(&[1e300, 0.0, 1e50, 1e300], 1e-300)]
+#[case::next_step_coefficient(&[1.0, 0.0, 1e-50, 1e300], 1.0)]
+fn an_operator_past_the_unnormalized_headroom_is_solved(#[case] data: &[f64], #[case] x1: f64) {
     let a = DenseOp {
         rows: 2,
         cols: 2,
@@ -147,8 +149,10 @@ fn an_operator_past_the_unnormalized_headroom_fails_loudly(#[case] data: &[f64])
         2,
         None,
         MlsmrOptions::default(),
-    );
-    assert!(r.is_err(), "{:?}", r.map(|r| r.x));
+    )
+    .expect("solve");
+    assert!((r.x[0] / x1 - 1.0).abs() <= 1e-14, "{:?}", r.x);
+    assert!(r.x[1].abs() <= f64::MIN_POSITIVE, "{:?}", r.x);
 }
 
 /// Past Krylov exhaustion `h̄` grows by `~1/ε` a step; once it overflows, `x += t_x·h̄` is `0·∞`.

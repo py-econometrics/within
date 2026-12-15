@@ -328,8 +328,8 @@ only through a local solve with a kernel its operator lacks, such as a grounded 
 the floating band. In chapter 2's example with exact local solves,
 $\ker M^{-1} = \mathrm{span}(1,1,-1,-1)$, which lies in $\ker S = \ker A_r$.
 
-**Relied on by.** The audits of `crates/schwarz-precond/src/lsmr.rs`, which measure the
-unpreconditioned gradient, and the start's hidden-gradient check in `lsmr/bidiag.rs`; `mlsmr`'s
+**Relied on by.** The audits of `crates/schwarz-precond/src/lsmr/block.rs`, which measure the
+unpreconditioned gradient, and the start's hidden-gradient check there; `mlsmr`'s
 doc comment states part 2 as its contract.
 
 ---
@@ -354,7 +354,7 @@ doc comment states part 2 as its contract.
    so $\lVert E \rVert_2 / \lVert A \rVert_2 = \lVert A^\top r \rVert / (\lVert A \rVert_2 \lVert r \rVert)
    \le \lVert A^\top r \rVert / (\nu \lVert r \rVert) \le \tau$. ∎
 
-**Relied on by.** `Tolerances::certify` in `crates/schwarz-precond/src/lsmr/recurrence.rs`,
+**Relied on by.** `Tolerances::certify` in `crates/schwarz-precond/src/lsmr/tolerances.rs`,
 with $\nu$ from `norm_floor` (for `within`, `crates/within/src/system/operator.rs`).
 
 ---

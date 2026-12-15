@@ -244,7 +244,7 @@ of rows, quickly. That is chapter 4.
 
 | Step | Where |
 |---|---|
-| Modified LSMR, its bidiagonalization | `crates/schwarz-precond/src/lsmr.rs` (`mlsmr`), `lsmr/bidiag.rs` |
+| Modified LSMR, its bidiagonalization | `crates/schwarz-precond/src/lsmr.rs` (`mlsmr`), `lsmr/block.rs` (one column is a block of width 1) |
 | The stall rule (`Staleness`, window 4, threshold 0.7) | `crates/schwarz-precond/src/lsmr.rs` |
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
 | $\mathrm{diag}(S)$ | `crates/within/src/system.rs` |

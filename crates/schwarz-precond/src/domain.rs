@@ -101,7 +101,18 @@ impl SubdomainCore {
 
     /// Weighted gather: `local[i] = w[i] * global[idx[i]]`
     #[inline]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn restrict_weighted(&self, global: &[f64], local: &mut [f64]) {
+        self.restrict_weighted_block::<1>(global.as_chunks().0, local.as_chunks_mut().0);
+    }
+
+    /// [`restrict_weighted`](Self::restrict_weighted) on `K` columns, row-major.
+    #[inline]
+    pub(crate) fn restrict_weighted_block<const K: usize>(
+        &self,
+        global: &[[f64; K]],
+        local: &mut [[f64; K]],
+    ) {
         match &self.partition_weights {
             PartitionWeights::Uniform => {
                 for (dst, &gi) in local.iter_mut().zip(self.global_indices.iter()) {
@@ -114,7 +125,7 @@ impl SubdomainCore {
                     .zip(self.global_indices.iter())
                     .zip(w.iter())
                 {
-                    *dst = global[gi as usize] * wi;
+                    *dst = global[gi as usize].map(|g| g * wi);
                 }
             }
         }
@@ -122,10 +133,17 @@ impl SubdomainCore {
 
     /// Weighting in local coordinates: `local[i] *= w[i]`
     #[inline]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn weight(&self, local: &mut [f64]) {
+        self.weight_block::<1>(local.as_chunks_mut().0);
+    }
+
+    /// [`weight`](Self::weight) on `K` columns, row-major.
+    #[inline]
+    pub(crate) fn weight_block<const K: usize>(&self, local: &mut [[f64; K]]) {
         if let PartitionWeights::NonUniform(w) = &self.partition_weights {
             for (li, &wi) in local.iter_mut().zip(w) {
-                *li *= wi;
+                li.iter_mut().for_each(|l| *l *= wi);
             }
         }
     }

@@ -2,7 +2,7 @@
 //! measures moves it. It reads the run's [`Tolerances`], which audits certify against, and
 //! never moves them.
 
-use super::recurrence::{Tolerances, Verdict};
+use super::tolerances::{Tolerances, Verdict};
 
 /// How far above its trigger a first pass's metric estimate is measured once. On #606's 19 panels
 /// under the ladder and fixed Schwarz (tol 1e-8): without it, 73,264 iterations in all, as with no

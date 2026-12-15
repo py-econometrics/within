@@ -36,6 +36,34 @@ pub trait LocalSolver: Send + Sync {
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError>;
 
+    /// What [`solve_local_block`](Self::solve_local_block) can use from its stack for `k`
+    /// columns at `threads`; the default solves column by column through one column's copy.
+    fn block_scratch(&self, k: usize, threads: Threads) -> StackReq {
+        let _ = k;
+        self.scratch(threads)
+            .and(StackReq::new::<f64>(self.n_local()))
+    }
+
+    /// [`solve_local`](Self::solve_local) on `K` columns, row-major, each column's bits as it
+    /// would solve alone; the default solves column by column.
+    fn solve_local_block<const K: usize>(
+        &self,
+        x: &mut [[f64; K]],
+        threads: Threads,
+        stack: &mut MemStack,
+    ) -> Result<(), LocalSolveError>
+    where
+        Self: Sized,
+    {
+        let (mut column, stack) = stack.make_with(self.n_local(), |_| 0.0);
+        for c in 0..K {
+            column.iter_mut().zip(x.iter()).for_each(|(d, s)| *d = s[c]);
+            self.solve_local(&mut column, threads, stack)?;
+            x.iter_mut().zip(column.iter()).for_each(|(d, s)| d[c] = *s);
+        }
+        Ok(())
+    }
+
     /// Estimated local work that can benefit from more than one thread; zero when there is none.
     fn inner_parallelism_work_estimate(&self) -> usize {
         0
@@ -81,6 +109,7 @@ impl<S: LocalSolver> SubdomainEntry<S> {
     }
 
     /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out`; `stack` holds at least the solver's scratch.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn apply_weighted_local(
         &self,
         r: &[f64],
@@ -88,12 +117,30 @@ impl<S: LocalSolver> SubdomainEntry<S> {
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
+        self.apply_weighted_local_block::<1>(r.as_chunks().0, out.as_chunks_mut().0, threads, stack)
+    }
+
+    /// [`apply_weighted_local`](Self::apply_weighted_local) on `K` columns, row-major; one
+    /// column solves through [`LocalSolver::solve_local`], more through
+    /// [`LocalSolver::solve_local_block`].
+    pub(crate) fn apply_weighted_local_block<const K: usize>(
+        &self,
+        r: &[[f64; K]],
+        out: &mut [[f64; K]],
+        threads: Threads,
+        stack: &mut MemStack,
+    ) -> Result<(), LocalSolveError> {
         if self.core.is_empty() {
             return Ok(());
         }
-        self.core.restrict_weighted(r, out);
-        self.solver.solve_local(out, threads, stack)?;
-        self.core.weight(out);
+        self.core.restrict_weighted_block(r, out);
+        if K == 1 {
+            self.solver
+                .solve_local(out.as_flattened_mut(), threads, stack)?;
+        } else {
+            self.solver.solve_local_block(out, threads, stack)?;
+        }
+        self.core.weight_block(out);
         Ok(())
     }
 }

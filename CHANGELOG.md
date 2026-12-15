@@ -10,6 +10,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
+- LSMR has one implementation, the block LSMR: one right-hand side is a block of one column (#660). Against the scalar recurrence it replaces:
+  - Coefficients and iteration counts differ in the last digits, within `tol`. A stop within rounding of `tol` may be certified where it ended in `FalseConvergence`, or the reverse: about 0.2 % of ill-conditioned preconditioned test systems each way.
+  - An operator whose norm lies past about `1e244` is solved, at a scale that holds its products; `mlsmr` failed there with `InvalidInput`.
+  - An operator or preconditioner image that is not finite still fails with `InvalidInput`; the message reads `a block of the bidiagonalization is not finite: …` (was `non-finite β`, `non-finite ‖v‖` or `non-finite ‖p̃‖`).
 
 ### Fixed
 

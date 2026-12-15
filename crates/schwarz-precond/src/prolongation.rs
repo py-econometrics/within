@@ -33,15 +33,24 @@ impl Prolongation {
     }
 
     /// `global[g] = Σ local[s]` over the slots `s` of `g`, summed in ascending `s`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn apply(&self, local: &[f64], global: &mut [f64]) {
+        self.apply_block::<1>(local.as_chunks().0, global.as_chunks_mut().0);
+    }
+
+    /// [`apply`](Self::apply) on `K` columns, row-major, each summed as alone.
+    pub(crate) fn apply_block<const K: usize>(&self, local: &[[f64; K]], global: &mut [[f64; K]]) {
         debug_assert_eq!(local.len(), self.slots.len());
         debug_assert_eq!(global.len() + 1, self.offsets.len());
         const CHUNK: usize = 4096;
         Threads::All.for_each_chunk(global, CHUNK, |first, chunk| {
             for (g, o) in (first..).zip(chunk.iter_mut()) {
-                let mut sum = 0.0;
+                let mut sum = [0.0; K];
                 for &s in &self.slots[self.offsets[g]..self.offsets[g + 1]] {
-                    sum += local[s as usize];
+                    let l = &local[s as usize];
+                    for c in 0..K {
+                        sum[c] += l[c];
+                    }
                 }
                 *o = sum;
             }

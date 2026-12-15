@@ -38,9 +38,9 @@ fn test_lsmr_large_magnitude_rhs_not_silently_zero() {
     assert!(rel_err < 1e-6, "relative solution error: {rel_err}");
 }
 
-/// Companion for the preconditioned path: within's default solve runs `mlsmr`
-/// → `ModifiedGolubKahan::restart`, which carries the same β₁ = ‖b‖ fix. With
-/// A = I and M = I the exact solution is again x = b.
+/// Companion for the preconditioned path: within's default solve runs `mlsmr`,
+/// whose start scales `b` before it takes β₁ = ‖b‖. With A = I and M = I the
+/// exact solution is again x = b.
 #[test]
 fn test_mlsmr_large_magnitude_rhs_not_silently_zero() {
     let b = vec![1e155, 2e155, 3e155];

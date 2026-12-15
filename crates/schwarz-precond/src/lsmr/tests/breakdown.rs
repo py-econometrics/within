@@ -24,7 +24,7 @@ fn test_mlsmr_mid_stream_beta_zero_breakdown() {
 
 /// `Aᵀb = 0` with `b ≠ 0` triggers the `step1.alpha == 0` early-exit:
 /// the solver immediately returns `x = 0` and reports the trivial residual
-/// `‖b‖`. Guards the early-exit branch in `mlsmr` / `lsmr_from_bidiag`.
+/// `‖b‖`. Guards the early exit of a pass with no gradient to start from.
 #[test]
 fn test_mlsmr_step1_alpha_zero_early_exit() {
     /// `A = [[1.0], [0.0]]` — column vector e_1.
@@ -435,4 +435,51 @@ fn an_indefinite_metric_is_refused_after_reorthogonalization(
     };
     let r = mlsmr(&a, b, &DiagOp(m.to_vec()), 1e-12, 50, None, options);
     assert!(matches!(r, Err(SolveError::InvalidInput { .. })), "{m:?}");
+}
+
+/// `beta == 0.0` and `alpha > 0.0` are both false for NaN; unguarded, it poisons the run.
+#[test]
+fn a_non_finite_operator_norm_is_an_error() {
+    let result = lsmr(&DiagOp(vec![f64::NAN, 1.0]), &[1.0, 1.0], 1e-10, 50, None);
+    assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
+}
+
+/// A finite adjoint keeps the start clean, so the overflow comes in the first step, whose block
+/// `A v − u d` is no longer finite.
+#[test]
+fn an_overflow_after_the_start_is_an_error() {
+    struct OverflowingForward;
+    impl Operator for OverflowingForward {
+        fn nrows(&self) -> usize {
+            2
+        }
+        fn ncols(&self) -> usize {
+            2
+        }
+        fn apply_with(
+            &self,
+            _x: &[f64],
+            y: &mut [f64],
+            _: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            y.fill(f64::MAX);
+            Ok(())
+        }
+        fn apply_adjoint_with(
+            &self,
+            x: &[f64],
+            y: &mut [f64],
+            _: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            y.copy_from_slice(x);
+            Ok(())
+        }
+    }
+    let err = lsmr(&OverflowingForward, &[1.0, 1.0], 1e-10, 50, None)
+        .err()
+        .expect("an overflowed step was accepted");
+    assert!(
+        matches!(&err, SolveError::InvalidInput { message, .. } if message.contains("not finite")),
+        "{err}"
+    );
 }
