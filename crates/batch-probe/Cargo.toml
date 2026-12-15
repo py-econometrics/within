@@ -1,0 +1,12 @@
+[package]
+name = "batch-probe"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+description = "Prototype harness for #649 (never merged): a batch solve's time, instructions, peak and checksums"
+
+[dependencies]
+within = { path = "../within" }
+rayon.workspace = true
+
+[lints]
