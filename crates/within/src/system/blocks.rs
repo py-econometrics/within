@@ -14,8 +14,58 @@ use crate::design::{FittedMap, FittedSum, LevelSegments};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
 pub(super) trait KeptTerms: Sync {
+    /// Whether the shape is matched once a call: a product then calls a segment at a time
+    /// ([`dot_rows`](Self::dot_rows), [`add_rows`](Self::add_rows)), never a row.
+    const BY_SEGMENT: bool = false;
+
     /// `f(j, d)` for each `d = D̃_k[i, j]` of row `i`, zero or not.
     fn slots(&self, i: usize, f: impl FnMut(usize, f64));
+
+    /// `out_k = scale(i) · (D̃_k x)_i`, `i = start + k`, on `K` columns, each as alone.
+    #[inline(always)]
+    fn dot_rows<const K: usize>(
+        &self,
+        start: usize,
+        x: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        out: &mut [[f64; K]],
+    ) {
+        for (k, y) in out.iter_mut().enumerate() {
+            let i = start + k;
+            // Fold from -0.0, the additive identity, so it folds away.
+            let mut acc = [-0.0; K];
+            self.slots(i, |j, d| {
+                let xj = &x[j];
+                for c in 0..K {
+                    acc[c] += xj[c] * d;
+                }
+            });
+            let s = scale(i);
+            *y = acc.map(|a| s * a);
+        }
+    }
+
+    /// `acc += (scale(i) · values_k) · D̃_k[i, :]ᵀ`, `i = start + k`, on `K` columns.
+    #[inline(always)]
+    fn add_rows<const K: usize>(
+        &self,
+        start: usize,
+        values: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        acc: &mut [[f64; K]],
+    ) {
+        for (k, value) in values.iter().enumerate() {
+            let i = start + k;
+            let s = scale(i);
+            let value = value.map(|v| s * v);
+            self.slots(i, |j, d| {
+                let a = &mut acc[j];
+                for c in 0..K {
+                    a[c] += value[c] * d;
+                }
+            });
+        }
+    }
 }
 
 /// A kept term's rows placed in `x`: column `c` of level `l` at `start + c · n_levels + l`.
@@ -57,9 +107,33 @@ impl<A: KeptTerms, B: KeptTerms> KeptTerms for (A, B) {
 }
 
 impl<T: KeptTerms + ?Sized> KeptTerms for &T {
+    const BY_SEGMENT: bool = T::BY_SEGMENT;
+
     #[inline(always)]
     fn slots(&self, i: usize, f: impl FnMut(usize, f64)) {
         (**self).slots(i, f);
+    }
+
+    #[inline(always)]
+    fn dot_rows<const K: usize>(
+        &self,
+        start: usize,
+        x: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        out: &mut [[f64; K]],
+    ) {
+        (**self).dot_rows(start, x, scale, out);
+    }
+
+    #[inline(always)]
+    fn add_rows<const K: usize>(
+        &self,
+        start: usize,
+        values: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        acc: &mut [[f64; K]],
+    ) {
+        (**self).add_rows(start, values, scale, acc);
     }
 }
 
@@ -317,9 +391,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `segment ← segment − A_e fit` over the rows of `segment` from row `start`.
     #[inline(always)]
     fn remove_fit<const K: usize>(&self, start: usize, segment: &mut [[f64; K]], fit: &[[f64; K]]) {
-        for (k, v) in segment.iter_mut().enumerate() {
-            *v = self.remove(start + k, *v, fit);
-        }
+        (self.eliminated).remove_rows(start, segment, |i| self.scale(i), fit);
     }
 
     /// `fit` from `v` scaled to a unit peak, so its moments stay finite.
@@ -614,9 +686,7 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale, const K: usize> FittedMap<K>
     fn moments(&self, _: usize, start: usize, segment: &mut [[f64; K]], m: &mut [[f64; K]]) {
         // Copied: read through `self`, each row reloads `rows` after a store to `segment`.
         let rows = *self.rows;
-        for (k, y) in segment.iter_mut().enumerate() {
-            *y = rows.dot_block(start + k, self.x);
-        }
+        (rows.kept).dot_rows(start, self.x, |i| rows.scale(i), segment);
         rows.moments(start, segment, 1.0, m);
     }
 
@@ -653,6 +723,9 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> FittedMap<1> for PartialOut<'_, '_, 
     }
 }
 
+/// Rows [`ProjectSum`] holds between `e`'s part and the kept terms' where they run apart.
+const STAGE: usize = 64;
+
 /// [`SplitRows::sum_projected`]'s pass.
 struct ProjectSum<'a, 's, T, R, W, const K: usize> {
     rows: &'a SplitRows<'s, T, R, W>,
@@ -676,8 +749,20 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale, const K: usize> FittedSum<K>
     fn apply(&self, _: usize, rows: Range<usize>, fit: &[[f64; K]], acc: &mut [[f64; K]]) {
         // Copied: read through `self`, each row reloads `split` after a store to `acc`.
         let split = *self.rows;
-        for (i, &v_i) in rows.clone().zip(&self.v[rows]) {
-            split.add(i, split.remove(i, v_i, fit), acc);
+        if !T::BY_SEGMENT {
+            for (i, &v_i) in rows.clone().zip(&self.v[rows]) {
+                split.add(i, split.remove(i, v_i, fit), acc);
+            }
+            return;
+        }
+        // Each shape is matched once a call, so the rows go a stage at a time: `e`'s part
+        // removed from a stage's copy, then the copy added through the kept terms.
+        let mut stage = [[0.0; K]; STAGE];
+        for (c, v) in self.v[rows.clone()].chunks(STAGE).enumerate() {
+            let (start, stage) = (rows.start + c * STAGE, &mut stage[..v.len()]);
+            stage.copy_from_slice(v);
+            (split.eliminated).remove_rows(start, stage, |i| split.scale(i), fit);
+            (split.kept).add_rows(start, stage, |i| split.scale(i), acc);
         }
     }
 }
@@ -750,6 +835,63 @@ pub(super) fn with_split(
     }
 }
 
+/// Runs `kernel` on `A` split around `e` with every term's shape matched as it runs, once a
+/// segment ([`KeptSide`], [`Rows`]): two copies of the kernel, where [`with_split`] makes one
+/// per fused shape, around the same loops over a segment's rows, so each value is as
+/// [`with_split`] gives it.
+pub(super) fn with_any_shape(
+    design: &SplitDesign<'_>,
+    kept: &KeptSide<'_>,
+    kernel: impl ReducedKernel,
+) {
+    let eliminated = design.term(design.eliminated()).rows();
+    match design.weights.sqrt() {
+        None => kernel.run(&design.split(kept, eliminated, Unweighted)),
+        Some(sqrt) => kernel.run(&design.split(kept, eliminated, sqrt)),
+    }
+}
+
+/// Runs `$body` with `$kept` the kept terms of `$side` at the shape they run at.
+macro_rules! at_kept {
+    ($side:expr, $kept:ident => $body:expr) => {{
+        use FusedKept::{OneSlope, Plain, TwoSlopes};
+        match $side {
+            KeptSide::One(a) => match *a {
+                Plain($kept) => $body,
+                OneSlope($kept) => $body,
+                TwoSlopes($kept) => $body,
+            },
+            // Narrower first, whichever comes first in `x`.
+            KeptSide::Pair(a, b) => match (*a, *b) {
+                (Plain(a), Plain(b)) => at_kept!(@pair $kept, a, b, $body),
+                (OneSlope(a), OneSlope(b)) => at_kept!(@pair $kept, a, b, $body),
+                (TwoSlopes(a), TwoSlopes(b)) => at_kept!(@pair $kept, a, b, $body),
+                (Plain(a), OneSlope(b)) | (OneSlope(b), Plain(a)) => {
+                    at_kept!(@pair $kept, a, b, $body)
+                }
+                (Plain(a), TwoSlopes(b)) | (TwoSlopes(b), Plain(a)) => {
+                    at_kept!(@pair $kept, a, b, $body)
+                }
+                (OneSlope(a), TwoSlopes(b)) | (TwoSlopes(b), OneSlope(a)) => {
+                    at_kept!(@pair $kept, a, b, $body)
+                }
+            },
+            KeptSide::Dynamic(dynamic) => match dynamic {
+                DynamicKept::Plain(terms) => at_kept!(@slice $kept, terms, $body),
+                DynamicKept::Mixed(terms) => at_kept!(@slice $kept, terms, $body),
+            },
+        }
+    }};
+    (@pair $kept:ident, $a:ident, $b:ident, $body:expr) => {{
+        let $kept = ($a, $b);
+        $body
+    }};
+    (@slice $kept:ident, $terms:ident, $body:expr) => {{
+        let $kept = &$terms[..];
+        $body
+    }};
+}
+
 /// `A_k`'s rows at the shape they run at, classified once per solve: one or two kept terms at
 /// fixed widths, each an intercept with at most two slopes, else [`DynamicKept`].
 pub(super) enum KeptSide<'p> {
@@ -767,6 +909,39 @@ impl<'p> KeptSide<'p> {
             (Some(Some(a)), Some(Some(b)), None) => Self::Pair(a, b),
             _ => Self::Dynamic(DynamicKept::new(design)),
         }
+    }
+}
+
+/// Any shape, matched once a segment where a product runs over one, so the loop inside is the
+/// shape's own.
+impl KeptTerms for KeptSide<'_> {
+    const BY_SEGMENT: bool = true;
+
+    #[inline(always)]
+    fn slots(&self, i: usize, f: impl FnMut(usize, f64)) {
+        at_kept!(self, kept => kept.slots(i, f))
+    }
+
+    #[inline(always)]
+    fn dot_rows<const K: usize>(
+        &self,
+        start: usize,
+        x: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        out: &mut [[f64; K]],
+    ) {
+        at_kept!(self, kept => kept.dot_rows(start, x, scale, out))
+    }
+
+    #[inline(always)]
+    fn add_rows<const K: usize>(
+        &self,
+        start: usize,
+        values: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        acc: &mut [[f64; K]],
+    ) {
+        at_kept!(self, kept => kept.add_rows(start, values, scale, acc))
     }
 }
 
@@ -798,7 +973,6 @@ fn with_kept<R: TermRow>(
     kernel: impl ReducedKernel,
     eliminated: R,
 ) {
-    use FusedKept::{OneSlope, Plain, TwoSlopes};
     macro_rules! run {
         ($kept:expr) => {
             match design.weights.sqrt() {
@@ -807,24 +981,5 @@ fn with_kept<R: TermRow>(
             }
         };
     }
-    match kept {
-        KeptSide::One(a) => match *a {
-            Plain(a) => run!(a),
-            OneSlope(a) => run!(a),
-            TwoSlopes(a) => run!(a),
-        },
-        KeptSide::Pair(a, b) => match (*a, *b) {
-            (Plain(a), Plain(b)) => run!((a, b)),
-            (OneSlope(a), OneSlope(b)) => run!((a, b)),
-            (TwoSlopes(a), TwoSlopes(b)) => run!((a, b)),
-            // Narrower first, whichever comes first in `x`.
-            (Plain(a), OneSlope(b)) | (OneSlope(b), Plain(a)) => run!((a, b)),
-            (Plain(a), TwoSlopes(b)) | (TwoSlopes(b), Plain(a)) => run!((a, b)),
-            (OneSlope(a), TwoSlopes(b)) | (TwoSlopes(b), OneSlope(a)) => run!((a, b)),
-        },
-        KeptSide::Dynamic(dynamic) => match dynamic {
-            DynamicKept::Plain(terms) => run!(&terms[..]),
-            DynamicKept::Mixed(terms) => run!(&terms[..]),
-        },
-    }
+    at_kept!(kept, shape => run!(shape))
 }

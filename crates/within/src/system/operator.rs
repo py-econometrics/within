@@ -6,7 +6,9 @@ mod tests;
 
 use schwarz_precond::{MemStack, Operator, StackReq};
 
-use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
+use super::blocks::{
+    with_any_shape, with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
+};
 use super::term::TermRow;
 use super::ReducedDesign;
 
@@ -59,17 +61,53 @@ impl<const K: usize> ReducedKernel for Adjoint<'_, K> {
 }
 
 impl SystemMatrix<'_> {
-    /// `y = A_r x` on `K` row-major columns, each as alone.
-    fn forward<const K: usize>(&self, x: &[[f64; K]], y: &mut [[f64; K]], stack: &mut MemStack) {
+    /// `y = A_r x`, its rows at the fused shapes.
+    fn forward(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) {
         debug_assert_eq!((x.len(), y.len()), (self.ncols(), self.nrows()));
+        let (x, y): (&[[f64; 1]], &mut [[f64; 1]]) = (x.as_chunks().0, y.as_chunks_mut().0);
         with_split(&self.design.split, &self.kept, Forward { x, y, stack });
     }
 
-    /// `x = A_rᵀ v` on `K` row-major columns, each as alone.
-    fn adjoint<const K: usize>(&self, v: &[[f64; K]], x: &mut [[f64; K]], stack: &mut MemStack) {
+    /// `x = A_rᵀ v`, its rows at the fused shapes.
+    fn adjoint(&self, v: &[f64], x: &mut [f64], stack: &mut MemStack) {
         debug_assert_eq!((v.len(), x.len()), (self.nrows(), self.ncols()));
+        let (v, x): (&[[f64; 1]], &mut [[f64; 1]]) = (v.as_chunks().0, x.as_chunks_mut().0);
         let absorbed = &self.design.absorbed;
         with_split(
+            &self.design.split,
+            &self.kept,
+            Adjoint {
+                absorbed,
+                v,
+                x,
+                stack,
+            },
+        );
+    }
+
+    /// `y = A_r x` on `K` row-major columns, each as alone. The rows are read at any shape, so a
+    /// width costs one copy of the product, not one per fused shape.
+    fn forward_block<const K: usize>(
+        &self,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) {
+        debug_assert_eq!((x.len(), y.len()), (self.ncols(), self.nrows()));
+        with_any_shape(&self.design.split, &self.kept, Forward { x, y, stack });
+    }
+
+    /// `x = A_rᵀ v` on `K` row-major columns, each as alone, read as
+    /// [`forward_block`](Self::forward_block) reads them.
+    fn adjoint_block<const K: usize>(
+        &self,
+        v: &[[f64; K]],
+        x: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) {
+        debug_assert_eq!((v.len(), x.len()), (self.nrows(), self.ncols()));
+        let absorbed = &self.design.absorbed;
+        with_any_shape(
             &self.design.split,
             &self.kept,
             Adjoint {
@@ -110,7 +148,7 @@ impl Operator for SystemMatrix<'_> {
         y: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.forward::<1>(x.as_chunks().0, y.as_chunks_mut().0, stack);
+        self.forward(x, y, stack);
         Ok(())
     }
 
@@ -120,7 +158,7 @@ impl Operator for SystemMatrix<'_> {
         x: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.adjoint::<1>(v.as_chunks().0, x.as_chunks_mut().0, stack);
+        self.adjoint(v, x, stack);
         Ok(())
     }
 
@@ -137,7 +175,7 @@ impl Operator for SystemMatrix<'_> {
         y: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        schwarz_precond::with_width!(k, K => self.forward::<K>(x.as_chunks().0, y.as_chunks_mut().0, stack),
+        schwarz_precond::with_width!(k, K => self.forward_block::<K>(x.as_chunks().0, y.as_chunks_mut().0, stack),
             else => panic!("block width {k} unsupported"));
         Ok(())
     }
@@ -149,7 +187,7 @@ impl Operator for SystemMatrix<'_> {
         x: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        schwarz_precond::with_width!(k, K => self.adjoint::<K>(v.as_chunks().0, x.as_chunks_mut().0, stack),
+        schwarz_precond::with_width!(k, K => self.adjoint_block::<K>(v.as_chunks().0, x.as_chunks_mut().0, stack),
             else => panic!("block width {k} unsupported"));
         Ok(())
     }

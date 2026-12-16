@@ -51,6 +51,29 @@ pub(crate) trait TermRow: Sync + Copy {
             });
         }
     }
+
+    /// `segment_k ← segment_k − scale(i) · r(i) · fit`, `i = start + k`, on `K` columns row-major.
+    #[inline(always)]
+    fn remove_rows<const K: usize>(
+        &self,
+        start: usize,
+        segment: &mut [[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        fit: &[[f64; K]],
+    ) {
+        for (k, v) in segment.iter_mut().enumerate() {
+            let i = start + k;
+            let mut f = [0.0; K];
+            self.row(i, |c, r| {
+                let fc = &fit[c];
+                for l in 0..K {
+                    f[l] += r * fc[l];
+                }
+            });
+            let s = scale(i);
+            *v = std::array::from_fn(|l| v[l] - s * f[l]);
+        }
+    }
 }
 
 /// The widest fused row.
@@ -188,5 +211,58 @@ impl<'p> TermBlock<'p> {
             (false, 3) => Rows::S3(self.row()),
             _ => Rows::Dynamic(*self),
         }
+    }
+}
+
+/// Runs `$body` with `$row` the row of `$rows`' shape.
+macro_rules! at_shape {
+    ($rows:expr, $row:ident => $body:expr) => {
+        match $rows {
+            Rows::I0($row) => $body,
+            Rows::I1($row) => $body,
+            Rows::I2($row) => $body,
+            Rows::I3($row) => $body,
+            Rows::S1($row) => $body,
+            Rows::S2($row) => $body,
+            Rows::S3($row) => $body,
+            Rows::Dynamic($row) => $body,
+        }
+    };
+}
+
+/// Any shape, read at its own: matched once a segment where a product runs over one, so the
+/// loop inside is the shape's own, and a row at a time elsewhere. One copy of a product serves
+/// every shape, each value as the shape's own row gives it.
+impl TermRow for Rows<'_> {
+    #[inline(always)]
+    fn width(&self) -> usize {
+        at_shape!(self, row => TermRow::width(row))
+    }
+
+    #[inline(always)]
+    fn row(&self, i: usize, f: impl FnMut(usize, f64)) {
+        at_shape!(self, row => TermRow::row(row, i, f))
+    }
+
+    #[inline(always)]
+    fn moments<const K: usize>(
+        &self,
+        start: usize,
+        v: &[[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        fit: &mut [[f64; K]],
+    ) {
+        at_shape!(self, row => TermRow::moments(row, start, v, scale, fit))
+    }
+
+    #[inline(always)]
+    fn remove_rows<const K: usize>(
+        &self,
+        start: usize,
+        segment: &mut [[f64; K]],
+        scale: impl Fn(usize) -> f64,
+        fit: &[[f64; K]],
+    ) {
+        at_shape!(self, row => TermRow::remove_rows(row, start, segment, scale, fit))
     }
 }
