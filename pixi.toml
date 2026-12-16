@@ -47,6 +47,7 @@ audit = { features = ["audit"] }
 [tasks]
 test = "maturin develop --uv --locked && pytest tests/ -v --cov=within --cov-report=term-missing"
 develop = "maturin develop --uv --release"
+develop-fast = "maturin develop --uv --profile fast"
 coverage-rust = "cargo llvm-cov --workspace --all-features --summary-only"
 coverage = "./scripts/coverage-with-python.sh"
 mutants = "cargo mutants -C --locked"
