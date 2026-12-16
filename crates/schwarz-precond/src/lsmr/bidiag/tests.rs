@@ -297,6 +297,24 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
     assert_eq!(image.g_norm > 0.0, nonzero);
 }
 
+/// Scaled up, an image that overflows only overflows further: `A = f64::MAX·[1; 1]` and
+/// `rhs = (0.6, 0.6)` give a non-finite `Aᵀ rhs` in one apply.
+#[test]
+fn a_non_finite_image_below_unit_norm_takes_one_apply() {
+    let op = CountedColumn {
+        s: f64::MAX,
+        adjoint_applies: 0.into(),
+    };
+    let rhs = [0.6, 0.6];
+    let mut g = [0.0];
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let rhs_norm = crate::lsmr::vec_norm(&rhs);
+    let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert!(!image.norm().to_f64().is_finite());
+    assert_eq!(op.adjoint_applies.into_inner(), 1);
+}
+
 /// Scaled down, a finite subnormal image only loses digits: `A = 2⁻¹⁰⁷⁴·[1; 1]` and `rhs = (3, 0)`
 /// give `Aᵀ rhs = 3·2⁻¹⁰⁷⁴` exactly in one apply, where `Aᵀ(rhs/2)` rounds `1.5·2⁻¹⁰⁷⁴` to
 /// `2·2⁻¹⁰⁷⁴`, so the scaled apply returns `4·2⁻¹⁰⁷⁴`.
