@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- R bindings in `withinr`, built with extendr, mirror the Python API: `Effect()`, `Design()`, `Solver()` and every `PreconditionerConfig` variant. Built preconditioners cannot be saved yet (#84).
+
 ### Changed
 
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).

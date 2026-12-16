@@ -39,8 +39,18 @@ within-py = { path = ".", editable = true }
 [feature.audit.dependencies]
 abi3audit = ">=0.0.26"
 
+# R-against-Python parity (tests/test_withinr_parity.py). The environment
+# brings R, rpy2 and the C compiler R builds packages with, so nothing has to
+# be installed outside pixi; `test-r` installs withinr into this R.
+[feature.r.dependencies]
+r-base = ">=4.2"
+rpy2 = ">=3.5"
+c-compiler = "*"
+
 [environments]
 default = { features = ["build", "test", "dev"], solve-group = "default" }
+# Solved on its own: R and rpy2 hold Python back, which must not move the others.
+r = { features = ["build", "test", "dev", "r"] }
 ci = { features = ["build", "test"], solve-group = "default" }
 audit = { features = ["audit"] }
 
@@ -50,6 +60,12 @@ develop = "maturin develop --uv --release"
 coverage-rust = "cargo llvm-cov --workspace --all-features --summary-only"
 coverage = "./scripts/coverage-with-python.sh"
 mutants = "cargo mutants -C --locked"
+
+[feature.r.tasks]
+# conda's R does not put its own library on the loader path on Linux, and the
+# build runs a helper binary linked against libR.so.
+install-withinr = { cmd = "LD_LIBRARY_PATH=$CONDA_PREFIX/lib/R/lib R CMD INSTALL withinr", env = { NOT_CRAN = "true" } }
+test-r = { cmd = "maturin develop --uv --locked && pytest tests/test_withinr_parity.py -v", depends-on = ["install-withinr"] }
 
 [feature.audit.tasks]
 abi3audit = "abi3audit --strict"
