@@ -84,52 +84,45 @@ pub fn by_column(
 /// Test aid: panics unless `op`'s block applies of `k` columns, both sides, give
 /// each column the bits of its own apply. The columns span 2⁻⁶⁰…2⁶⁰ in magnitude, one is zero.
 pub fn assert_columns_alone(op: &dyn crate::Operator, k: usize) {
-    use dyn_stack::MemBuffer;
-    let value = |c: usize, i: usize| -> f64 {
-        if c == 1 {
-            return 0.0;
+    let value = |c: usize, i: usize| match c {
+        1 => 0.0,
+        _ => {
+            let unit = crate::lsmr::splitmix64_unit((c * 1_000_003 + i) as u64);
+            unit * 2f64.powi(((c as i32 * 37) % 121) - 60)
         }
-        let mut z = (c * 1_000_003 + i) as u64 ^ 0x9E37_79B9_7F4A_7C15;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        let unit = (z >> 11) as f64 / (1u64 << 52) as f64 - 1.0;
-        unit * 2f64.powi(((c as i32 * 37) % 121) - 60)
     };
     for adjoint in [false, true] {
-        let (n_in, n_out) = if adjoint {
-            (op.nrows(), op.ncols())
-        } else {
-            (op.ncols(), op.nrows())
+        let (n_in, n_out) = match adjoint {
+            true => (op.nrows(), op.ncols()),
+            false => (op.ncols(), op.nrows()),
         };
         let x: Vec<f64> = (0..n_in * k).map(|at| value(at % k, at / k)).collect();
-        let mut y = vec![f64::NAN; n_out * k];
-        let mut buffer = MemBuffer::new(op.block_scratch(k));
+        let (mut block, mut alone) = (vec![f64::NAN; n_out * k], vec![f64::NAN; n_out * k]);
+        let by_column_scratch = by_column_scratch(op.scratch(), n_in, n_out);
+        let mut buffer = dyn_stack::MemBuffer::new(op.block_scratch(k).or(by_column_scratch));
         let stack = MemStack::new(&mut buffer);
-        if adjoint {
-            op.apply_adjoint_block_with(k, &x, &mut y, stack)
-                .expect("block apply");
-        } else {
-            op.apply_block_with(k, &x, &mut y, stack)
-                .expect("block apply");
+        match adjoint {
+            true => {
+                op.apply_adjoint_block_with(k, &x, &mut block, stack)
+                    .expect("block apply");
+                by_column(k, &x, &mut alone, stack, |x, y, s| {
+                    op.apply_adjoint_with(x, y, s)
+                })
+            }
+            false => {
+                op.apply_block_with(k, &x, &mut block, stack)
+                    .expect("block apply");
+                by_column(k, &x, &mut alone, stack, |x, y, s| op.apply_with(x, y, s))
+            }
         }
-        let mut buffer = MemBuffer::new(op.scratch());
-        for c in 0..k {
-            let column: Vec<f64> = x.iter().skip(c).step_by(k).copied().collect();
-            let mut alone = vec![f64::NAN; n_out];
-            let stack = MemStack::new(&mut buffer);
-            if adjoint {
-                op.apply_adjoint_with(&column, &mut alone, stack)
-                    .expect("apply");
-            } else {
-                op.apply_with(&column, &mut alone, stack).expect("apply");
-            }
-            for (i, a) in alone.iter().enumerate() {
-                let b = y[i * k + c];
-                assert!(
-                    a.to_bits() == b.to_bits(),
-                    "k = {k}, adjoint = {adjoint}, column {c}, entry {i}: block {b:e} vs alone {a:e}"
-                );
-            }
+        .expect("apply");
+        for (at, (b, a)) in block.iter().zip(&alone).enumerate() {
+            assert!(
+                a.to_bits() == b.to_bits(),
+                "k = {k}, adjoint = {adjoint}, column {}, entry {}: block {b:e} vs alone {a:e}",
+                at % k,
+                at / k
+            );
         }
     }
 }

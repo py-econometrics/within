@@ -9,10 +9,9 @@
 
 use std::time::Instant;
 
+use rayon::iter::Either;
 use rayon::prelude::*;
-use schwarz_precond::{
-    block_mlsmr, BlockOptions, IdentityOp, LsmrResult, LsmrStopReason, Operator,
-};
+use schwarz_precond::{LsmrResult, LsmrStopReason};
 
 use super::{RhsSolution, Seconds, Solver};
 use crate::config::LsmrOptions;
@@ -29,17 +28,11 @@ use crate::WithinError;
 /// threads.
 const WIDTH: usize = schwarz_precond::block::MAX_WIDTH;
 
-/// `columns` in the fewest blocks of at most `width`, as even as the count allows: 9 columns at
-/// width 8 are 5 and 4, not 8 and a column left to climb alone.
-fn even_chunks(columns: &[usize], width: usize) -> impl Iterator<Item = &[usize]> {
-    let blocks = columns.len().div_ceil(width).max(1);
-    let (size, longer) = (columns.len() / blocks, columns.len() % blocks);
-    let mut rest = columns;
-    (0..blocks).map(move |b| {
-        let (head, tail) = rest.split_at(size + usize::from(b < longer));
-        rest = tail;
-        head
-    })
+/// The sizes of the fewest blocks of at most `width` that hold `count` columns, as even as the
+/// count allows: 9 columns at width 8 are 5 and 4, not 8 and a column left to climb alone.
+fn even_sizes(count: usize, width: usize) -> impl Iterator<Item = usize> {
+    let blocks = count.div_ceil(width);
+    (0..blocks).map(move |b| count / blocks + usize::from(b < count % blocks))
 }
 
 /// A column on its way up the ladder: where the rung below left it.
@@ -51,6 +44,10 @@ struct Climber {
     spent: usize,
     seconds: Seconds,
 }
+
+/// What [`Solver::climb`] made of a block: the solutions by column, the columns a lone rung left
+/// open, and the seconds spent building rungs.
+type Climbed = (Vec<(usize, RhsSolution)>, Vec<Climber>, f64);
 
 /// What a column's solve came to: `rhs`'s fit of `result`.
 fn solution(
@@ -83,127 +80,83 @@ impl Solver<'_> {
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
         let mut out: Vec<Option<RhsSolution>> = (0..ys.len()).map(|_| None).collect();
+        let mut place = |solved: Vec<(usize, RhsSolution)>| {
+            for (column, solution) in solved {
+                out[column] = Some(solution);
+            }
+        };
         let mut build = 0.0;
-        let mut climbers: Vec<Climber> = Vec::new();
+        let mut climbers: Vec<Climber> = (0..ys.len())
+            .map(|column| Climber {
+                column,
+                x: None,
+                spent: 0,
+                seconds: Seconds::default(),
+            })
+            .collect();
         let mut rung = start;
-        if start.options(lsmr).escalation.is_some() {
+        if start.hands_off() {
             // The probe, spread: every column alone on the rung the call starts on.
-            let probed: Vec<Result<RhsSolution, Climber>> = ys
-                .par_iter()
-                .enumerate()
-                .map(|(column, &y)| self.probe(start, column, y, lsmr))
+            let probed: Vec<Climbed> = climbers
+                .into_par_iter()
+                .map(|climber| self.climb(start, vec![climber], ys, lsmr, false))
                 .collect::<Result<_, _>>()?;
-            for (column, probed) in probed.into_iter().enumerate() {
-                match probed {
-                    Ok(solution) => out[column] = Some(solution),
-                    Err(climber) => climbers.push(climber),
-                }
+            climbers = Vec::new();
+            for (solved, stalled, _) in probed {
+                place(solved);
+                climbers.extend(stalled);
             }
             if !climbers.is_empty() {
                 let (above, built) = self.ladder.above(&self.design, &start)?;
                 build += built.as_secs_f64();
                 rung = above;
             }
-        } else {
-            climbers.extend((0..ys.len()).map(|column| Climber {
-                column,
-                x: None,
-                spent: 0,
-                seconds: Seconds::default(),
-            }));
         }
         // Blocks in caller order, each one's right-hand sides prepared as its turn comes: no more
         // of them are held than one block's.
-        let order: Vec<usize> = (0..climbers.len()).collect();
-        let mut climbers: Vec<Option<Climber>> = climbers.into_iter().map(Some).collect();
-        for members in even_chunks(&order, WIDTH).filter(|members| !members.is_empty()) {
-            let group: Vec<Climber> = members
-                .iter()
-                .map(|&c| climbers[c].take().expect("each climber is in one block"))
-                .collect();
-            build += self.climb_block(rung, group, ys, lsmr, &mut out)?;
+        let sizes = even_sizes(climbers.len(), WIDTH);
+        let mut climbers = climbers.into_iter();
+        for size in sizes {
+            let group = climbers.by_ref().take(size).collect();
+            let (solved, _, built) = self.climb(rung, group, ys, lsmr, true)?;
+            build += built;
+            place(solved);
         }
-        let mut solutions = Vec::with_capacity(ys.len());
-        for (j, solution) in out.into_iter().enumerate() {
-            solutions.push(match solution {
-                Some(s) => s,
-                // A column whose reduced right-hand side is zero: nothing for a block.
-                None => self.climb(start, ys[j], lsmr)?,
-            });
-        }
+        let mut solutions: Vec<RhsSolution> = out
+            .into_iter()
+            .map(|solution| solution.expect("every column ends"))
+            .collect();
         if let Some(first) = solutions.first_mut() {
             first.seconds.build += build;
         }
         Ok(solutions)
     }
 
-    /// One column alone on `rung`, as [`Solver::climb`] runs its first rung: its solution, or
-    /// where the rung's stall left it.
-    fn probe(
-        &self,
-        rung: Current<'_>,
-        column: usize,
-        y: &[f64],
-        lsmr: &LsmrOptions,
-    ) -> Result<Result<RhsSolution, Climber>, WithinError> {
-        let started = Instant::now();
-        let rhs = self.design.response(y)?;
-        let mut seconds = Seconds {
-            prepare: started.elapsed().as_secs_f64(),
-            ..Seconds::default()
-        };
-        let a = SystemMatrix::new(&self.design);
-        let started = Instant::now();
-        let result = rung.run(&a, rhs.rhs(), lsmr, 0, None)?;
-        seconds.lsmr = started.elapsed().as_secs_f64();
-        let spent = result.iterations;
-        Ok(if result.stop_reason == LsmrStopReason::Escalated {
-            Err(Climber {
-                column,
-                x: Some(result.x),
-                spent,
-                seconds,
-            })
-        } else {
-            Ok(solution(rhs, result, spent, seconds))
-        })
-    }
-
-    /// `group` up the ladder from `rung` as one block, each stall resuming its open columns from
-    /// their iterates on the rung above; the solutions go to `out`. A column whose reduced
-    /// right-hand side is zero is left for the caller. Returns the seconds spent building rungs.
-    fn climb_block<'s>(
+    /// `group` as one block on `rung` and, with `up`, on up the ladder: each stall resumes its
+    /// open columns from their iterates on the rung above. Without `up`, the columns the rung
+    /// leaves open come back as it left them.
+    fn climb<'s>(
         &'s self,
         mut rung: Current<'s>,
-        group: Vec<Climber>,
+        mut group: Vec<Climber>,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
-        out: &mut [Option<RhsSolution>],
-    ) -> Result<f64, WithinError> {
+        up: bool,
+    ) -> Result<Climbed, WithinError> {
         let a = SystemMatrix::new(&self.design);
-        let identity = IdentityOp { n: a.ncols() };
         let mut build = 0.0;
         let started = Instant::now();
         // Prepared side by side, as the columns of a spread batch are.
-        let prepared: Vec<Response<'_>> = group
+        let mut rhs: Vec<Response<'_>> = group
             .par_iter()
             .map(|c| self.design.response(ys[c.column]))
             .collect::<Result<_, _>>()?;
         let prepare = started.elapsed().as_secs_f64() / group.len() as f64;
-        let (mut group, mut rhs): (Vec<Climber>, Vec<Response<'_>>) = group
-            .into_iter()
-            .zip(prepared)
-            .filter(|(_, response)| response.rhs().iter().any(|&v| v != 0.0))
-            .unzip();
         group.iter_mut().for_each(|c| c.seconds.prepare += prepare);
         // Positions in the group still climbing.
         let mut open: Vec<usize> = (0..group.len()).collect();
         let mut ended: Vec<Option<LsmrResult>> = (0..group.len()).map(|_| None).collect();
         while !open.is_empty() {
-            let m: &dyn Operator = match rung.map() {
-                Some(map) => map,
-                None => &identity,
-            };
             // The block takes the right-hand sides: a certified column's residual is written
             // where its own stood.
             let mut bs: Vec<Vec<f64>> = open
@@ -213,14 +166,9 @@ impl Solver<'_> {
             // A block's columns all come from a rung below, or none does.
             let warm: Option<Vec<&[f64]>> = open.iter().map(|&g| group[g].x.as_deref()).collect();
             debug_assert_eq!(warm.is_some(), group[open[0]].x.is_some());
-            let options = BlockOptions {
-                escalation: rung.options(lsmr).escalation,
-                start: warm.as_deref(),
-                local_size: lsmr.local_size,
-            };
             let most = open.iter().map(|&g| group[g].spent).max().unwrap_or(0);
             let started = Instant::now();
-            let results = block_mlsmr(&a, &mut bs, m, lsmr.tol, lsmr.maxiter - most, options)?;
+            let results = rung.run(&a, &mut bs, lsmr, most, warm.as_deref())?;
             let secs = started.elapsed().as_secs_f64() / open.len() as f64;
             let mut still = Vec::new();
             for ((&g, result), b) in open.iter().zip(results).zip(bs) {
@@ -235,6 +183,9 @@ impl Solver<'_> {
                 }
             }
             open = still;
+            if !up {
+                break;
+            }
             if !open.is_empty() {
                 let (above, built) = self.ladder.above(&self.design, &rung)?;
                 build += built.as_secs_f64();
@@ -242,22 +193,16 @@ impl Solver<'_> {
             }
         }
         // Each column's fit is its own: read off side by side.
-        let solved: Vec<(usize, RhsSolution)> = group
-            .into_par_iter()
-            .zip(rhs)
-            .zip(ended)
-            .map(|((climber, rhs), result)| {
-                let result = result.expect("every column ends");
-                (
+        let (solved, stalled) = (group.into_par_iter().zip(rhs).zip(ended)).partition_map(
+            |((climber, rhs), result)| match result {
+                Some(result) => Either::Left((
                     climber.column,
                     solution(rhs, result, climber.spent, climber.seconds),
-                )
-            })
-            .collect();
-        for (column, solution) in solved {
-            out[column] = Some(solution);
-        }
-        Ok(build)
+                )),
+                None => Either::Right(climber),
+            },
+        );
+        Ok((solved, stalled, build))
     }
 }
 
@@ -265,7 +210,7 @@ impl Solver<'_> {
 mod tests {
     use rayon::prelude::*;
 
-    use super::even_chunks;
+    use super::even_sizes;
     use crate::config::{LsmrOptions, Schwarz};
     use crate::solver::RhsSolution;
     use crate::{Effect, PreconditionerConfig, Solver, Staleness};
@@ -339,12 +284,11 @@ mod tests {
                 .expect("block");
             let spread_solver = self.solver(preconditioner);
             let start = spread_solver.ladder.current().expect("rung");
-            let spread = self
-                .refs()
-                .par_iter()
-                .map(|&y| spread_solver.climb(start, y, lsmr))
+            let alone = |&y: &&[f64]| spread_solver.solve_block(start, &[y], lsmr);
+            let spread: Vec<Vec<RhsSolution>> = (self.refs().par_iter().map(alone))
                 .collect::<Result<_, _>>()
                 .expect("spread");
+            let spread = spread.into_iter().flatten().collect();
             (block, spread, solver.has_escalated())
         }
     }
@@ -437,12 +381,8 @@ mod tests {
 
     #[test]
     fn blocks_are_as_even_as_the_count_allows() {
-        let sizes = |n: usize, width: usize| -> Vec<usize> {
-            let columns: Vec<usize> = (0..n).collect();
-            let chunks: Vec<&[usize]> = even_chunks(&columns, width).collect();
-            assert_eq!(chunks.concat(), columns, "every column once, in order");
-            chunks.iter().map(|c| c.len()).collect()
-        };
+        let sizes = |n: usize, width: usize| even_sizes(n, width).collect::<Vec<_>>();
+        assert!(sizes(0, 8).is_empty());
         assert_eq!(sizes(8, 8), [8]);
         assert_eq!(sizes(9, 8), [5, 4]);
         assert_eq!(sizes(13, 8), [7, 6]);

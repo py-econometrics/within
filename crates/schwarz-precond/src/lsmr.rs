@@ -414,7 +414,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
 
 /// Entry `i` of a fixed pseudo-random vector in `[-1, 1)`: the SplitMix64 output for seed `i + 1`
 /// (Steele, Lea & Flood 2014), so the start needs no RNG dependency and is the same on every run.
-fn splitmix64_unit(i: u64) -> f64 {
+pub(crate) fn splitmix64_unit(i: u64) -> f64 {
     let mut z = (i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);

@@ -35,24 +35,9 @@ impl Operator for DiagonalPreconditioner {
         &self,
         x: &[f64],
         y: &mut [f64],
-        _: &mut MemStack,
+        stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        let n = self.inv_diag.len();
-        if x.len() != n || y.len() != n {
-            return Err(schwarz_precond::SolveError::InvalidInput {
-                context: "DiagonalPreconditioner::apply",
-                message: format!(
-                    "x.len()={}, y.len()={}, expected n_dofs={}",
-                    x.len(),
-                    y.len(),
-                    n
-                ),
-            });
-        }
-        for ((yi, &xi), &di) in y.iter_mut().zip(x.iter()).zip(self.inv_diag.iter()) {
-            *yi = di * xi;
-        }
-        Ok(())
+        self.apply_block_with(1, x, y, stack)
     }
 
     fn block_scratch(&self, _: usize) -> StackReq {
@@ -67,6 +52,18 @@ impl Operator for DiagonalPreconditioner {
         y: &mut [f64],
         _: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
+        let n = self.inv_diag.len() * k;
+        if x.len() != n || y.len() != n {
+            return Err(schwarz_precond::SolveError::InvalidInput {
+                context: "DiagonalPreconditioner::apply",
+                message: format!(
+                    "x.len()={}, y.len()={}, expected n_dofs={}",
+                    x.len(),
+                    y.len(),
+                    n
+                ),
+            });
+        }
         for ((yr, xr), &di) in y
             .chunks_exact_mut(k)
             .zip(x.chunks_exact(k))

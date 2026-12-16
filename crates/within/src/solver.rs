@@ -5,21 +5,19 @@
 use std::time::Instant;
 
 use ndarray::ArrayView2;
-use rayon::prelude::*;
-use schwarz_precond::{LsmrResult, LsmrStopReason};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::system::{Fit, ReducedDesign, SystemMatrix};
+use crate::system::{Fit, ReducedDesign};
 use crate::{BuildError, BuildWarning, WithinError};
 
 mod block;
 #[cfg(test)]
 mod tests;
 
-use crate::precond::{Current, Ladder};
+use crate::precond::Ladder;
 
 /// Fallible conversion into a [`Design`] for [`Solver::new`]: a categories
 /// matrix (`ArrayView2<u32>`), a list of [`Effect`] terms, a pass-through
@@ -252,58 +250,8 @@ struct RhsSolution {
 }
 
 impl<'a> Solver<'a> {
-    /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
-    fn climb<'s>(
-        &'s self,
-        mut rung: Current<'s>,
-        y: &[f64],
-        lsmr: &LsmrOptions,
-    ) -> Result<RhsSolution, WithinError> {
-        let started = Instant::now();
-        let rhs = self.design.response(y)?;
-        let mut seconds = Seconds {
-            prepare: started.elapsed().as_secs_f64(),
-            ..Seconds::default()
-        };
-        // The whole ladder shares the caller's budget; each rung resumes from the last one's x.
-        let mut x: Option<Vec<f64>> = None;
-        let mut spent = 0;
-        let a = SystemMatrix::new(&self.design);
-        loop {
-            let started = Instant::now();
-            let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
-            seconds.lsmr += started.elapsed().as_secs_f64();
-            spent += result.iterations;
-            if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(&self.design, &rung)?;
-                seconds.build += built.as_secs_f64();
-                rung = above;
-                x = Some(result.x);
-                continue;
-            }
-            let converged = result.converged();
-            let LsmrResult {
-                x,
-                true_residual,
-                normal_eq_residual,
-                ..
-            } = result;
-            return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
-                converged,
-                iterations: spent,
-                // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
-                // `SolveResult::residual`.
-                residual: normal_eq_residual,
-                seconds,
-            });
-        }
-    }
-
-    /// One RHS climbs on its own from the rung the call starts on. A batch's columns each run
-    /// that rung alone, and the ones it hands off climb on together as blocks ([`block`]). Each
-    /// rung is built once.
+    /// Each column runs the rung the call starts on alone, and the ones it hands off climb on
+    /// together as blocks ([`block`]); one column is a block of one. Each rung is built once.
     fn solve_all(
         &self,
         ys: &[&[f64]],
@@ -311,9 +259,6 @@ impl<'a> Solver<'a> {
     ) -> Result<Vec<RhsSolution>, WithinError> {
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
-        if ys.len() < 2 {
-            return ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect();
-        }
         self.solve_block(start, ys, lsmr)
     }
 

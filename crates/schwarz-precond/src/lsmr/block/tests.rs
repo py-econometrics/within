@@ -1,5 +1,5 @@
 use super::*;
-use crate::lsmr::fixtures::DenseOp;
+use crate::lsmr::fixtures::{normal_equation_residual, residual, DenseOp, DiagOp as Diag};
 use crate::lsmr::{mlsmr, MlsmrOptions};
 use crate::{IdentityOp, Staleness};
 
@@ -27,31 +27,31 @@ fn column(rows: usize, seed: u64) -> Vec<f64> {
     (0..rows).map(|_| next()).collect()
 }
 
-/// A diagonal operator, square.
-struct Diag(Vec<f64>);
+fn columns(rows: usize, seed: u64, k: u64) -> Vec<Vec<f64>> {
+    (0..k).map(|j| column(rows, seed + j)).collect()
+}
 
-impl Operator for Diag {
-    fn nrows(&self) -> usize {
-        self.0.len()
-    }
-    fn ncols(&self) -> usize {
-        self.0.len()
-    }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y.iter_mut()
-            .zip(x)
-            .zip(&self.0)
-            .for_each(|((y, x), d)| *y = d * x);
-        Ok(())
-    }
-    fn apply_adjoint_with(
-        &self,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
-    }
+/// [`solve`] with the default options, on a copy of `bs`.
+fn run(
+    op: &dyn Operator,
+    bs: &[Vec<f64>],
+    m: &dyn Operator,
+    tol: f64,
+    maxiter: usize,
+) -> (Vec<LsmrResult>, Stats) {
+    run_with(op, bs, m, tol, maxiter, BlockOptions::default()).unwrap()
+}
+
+/// [`solve`] on a copy of `bs`.
+fn run_with(
+    op: &dyn Operator,
+    bs: &[Vec<f64>],
+    m: &dyn Operator,
+    tol: f64,
+    maxiter: usize,
+    options: BlockOptions<'_>,
+) -> Result<(Vec<LsmrResult>, Stats), SolveError> {
+    solve(op, &mut bs.to_vec(), m, tol, maxiter, options)
 }
 
 fn frobenius(op: &dyn Operator) -> f64 {
@@ -73,12 +73,8 @@ fn assert_solved(op: &dyn Operator, bs: &[Vec<f64>], results: &[LsmrResult], tol
     let a_norm = frobenius(op);
     for (j, (b, got)) in bs.iter().zip(results).enumerate() {
         assert!(got.converged(), "column {j}: {:?}", got.stop_reason);
-        let mut r = vec![0.0; op.nrows()];
-        op.apply(&got.x, &mut r).unwrap();
-        r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
-        let mut g = vec![0.0; op.ncols()];
-        op.apply_adjoint(&r, &mut g).unwrap();
-        let (r, g, b) = (vec_norm(&r), vec_norm(&g), vec_norm(b));
+        let (r, b) = (vec_norm(&residual(op, &got.x, b)), vec_norm(b));
+        let g = normal_equation_residual(op, &got.x, &bs[j]);
         assert!(
             r <= tol * b || g <= tol * a_norm * r,
             "column {j}: ‖r‖ = {r:e}, ‖Aᵀr‖ = {g:e}, ‖b‖ = {b:e}"
@@ -119,16 +115,8 @@ fn every_width_certifies_in_the_block() {
     let op = dense(400, 120, 1, |j| 1.0 + j as f64 / 40.0);
     let id = IdentityOp { n: 120 };
     for k in 2..=8 {
-        let bs: Vec<Vec<f64>> = (0..k).map(|j| column(400, 10 + j as u64)).collect();
-        let (results, stats) = solve(
-            &op,
-            &mut bs.clone(),
-            &id,
-            1e-10,
-            2000,
-            BlockOptions::default(),
-        )
-        .unwrap();
+        let bs = columns(400, 10, k as u64);
+        let (results, stats) = run(&op, &bs, &id, 1e-10, 2000);
         assert_eq!(
             (stats.restarts, stats.deflated_rhs, stats.breakdown),
             (0, 0, false),
@@ -144,20 +132,12 @@ fn every_width_certifies_in_the_block() {
 fn residual_estimates_are_the_measured_residuals() {
     let op = dense(300, 90, 2, |j| 1.0 + (j % 7) as f64);
     let id = IdentityOp { n: 90 };
-    let mut bs: Vec<Vec<f64>> = (0..3).map(|j| column(300, 20 + j)).collect();
+    let mut bs = columns(300, 20, 3);
     // One consistent column: its residual goes to zero, where LSQR's and LSMR's differ most.
     let mut in_range = vec![0.0; 300];
     op.apply(&column(90, 99), &mut in_range).unwrap();
     bs.push(in_range);
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-9,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-9, 2000);
     assert_eq!(stats.restarts, 0);
     assert_solved(&op, &bs, &results, 1e-9);
     assert_eq!(results[3].stop_reason, LsmrStopReason::ResidualTolerance);
@@ -188,20 +168,11 @@ fn the_block_needs_fewer_iterations_than_its_columns() {
             .collect(),
     );
     let id = IdentityOp { n };
-    let bs: Vec<Vec<f64>> = (0..8).map(|j| column(n, 30 + j)).collect();
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        5000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let bs = columns(n, 30, 8);
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 5000);
     assert_eq!(stats.restarts, 0);
     assert_solved(&op, &bs, &results, 1e-10);
     let alone = most_iterations(&op, &id, &bs, 1e-10);
-    eprintln!("outliers: block {} vs alone {alone}", stats.iterations);
     assert!(
         2 * stats.iterations <= alone,
         "block {} vs alone {alone}",
@@ -223,15 +194,7 @@ fn dependent_right_hand_sides_deflate() {
         mix(2.0, -3.0),
         mix(-0.5, 1e6),
     ];
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 2000);
     assert_eq!((stats.deflated_rhs, stats.restarts), (3, 0));
     assert_solved(&op, &bs, &results, 1e-10);
     assert_near_columns(&op, &id, &bs, &results, 1e-6);
@@ -251,15 +214,7 @@ fn nearly_dependent_right_hand_sides_keep_their_differences() {
             .collect()
     };
     let bs = vec![b1.clone(), near(1e-6, 52), near(1e-10, 53), near(1e-13, 54)];
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 2000);
     assert_eq!((stats.deflated_rhs, stats.restarts), (0, 0));
     assert_solved(&op, &bs, &results, 1e-10);
     assert_near_columns(&op, &id, &bs, &results, 1e-6);
@@ -272,16 +227,8 @@ fn an_exhausted_space_ends_certified() {
     let n = 60;
     let op = Diag((0..n).map(|i| 1.0 + (i % 5) as f64).collect());
     let id = IdentityOp { n };
-    let bs: Vec<Vec<f64>> = (0..4).map(|j| column(n, 60 + j)).collect();
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-12,
-        500,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let bs = columns(n, 60, 4);
+    let (results, stats) = run(&op, &bs, &id, 1e-12, 500);
     assert_eq!(stats.restarts, 0);
     assert!(stats.iterations <= 6, "{} iterations", stats.iterations);
     assert_solved(&op, &bs, &results, 1e-12);
@@ -313,15 +260,7 @@ fn right_hand_sides_in_a_small_invariant_subspace() {
         unit(&[2, 3, 4]),
         unit(&[0, 2, 4]),
     ];
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-12,
-        500,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-12, 500);
     assert_eq!(stats.restarts, 0);
     assert!(stats.deflated > 0 && stats.iterations <= 3, "{stats:?}");
     assert_solved(&op, &bs, &results, 1e-12);
@@ -350,15 +289,7 @@ fn zero_and_lone_columns() {
         .zip(&alone.x)
         .all(|(a, b)| a.to_bits() == b.to_bits()));
     let bs = vec![b.clone(), zero, column(100, 71)];
-    let results = block_mlsmr(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        500,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let results = run(&op, &bs, &id, 1e-10, 500).0;
     assert_eq!(results[1].stop_reason, LsmrStopReason::ZeroRhs);
     assert!(results[1].x.iter().all(|&v| v == 0.0));
     assert!(results[0].converged() && results[2].converged());
@@ -381,15 +312,7 @@ fn a_column_orthogonal_to_the_range() {
     let mut orthogonal = vec![0.0; n];
     orthogonal[7] = 3.0;
     let bs = vec![column(n, 80), orthogonal, column(n, 81)];
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        500,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 500);
     assert_eq!(stats.restarts, 1);
     assert_eq!(
         results[1].stop_reason,
@@ -397,6 +320,14 @@ fn a_column_orthogonal_to_the_range() {
     );
     assert!(results[1].x.iter().all(|&v| v == 0.0));
     assert_solved(&op, &bs, &results, 1e-10);
+    // It keeps its own iteration count, whatever the block spends.
+    let (results, stats) = run(&op, &bs, &id, 1e-14, 3);
+    assert_eq!(stats.iterations, 3);
+    assert_eq!(
+        (results[1].stop_reason, results[1].iterations),
+        (LsmrStopReason::InitialNormalEquationResidualZero, 0)
+    );
+    assert_eq!(results[0].stop_reason, LsmrStopReason::MaxIterations);
 }
 
 /// Two equal columns and a zero one in `A`: `x` stays in `Aᵀ`'s range.
@@ -409,16 +340,8 @@ fn a_rank_deficient_operator() {
         op.data[i * cols + 9] = 0.0;
     }
     let id = IdentityOp { n: cols };
-    let bs: Vec<Vec<f64>> = (0..4).map(|j| column(rows, 90 + j)).collect();
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let bs = columns(rows, 90, 4);
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 2000);
     assert_eq!(stats.restarts, 0);
     assert_solved(&op, &bs, &results, 1e-10);
     for got in &results {
@@ -451,16 +374,8 @@ fn a_singular_preconditioner() {
             })
             .collect(),
     );
-    let bs: Vec<Vec<f64>> = (0..5).map(|j| column(rows, 100 + j)).collect();
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &m,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let bs = columns(rows, 100, 5);
+    let (results, stats) = run(&op, &bs, &m, 1e-10, 2000);
     assert_eq!(stats.restarts, 0);
     assert_solved(&op, &bs, &results, 1e-10);
     assert_near_columns(&op, &m, &bs, &results, 1e-6);
@@ -474,17 +389,10 @@ fn an_indefinite_preconditioner_is_an_error() {
             .map(|j| if j % 2 == 0 { 1.0 } else { -1.0 })
             .collect(),
     );
-    let bs: Vec<Vec<f64>> = (0..3).map(|j| column(100, 110 + j)).collect();
+    let bs = columns(100, 110, 3);
     // Some column of the first block has a negative `⟨v, p̃⟩`, or the Cholesky drops it: either
     // way no column may come back certified by the block on a metric that is not one.
-    match solve(
-        &op,
-        &mut bs.clone(),
-        &m,
-        1e-10,
-        200,
-        BlockOptions::default(),
-    ) {
+    match run_with(&op, &bs, &m, 1e-10, 200, BlockOptions::default()) {
         Err(SolveError::InvalidInput { message, .. }) => {
             assert!(message.contains("indefinite"), "{message}")
         }
@@ -527,15 +435,7 @@ fn right_hand_sides_six_hundred_binades_apart() {
         scaled(132, 300),
         scaled(130, 250),
     ];
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let (results, stats) = run(&op, &bs, &id, 1e-10, 2000);
     // The fourth is the first again, 550 binades up: one direction.
     assert_eq!((stats.deflated_rhs, stats.restarts), (1, 0));
     assert_solved(&op, &bs, &results, 1e-10);
@@ -555,23 +455,11 @@ fn an_ill_conditioned_long_run() {
     let cols = 150;
     let op = dense(500, cols, 11, |j| 10f64.powf(-6.0 * j as f64 / cols as f64));
     let id = IdentityOp { n: cols };
-    let bs: Vec<Vec<f64>> = (0..4).map(|j| column(500, 140 + j)).collect();
-    let (results, stats) = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-8,
-        100_000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let bs = columns(500, 140, 4);
+    let (results, stats) = run(&op, &bs, &id, 1e-8, 100_000);
     assert_solved(&op, &bs, &results, 1e-8);
     assert_eq!(stats.restarts, 0, "{stats:?}");
     let alone = most_iterations(&op, &id, &bs, 1e-8);
-    eprintln!(
-        "ill-conditioned: block {} vs alone {alone}, {stats:?}",
-        stats.iterations
-    );
     assert!(
         stats.iterations <= alone,
         "block {} vs alone {alone}",
@@ -583,9 +471,8 @@ fn an_ill_conditioned_long_run() {
 fn the_budget_ends_a_block_as_max_iterations() {
     let op = dense(300, 100, 12, |j| 1.0 + j as f64);
     let id = IdentityOp { n: 100 };
-    let bs: Vec<Vec<f64>> = (0..3).map(|j| column(300, 150 + j)).collect();
-    let results =
-        block_mlsmr(&op, &mut bs.clone(), &id, 1e-12, 3, BlockOptions::default()).unwrap();
+    let bs = columns(300, 150, 3);
+    let results = run(&op, &bs, &id, 1e-12, 3).0;
     for got in &results {
         assert_eq!(
             (got.stop_reason, got.iterations),
@@ -601,13 +488,13 @@ fn the_budget_ends_a_block_as_max_iterations() {
 fn a_stalled_block_hands_off_and_resumes_warm() {
     let op = dense(300, 100, 14, |j| 1.0 + j as f64 / 4.0);
     let id = IdentityOp { n: 100 };
-    let bs: Vec<Vec<f64>> = (0..5).map(|j| column(300, 190 + j)).collect();
+    let bs = columns(300, 190, 5);
     let stall = Staleness::try_new(2, 0.0).unwrap();
     let options = BlockOptions {
         escalation: Some(&stall),
         ..Default::default()
     };
-    let (first, stats) = solve(&op, &mut bs.clone(), &id, 1e-10, 2000, options).unwrap();
+    let (first, stats) = run_with(&op, &bs, &id, 1e-10, 2000, options).unwrap();
     assert_eq!((stats.iterations, stats.restarts), (3, 0));
     for got in &first {
         assert_eq!(
@@ -616,21 +503,13 @@ fn a_stalled_block_hands_off_and_resumes_warm() {
         );
         assert!(got.true_residual.is_none() && got.x.iter().any(|&v| v != 0.0));
     }
-    let cold = solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        2000,
-        BlockOptions::default(),
-    )
-    .unwrap();
+    let cold = run(&op, &bs, &id, 1e-10, 2000);
     let starts: Vec<&[f64]> = first.iter().map(|r| &r.x[..]).collect();
     let options = BlockOptions {
         start: Some(&starts),
         ..Default::default()
     };
-    let (warm, stats) = solve(&op, &mut bs.clone(), &id, 1e-10, 2000, options).unwrap();
+    let (warm, stats) = run_with(&op, &bs, &id, 1e-10, 2000, options).unwrap();
     assert_eq!(stats.restarts, 0);
     assert_solved(&op, &bs, &warm, 1e-10);
     assert_near_columns(&op, &id, &bs, &warm, 1e-6);
@@ -663,7 +542,7 @@ fn warm_starts_at_the_edges() {
         start: Some(&starts),
         ..Default::default()
     };
-    let (results, _) = solve(&op, &mut bs.clone(), &id, 1e-10, 500, options).unwrap();
+    let (results, _) = run_with(&op, &bs, &id, 1e-10, 500, options).unwrap();
     assert_eq!(results[1].stop_reason, LsmrStopReason::WarmStartExact);
     assert!(results[1].x.iter().zip(&exact).all(|(a, b)| a == b));
     // A zero column from a nonzero start is solved back to zero.
@@ -674,42 +553,24 @@ fn warm_starts_at_the_edges() {
             assert!((x - b / d).abs() <= 1e-8);
         }
     }
-    let wrong: Vec<&[f64]> = vec![&zero];
-    assert!(solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-10,
-        500,
-        BlockOptions {
-            start: Some(&wrong),
-            ..Default::default()
-        }
-    )
-    .is_err());
+    let options = BlockOptions {
+        start: Some(&[&zero]),
+        ..Default::default()
+    };
+    assert!(run_with(&op, &bs, &id, 1e-10, 500, options).is_err());
 }
 
 #[test]
 fn the_same_bits_at_every_thread_count() {
     let op = dense(9000, 30, 13, |j| 1.0 + j as f64 / 3.0);
     let id = IdentityOp { n: 30 };
-    let bs: Vec<Vec<f64>> = (0..4).map(|j| column(9000, 160 + j)).collect();
+    let bs = columns(9000, 160, 4);
     let run = |threads: usize| {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .build()
             .unwrap();
-        pool.install(|| {
-            block_mlsmr(
-                &op,
-                &mut bs.clone(),
-                &id,
-                1e-10,
-                500,
-                BlockOptions::default(),
-            )
-            .unwrap()
-        })
+        pool.install(|| run(&op, &bs, &id, 1e-10, 500).0)
     };
     let (one, four) = (run(1), run(4));
     for (a, b) in one.iter().zip(&four) {
@@ -748,15 +609,11 @@ fn ortho_measures_remainders_the_gram_matrix_cannot() {
     ];
     let original = tall::<6>(&columns);
     let mut x = original.clone();
-    let mut extra = 0;
-    let basis = ortho(&mut x, None, 6, None, 0.0, TAU_RHS, &mut extra)
-        .unwrap()
-        .unwrap();
+    let basis = ortho(&mut x, None, 6, None, 0.0, TAU_RHS).unwrap().unwrap();
     assert_eq!(
         basis.rank, 4,
         "the exact multiple and the 1e-17 remainder are dropped"
     );
-    assert!(extra >= 1);
     transform(&mut x, None, &pad(&basis.t), false);
     let g = gram(&x, None);
     for (i, row) in g.iter().enumerate() {
@@ -816,36 +673,13 @@ fn small_qr_and_solves() {
     assert!(Mat::zeros(0, 0).solve_upper(&Mat::zeros(0, 5)).is_some());
 }
 
-/// A column the block cannot read keeps its whole budget and its own iteration count, whatever
-/// the block spends.
-#[test]
-fn a_column_taken_alone_keeps_its_budget() {
-    let n = 40;
-    let mut diag: Vec<f64> = (0..n).map(|i| 1.0 + i as f64).collect();
-    diag[7] = 0.0;
-    let op = Diag(diag);
-    let id = IdentityOp { n };
-    let mut orthogonal = vec![0.0; n];
-    orthogonal[7] = 3.0;
-    let bs = vec![column(n, 210), orthogonal, column(n, 211)];
-    let (results, stats) =
-        solve(&op, &mut bs.clone(), &id, 1e-14, 3, BlockOptions::default()).unwrap();
-    assert_eq!(stats.iterations, 3);
-    assert_eq!(
-        (results[1].stop_reason, results[1].iterations),
-        (LsmrStopReason::InitialNormalEquationResidualZero, 0)
-    );
-    assert_eq!(results[0].stop_reason, LsmrStopReason::MaxIterations);
-}
-
 /// No iteration at all: the start's own estimates, as `mlsmr` reports them.
 #[test]
 fn a_zero_budget_reports_the_start() {
     let op = dense(100, 30, 15, |_| 1.0);
     let id = IdentityOp { n: 30 };
-    let bs: Vec<Vec<f64>> = (0..3).map(|j| column(100, 220 + j)).collect();
-    let results =
-        block_mlsmr(&op, &mut bs.clone(), &id, 1e-10, 0, BlockOptions::default()).unwrap();
+    let bs = columns(100, 220, 3);
+    let results = run(&op, &bs, &id, 1e-10, 0).0;
     for (b, got) in bs.iter().zip(&results) {
         let alone = mlsmr(&op, b, &id, 1e-10, 0, None, MlsmrOptions::default()).unwrap();
         assert_eq!(
@@ -864,9 +698,8 @@ fn a_zero_budget_reports_the_start() {
 fn a_zero_tolerance_certifies_nothing_inexact() {
     let op = dense(100, 30, 16, |_| 1.0);
     let id = IdentityOp { n: 30 };
-    let bs: Vec<Vec<f64>> = (0..3).map(|j| column(100, 230 + j)).collect();
-    let results =
-        block_mlsmr(&op, &mut bs.clone(), &id, 0.0, 200, BlockOptions::default()).unwrap();
+    let bs = columns(100, 230, 3);
+    let results = run(&op, &bs, &id, 0.0, 200).0;
     for got in &results {
         assert!(
             !got.converged() || got.residual_norm == 0.0,
@@ -884,32 +717,16 @@ fn an_operator_outside_the_gram_range() {
     for exponent in [-200, 200] {
         let op = dense(100, 30, 17, |_| 10f64.powi(exponent));
         let id = IdentityOp { n: 30 };
-        let bs: Vec<Vec<f64>> = (0..3).map(|j| column(100, 240 + j)).collect();
-        let (results, stats) = solve(
-            &op,
-            &mut bs.clone(),
-            &id,
-            1e-10,
-            500,
-            BlockOptions::default(),
-        )
-        .unwrap();
+        let bs = columns(100, 240, 3);
+        let (results, stats) = run(&op, &bs, &id, 1e-10, 500);
         assert!(stats.iterations > 0, "1e{exponent}");
         assert_eq!(
             (stats.restarts, stats.breakdown),
             (0, false),
             "1e{exponent}"
         );
-        for (b, got) in bs.iter().zip(&results) {
-            let alone = mlsmr(&op, b, &id, 1e-10, 500, None, MlsmrOptions::default()).unwrap();
-            assert!(got.converged(), "1e{exponent}: {:?}", got.stop_reason);
-            let peak = alone.x.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-            assert!(got
-                .x
-                .iter()
-                .zip(&alone.x)
-                .all(|(a, b)| (a - b).abs() <= 1e-6 * peak));
-        }
+        assert!(results.iter().all(LsmrResult::converged), "1e{exponent}");
+        assert_near_columns(&op, &id, &bs, &results, 1e-6);
     }
 }
 
@@ -949,15 +766,8 @@ fn an_operator_that_turns_to_nan() {
         std::sync::atomic::AtomicUsize::new(0),
     );
     let id = IdentityOp { n: 80 };
-    let bs: Vec<Vec<f64>> = (0..4).map(|j| column(200, 250 + j)).collect();
-    match solve(
-        &op,
-        &mut bs.clone(),
-        &id,
-        1e-12,
-        500,
-        BlockOptions::default(),
-    ) {
+    let bs = columns(200, 250, 4);
+    match run_with(&op, &bs, &id, 1e-12, 500, BlockOptions::default()) {
         Err(_) => {}
         Ok((results, _)) => {
             for got in &results {
@@ -977,7 +787,7 @@ fn a_certified_residual_takes_its_right_hand_sides_place() {
     let id = IdentityOp { n: 40 };
     // Different widths ask together and alone: both audits hand the storage on.
     for k in [2, 5] {
-        let bs: Vec<Vec<f64>> = (0..k).map(|j| column(200, 300 + j as u64)).collect();
+        let bs = columns(200, 300, k as u64);
         let mut owned = bs.clone();
         let results =
             block_mlsmr(&op, &mut owned, &id, 1e-10, 2000, BlockOptions::default()).unwrap();
@@ -990,7 +800,7 @@ fn a_certified_residual_takes_its_right_hand_sides_place() {
             assert!(off <= 1e-13 * vec_norm(b), "{off:e}");
         }
     }
-    let bs: Vec<Vec<f64>> = (0..3).map(|j| column(200, 310 + j)).collect();
+    let bs = columns(200, 310, 3);
     let mut owned = bs.clone();
     let results = block_mlsmr(&op, &mut owned, &id, 1e-14, 2, BlockOptions::default()).unwrap();
     assert!(results
@@ -1020,7 +830,7 @@ fn a_window_reorthogonalizes_the_right_blocks() {
             local_size,
             ..Default::default()
         };
-        solve(&op, &mut bs.clone(), &id, 1e-9, 40, options).unwrap()
+        run_with(&op, &bs, &id, 1e-9, 40, options).unwrap()
     };
     let ((_, plain_stats), (windowed_results, windowed_stats)) = (run(None), run(Some(10)));
     // The largest factor between an audit's measured `‖r‖` and the recurrence's.
@@ -1056,7 +866,7 @@ fn a_warm_residual_far_below_its_right_hand_side() {
         start: Some(&starts),
         ..Default::default()
     };
-    let (results, stats) = solve(&op, &mut bs.clone(), &id, 1e-10, 50, options).unwrap();
+    let (results, stats) = run_with(&op, &bs, &id, 1e-10, 50, options).unwrap();
     assert_eq!(stats.restarts, 0, "{stats:?}");
     assert!(results.iter().all(LsmrResult::converged));
     assert!(
@@ -1102,15 +912,7 @@ fn refuted_stops_restart_and_certify_within_tolerance() {
         let bs: Vec<Vec<f64>> = (0..4)
             .map(|_| (0..COLUMNS + 3).map(|_| unit()).collect())
             .collect();
-        let (results, stats) = solve(
-            &op,
-            &mut bs.clone(),
-            &m,
-            tol,
-            1_000,
-            BlockOptions::default(),
-        )
-        .unwrap();
+        let (results, stats) = run(&op, &bs, &m, tol, 1_000);
         restarts += stats.restarts;
         let a_norm = d.iter().fold(0.0f64, |m, &d| m.max(d));
         for (b, got) in bs.iter().zip(&results) {
@@ -1119,12 +921,8 @@ fn refuted_stops_restart_and_certify_within_tolerance() {
                 misses += 1;
                 continue;
             }
-            let mut r = vec![0.0; op.rows];
-            op.apply(&got.x, &mut r).unwrap();
-            r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
-            let mut g = vec![0.0; COLUMNS];
-            op.apply_adjoint(&r, &mut g).unwrap();
-            let ratio = vec_norm(&g) / (a_norm * vec_norm(&r));
+            let r = vec_norm(&residual(&op, &got.x, b));
+            let ratio = normal_equation_residual(&op, &got.x, b) / (a_norm * r);
             assert!(
                 ratio <= tol * (1.0 + 1e-6),
                 "backward error {:.2}× tol",

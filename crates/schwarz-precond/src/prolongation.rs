@@ -32,13 +32,8 @@ impl Prolongation {
         self.offsets.len() - 1
     }
 
-    /// `global[g] = Σ local[s]` over the slots `s` of `g`, summed in ascending `s`.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn apply(&self, local: &[f64], global: &mut [f64]) {
-        self.apply_block::<1>(local.as_chunks().0, global.as_chunks_mut().0);
-    }
-
-    /// [`apply`](Self::apply) on `K` columns, row-major, each summed as alone.
+    /// `global[g] = Σ local[s]` over the slots `s` of `g`, summed in ascending `s`, on `K`
+    /// columns, row-major, each summed as alone.
     pub(crate) fn apply_block<const K: usize>(&self, local: &[[f64; K]], global: &mut [[f64; K]]) {
         debug_assert_eq!(local.len(), self.slots.len());
         debug_assert_eq!(global.len() + 1, self.offsets.len());
@@ -69,7 +64,7 @@ mod tests {
         let big = 2f64.powi(53);
         let p = Prolongation::new([1u32, 0, 1, 1].into_iter(), 3);
         let mut out = vec![f64::NAN; 3];
-        p.apply(&[1.0, 3.0, big, -big], &mut out);
+        p.apply_block::<1>([1.0, 3.0, big, -big].as_chunks().0, out.as_chunks_mut().0);
         // `1 + 2⁵³` rounds to `2⁵³`; summed in reverse, DOF 1 would be 1.
         assert_eq!(out, vec![3.0, 0.0, 0.0]);
     }
@@ -99,7 +94,8 @@ mod tests {
     ) {
         assert_pool_independent(|| {
             let mut global = vec![0.0; DOFS as usize];
-            scattered_prolongation.apply(&wide_range_local, &mut global);
+            scattered_prolongation
+                .apply_block::<1>(wide_range_local.as_chunks().0, global.as_chunks_mut().0);
             global.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         });
     }

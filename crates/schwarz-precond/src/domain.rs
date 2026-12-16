@@ -99,14 +99,7 @@ impl SubdomainCore {
         self.partition_weights = PartitionWeights::Uniform;
     }
 
-    /// Weighted gather: `local[i] = w[i] * global[idx[i]]`
-    #[inline]
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn restrict_weighted(&self, global: &[f64], local: &mut [f64]) {
-        self.restrict_weighted_block::<1>(global.as_chunks().0, local.as_chunks_mut().0);
-    }
-
-    /// [`restrict_weighted`](Self::restrict_weighted) on `K` columns, row-major.
+    /// Weighted gather on `K` columns, row-major: `local[i] = w[i] * global[idx[i]]`
     #[inline]
     pub(crate) fn restrict_weighted_block<const K: usize>(
         &self,
@@ -131,14 +124,7 @@ impl SubdomainCore {
         }
     }
 
-    /// Weighting in local coordinates: `local[i] *= w[i]`
-    #[inline]
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn weight(&self, local: &mut [f64]) {
-        self.weight_block::<1>(local.as_chunks_mut().0);
-    }
-
-    /// [`weight`](Self::weight) on `K` columns, row-major.
+    /// Weighting in local coordinates on `K` columns, row-major: `local[i] *= w[i]`
     #[inline]
     pub(crate) fn weight_block<const K: usize>(&self, local: &mut [[f64; K]]) {
         if let PartitionWeights::NonUniform(w) = &self.partition_weights {
@@ -230,13 +216,13 @@ mod tests {
         let mut core = SubdomainCore::uniform(vec![0, 2, 4]);
         let global = [1.0, 2.0, 3.0, 4.0, 5.0];
         let mut local = [0.0; 3];
-        core.restrict_weighted(&global, &mut local);
-        core.weight(&mut local);
+        core.restrict_weighted_block::<1>(global.as_chunks().0, local.as_chunks_mut().0);
+        core.weight_block::<1>(local.as_chunks_mut().0);
         assert_eq!(local, [1.0, 3.0, 5.0]);
         core.set_partition_weights(PartitionWeights::NonUniform(vec![0.5, 1.0, 2.0]))
             .expect("matching explicit weights");
-        core.restrict_weighted(&global, &mut local);
-        core.weight(&mut local);
+        core.restrict_weighted_block::<1>(global.as_chunks().0, local.as_chunks_mut().0);
+        core.weight_block::<1>(local.as_chunks_mut().0);
         assert_eq!(local, [0.25, 3.0, 20.0]);
     }
 

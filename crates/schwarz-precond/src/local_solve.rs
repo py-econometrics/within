@@ -108,21 +108,9 @@ impl<S: LocalSolver> SubdomainEntry<S> {
         &self.solver
     }
 
-    /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out`; `stack` holds at least the solver's scratch.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn apply_weighted_local(
-        &self,
-        r: &[f64],
-        out: &mut [f64],
-        threads: Threads,
-        stack: &mut MemStack,
-    ) -> Result<(), LocalSolveError> {
-        self.apply_weighted_local_block::<1>(r.as_chunks().0, out.as_chunks_mut().0, threads, stack)
-    }
-
-    /// [`apply_weighted_local`](Self::apply_weighted_local) on `K` columns, row-major; one
-    /// column solves through [`LocalSolver::solve_local`], more through
-    /// [`LocalSolver::solve_local_block`].
+    /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out` on `K` columns, row-major; `stack` holds at
+    /// least the solver's scratch. One column solves through [`LocalSolver::solve_local`], more
+    /// through [`LocalSolver::solve_local_block`].
     pub(crate) fn apply_weighted_local_block<const K: usize>(
         &self,
         r: &[[f64; K]],
@@ -236,10 +224,10 @@ mod tests {
         #[case] weighted: Vec<f64>,
     ) {
         let mut local = vec![0.0; restricted.len()];
-        core.restrict_weighted(&global, &mut local);
+        core.restrict_weighted_block::<1>(global.as_chunks().0, local.as_chunks_mut().0);
         assert_eq!(local, restricted);
 
-        core.weight(&mut local);
+        core.weight_block::<1>(local.as_chunks_mut().0);
         assert_eq!(local, weighted);
     }
 
@@ -249,10 +237,15 @@ mod tests {
         let solver = IdentityLocalSolver { n: 2 };
         let entry = SubdomainEntry::try_new(core, solver).expect("valid entry");
 
-        let r = vec![10.0, 20.0, 30.0, 40.0];
+        let r = [10.0, 20.0, 30.0, 40.0];
         let mut out = vec![0.0; 2];
         entry
-            .apply_weighted_local(&r, &mut out, Threads::All, MemStack::new(&mut []))
+            .apply_weighted_local_block::<1>(
+                r.as_chunks().0,
+                out.as_chunks_mut().0,
+                Threads::All,
+                MemStack::new(&mut []),
+            )
             .expect("identity local solver should not fail");
 
         // Restricts DOFs [1, 2] → [20, 30] and solves with the identity.

@@ -12,7 +12,7 @@ use inflight::parallel::{Blocks, Split, Threads};
 /// Below this count the elementwise kernels run sequentially; rayon wake/steal would dominate.
 const LSMR_PAR_THRESHOLD: usize = 10_000;
 /// Per-worker chunk size: large enough to clear rayon dispatch, small enough to stay L1-resident.
-const LSMR_UPDATE_CHUNK: usize = 4096;
+pub(super) const LSMR_UPDATE_CHUNK: usize = 4096;
 
 /// Every thread for an elementwise kernel over `len` entries past [`LSMR_PAR_THRESHOLD`], else the
 /// calling thread.

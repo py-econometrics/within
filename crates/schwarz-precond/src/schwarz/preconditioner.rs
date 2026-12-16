@@ -58,14 +58,13 @@ pub struct SchwarzPreconditioner<S: LocalSolver> {
     subdomains: Arc<Vec<SubdomainEntry<S>>>,
     /// Subdomain `i` owns slots `slot_starts[i]..slot_starts[i + 1]` of the stacked local vector.
     slot_starts: Arc<[usize]>,
-    /// Per budget in [`LOCAL_BUDGETS`](Self::LOCAL_BUDGETS): each local solve's workspace at it.
-    workspaces: [Workspaces; 2],
+    /// Per block width `k` at index `k - 1`, and per budget in
+    /// [`LOCAL_BUDGETS`](Self::LOCAL_BUDGETS): each local solve's workspace at it.
+    workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::block::MAX_WIDTH]>,
     prolongation: Arc<Prolongation>,
     /// Total over largest subdomain work: below `OUTER_CAPACITY_TARGET` of the pool, the
     /// subdomains cannot fill it, so each local solve gets every thread.
     outer_capacity: f64,
-    /// Per width `k ≥ 2` at index `k - 2`, the workspaces at each budget.
-    block_workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::block::MAX_WIDTH - 1]>,
 }
 
 impl<S: LocalSolver> SchwarzPreconditioner<S> {
@@ -91,11 +90,8 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
                 .flat_map(|e| e.global_indices().iter().copied()),
             n_dofs,
         );
-        let workspaces = Self::LOCAL_BUDGETS
-            .map(|t| Workspaces::new(entries.iter().map(|e| e.solver().scratch(t))));
         Self {
-            workspaces,
-            block_workspaces: Arc::new(std::array::from_fn(|_| OnceLock::new())),
+            workspaces: Arc::new(std::array::from_fn(|_| OnceLock::new())),
             outer_capacity: Self::outer_capacity(&entries),
             subdomains: Arc::new(entries),
             slot_starts,
@@ -145,18 +141,9 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
     /// Every budget `local_budget` hands a local solve.
     const LOCAL_BUDGETS: [Threads; 2] = [Threads::All, Threads::ONE];
 
-    /// Each local solve's budget in this pool, with the workspaces sized for it: every thread,
-    /// unless the subdomains alone already fill the pool.
-    fn local_budget(&self) -> (Threads, &Workspaces) {
-        self.local_budget_for(1)
-    }
-
-    /// The workspaces at each budget for blocks of `k` columns.
+    /// The workspaces at each budget for blocks of `k` columns, built when first asked for.
     fn workspaces_for(&self, k: usize) -> &[Workspaces; 2] {
-        if k == 1 {
-            return &self.workspaces;
-        }
-        self.block_workspaces[k - 2].get_or_init(|| {
+        self.workspaces[k - 1].get_or_init(|| {
             Self::LOCAL_BUDGETS.map(|t| {
                 Workspaces::new(
                     self.subdomains
@@ -167,8 +154,9 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
         })
     }
 
-    /// [`local_budget`](Self::local_budget) for blocks of `k` columns.
-    fn local_budget_for(&self, k: usize) -> (Threads, &Workspaces) {
+    /// Each local solve's budget in this pool for blocks of `k` columns, with the workspaces
+    /// sized for it: every thread, unless the subdomains alone already fill the pool.
+    fn local_budget(&self, k: usize) -> (Threads, &Workspaces) {
         let [all, one] = Self::LOCAL_BUDGETS;
         let [at_all, at_one] = self.workspaces_for(k);
         let threads = all.tasks();
@@ -181,7 +169,7 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
 
     /// What a block apply of `K` columns takes from its stack.
     fn scratch_for<const K: usize>(&self) -> StackReq {
-        let (_, workspaces) = self.local_budget_for(K);
+        let (_, workspaces) = self.local_budget(K);
         StackReq::new::<[f64; K]>(self.n_slots()).and(workspaces.scratch())
     }
 
@@ -196,7 +184,7 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
         self.check_len("r", r.len())?;
         self.check_len("z", z.len())?;
         let (mut outputs, stack) = stack.make_with(self.n_slots(), |_| [0.0; K]);
-        let (threads, budgeted) = self.local_budget_for(K);
+        let (threads, budgeted) = self.local_budget(K);
         let [_, at_one] = self.workspaces_for(K);
         let workspaces = if stack.can_hold(budgeted.scratch()) {
             budgeted
@@ -237,8 +225,7 @@ impl<S: LocalSolver> Clone for SchwarzPreconditioner<S> {
             subdomains: Arc::clone(&self.subdomains),
             slot_starts: Arc::clone(&self.slot_starts),
             prolongation: Arc::clone(&self.prolongation),
-            workspaces: self.workspaces.clone(),
-            block_workspaces: Arc::clone(&self.block_workspaces),
+            workspaces: Arc::clone(&self.workspaces),
             outer_capacity: self.outer_capacity,
         }
     }
@@ -256,8 +243,7 @@ impl<S: LocalSolver> Operator for SchwarzPreconditioner<S> {
     /// The stacked local outputs, then every local solve's workspace at the budget this pool
     /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
     fn scratch(&self) -> StackReq {
-        let (_, workspaces) = self.local_budget();
-        StackReq::new::<f64>(self.n_slots()).and(workspaces.scratch())
+        self.scratch_for::<1>()
     }
 
     /// `z = M⁻¹ r`: each subdomain writes only its own outputs and workspace.

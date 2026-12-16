@@ -40,9 +40,11 @@
 
 use std::borrow::Cow;
 
-use rayon::prelude::*;
+use inflight::parallel::{Blocks, Split, Threads};
 
-use super::kernels::{adjoint_image, alpha_from_vp, AlphaError};
+use super::kernels::{
+    adjoint_image, alpha_from_vp, normalize, AlphaError, LSMR_UPDATE_CHUNK as CHUNK,
+};
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::tolerances::{backward_error, Tolerances, Verdict};
 use super::trigger::{Asked, Next, Trigger};
@@ -94,8 +96,6 @@ pub(crate) struct Stats {
     pub(crate) deflated_rhs: usize,
     /// `U` and `V` directions dropped later.
     pub(crate) deflated: usize,
-    /// Blocks that needed a pass beyond the first Gram matrix, `n_obs` side and `n` side.
-    pub(crate) extra_passes: [usize; 2],
     /// Columns a pass left to a later one: a refuted stop restarting from its iterate, or a
     /// column running alone where its block showed it no gradient.
     pub(crate) restarts: usize,
@@ -158,11 +158,7 @@ pub(super) fn solve_columns(
         )));
     }
     // Each column's scan on its own thread, as a spread batch has it; the first column's error.
-    bs.par_iter()
-        .map(|b| validate_lsmr_inputs(a, b, tol))
-        .collect::<Vec<_>>()
-        .into_iter()
-        .collect::<Result<(), _>>()?;
+    Threads::All.try_for_each_item(&*bs, |_, b| validate_lsmr_inputs(a, b, tol))?;
     if let Some(starts) = options.start {
         if starts.len() != bs.len() {
             return Err(invalid_input(format!(
@@ -289,9 +285,26 @@ struct Group<'a> {
     spent: usize,
 }
 
-/// Rows per parallel chunk; Gram sums fold their chunks' parts in chunk order, so the bits do not
-/// depend on the thread count.
-const CHUNK: usize = 4096;
+/// `f(first row, rows)` over `input`, cut as the pool has threads.
+fn each<P: Split>(input: P, f: impl Fn(usize, P) + Sync) {
+    Threads::All.for_each_chunk(input, CHUNK, f);
+}
+
+/// `leaf(first row, rows)` of each [`CHUNK`] rows of `input`, combined in a tree fixed by the row
+/// count, so the bits do not depend on the thread count.
+fn reduce<P: Split, T: Send>(
+    input: P,
+    leaf: impl Fn(usize, P) -> T + Sync,
+    combine: impl Fn(T, T) -> T + Sync,
+) -> T {
+    let blocks = Blocks::new(input, CHUNK);
+    Threads::All.fold_tree(blocks, |(start, rows)| leaf(start, rows), combine)
+}
+
+/// The entrywise `f` of two columns' values.
+fn zip_with<T: Copy, const K: usize>(a: [T; K], b: [T; K], f: impl Fn(T, T) -> T) -> [T; K] {
+    std::array::from_fn(|j| f(a[j], b[j]))
+}
 
 /// Rows a fused pass works on at a time, between its loops: 4 KiB a block at `K = 8`.
 const TILE: usize = 64;
@@ -368,16 +381,9 @@ enum Outcome {
 /// A column's state in the pass.
 enum Column {
     Open,
-    /// An audit certified `x`, measuring `‖r‖ = residual`; `r = b − A x` has taken `b`'s place
-    /// where the column owns its `b`, and is held here where it does not.
-    Certified {
-        x: Vec<f64>,
-        r: Option<Vec<f64>>,
-        residual: f64,
-        reason: LsmrStopReason,
-        at: usize,
-        normal_eq: f64,
-    },
+    /// An audit certified `x`: the column's result. Where the column owns its `b`,
+    /// `r = b − A x` has taken `b`'s place and the result's residual is still to be moved.
+    Certified(LsmrResult),
     /// A trigger's audit refuted the stop at iteration `at`, measuring `‖r‖ = residual` and the
     /// backward error (none where `‖r‖` is not finite); the column rides on in the block.
     Refuted {
@@ -419,10 +425,10 @@ fn pass<const K: usize>(
     let maxiter = maxiter - spent;
     let (nobs, n) = (a.nrows(), a.ncols());
     // Each column's scale and norm on its own thread.
-    let sized: Vec<(f64, f64)> = bs
-        .par_iter()
-        .map(|b| (pow2_scale(b), vec_norm(b)))
-        .collect();
+    let mut sized = [(0.0, 0.0); K];
+    Threads::All.for_each_item((&mut sized[..], &*bs), |_, (sized, b)| {
+        *sized = (pow2_scale(b), vec_norm(b));
+    });
     // `b` is finite entrywise, but its norm sets the tolerance and an ∞ there certifies anything.
     for &(_, norm) in &sized {
         finite(norm, "rhs norm")?;
@@ -454,21 +460,21 @@ fn pass<const K: usize>(
     let mut u = vec![[0.0; K]; nobs];
     let b: [&[f64]; K] = std::array::from_fn(|j| &**bs[j]);
     // Whether scaling flushed an entry of column `j` that its `b` holds.
-    let flushed = u
-        .par_chunks_mut(CHUNK)
-        .enumerate()
-        .map(|(c, rows)| {
+    let flushed = reduce(
+        &mut u[..],
+        |start, rows| {
             let mut flushed = [false; K];
             for (i, r) in rows.iter_mut().enumerate() {
                 for j in 0..K {
-                    let entry = b[j][c * CHUNK + i];
+                    let entry = b[j][start + i];
                     r[j] = entry * inv[j];
                     flushed[j] |= r[j].abs() < f64::MIN_POSITIVE && entry != 0.0;
                 }
             }
             flushed
-        })
-        .reduce(|| [false; K], |a, b| std::array::from_fn(|j| a[j] | b[j]));
+        },
+        |a, b| zip_with(a, b, |a, b| a | b),
+    );
     let mut q = vec![[0.0; K]; nobs];
     let mut x = vec![[0.0; K]; n];
     let mut p = vec![[0.0; K]; n];
@@ -486,38 +492,31 @@ fn pass<const K: usize>(
                 Magnitude::product(metric[j], scale[j])
             };
         }
-        x.par_chunks_mut(CHUNK).enumerate().for_each(|(c, rows)| {
+        each(&mut x[..], |start, rows| {
             for (i, r) in rows.iter_mut().enumerate() {
                 for j in 0..K {
-                    r[j] = starts[j][c * CHUNK + i];
+                    r[j] = starts[j][start + i];
                 }
             }
         });
         apply(&mut buffer, a, false, &x, &mut q)?;
         // The residual in the caller's units, where every term is a double if the answer is.
-        let peaks = u
-            .par_chunks_mut(CHUNK)
-            .zip(q.par_chunks(CHUNK))
-            .enumerate()
-            .map(|(c, (u, q))| {
+        let peaks = reduce(
+            (&mut u[..], &q[..]),
+            |start, (u, q)| {
                 let mut peak = [0.0f64; K];
                 for (i, (u, q)) in u.iter_mut().zip(q).enumerate() {
                     for j in 0..K {
-                        let r = b[j][c * CHUNK + i] - q[j];
+                        let r = b[j][start + i] - q[j];
                         u[j] = r * inv[j];
-                        // `max` passes a NaN by: an entry that is not finite reads as ∞.
-                        let entry = if r.is_finite() {
-                            r.abs()
-                        } else {
-                            f64::INFINITY
-                        };
-                        peak[j] = peak[j].max(entry);
+                        peak[j] = peak[j].max(size(r));
                     }
                 }
                 peak
-            })
-            .reduce(|| [0.0; K], |a, b| std::array::from_fn(|j| a[j].max(b[j])));
-        x.par_iter_mut().for_each(|r| *r = [0.0; K]);
+            },
+            |a, b| zip_with(a, b, f64::max),
+        );
+        each(&mut x[..], |_, rows| rows.fill([0.0; K]));
         // A residual far from its `b`'s scale takes its own, so the pass's coefficients stay
         // near 1 as a cold pass's are; it is formed again, since the first scaling rounded it.
         let mut own = [None; K];
@@ -532,18 +531,15 @@ fn pass<const K: usize>(
             }
         }
         if own.iter().any(Option::is_some) {
-            u.par_chunks_mut(CHUNK)
-                .zip(q.par_chunks(CHUNK))
-                .enumerate()
-                .for_each(|(c, (u, q))| {
-                    for (i, (u, q)) in u.iter_mut().zip(q).enumerate() {
-                        for (j, e) in own.iter().enumerate() {
-                            if let Some(e) = *e {
-                                u[j] = ldexp(b[j][c * CHUNK + i] - q[j], e);
-                            }
+            each((&mut u[..], &q[..]), |start, (u, q)| {
+                for (i, (u, q)) in u.iter_mut().zip(q).enumerate() {
+                    for (j, e) in own.iter().enumerate() {
+                        if let Some(e) = *e {
+                            u[j] = ldexp(b[j][start + i] - q[j], e);
                         }
                     }
-                });
+                }
+            });
         }
         if (0..K).any(|j| sized[j].1 == 0.0) {
             let residuals = column_norms(&u);
@@ -555,16 +551,16 @@ fn pass<const K: usize>(
     let (scale, tolerances) = (scale, tolerances);
     // Column `j`'s iterate in the caller's units: its start plus the block's correction, which
     // solves for `σA` and so is `σ·scale` times the block's `x`.
-    let iterate = |x: &[[f64; K]], j: usize, sigma: f64| -> Vec<f64> {
+    let lift = |j: usize, sigma: f64| {
         let lift = Pow2::new(exponent(scale[j]) + exponent(sigma));
-        match starts {
-            Some(starts) => x
-                .iter()
-                .zip(starts[j])
-                .map(|(r, x0)| x0 + lift.times(r[j]))
-                .collect(),
-            None => x.iter().map(|r| lift.times(r[j])).collect(),
+        move |i: usize, entry: f64| match starts {
+            Some(starts) => starts[j][i] + lift.times(entry),
+            None => lift.times(entry),
         }
+    };
+    let iterate = |x: &[[f64; K]], j: usize, sigma: f64| -> Vec<f64> {
+        let lift = lift(j, sigma);
+        x.iter().enumerate().map(|(i, r)| lift(i, r[j])).collect()
     };
     // The iterate a column ends the pass with. A block of one ends with its column, whose iterate
     // is then `x` itself, lifted where it lies.
@@ -572,15 +568,9 @@ fn pass<const K: usize>(
         if K > 1 {
             return iterate(x, j, sigma);
         }
-        let lift = Pow2::new(exponent(scale[j]) + exponent(sigma));
+        let lift = lift(j, sigma);
         let mut x = std::mem::take(x).into_flattened();
-        match starts {
-            Some(starts) => x
-                .iter_mut()
-                .zip(starts[j])
-                .for_each(|(x, x0)| *x = x0 + lift.times(*x)),
-            None => x.iter_mut().for_each(|x| *x = lift.times(*x)),
-        }
+        x.iter_mut().enumerate().for_each(|(i, x)| *x = lift(i, *x));
         x
     };
     // `‖Âᵀr‖ / ‖Âᵀb‖` for the pass's estimate `normar` of column `j`.
@@ -592,16 +582,7 @@ fn pass<const K: usize>(
     let mut metric_norm_estimate = 0.0;
     let mut sigma = 1.0;
     'run: {
-        let Some(first) = ortho(
-            &mut u,
-            None,
-            K,
-            None,
-            0.0,
-            TAU_RHS,
-            &mut stats.extra_passes[0],
-        )?
-        else {
+        let Some(first) = ortho(&mut u, None, K, None, 0.0, TAU_RHS)? else {
             end = End::Breakdown;
             break 'run;
         };
@@ -613,16 +594,7 @@ fn pass<const K: usize>(
         // P̃₁ D₁ᵀ = AᵀU₁, V₁ = M P̃₁.
         apply(&mut buffer, a, true, &u, &mut p)?;
         apply(&mut buffer, m, false, &p, &mut v)?;
-        let Some(start) = ortho(
-            &mut v,
-            Some(&mut p),
-            first.rank,
-            None,
-            0.0,
-            TAU,
-            &mut stats.extra_passes[1],
-        )?
-        else {
+        let Some(start) = ortho(&mut v, Some(&mut p), first.rank, None, 0.0, TAU)? else {
             end = End::Breakdown;
             break 'run;
         };
@@ -678,7 +650,6 @@ fn pass<const K: usize>(
                 Some(gram),
                 rec.metric_norm_estimate,
                 TAU,
-                &mut stats.extra_passes[0],
             )?
             else {
                 end = End::Breakdown;
@@ -724,7 +695,6 @@ fn pass<const K: usize>(
                     None,
                     rec.metric_norm_estimate,
                     TAU,
-                    &mut stats.extra_passes[1],
                 );
                 // The window cleans `v` and `p̃` apart, so a column that is down to rounding
                 // drifts from `M p̃`: `v` is taken from `p̃` again, and an indefinite `M` stays
@@ -738,7 +708,6 @@ fn pass<const K: usize>(
                         None,
                         rec.metric_norm_estimate,
                         TAU,
-                        &mut stats.extra_passes[1],
                     );
                 }
                 let Some(right) = basis? else {
@@ -770,7 +739,7 @@ fn pass<const K: usize>(
             }
             let mut asks: Vec<(usize, Option<Asked>)> = Vec::new();
             for j in 0..K {
-                if matches!(columns[j], Column::Certified { .. } | Column::Alone) {
+                if matches!(columns[j], Column::Certified(_) | Column::Alone) {
                     continue;
                 }
                 let (residual, normar) = (step.residual[j], step.normar[j]);
@@ -786,82 +755,11 @@ fn pass<const K: usize>(
                     Next::ExitAudit => asks.push((j, None)),
                 }
             }
-            // Columns asking together are measured together: `q` and `p` are free until the next
-            // step, and a `K`-wide apply gives each column the bits of its own.
-            let measured: Vec<(f64, Option<Verdict>, Option<Vec<f64>>)> = match asks.len() {
-                0 => Vec::new(),
-                // In a block of one the lone column is every column: it too is measured in `q`.
-                1 if K > 1 => {
-                    let j = asks[0].0;
-                    let (r, verdict) = audit(
-                        a,
-                        &iterate(&x, j, sigma),
-                        bs[j],
-                        &tolerances[j],
-                        &mut floor,
-                        &mut buffer,
-                    )?;
-                    vec![(vec_norm(&r), verdict, Some(r))]
-                }
-                _ => {
-                    let lifts: [Pow2; K] =
-                        std::array::from_fn(|j| Pow2::new(exponent(scale[j]) + exponent(sigma)));
-                    p.par_chunks_mut(CHUNK)
-                        .zip(x.par_chunks(CHUNK))
-                        .enumerate()
-                        .for_each(|(c, (p, x))| {
-                            for i in 0..p.len() {
-                                for j in 0..K {
-                                    let correction = lifts[j].times(x[i][j]);
-                                    p[i][j] = match starts {
-                                        Some(starts) => starts[j][c * CHUNK + i] + correction,
-                                        None => correction,
-                                    };
-                                }
-                            }
-                        });
-                    apply(&mut buffer, a, false, &p, &mut q)?;
-                    let residuals = residual_block(&mut q, bs);
-                    let short = |j: usize| {
-                        residuals[j].is_finite() && residuals[j] > tolerances[j].abs_tol()
-                    };
-                    let gradients = if asks.iter().any(|&(j, ..)| short(j)) {
-                        apply(&mut buffer, a, true, &q, &mut p)?;
-                        if floor.is_none() {
-                            floor = Some(a.norm_floor()?);
-                        }
-                        column_norms(&p)
-                    } else {
-                        [0.0; K]
-                    };
-                    let mut out = Vec::with_capacity(asks.len());
-                    for &(j, ..) in &asks {
-                        // `Aᵀr` of an `r` far from 1 may leave the range where `‖Aᵀr‖` over
-                        // `‖r‖` does not: that column is measured alone, from a unit `r`.
-                        if short(j) && !gradients[j].is_normal() {
-                            let (r, verdict) = audit(
-                                a,
-                                &iterate(&x, j, sigma),
-                                bs[j],
-                                &tolerances[j],
-                                &mut floor,
-                                &mut buffer,
-                            )?;
-                            out.push((vec_norm(&r), verdict, Some(r)));
-                            continue;
-                        }
-                        let verdict = tolerances[j].certify(residuals[j], || {
-                            Ok((
-                                Magnitude::from(gradients[j]),
-                                floor.expect("measured with the gradients"),
-                            ))
-                        })?;
-                        out.push((residuals[j], verdict, None));
-                    }
-                    out
-                }
-            };
-            for ((j, asked), (measured, verdict, r)) in asks.into_iter().zip(measured) {
+            // Each asking column is measured as a column alone is.
+            for (j, asked) in asks {
+                let xj = iterate(&x, j, sigma);
+                let (r, verdict) = audit(a, &xj, bs[j], &tolerances[j], &mut floor, &mut buffer)?;
+                let measured = vec_norm(&r);
                 stats.audits.push((spent + it, j, last[j].0, measured));
                 let ends = match asked {
                     Some(asked) => triggers[j].ends_pass(asked, verdict.as_ref()),
@@ -872,47 +770,28 @@ fn pass<const K: usize>(
                 }
                 columns[j] = match verdict {
                     Some(Verdict::Certified(reason)) => {
-                        // A column that owns its `b` needs it no more: `r` takes its place, from
-                        // the audit's own vector or from `q`, which holds the block's residuals
-                        // until the next step. A lent `b` stays, and `r` is a vector of its own:
-                        // `q` itself in a block of one, which ends here.
-                        let r = match (&mut *bs[j], r) {
-                            (Rhs::Given(b), Some(r)) => {
+                        // A column that owns its `b` needs it no more: `r` takes its place. A
+                        // lent `b` stays, and `r` is the result's own.
+                        let r = match &mut *bs[j] {
+                            Rhs::Given(b) => {
                                 **b = r;
                                 None
                             }
-                            (Rhs::Given(b), None) => {
-                                b.par_chunks_mut(CHUNK).zip(q.par_chunks(CHUNK)).for_each(
-                                    |(b, q)| {
-                                        b.iter_mut().zip(q).for_each(|(b, q)| *b = q[j]);
-                                    },
-                                );
-                                None
-                            }
-                            (Rhs::Lent(_), Some(r)) => Some(r),
-                            (Rhs::Lent(_), None) if K == 1 => {
-                                Some(std::mem::take(&mut q).into_flattened())
-                            }
-                            (Rhs::Lent(_), None) => Some(q.par_iter().map(|q| q[j]).collect()),
+                            Rhs::Lent(_) => Some(r),
                         };
-                        Column::Certified {
+                        Column::Certified(LsmrResult {
                             x: ending(&mut x, j, sigma),
-                            r,
-                            residual: measured,
-                            reason,
-                            at: it,
-                            normal_eq: relative(last[j].1, j, sigma, &reference),
-                        }
+                            iterations: spent + it,
+                            residual_norm: measured,
+                            normal_eq_residual: relative(last[j].1, j, sigma, &reference),
+                            stop_reason: reason,
+                            true_residual: r,
+                        })
                     }
-                    Some(Verdict::Refuted { backward_error }) => Column::Refuted {
+                    verdict => Column::Refuted {
                         at: it,
                         residual: measured,
-                        backward_error: Some(backward_error),
-                    },
-                    None => Column::Refuted {
-                        at: it,
-                        residual: measured,
-                        backward_error: None,
+                        backward_error: refuting(verdict),
                     },
                 };
             }
@@ -942,6 +821,16 @@ fn pass<const K: usize>(
     // verdict, unmeasured as `mlsmr` leaves it, where they ended it. A refuted column rode on:
     // its `x` has moved, so it is measured once more. A stop still refuted restarts the column
     // from its iterate while the budget and [`MAX_RESTARTS`] allow.
+    let ended = |x, residual_norm, normal_eq_residual, stop_reason, true_residual| {
+        Outcome::Ended(LsmrResult {
+            x,
+            iterations: spent + it,
+            residual_norm,
+            normal_eq_residual,
+            stop_reason,
+            true_residual,
+        })
+    };
     let mut outcomes: Vec<Outcome> = Vec::with_capacity(K);
     for (j, column) in columns.into_iter().enumerate() {
         let bj: &[f64] = bs[j];
@@ -956,28 +845,12 @@ fn pass<const K: usize>(
         // The last measured `‖r‖` and backward error of a refuted stop, and whether `x` has
         // moved since.
         let (stored, measure) = match column {
-            Column::Certified {
-                x,
-                r,
-                residual,
-                reason,
-                at,
-                normal_eq,
-            } => {
-                // `residual` is the audit's own `‖r‖`: nothing is measured twice.
-                let r = match (r, &mut *bs[j]) {
-                    (Some(r), _) => r,
-                    (None, Rhs::Given(b)) => std::mem::take(*b),
-                    (None, Rhs::Lent(_)) => unreachable!("a lent column's residual is its own"),
-                };
-                outcomes.push(Outcome::Ended(LsmrResult {
-                    x,
-                    iterations: spent + at,
-                    residual_norm: residual,
-                    normal_eq_residual: normal_eq,
-                    stop_reason: reason,
-                    true_residual: Some(r),
-                }));
+            // The audit's own `‖r‖` and `r`: nothing is measured twice.
+            Column::Certified(mut result) => {
+                if let (None, Rhs::Given(b)) = (&result.true_residual, &mut *bs[j]) {
+                    result.true_residual = Some(std::mem::take(*b));
+                }
+                outcomes.push(Outcome::Ended(result));
                 continue;
             }
             // Among others the column may only be small against them: alone it reads its own.
@@ -985,26 +858,13 @@ fn pass<const K: usize>(
                 outcomes.push(Outcome::Alone { spent: 0 });
                 continue;
             }
+            // No step was taken: the column ends where it started.
             Column::Alone => {
                 let start = starts.map(|s| s[j]);
-                let hidden =
+                let (residual, stop, normal_eq) =
                     hidden_gradient(a, start, bj, &tolerances[j], &mut floor, &mut buffer)?;
-                let (stop_reason, normal_eq_residual) = match hidden.verdict {
-                    Hidden::NoResidual if start.is_some() => (LsmrStopReason::WarmStartExact, 0.0),
-                    Hidden::NoResidual => (LsmrStopReason::ZeroRhs, 0.0),
-                    Hidden::Certified(normal_eq) => {
-                        (LsmrStopReason::InitialNormalEquationResidualZero, normal_eq)
-                    }
-                    Hidden::Refused(normal_eq) => (LsmrStopReason::FalseConvergence, normal_eq),
-                };
-                outcomes.push(Outcome::Ended(LsmrResult {
-                    x: start.map_or_else(|| vec![0.0; n], <[f64]>::to_vec),
-                    iterations: spent,
-                    residual_norm: hidden.residual,
-                    normal_eq_residual,
-                    stop_reason,
-                    true_residual: None,
-                }));
+                let x = start.map_or_else(|| vec![0.0; n], <[f64]>::to_vec);
+                outcomes.push(ended(x, residual, normal_eq, stop, None));
                 continue;
             }
             Column::Open => (None, true),
@@ -1016,28 +876,20 @@ fn pass<const K: usize>(
         };
         let xj = ending(&mut x, j, sigma);
         if let Some(stop_reason) = unmeasured {
-            outcomes.push(Outcome::Ended(LsmrResult {
-                x: xj,
-                iterations: spent + it,
-                residual_norm: last[j].0,
-                normal_eq_residual: normal_eq,
-                stop_reason,
-                true_residual: None,
-            }));
+            outcomes.push(ended(xj, last[j].0, normal_eq, stop_reason, None));
             continue;
         }
         if !xj.iter().all(|v| v.is_finite()) {
             // Not finite among others, the column may still run alone; alone, it is `mlsmr`'s
             // error, which the check below raises.
             outcomes.push(match K {
-                1 => Outcome::Ended(LsmrResult {
-                    x: xj,
-                    iterations: spent + it,
-                    residual_norm: last[j].0,
-                    normal_eq_residual: normal_eq,
-                    stop_reason: LsmrStopReason::FalseConvergence,
-                    true_residual: None,
-                }),
+                1 => ended(
+                    xj,
+                    last[j].0,
+                    normal_eq,
+                    LsmrStopReason::FalseConvergence,
+                    None,
+                ),
                 _ => Outcome::Alone { spent: it },
             });
             continue;
@@ -1054,34 +906,23 @@ fn pass<const K: usize>(
                         if let Rhs::Given(b) = &mut *bs[j] {
                             **b = Vec::new();
                         }
-                        outcomes.push(Outcome::Ended(LsmrResult {
-                            x: xj,
-                            iterations: spent + it,
-                            residual_norm: measured,
-                            normal_eq_residual: normal_eq,
-                            stop_reason: reason,
-                            true_residual: Some(r),
-                        }));
+                        outcomes.push(ended(xj, measured, normal_eq, reason, Some(r)));
                         continue;
                     }
-                    Some(Verdict::Refuted { backward_error }) => {
-                        (measured, Some(backward_error), Some(r))
-                    }
-                    None => (measured, None, Some(r)),
+                    verdict => (measured, refuting(verdict), Some(r)),
                 }
             }
         };
         outcomes.push(match refuted {
             // A residual that is not finite has no verdict, nothing to restart from, and no
             // relative value to report.
-            None => Outcome::Ended(LsmrResult {
-                x: xj,
-                iterations: spent + it,
-                residual_norm: residual,
-                normal_eq_residual: f64::NAN,
-                stop_reason: LsmrStopReason::FalseConvergence,
-                true_residual: None,
-            }),
+            None => ended(
+                xj,
+                residual,
+                f64::NAN,
+                LsmrStopReason::FalseConvergence,
+                None,
+            ),
             Some(backward_error) if carried[j].restarts < MAX_RESTARTS && it < maxiter => {
                 Outcome::Restart {
                     x: xj,
@@ -1099,14 +940,14 @@ fn pass<const K: usize>(
                     None => audit(a, &xj, bj, &tolerances[j], &mut floor, &mut buffer)?.0,
                 };
                 let gradient = metric_gradient(a, m, &r, residual, &mut buffer)?;
-                Outcome::Ended(LsmrResult {
-                    x: xj,
-                    iterations: spent + it,
-                    residual_norm: residual,
-                    normal_eq_residual: (gradient / reference[j]).to_f64(),
-                    stop_reason: LsmrStopReason::FalseConvergence,
-                    true_residual: None,
-                })
+                let relative = (gradient / reference[j]).to_f64();
+                ended(
+                    xj,
+                    residual,
+                    relative,
+                    LsmrStopReason::FalseConvergence,
+                    None,
+                )
             }
         });
     }
@@ -1139,25 +980,10 @@ fn apply<const K: usize>(
     }
 }
 
-/// What [`hidden_gradient`] measured.
-struct HiddenGradient {
-    /// `‖b − A x‖`.
-    residual: f64,
-    verdict: Hidden,
-}
-
-enum Hidden {
-    /// `b − A x` is zero.
-    NoResidual,
-    /// `‖Aᵀr‖` is zero or meets the tolerance; with it, `‖Aᵀr‖ / ‖Aᵀb‖`.
-    Certified(f64),
-    /// A gradient the metric hides; with it, `‖Aᵀr‖ / ‖Aᵀb‖`.
-    Refused(f64),
-}
-
-/// `mlsmr`'s verdict where the metric reports no gradient at `x` (zero without one): it may be
-/// hiding one outside itself, so `r = b − A x` and `Aᵀr` are measured. An `‖Aᵀr‖` measured
-/// exactly zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
+/// `mlsmr`'s stop where the metric reports no gradient at `x` (zero without one): it may be
+/// hiding one outside itself, so `r = b − A x` and `Aᵀr` are measured. Returns `‖r‖`, the stop
+/// and `‖Aᵀr‖ / ‖Aᵀb‖`. An `‖Aᵀr‖` measured exactly zero certifies without asking for `‖A‖₂`'s
+/// floor, which a zero `A` would fail.
 fn hidden_gradient(
     a: &dyn Operator,
     x: Option<&[f64]>,
@@ -1165,7 +991,7 @@ fn hidden_gradient(
     tolerances: &Tolerances,
     floor: &mut Option<f64>,
     buffer: &mut MemBuffer,
-) -> Result<HiddenGradient, SolveError> {
+) -> Result<(f64, LsmrStopReason, f64), SolveError> {
     let mut r = rhs.to_vec();
     if let Some(x) = x {
         let mut image = vec![0.0; a.nrows()];
@@ -1174,28 +1000,24 @@ fn hidden_gradient(
     }
     let residual = finite(vec_norm(&r), "warm-start residual norm")?;
     if residual == 0.0 {
-        return Ok(HiddenGradient {
-            residual,
-            verdict: Hidden::NoResidual,
-        });
+        let exact = match x {
+            Some(_) => LsmrStopReason::WarmStartExact,
+            None => LsmrStopReason::ZeroRhs,
+        };
+        return Ok((residual, exact, 0.0));
     }
     let mut g = vec![0.0; a.ncols()];
     let image = adjoint_image(a, &r, residual, None, &mut g, MemStack::new(buffer))?;
     if image.g_norm == 0.0 {
-        return Ok(HiddenGradient {
+        return Ok((
             residual,
-            verdict: Hidden::Certified(0.0),
-        });
+            LsmrStopReason::InitialNormalEquationResidualZero,
+            0.0,
+        ));
     }
     let normar = image.norm();
     let certified = matches!(
-        tolerances.certify(residual, || {
-            let floor = match *floor {
-                Some(f) => f,
-                None => *floor.insert(a.norm_floor()?),
-            };
-            Ok((normar, floor))
-        })?,
+        tolerances.certify(residual, || Ok((normar, norm_floor(a, floor)?)))?,
         Some(Verdict::Certified(_))
     );
     let reference = match x {
@@ -1210,14 +1032,11 @@ fn hidden_gradient(
     } else {
         f64::NAN
     };
-    Ok(HiddenGradient {
-        residual,
-        verdict: if certified {
-            Hidden::Certified(relative)
-        } else {
-            Hidden::Refused(relative)
-        },
-    })
+    let stop = match certified {
+        true => LsmrStopReason::InitialNormalEquationResidualZero,
+        false => LsmrStopReason::FalseConvergence,
+    };
+    Ok((residual, stop, relative))
 }
 
 /// `‖Âᵀr‖` in the `M⁻¹` metric for a measured `r` of norm `r_norm`: what a first step from `r` reads.
@@ -1240,45 +1059,22 @@ fn metric_gradient(
     } else {
         1.0
     };
-    g.par_iter_mut().for_each(|g| *g /= unit);
+    normalize(&mut g, unit);
     let mut v = vec![0.0; a.ncols()];
     m.apply_with(&g, &mut v, MemStack::new(buffer))?;
     let alpha = alpha_from_vp(&v, &g)?;
     Ok(Magnitude::product(ldexp(1.0, image.k), unit) * Magnitude::from(alpha))
 }
 
-/// `q ← b − q` column by column; returns each column's norm.
-fn residual_block<const K: usize>(q: &mut [[f64; K]], bs: &[&mut Rhs<'_>]) -> [f64; K] {
-    let bs: [&[f64]; K] = std::array::from_fn(|j| &**bs[j]);
-    let parts: Vec<[f64; K]> = q
-        .par_chunks_mut(CHUNK)
-        .enumerate()
-        .map(|(c, rows)| {
-            let mut sq = [0.0; K];
-            for (i, r) in rows.iter_mut().enumerate() {
-                for j in 0..K {
-                    r[j] = bs[j][c * CHUNK + i] - r[j];
-                    sq[j] += r[j] * r[j];
-                }
-            }
-            sq
-        })
-        .collect();
-    norms_from_squares(q, sum_columns(parts))
-}
-
 /// Each column's norm.
 fn column_norms<const K: usize>(x: &[[f64; K]]) -> [f64; K] {
-    let parts: Vec<[f64; K]> = x
-        .par_chunks(CHUNK)
-        .map(|rows| {
-            let mut sq = [0.0; K];
-            rows.iter()
-                .for_each(|r| (0..K).for_each(|j| sq[j] += r[j] * r[j]));
-            sq
-        })
-        .collect();
-    norms_from_squares(x, sum_columns(parts))
+    let squares = |_, rows: &[[f64; K]]| {
+        let mut sq = [0.0; K];
+        rows.iter()
+            .for_each(|r| (0..K).for_each(|j| sq[j] += r[j] * r[j]));
+        sq
+    };
+    norms_from_squares(x, reduce(x, squares, |a, b| zip_with(a, b, |a, b| a + b)))
 }
 
 /// Each column's norm from its sum of squares `sq`; a sum outside [`SQUARES`] is taken again
@@ -1297,14 +1093,6 @@ fn norms_from_squares<const K: usize>(x: &[[f64; K]], sq: [f64; K]) -> [f64; K] 
     })
 }
 
-/// The chunks' parts, summed in chunk order.
-fn sum_columns<const K: usize>(parts: Vec<[f64; K]>) -> [f64; K] {
-    parts.into_iter().fold([0.0; K], |mut a, b| {
-        (0..K).for_each(|j| a[j] += b[j]);
-        a
-    })
-}
-
 /// `r = b − A x` measured, then [`Tolerances::certify`] on it, asking for `Aᵀr` and `‖A‖`'s floor
 /// only where `‖r‖` alone misses.
 fn audit(
@@ -1317,20 +1105,41 @@ fn audit(
 ) -> Result<(Vec<f64>, Option<Verdict>), SolveError> {
     let mut r = vec![0.0; a.nrows()];
     a.apply_with(x, &mut r, MemStack::new(buffer))?;
-    r.par_chunks_mut(CHUNK)
-        .zip(b.par_chunks(CHUNK))
-        .for_each(|(r, b)| r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r));
+    each((&mut r[..], b), |_, (r, b)| {
+        r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
+    });
     let residual = vec_norm(&r);
     let verdict = tolerances.certify(residual, || {
         let mut g = vec![0.0; a.ncols()];
         let image = adjoint_image(a, &r, residual, None, &mut g, MemStack::new(buffer))?;
-        let floor = match *floor {
-            Some(f) => f,
-            None => *floor.insert(a.norm_floor()?),
-        };
-        Ok((image.norm(), floor))
+        Ok((image.norm(), norm_floor(a, floor)?))
     })?;
     Ok((r, verdict))
+}
+
+/// `‖A‖₂`'s floor, asked of `a` once a pass.
+fn norm_floor(a: &dyn Operator, floor: &mut Option<f64>) -> Result<f64, SolveError> {
+    Ok(match *floor {
+        Some(f) => f,
+        None => *floor.insert(a.norm_floor()?),
+    })
+}
+
+/// The backward error a refuting audit measured; none where its `‖r‖` was not finite.
+fn refuting(verdict: Option<Verdict>) -> Option<f64> {
+    match verdict {
+        Some(Verdict::Refuted { backward_error }) => Some(backward_error),
+        _ => None,
+    }
+}
+
+/// `|v|`, and ∞ for a `v` that is not finite, which `max` would pass by.
+fn size(v: f64) -> f64 {
+    if v.is_finite() {
+        v.abs()
+    } else {
+        f64::INFINITY
+    }
 }
 
 /// `2^e` with `2^e ≤ max |b| < 2^(e+1)`; 1 for a zero `b`.
@@ -1418,23 +1227,16 @@ fn rescale<const K: usize>(
     width: usize,
 ) -> Option<[i32; K]> {
     let peaks = |x: &[[f64; K]]| -> [f64; K] {
-        x.par_chunks(CHUNK)
-            .map(|rows| {
-                let mut peak = [0.0f64; K];
-                for row in rows {
-                    for j in 0..K {
-                        // `max` passes a NaN by: an entry that is not finite reads as ∞.
-                        let v = if row[j].is_finite() {
-                            row[j].abs()
-                        } else {
-                            f64::INFINITY
-                        };
-                        peak[j] = peak[j].max(v);
-                    }
+        let peak = |_, rows: &[[f64; K]]| {
+            let mut peak = [0.0f64; K];
+            for row in rows {
+                for j in 0..K {
+                    peak[j] = peak[j].max(size(row[j]));
                 }
-                peak
-            })
-            .reduce(|| [0.0; K], |a, b| std::array::from_fn(|j| a[j].max(b[j])))
+            }
+            peak
+        };
+        reduce(x, peak, |a, b| zip_with(a, b, f64::max))
     };
     let of_x = peaks(x);
     let of_p = p.as_deref().map(peaks);
@@ -1463,7 +1265,7 @@ fn rescale<const K: usize>(
 
 /// Multiplies column `j` by `2^powers[j]`.
 fn shift<const K: usize>(x: &mut [[f64; K]], powers: &[i32; K]) {
-    x.par_chunks_mut(CHUNK).for_each(|rows| {
+    each(x, |_, rows| {
         for row in rows {
             for j in 0..K {
                 row[j] = ldexp(row[j], powers[j]);
@@ -1659,7 +1461,6 @@ fn ortho<const K: usize>(
     gram0: Option<Mk<K>>,
     floor: f64,
     tau: f64,
-    extra_passes: &mut usize,
 ) -> Result<Option<Basis>, AlphaError> {
     let mut coeff = Mat::eye(c0);
     let mut width = c0;
@@ -1761,7 +1562,6 @@ fn ortho<const K: usize>(
                 coeff,
             }));
         }
-        *extra_passes += 1;
         reference = (0..accepted)
             .map(|_| 0.0)
             .chain(chol.deferred.iter().map(|&s| reference[s]))
@@ -1946,6 +1746,11 @@ fn add_outers<const K: usize, const L: usize>(
     (x_tail.iter().zip(p_tail)).for_each(|(a, b)| add_outer(&mut acc[0], a, b));
 }
 
+/// Each [`CHUNK`] rows' `part`, summed as [`reduce`] combines.
+fn sum<const K: usize, P: Split>(input: P, part: impl Fn(P) -> Mk<K> + Sync) -> Mk<K> {
+    reduce(input, |_, rows| part(rows), |a, b| fold([a, b]))
+}
+
 /// The parts, summed in their order.
 fn fold<const K: usize>(parts: impl IntoIterator<Item = Mk<K>>) -> Mk<K> {
     parts.into_iter().fold([[0.0; K]; K], |mut a, b| {
@@ -1971,17 +1776,8 @@ fn gram<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> Mk<K> {
         fold(acc)
     }
     match p {
-        Some(p) => fold(
-            x.par_chunks(CHUNK)
-                .zip(p.par_chunks(CHUNK))
-                .map(|(x, p)| with_lanes!(K, L => part::<K, L>(x, p)))
-                .collect::<Vec<_>>(),
-        ),
-        None => mirror(fold(
-            x.par_chunks(CHUNK)
-                .map(|x| with_lanes!(K, L => square::<K, L>(x)))
-                .collect::<Vec<_>>(),
-        )),
+        Some(p) => sum((x, p), |(x, p)| with_lanes!(K, L => part::<K, L>(x, p))),
+        None => mirror(sum(x, |x| with_lanes!(K, L => square::<K, L>(x)))),
     }
 }
 
@@ -2010,11 +1806,9 @@ fn sub_gram<const K: usize>(q: &mut [[f64; K]], sigma: f64, u: &[[f64; K]], c: &
         }
         fold(acc)
     }
-    mirror(fold(
-        q.par_chunks_mut(CHUNK)
-            .zip(u.par_chunks(CHUNK))
-            .map(|(q, u)| with_lanes!(K, L => chunk::<K, L>(q, sigma, u, c)))
-            .collect::<Vec<_>>(),
+    mirror(sum(
+        (q, u),
+        |(q, u)| with_lanes!(K, L => chunk::<K, L>(q, sigma, u, c)),
     ))
 }
 
@@ -2037,16 +1831,14 @@ impl<const K: usize> Window<K> {
     /// `v = M p`. `V_jᵀ p` is the same `C` but rounds at `‖p‖`, not at `‖M p‖`.
     fn clean(&self, v: &mut [[f64; K]], p: &mut [[f64; K]]) {
         let sub = |x: &mut [[f64; K]], y: &[[f64; K]], c: &Mk<K>| {
-            x.par_chunks_mut(CHUNK)
-                .zip(y.par_chunks(CHUNK))
-                .for_each(|(x, y)| {
-                    for (x, y) in x.iter_mut().zip(y) {
-                        let d = row_mul(y, c);
-                        for j in 0..K {
-                            x[j] -= d[j];
-                        }
+            each((x, y), |_, (x, y)| {
+                for (x, y) in x.iter_mut().zip(y) {
+                    let d = row_mul(y, c);
+                    for j in 0..K {
+                        x[j] -= d[j];
                     }
-                });
+                }
+            });
         };
         for [vj, pj] in &self.blocks {
             let c = gram(pj, Some(v));
@@ -2072,16 +1864,14 @@ impl<const K: usize> Window<K> {
 
 /// `p ← p·t − pt·e`.
 fn lincomb<const K: usize>(p: &mut [[f64; K]], t: &Mk<K>, pt: &[[f64; K]], e: &Mk<K>) {
-    p.par_chunks_mut(CHUNK)
-        .zip(pt.par_chunks(CHUNK))
-        .for_each(|(p, pt)| {
-            for (p, pt) in p.iter_mut().zip(pt) {
-                let (a, b) = (row_mul(p, t), row_mul(pt, e));
-                for j in 0..K {
-                    p[j] = a[j] - b[j];
-                }
+    each((p, pt), |_, (p, pt)| {
+        for (p, pt) in p.iter_mut().zip(pt) {
+            let (a, b) = (row_mul(p, t), row_mul(pt, e));
+            for j in 0..K {
+                p[j] = a[j] - b[j];
             }
-        });
+        }
+    });
 }
 
 /// `x ← x·t` (and `p ← p·t`); returns the result's Gram matrix if `gram`.
@@ -2108,17 +1898,8 @@ fn transform<const K: usize>(
         g
     };
     match p {
-        Some(p) => fold(
-            x.par_chunks_mut(CHUNK)
-                .zip(p.par_chunks_mut(CHUNK))
-                .map(|(x, p)| body(x, Some(p)))
-                .collect::<Vec<_>>(),
-        ),
-        None => mirror(fold(
-            x.par_chunks_mut(CHUNK)
-                .map(|x| body(x, None))
-                .collect::<Vec<_>>(),
-        )),
+        Some(p) => sum((x, p), |(x, p)| body(x, Some(p))),
+        None => mirror(sum(x, |x| body(x, None))),
     }
 }
 
@@ -2133,13 +1914,9 @@ fn advance<const K: usize>(
     x: &mut [[f64; K]],
     [tv, s, z, t]: [&Mk<K>; 4],
 ) {
-    v.par_chunks_mut(CHUNK)
-        .zip(p.par_chunks(CHUNK))
-        .zip(pt.par_chunks_mut(CHUNK))
-        .zip(h.par_chunks_mut(CHUNK))
-        .zip(hbar.par_chunks_mut(CHUNK))
-        .zip(x.par_chunks_mut(CHUNK))
-        .for_each(|(((((v, p), pt), h), hbar), x)| {
+    each(
+        ((v, p, pt), (h, hbar, x)),
+        |_, ((v, p, pt), (h, hbar, x))| {
             for i in 0..v.len() {
                 let d = row_mul(&hbar[i], s);
                 for j in 0..K {
@@ -2156,7 +1933,8 @@ fn advance<const K: usize>(
                     h[i][j] = v[i][j] - d[j];
                 }
             }
-        });
+        },
+    );
 }
 
 /// `m` in the top-left of a zero `K × K`.

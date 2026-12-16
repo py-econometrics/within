@@ -451,14 +451,13 @@ impl LevelSegments {
     /// What a fitted pass or [`map`](Self::map) takes from a stack for a sum of length `n` and
     /// `len` values of scratch per run.
     pub(crate) fn scratch(&self, n: usize, len: usize) -> StackReq {
-        // A fitted sum's leaf accumulators, then any pass's scratch: a fitted pass's per run,
-        // `map`'s per task, at most one per run.
-        let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
-        StackReq::new::<f64>(rest).and(StackReq::new::<f64>(self.n_runs() * len))
+        self.block_scratch::<1>(n, len)
     }
 
     /// [`scratch`](Self::scratch) for a fitted pass on `K` columns.
     pub(crate) fn block_scratch<const K: usize>(&self, n: usize, len: usize) -> StackReq {
+        // A fitted sum's leaf accumulators, then any pass's scratch: a fitted pass's per run,
+        // `map`'s per task, at most one per run.
         let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
         StackReq::new::<[f64; K]>(rest).and(StackReq::new::<[f64; K]>(self.n_runs() * len))
     }

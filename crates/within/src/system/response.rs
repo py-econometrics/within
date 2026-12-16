@@ -39,12 +39,8 @@ impl<'r> Response<'r> {
         Ok(Response { design, y, rhs })
     }
 
-    /// `b = (I − P_e) W^{1/2} P y`.
-    pub(crate) fn rhs(&self) -> &[f64] {
-        &self.rhs
-    }
-
-    /// `b`'s storage, for a solver that hands it on: [`Response::fit`] reads `y` alone.
+    /// `b = (I − P_e) W^{1/2} P y`, its storage for a solver that hands it on:
+    /// [`Response::fit`] reads `y` alone.
     pub(crate) fn rhs_mut(&mut self) -> &mut Vec<f64> {
         &mut self.rhs
     }

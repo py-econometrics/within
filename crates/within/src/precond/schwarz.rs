@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::GramBasisWorkspace;
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 use pairs::{factor_config, form, pair_blocks, FormedPair};
@@ -323,20 +323,8 @@ impl LevelInverses {
             .unwrap_or(0)
     }
 
-    /// `x ← blockdiag(inverses) x`, a block at a time through `stack`.
-    fn solve(&self, x: &mut [f64], stack: &mut MemStack) {
-        for (slots, block) in self.blocks() {
-            let k = slots.len();
-            let x = &mut x[slots];
-            let (mut y, _) = stack.make_with(k, |_| 0.0);
-            for (y, row) in y.iter_mut().zip(block.chunks_exact(k)) {
-                *y = dot(row, x);
-            }
-            x.copy_from_slice(&y);
-        }
-    }
-
-    /// [`solve`](Self::solve) on `K` row-major columns, each as alone.
+    /// `x ← blockdiag(inverses) x` on `K` row-major columns, each as alone, a block at a time
+    /// through `stack`.
     fn solve_block<const K: usize>(&self, x: &mut [[f64; K]], stack: &mut MemStack) {
         for (slots, block) in self.blocks() {
             let k = slots.len();
@@ -367,10 +355,7 @@ impl LocalSolver for BlockSolver {
     }
 
     fn scratch(&self, threads: Threads) -> StackReq {
-        match self {
-            Self::Pair { inverse } => inverse.scratch(1, budget(threads)),
-            Self::Levels(levels) => StackReq::new::<f64>(levels.widest()),
-        }
+        self.block_scratch(1, threads)
     }
 
     fn solve_local(
@@ -379,18 +364,7 @@ impl LocalSolver for BlockSolver {
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        match self {
-            Self::Pair { inverse } => inverse.apply_with(x, budget(threads), stack).map_err(|e| {
-                LocalSolveError::BackendFailed {
-                    context: "BlockSolver::solve_local",
-                    message: e.to_string(),
-                }
-            }),
-            Self::Levels(levels) => {
-                levels.solve(x, stack);
-                Ok(())
-            }
-        }
+        self.solve_local_block::<1>(x.as_chunks_mut().0, threads, stack)
     }
 
     fn block_scratch(&self, k: usize, threads: Threads) -> StackReq {
@@ -409,7 +383,7 @@ impl LocalSolver for BlockSolver {
         match self {
             Self::Pair { inverse } => inverse.apply_with(x, budget(threads), stack).map_err(|e| {
                 LocalSolveError::BackendFailed {
-                    context: "BlockSolver::solve_local_block",
+                    context: "BlockSolver::solve_local",
                     message: e.to_string(),
                 }
             }),

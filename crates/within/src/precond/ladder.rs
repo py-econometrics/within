@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, SolveError,
+    block_mlsmr, BlockOptions, EscalationPolicy, IdentityOp, LsmrResult, Operator, SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
@@ -36,37 +36,34 @@ pub(crate) struct Current<'l> {
     stall: Option<&'l Staleness>,
 }
 
-impl<'l> Current<'l> {
-    /// This rung's map, if it has one.
-    pub(crate) fn map(&self) -> Option<&'l Preconditioner> {
-        self.top.map(|(_, map)| map)
+impl Current<'_> {
+    /// Whether a solve on this rung can hand off to the one above.
+    pub(crate) fn hands_off(&self) -> bool {
+        self.stall.is_some()
     }
 
-    /// LSMR on `a` from `start` within what `spent` leaves of `lsmr.maxiter`, on this rung's map
-    /// (`I` without one), handing off on its stall.
+    /// Block LSMR on `a` for the columns `bs` from `starts`, within what `spent` leaves of
+    /// `lsmr.maxiter`, on this rung's map (`I` without one), handing off on its stall. A column
+    /// it certifies gives its `bs` entry's storage to the result's residual.
     pub(crate) fn run(
         &self,
         a: &SystemMatrix<'_>,
-        b: &[f64],
+        bs: &mut [Vec<f64>],
         lsmr: &LsmrOptions,
         spent: usize,
-        start: Option<&[f64]>,
-    ) -> Result<LsmrResult, SolveError> {
+        starts: Option<&[&[f64]]>,
+    ) -> Result<Vec<LsmrResult>, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {
             Some((_, map)) => map,
             None => &identity,
         };
-        let options = self.options(lsmr);
-        mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)
-    }
-
-    /// The options `run` hands `mlsmr` on this rung.
-    pub(crate) fn options(&self, lsmr: &LsmrOptions) -> MlsmrOptions<'l> {
-        MlsmrOptions {
+        let options = BlockOptions {
             escalation: self.stall.map(|s| s as &dyn EscalationPolicy),
+            start: starts,
             local_size: lsmr.local_size,
-        }
+        };
+        block_mlsmr(a, bs, m, lsmr.tol, lsmr.maxiter - spent, options)
     }
 }
 
