@@ -980,3 +980,11 @@ fn an_audit_leaves_the_later_steps_as_they_were(#[case] local_size: Option<usize
     assert!(audits > 0 && none == 0, "{audits} and {none} audits");
     assert_eq!(audited, plain);
 }
+
+#[test]
+fn every_pack_width_dispatches() {
+    let even = inflight::pack::Packing::even().up_to(crate::MAX_PACK_WIDTH);
+    for width in 1..=even.max_width() {
+        assert_eq!(crate::with_width!(width, K => K), width);
+    }
+}

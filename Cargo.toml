@@ -50,4 +50,4 @@ debug = "line-tables-only"
 
 # The #660 prototype: packs and MatrixMut live in inflight, which approx-chol takes too; unreleased.
 [patch.crates-io]
-inflight = { git = "https://github.com/aai-institute/inflight", rev = "8f1ad95" }
+inflight = { git = "https://github.com/aai-institute/inflight", rev = "5fe17cf" }

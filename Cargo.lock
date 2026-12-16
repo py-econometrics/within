@@ -26,7 +26,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 [[package]]
 name = "approx-chol"
 version = "0.10.0"
-source = "git+https://github.com/aai-institute/approx-chol?rev=003c6d37#003c6d378094fcb98f57aa492621964f9a0345fd"
+source = "git+https://github.com/aai-institute/approx-chol?rev=7ea0c122#7ea0c12206fb12875495b9089b23af96f1f76287"
 dependencies = [
  "dyn-stack",
  "inflight",
@@ -698,7 +698,7 @@ dependencies = [
 [[package]]
 name = "inflight"
 version = "0.6.1"
-source = "git+https://github.com/aai-institute/inflight?rev=8f1ad95#8f1ad9562b998563e5c9488a2953f424b9779e08"
+source = "git+https://github.com/aai-institute/inflight?rev=5fe17cf#5fe17cfbbb964edc0c378c23b28aa96940ebcf1d"
 dependencies = [
  "dyn-stack",
  "rayon",
