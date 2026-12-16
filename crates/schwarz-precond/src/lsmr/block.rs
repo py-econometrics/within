@@ -54,8 +54,8 @@ use super::{
 };
 #[cfg(doc)]
 use super::{mlsmr, MlsmrOptions};
-use crate::lanes::{even_widths, MAX_WIDTH};
 use crate::{MemBuffer, MemStack, Operator, SolveError};
+use inflight::matrix::Packing;
 
 /// Optional behaviors for [`block_mlsmr`].
 #[derive(Clone, Copy, Default)]
@@ -72,7 +72,7 @@ pub struct BlockOptions<'a> {
     pub local_size: Option<usize>,
 }
 
-/// Block LSMR on the columns `bs`, in blocks of at most [`MAX_WIDTH`] as even as their count
+/// Block LSMR on the columns `bs`, in blocks of at most [`MAX_PACK_WIDTH`](crate::MAX_PACK_WIDTH) as even as their count
 /// allows (zero columns without a start are solved by zero first): each column's result is what
 /// [`mlsmr`] promises for it alone, and one column is `mlsmr`.
 ///
@@ -214,10 +214,11 @@ pub(super) fn solve_columns(
         escalation: options.escalation,
         window: options.local_size.unwrap_or(0).min(a.nrows().min(n)),
     };
-    // Blocks of at most `MAX_WIDTH`, as even as the count allows; the queue pops the first first.
+    // Blocks of at most `MAX_PACK_WIDTH`, as even as the count allows; the queue pops the first
+    // first.
     let mut first = first.into_iter();
-    let mut queue: Vec<Group> = even_widths(first.len(), MAX_WIDTH)
-        .map(|width| Group {
+    let mut queue: Vec<Group> = (Packing::Even.packs(first.len()))
+        .map(|(width, _)| Group {
             members: first.by_ref().take(width).collect(),
             spent: 0,
         })

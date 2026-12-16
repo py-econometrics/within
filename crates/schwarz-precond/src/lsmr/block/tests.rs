@@ -2,7 +2,7 @@ use super::*;
 use crate::lsmr::fixtures::{normal_equation_residual, residual, DenseOp, DiagOp as Diag};
 use crate::lsmr::{mlsmr, MlsmrOptions};
 use crate::{IdentityOp, Staleness};
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 
 /// SplitMix64 in `[-1, 1)`.
 fn rng(seed: u64) -> impl FnMut() -> f64 {
@@ -758,7 +758,7 @@ fn an_operator_that_turns_to_nan() {
         fn ncols(&self) -> usize {
             self.0.cols
         }
-        fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, s, |x, y, s| {
                 self.0.apply_with(x.into(), (&mut *y).into(), s)?;
                 if self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 40 {
@@ -769,8 +769,8 @@ fn an_operator_that_turns_to_nan() {
         }
         fn apply_adjoint_with(
             &self,
-            x: Lanes,
-            y: LanesMut,
+            x: Pack,
+            y: PackMut,
             s: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.0.apply_adjoint_with(x, y, s)

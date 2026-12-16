@@ -1,8 +1,8 @@
 //! Operators and helpers shared by the LSMR test modules.
 
 use super::*;
-use crate::{Lanes, LanesMut};
 use crate::{Operator, SolveError};
+use crate::{Pack, PackMut};
 
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
 pub(crate) fn lsmr<O: Operator + ?Sized>(
@@ -38,7 +38,7 @@ impl Operator for OverdeterminedOp {
     fn ncols(&self) -> usize {
         3
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y[0] = x[0];
             y[1] = x[1];
@@ -49,8 +49,8 @@ impl Operator for OverdeterminedOp {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
@@ -74,7 +74,7 @@ impl Operator for ZeroSecondRow {
     fn ncols(&self) -> usize {
         2
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y[0] = x[0];
             y[1] = 0.0;
@@ -83,8 +83,8 @@ impl Operator for ZeroSecondRow {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
@@ -122,7 +122,7 @@ impl Operator for DiagOp {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
                 *yi = di * xi;
@@ -132,8 +132,8 @@ impl Operator for DiagOp {
     }
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -190,7 +190,7 @@ impl Operator for DenseOp {
     fn ncols(&self) -> usize {
         self.cols
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
                 *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
@@ -200,8 +200,8 @@ impl Operator for DenseOp {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {

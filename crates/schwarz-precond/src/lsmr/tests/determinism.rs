@@ -1,6 +1,6 @@
 //! Thread-count independence: the same solve returns the same bits in any pool.
 
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 use rstest::rstest;
 
 use super::super::*;
@@ -27,7 +27,7 @@ impl Operator for Wrapped {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for (i, yi) in y.iter_mut().enumerate() {
                 let (a, b) = self.cols(i);
@@ -38,8 +38,8 @@ impl Operator for Wrapped {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {

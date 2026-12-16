@@ -13,7 +13,7 @@ mod tests;
 mod tolerances;
 mod trigger;
 
-use crate::{Lanes, LanesMut, MemBuffer, MemStack, Operator, SolveError};
+use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
 #[cfg(doc)]
 use block::block_mlsmr;
 use kernels::{normalize, par_norm};
@@ -252,14 +252,14 @@ impl Operator for IdentityOp {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
         y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -313,15 +313,10 @@ impl<T: Operator + ?Sized> Operator for AsDyn<'_, T> {
     fn scratch(&self, width: usize) -> crate::StackReq {
         self.0.scratch(width)
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.0.apply_with(x, y, s)
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Lanes,
-        y: LanesMut,
-        s: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.0.apply_adjoint_with(x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {

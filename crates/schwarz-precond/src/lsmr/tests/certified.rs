@@ -3,7 +3,7 @@
 //! against the exact `‖A‖₂ = max dᵢ`, through the default power-iteration norm floor, and all but
 //! a bounded few converge.
 
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 use rstest::rstest;
 
 use super::super::{mlsmr, splitmix64_unit, vec_norm, LsmrStopReason, MlsmrOptions};
@@ -22,7 +22,7 @@ impl Operator for Padded {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             let (top, zero) = y.split_at_mut(self.0.len());
             for ((y, d), x) in top.iter_mut().zip(&self.0).zip(x) {
@@ -34,8 +34,8 @@ impl Operator for Padded {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {

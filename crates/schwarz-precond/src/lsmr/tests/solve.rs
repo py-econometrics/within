@@ -1,6 +1,6 @@
 //! Solve behaviors: preconditioning, rank, and local reorthogonalization.
 
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 use rstest::rstest;
 
 use super::super::*;
@@ -125,12 +125,7 @@ fn test_mlsmr_underdetermined_system() {
         fn ncols(&self) -> usize {
             3
         }
-        fn apply_with(
-            &self,
-            x: Lanes,
-            y: LanesMut,
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = x[0];
                 y[1] = x[1];
@@ -139,8 +134,8 @@ fn test_mlsmr_underdetermined_system() {
         }
         fn apply_adjoint_with(
             &self,
-            u: Lanes,
-            x: LanesMut,
+            u: Pack,
+            x: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             u.by_column(x, stack, |u, x, _| {
@@ -170,12 +165,7 @@ fn test_mlsmr_rank_deficient_system() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(
-            &self,
-            x: Lanes,
-            y: LanesMut,
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 let s = x[0] + x[1];
                 y[0] = s;
@@ -185,8 +175,8 @@ fn test_mlsmr_rank_deficient_system() {
         }
         fn apply_adjoint_with(
             &self,
-            u: Lanes,
-            x: LanesMut,
+            u: Pack,
+            x: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             u.by_column(x, stack, |u, x, _| {

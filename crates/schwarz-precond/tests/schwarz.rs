@@ -1,6 +1,6 @@
 mod common;
 
-use schwarz_precond::LanesMut;
+use schwarz_precond::PackMut;
 use std::env;
 use std::process::Command;
 use std::thread;
@@ -44,13 +44,13 @@ impl LocalSolver for NestedRayonIdentitySolver {
         self.n
     }
 
-    fn scratch(&self, _: usize, _threads: Threads) -> StackReq {
-        StackReq::EMPTY
+    fn scratch(&self, width: usize, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
     }
 
     fn solve_local(
         &self,
-        x: LanesMut,
+        x: PackMut,
         threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
@@ -626,12 +626,12 @@ impl LocalSolver for WideAligned {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, _: usize, _: Threads) -> StackReq {
-        StackReq::new_aligned::<u8>(100, 256)
+    fn scratch(&self, width: usize, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(width, self.n_local(), StackReq::new_aligned::<u8>(100, 256))
     }
     fn solve_local(
         &self,
-        x: LanesMut,
+        x: PackMut,
         _: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
@@ -665,15 +665,16 @@ impl LocalSolver for ByBudget {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, _: usize, threads: Threads) -> StackReq {
-        match threads {
+    fn scratch(&self, width: usize, threads: Threads) -> StackReq {
+        let inner = match threads {
             Threads::All => StackReq::new::<u8>(1 << 20),
             Threads::Count(_) => StackReq::new::<u8>(64),
-        }
+        };
+        PackMut::by_column_scratch(width, self.n_local(), inner)
     }
     fn solve_local(
         &self,
-        x: LanesMut,
+        x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {

@@ -12,6 +12,7 @@ categories.workspace = true
 
 [features]
 serde = ["dep:serde"]
+testing = ["inflight/testing"]
 
 [dependencies]
 dyn-stack = { version = "0.13.2", default-features = false, features = ["alloc"] }

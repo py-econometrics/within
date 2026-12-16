@@ -23,7 +23,7 @@ cargo add schwarz-precond
 
 ```rust
 use schwarz_precond::{
-    mlsmr, Lanes, LanesMut, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
+    mlsmr, Pack, PackMut, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
     SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 
@@ -34,7 +34,7 @@ impl Operator for TridiagOp {
     fn nrows(&self) -> usize { self.0 }
     fn ncols(&self) -> usize { self.0 }
     // One column's kernel, run on each column of the block.
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for i in 0..self.0 {
                 y[i] = 3.0 * x[i];
@@ -44,7 +44,7 @@ impl Operator for TridiagOp {
             Ok(())
         })
     }
-    fn apply_adjoint_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
     }
 }
@@ -54,10 +54,12 @@ struct DiagSolver(usize, f64);
 
 impl LocalSolver for DiagSolver {
     fn n_local(&self) -> usize { self.0 }
-    fn scratch(&self, _: usize, _threads: Threads) -> StackReq { StackReq::EMPTY }
+    fn scratch(&self, width: usize, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    }
     fn solve_local(
         &self,
-        x: LanesMut,
+        x: PackMut,
         _threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::LocalSolveError> {

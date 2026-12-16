@@ -16,7 +16,7 @@ use dyn_stack::{MemStack, StackReq};
 
 use crate::domain::SubdomainCore;
 use crate::error::{BuildError, LocalSolveError};
-use crate::lanes::LanesMut;
+use crate::PackMut;
 use inflight::parallel::Threads;
 
 /// The `Aᵢ⁻¹` operator: solves the restricted system `Aᵢ = Rᵢ A Rᵢᵀ`, exactly or approximately.
@@ -25,18 +25,19 @@ pub trait LocalSolver: Send + Sync {
     fn n_local(&self) -> usize;
 
     /// What `solve_local` can use from its stack for `width` columns at `threads`; at
-    /// `Threads::ONE`, all it needs.
+    /// `Threads::ONE`, all it needs. A solver that runs through [`PackMut::by_column`] includes
+    /// its [`by_column_scratch`](PackMut::by_column_scratch).
     fn scratch(&self, width: usize, threads: Threads) -> StackReq;
 
-    /// Solves in place on [`LanesMut`] spanning `n_local()` rows, rhs in, solution out; each
+    /// Solves in place on [`PackMut`] spanning `n_local()` rows, rhs in, solution out; each
     /// column's bits as it would solve alone. A solver for one column runs it on each through
-    /// [`LanesMut::by_column`].
+    /// [`PackMut::by_column`].
     ///
     /// `stack` holds at least `scratch(width, Threads::ONE)`, with stale contents; less than
     /// `scratch(width, threads)` only runs fewer tasks at once.
     fn solve_local(
         &self,
-        x: LanesMut,
+        x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError>;
@@ -162,7 +163,7 @@ mod tests {
         }
         fn solve_local(
             &self,
-            _x: LanesMut,
+            _x: PackMut,
             _threads: Threads,
             _stack: &mut MemStack,
         ) -> Result<(), LocalSolveError> {

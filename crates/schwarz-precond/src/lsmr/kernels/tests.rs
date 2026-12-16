@@ -1,6 +1,6 @@
 //! White-box checks on the kernels.
 
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 use rstest::rstest;
 
 use super::{adjoint_image, alpha_from_vp, dot, par_dot};
@@ -102,7 +102,7 @@ impl Operator for CountedColumn {
     fn ncols(&self) -> usize {
         1
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y.fill(self.s * x[0]);
             Ok(())
@@ -110,8 +110,8 @@ impl Operator for CountedColumn {
     }
     fn apply_adjoint_with(
         &self,
-        u: Lanes,
-        x: LanesMut,
+        u: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {

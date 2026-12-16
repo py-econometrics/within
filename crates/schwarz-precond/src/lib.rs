@@ -13,7 +13,7 @@
 //! unpreconditioned:
 //!
 //! ```
-//! use schwarz_precond::{mlsmr, IdentityOp, Lanes, LanesMut, MemStack, MlsmrOptions, Operator, SolveError};
+//! use schwarz_precond::{mlsmr, IdentityOp, Pack, PackMut, MemStack, MlsmrOptions, Operator, SolveError};
 //!
 //! struct Diag(Vec<f64>);
 //! impl Operator for Diag {
@@ -23,7 +23,7 @@
 //!     fn ncols(&self) -> usize {
 //!         self.0.len()
 //!     }
-//!     fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+//!     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
 //!         x.by_column(y, stack, |x, y, _| {
 //!             for i in 0..self.0.len() {
 //!                 y[i] = self.0[i] * x[i];
@@ -31,7 +31,7 @@
 //!             Ok(())
 //!         })
 //!     }
-//!     fn apply_adjoint_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+//!     fn apply_adjoint_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
 //!         self.apply_with(x, y, stack)
 //!     }
 //! }
@@ -47,38 +47,40 @@
 #![deny(missing_docs)]
 #![warn(clippy::all)]
 
-/// A linear operator with its adjoint, applied to [`Lanes`] of one or more columns; both applies
+/// A linear operator with its adjoint, applied to a [`Pack`] of one or more columns; both applies
 /// are fallible for one uniform `?` path.
 ///
-/// Each column of an apply gets the bits it would get alone. An operator with a kernel for one
-/// column runs it on each through [`Lanes::by_column`]; one with a kernel for `K` at once reads
-/// the rows as `[[f64; K]]` through [`with_width`]. An apply's working memory comes from the
-/// `stack` its caller lends; the thread limit is the rayon pool it runs in.
+/// An apply takes `x` of [`ncols`](Self::ncols) rows (`nrows` for the adjoint) and `y` of the
+/// other side's, both of one width, and writes every entry of `y`. Each column gets the bits it
+/// would get alone. An operator with a kernel for one column runs it on each through
+/// [`Pack::by_column`]; one with a kernel for `K` at once reads the rows as `[[f64; K]]` through
+/// [`with_width`]. An apply's working memory comes from the `stack` its caller lends; the thread
+/// limit is the rayon pool it runs in.
 pub trait Operator: Send + Sync {
     /// Number of rows in the operator.
     fn nrows(&self) -> usize;
     /// Number of columns in the operator.
     fn ncols(&self) -> usize;
-    /// What one apply of `width` columns, either side, takes from its stack; nothing unless
-    /// stated. An operator that applies another on its stack must include the other's: the
-    /// default leaves it out, and the inner apply then panics on a stack too small.
+    /// What one apply of `width` columns, either side, takes from its stack. The default is what
+    /// [`Pack::by_column`] stages, for a kernel that takes nothing; an operator that applies
+    /// another on its stack must include the other's, or the inner apply panics on a stack too
+    /// small.
     fn scratch(&self, width: usize) -> StackReq {
-        let _ = width;
-        StackReq::EMPTY
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
     /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
     /// aligned as it states, which [`MemBuffer::new`] gives.
     fn apply_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
     /// Computes `Y = Aᵀ X`; symmetric operators should delegate to `apply_with`.
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
     /// [`apply_with`](Self::apply_with) on one column, on a stack allocated for this call.
@@ -104,12 +106,19 @@ pub trait Operator: Send + Sync {
 }
 
 /// Test aid: panics unless `op`'s applies of `k` columns, both sides, give each column the bits
-/// of its own apply.
+/// of its own apply. Behind the `testing` feature.
+#[cfg(feature = "testing")]
 pub fn assert_columns_alone(op: &dyn Operator, k: usize) {
-    let scratch = op.scratch(k).or(op.scratch(1));
     let (n, m) = (op.ncols(), op.nrows());
-    lanes::assert_columns_alone(k, n, m, scratch, |x, y, s| op.apply_with(x, y, s));
-    lanes::assert_columns_alone(k, m, n, scratch, |x, y, s| op.apply_adjoint_with(x, y, s));
+    use inflight::matrix::assert_columns_alone as alone;
+    alone(k, n, m, |w| op.scratch(w), |x, y, s| op.apply_with(x, y, s));
+    alone(
+        k,
+        m,
+        n,
+        |w| op.scratch(w),
+        |x, y, s| op.apply_adjoint_with(x, y, s),
+    );
 }
 
 // Compiles the README usage example as a doctest so it cannot drift from the public API.
@@ -121,8 +130,6 @@ pub struct ReadmeDoctests;
 pub mod domain;
 /// Typed errors for build and runtime failures.
 pub mod error;
-/// Columns applied together.
-pub mod lanes;
 mod local_solve;
 mod lsmr;
 mod prolongation;
@@ -131,8 +138,13 @@ mod schwarz;
 pub use domain::{PartitionWeights, SubdomainCore};
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
 pub use error::{BuildError, LocalSolveError, SolveError};
+/// inflight's [`Pack`](inflight::matrix::Pack) of `f64`: the columns an [`Operator`] applies to.
+pub type Pack<'a> = inflight::matrix::Pack<'a, f64>;
+/// inflight's [`PackMut`](inflight::matrix::PackMut) of `f64`: the columns an apply writes.
+pub type PackMut<'a> = inflight::matrix::PackMut<'a, f64>;
+pub use inflight::matrix::MAX_PACK_WIDTH;
 pub use inflight::parallel::Threads;
-pub use lanes::{Lanes, LanesMut};
+pub use inflight::with_width;
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::block::{block_mlsmr, BlockOptions};
 pub use lsmr::{

@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use schwarz_precond::{Lanes, LanesMut, MemStack, Operator, StackReq};
+use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 
 use super::blocks::{
     with_any_shape, with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
@@ -143,20 +143,20 @@ impl Operator for SystemMatrix<'_> {
         let rows = self.design.split.dynamic();
         match width {
             1 => rows.scratch(self.ncols()),
-            k => schwarz_precond::with_width!(k, K => rows.block_scratch::<K>(self.ncols())),
+            k => inflight::with_width!(k, K => rows.block_scratch::<K>(self.ncols())),
         }
     }
 
     fn apply_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         match x.width() {
             1 => self.forward(x.as_flat(), y.into_flat(), stack),
             k => {
-                schwarz_precond::with_width!(k, K => self.forward_block::<K>(x.as_rows(), y.into_rows(), stack))
+                inflight::with_width!(k, K => self.forward_block::<K>(x.as_rows(), y.into_rows(), stack))
             }
         }
         Ok(())
@@ -164,14 +164,14 @@ impl Operator for SystemMatrix<'_> {
 
     fn apply_adjoint_with(
         &self,
-        v: Lanes,
-        x: LanesMut,
+        v: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         match v.width() {
             1 => self.adjoint(v.as_flat(), x.into_flat(), stack),
             k => {
-                schwarz_precond::with_width!(k, K => self.adjoint_block::<K>(v.as_rows(), x.into_rows(), stack))
+                inflight::with_width!(k, K => self.adjoint_block::<K>(v.as_rows(), x.into_rows(), stack))
             }
         }
         Ok(())

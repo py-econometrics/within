@@ -11,7 +11,7 @@ use std::ops::Range;
 use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
 use rayon::prelude::*;
 use schwarz_precond::{
-    LanesMut, LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights,
+    LocalSolveError, LocalSolver, MemStack, Operator, PackMut, PartitionWeights,
     SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 use serde::{Deserialize, Serialize};
@@ -346,29 +346,6 @@ fn budget(threads: Threads) -> approx_chol::Threads {
     }
 }
 
-impl BlockSolver {
-    /// [`LocalSolver::solve_local`] on `K` columns.
-    fn solve_rows<const K: usize>(
-        &self,
-        x: &mut [[f64; K]],
-        threads: Threads,
-        stack: &mut MemStack,
-    ) -> Result<(), LocalSolveError> {
-        match self {
-            Self::Pair { inverse } => inverse.apply_with(x, budget(threads), stack).map_err(|e| {
-                LocalSolveError::BackendFailed {
-                    context: "BlockSolver::solve_local",
-                    message: e.to_string(),
-                }
-            }),
-            Self::Levels(levels) => {
-                levels.solve_block(x, stack);
-                Ok(())
-            }
-        }
-    }
-}
-
 impl LocalSolver for BlockSolver {
     fn n_local(&self) -> usize {
         match self {
@@ -379,18 +356,31 @@ impl LocalSolver for BlockSolver {
 
     fn scratch(&self, width: usize, threads: Threads) -> StackReq {
         match self {
-            Self::Pair { inverse } => inverse.scratch(width, budget(threads)),
+            Self::Pair { inverse } => inverse.pack_scratch(width, budget(threads)),
             Self::Levels(levels) => StackReq::new::<f64>(levels.widest() * width),
         }
     }
 
     fn solve_local(
         &self,
-        x: LanesMut,
+        mut x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        schwarz_precond::with_width!(x.width(), K => self.solve_rows::<K>(x.into_rows(), threads, stack))
+        match self {
+            Self::Pair { inverse } => {
+                (inverse.apply_with(&mut x, budget(threads), stack)).map_err(|e| {
+                    LocalSolveError::BackendFailed {
+                        context: "BlockSolver::solve_local",
+                        message: e.to_string(),
+                    }
+                })
+            }
+            Self::Levels(levels) => {
+                inflight::with_width!(x.width(), K => levels.solve_block(x.into_rows::<K>(), stack));
+                Ok(())
+            }
+        }
     }
 
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -518,7 +508,7 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e.solver(), BlockSolver::Levels(_)));
             assert!(has_levels, "test is vacuous without a level subdomain");
-            for k in 1..=schwarz_precond::lanes::MAX_WIDTH {
+            for k in 1..=schwarz_precond::MAX_PACK_WIDTH {
                 schwarz_precond::assert_columns_alone(schwarz.operator(), k);
             }
         }

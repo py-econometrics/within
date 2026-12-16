@@ -1,7 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
-use schwarz_precond::{Lanes, LanesMut, MemStack, Operator, StackReq};
+use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,21 +31,26 @@ impl Operator for DiagonalPreconditioner {
         self.inv_diag.len()
     }
 
+    fn scratch(&self, _: usize) -> StackReq {
+        StackReq::EMPTY
+    }
+
     /// `Y = D X`, row by row.
     fn apply_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         _: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         let (n, k) = (self.inv_diag.len(), x.width());
-        if x.rows() != n || y.rows() != n {
+        if x.rows() != n || y.rows() != n || y.width() != k {
             return Err(schwarz_precond::SolveError::InvalidInput {
                 context: "DiagonalPreconditioner::apply",
                 message: format!(
-                    "x.rows()={}, y.rows()={}, expected n_dofs={n}",
+                    "x is {}x{k}, y {}x{}, expected n_dofs={n} rows of one width",
                     x.rows(),
-                    y.rows()
+                    y.rows(),
+                    y.width()
                 ),
             });
         }
@@ -62,8 +67,8 @@ impl Operator for DiagonalPreconditioner {
     /// A diagonal operator is symmetric (`M^T = M`), so the adjoint is `apply`.
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         Operator::apply_with(self, x, y, stack)
@@ -239,8 +244,8 @@ impl Operator for Preconditioner {
 
     fn apply_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         self.map.operator().apply_with(x, y, stack)
@@ -248,8 +253,8 @@ impl Operator for Preconditioner {
 
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         Operator::apply_with(self, x, y, stack)

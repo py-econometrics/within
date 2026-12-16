@@ -1,5 +1,5 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
-use crate::{Lanes, LanesMut};
+use crate::{Pack, PackMut};
 use rstest::rstest;
 
 use super::super::block::{solve, BlockOptions};
@@ -45,15 +45,10 @@ impl<A: Operator> Operator for Floored<'_, A> {
     fn ncols(&self) -> usize {
         self.inner.ncols()
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_with(x, y, s)
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Lanes,
-        y: LanesMut,
-        s: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_adjoint_with(x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {
@@ -174,7 +169,7 @@ impl Operator for FailingForward {
     fn ncols(&self) -> usize {
         2
     }
-    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             let applied = (self.applied).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let fails = if applied < 2 { 1.0 } else { self.fails };
@@ -184,8 +179,8 @@ impl Operator for FailingForward {
     }
     fn apply_adjoint_with(
         &self,
-        x: Lanes,
-        y: LanesMut,
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {

@@ -12,8 +12,8 @@ categories.workspace = true
 
 [dependencies]
 schwarz-precond = { workspace = true, features = ["serde"] }
-# approx-chol main, unreleased: builds take an inflight 0.6 `Control`.
-approx-chol = { git = "https://github.com/aai-institute/approx-chol", rev = "88a2fd5152d444d63280d2d9c8a8cfe4ba135b4f", features = ["serde"] }
+# approx-chol on inflight's packs (#660 prototype), unreleased.
+approx-chol = { git = "https://github.com/aai-institute/approx-chol", rev = "c8f39b69", features = ["serde"] }
 inflight.workspace = true
 serde = { workspace = true, features = ["rc"] }
 postcard.workspace = true
@@ -24,6 +24,7 @@ thiserror.workspace = true
 rustc-hash = "2"
 
 [dev-dependencies]
+schwarz-precond = { workspace = true, features = ["serde", "testing"] }
 inflight = { workspace = true, features = ["testing"] }
 criterion = { version = "0.7", features = ["html_reports"] }
 rand = "0.10"

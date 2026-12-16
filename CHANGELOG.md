@@ -18,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Coefficients and iteration counts differ in the last digits, within `tol`. A stop within rounding of `tol` may be certified where it ended in `FalseConvergence`, or the reverse: about 0.2 % of ill-conditioned preconditioned test systems each way.
   - An operator whose norm lies past about `1e244` is solved, at a scale that holds its products; `mlsmr` failed there with `InvalidInput`.
   - An operator or preconditioner image that is not finite still fails with `InvalidInput`; the message reads `a block of the bidiagonalization is not finite: …` (was `non-finite β`, `non-finite ‖v‖` or `non-finite ‖p̃‖`).
-- **BREAKING:** schwarz-precond's `Operator` and `LocalSolver` apply to `Lanes`, one or more columns interleaved in one slice (#660). `apply_with`, `apply_adjoint_with` and `solve_local` take `Lanes`/`LanesMut` in place of slices, and `scratch` takes the width; a kernel of one column runs on each column through `by_column`. `apply` and `apply_adjoint` still take one column's slices.
+- **BREAKING:** schwarz-precond's `Operator` and `LocalSolver` apply to inflight's `Pack`, at most 8 columns interleaved in one slice (#660). `apply_with`, `apply_adjoint_with` and `solve_local` take `Pack`/`PackMut` in place of slices, and `scratch` takes the width; a kernel of one column runs on each column through `by_column`, which stages them on the stack: `Operator::scratch` defaults to that staging, and a `LocalSolver` that uses it adds `PackMut::by_column_scratch`. `apply` and `apply_adjoint` still take one column's slices; `with_width!` and `MAX_PACK_WIDTH` are re-exported.
 
 ### Fixed
 

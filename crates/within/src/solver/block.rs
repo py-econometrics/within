@@ -19,15 +19,6 @@ use crate::precond::Current;
 use crate::system::{Response, SystemMatrix};
 use crate::WithinError;
 
-/// The widest block: 8, the widest the K-wide applies are built for. A block holds its width in
-/// columns in flight, each with the working set `mlsmr` holds for one, where a spread batch holds
-/// one column per thread: a block's peak is a spread batch's from 8 threads up, and above it on
-/// fewer (measured 1.3x to 1.6x on 4 threads and on 1). A narrower block trades speed for that:
-/// width 4 peaks where a spread batch on 4 threads does and is about a third slower on hard
-/// batches. The width is fixed, not read off the thread count: the bits must not depend on the
-/// threads.
-const WIDTH: usize = schwarz_precond::lanes::MAX_WIDTH;
-
 /// A column on its way up the ladder: where the rung below left it.
 struct Climber {
     column: usize,
@@ -106,10 +97,15 @@ impl Solver<'_> {
             }
         }
         // Blocks in caller order, each one's right-hand sides prepared as its turn comes: no more
-        // of them are held than one block's.
-        let sizes = schwarz_precond::lanes::even_widths(climbers.len(), WIDTH);
+        // of them are held than one block's. At most 8 wide, as even as the count allows, whatever
+        // the threads, so the bits do not depend on them. A block holds its width in columns in
+        // flight, each with the working set `mlsmr` holds for one, where a spread batch holds one
+        // per thread: its peak is a spread batch's from 8 threads up and above it on fewer
+        // (measured 1.3x to 1.6x on 4 threads and on 1); width 4 peaks where a spread batch on 4
+        // threads does and is about a third slower on hard batches.
+        let sizes = inflight::matrix::Packing::Even.packs(climbers.len());
         let mut climbers = climbers.into_iter();
-        for size in sizes {
+        for (size, _) in sizes {
             let group = climbers.by_ref().take(size).collect();
             let (solved, _, built) = self.climb(rung, group, ys, lsmr, true)?;
             build += built;
