@@ -42,7 +42,7 @@ use std::borrow::Cow;
 
 use rayon::prelude::*;
 
-use super::kernels::{adjoint_image, alpha_from_vp};
+use super::kernels::{adjoint_image, alpha_from_vp, AlphaError};
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::tolerances::{backward_error, Tolerances, Verdict};
 use super::trigger::{Asked, Next, Trigger};
@@ -741,7 +741,7 @@ fn pass<const K: usize>(
                 apply(&mut buffer, m, false, &p, &mut v)?;
                 window.clean(&mut v, &mut p);
                 lap(&mut clock, &mut stats.seconds[2]);
-                let Some(right) = ortho(
+                let mut basis = ortho(
                     &mut v,
                     Some(&mut p),
                     e.r,
@@ -749,8 +749,23 @@ fn pass<const K: usize>(
                     rec.metric_norm_estimate,
                     TAU,
                     &mut stats.extra_passes[1],
-                )?
-                else {
+                );
+                // The window cleans `v` and `p̃` apart, so a column that is down to rounding
+                // drifts from `M p̃`: `v` is taken from `p̃` again, and an indefinite `M` stays
+                // negative.
+                if matches!(basis, Err(AlphaError::NegativeMetric)) && !window.blocks.is_empty() {
+                    apply(&mut buffer, m, false, &p, &mut v)?;
+                    basis = ortho(
+                        &mut v,
+                        Some(&mut p),
+                        e.r,
+                        None,
+                        rec.metric_norm_estimate,
+                        TAU,
+                        &mut stats.extra_passes[1],
+                    );
+                }
+                let Some(right) = basis? else {
                     end = End::Breakdown;
                     it -= 1;
                     break;
@@ -1513,21 +1528,23 @@ fn rescale<const K: usize>(
         }
     }
     if powers != [0; K] {
-        let scale = |x: &mut [[f64; K]]| {
-            x.par_chunks_mut(CHUNK).for_each(|rows| {
-                for row in rows {
-                    for j in 0..K {
-                        row[j] = ldexp(row[j], powers[j]);
-                    }
-                }
-            });
-        };
-        scale(x);
+        shift(x, &powers);
         if let Some(p) = p {
-            scale(p);
+            shift(p, &powers);
         }
     }
     Some(powers)
+}
+
+/// Multiplies column `j` by `2^powers[j]`.
+fn shift<const K: usize>(x: &mut [[f64; K]], powers: &[i32; K]) {
+    x.par_chunks_mut(CHUNK).for_each(|rows| {
+        for row in rows {
+            for j in 0..K {
+                row[j] = ldexp(row[j], powers[j]);
+            }
+        }
+    });
 }
 
 /// LSMR's recurrences on blocks of shrinking size: the QR of the block bidiagonal matrix (`ρ`,
@@ -1707,7 +1724,9 @@ struct Basis {
 /// holds [`TRUSTED`] of its column's squared norm; the columns left are projected against the
 /// accepted ones in the tall block and measured again, on their own scale. A round whose pivots
 /// all hold [`CLEAN`] needs no pass after it: its transform is returned, not applied. An entry
-/// that is not finite is an error; `None` where the Gram matrix of finite columns is not.
+/// that is not finite is an error; `None` where the Gram matrix of finite columns is not. With
+/// `p`, a column whose `⟨x, p⟩` is negative beyond rounding is [`AlphaError::NegativeMetric`],
+/// and the block is left as it came.
 fn ortho<const K: usize>(
     x: &mut [[f64; K]],
     mut p: Option<&mut [[f64; K]]>,
@@ -1716,7 +1735,7 @@ fn ortho<const K: usize>(
     floor: f64,
     tau: f64,
     extra_passes: &mut usize,
-) -> Result<Option<Basis>, SolveError> {
+) -> Result<Option<Basis>, AlphaError> {
     let mut coeff = Mat::eye(c0);
     let mut width = c0;
     let mut reference = vec![0.0; c0];
@@ -1733,7 +1752,8 @@ fn ortho<const K: usize>(
                 "a block of the bidiagonalization is not finite: an image of the operator or of \
                  the preconditioner is not, or a step overflowed"
                     .to_string(),
-            ));
+            )
+            .into());
         };
         if powers != lift {
             lift = powers;
@@ -1748,18 +1768,27 @@ fn ortho<const K: usize>(
         if round == 0 {
             for (j, reference) in reference.iter_mut().enumerate() {
                 let own = g.at(j, j);
-                if let (Some(p), true) = (p.as_deref(), own < 0.0) {
-                    // As `mlsmr` reads one column's `⟨v, p̃⟩`: negative within `√ε‖v‖‖p̃‖` is zero.
-                    let (nv, np) = (
-                        self::gram(x, None)[j][j].sqrt(),
-                        self::gram(p, None)[j][j].sqrt(),
-                    );
-                    if own < -f64::EPSILON.sqrt() * nv * np {
-                        return Err(SolveError::InvalidInput {
-                            context: "mlsmr",
-                            message: "preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)".to_string(),
-                        });
+                // As `mlsmr` reads one column's `⟨v, p̃⟩`: negative within `√ε‖v‖‖p̃‖` is zero.
+                let negative = p.as_deref().is_some_and(|p| {
+                    own < 0.0 && {
+                        let (nv, np) = (
+                            self::gram(x, None)[j][j].sqrt(),
+                            self::gram(p, None)[j][j].sqrt(),
+                        );
+                        own < -f64::EPSILON.sqrt() * nv * np
                     }
+                });
+                if negative {
+                    // The caller may take `x` from `p` again and ask once more: the block goes
+                    // back as it came.
+                    if lift != [0; K] {
+                        let back = lift.map(|e| -e);
+                        shift(x, &back);
+                        if let Some(p) = p.as_deref_mut() {
+                            shift(p, &back);
+                        }
+                    }
+                    return Err(AlphaError::NegativeMetric);
                 }
                 *reference = ldexp(floor, lift[j]).max(own.max(0.0).sqrt());
             }
