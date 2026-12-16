@@ -13,7 +13,7 @@ categories.workspace = true
 [dependencies]
 schwarz-precond = { workspace = true, features = ["serde"] }
 # approx-chol on inflight's packs (#660 prototype), unreleased.
-approx-chol = { git = "https://github.com/aai-institute/approx-chol", rev = "c8f39b69", features = ["serde"] }
+approx-chol = { git = "https://github.com/aai-institute/approx-chol", rev = "5d60766f", features = ["serde"] }
 inflight.workspace = true
 serde = { workspace = true, features = ["rc"] }
 postcard.workspace = true

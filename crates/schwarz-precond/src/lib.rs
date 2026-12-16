@@ -110,7 +110,7 @@ pub trait Operator: Send + Sync {
 #[cfg(feature = "testing")]
 pub fn assert_columns_alone(op: &dyn Operator, k: usize) {
     let (n, m) = (op.ncols(), op.nrows());
-    use inflight::matrix::assert_columns_alone as alone;
+    use inflight::pack::assert_columns_alone as alone;
     alone(k, n, m, |w| op.scratch(w), |x, y, s| op.apply_with(x, y, s));
     alone(
         k,
@@ -138,11 +138,13 @@ mod schwarz;
 pub use domain::{PartitionWeights, SubdomainCore};
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
 pub use error::{BuildError, LocalSolveError, SolveError};
-/// inflight's [`Pack`](inflight::matrix::Pack) of `f64`: the columns an [`Operator`] applies to.
-pub type Pack<'a> = inflight::matrix::Pack<'a, f64>;
-/// inflight's [`PackMut`](inflight::matrix::PackMut) of `f64`: the columns an apply writes.
-pub type PackMut<'a> = inflight::matrix::PackMut<'a, f64>;
-pub use inflight::matrix::MAX_PACK_WIDTH;
+/// inflight's [`Pack`](inflight::pack::Pack) of `f64`: the columns an [`Operator`] applies to.
+pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
+/// inflight's [`PackMut`](inflight::pack::PackMut) of `f64`: the columns an apply writes.
+pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
+/// The widest [`Pack`] an [`Operator`] or [`LocalSolver`] is handed: [`block_mlsmr`] splits more
+/// columns, and applies dispatch through [`with_width`]'s default widths.
+pub const MAX_PACK_WIDTH: usize = inflight::pack::DEFAULT_MAX_WIDTH;
 pub use inflight::parallel::Threads;
 pub use inflight::with_width;
 pub use local_solve::{LocalSolver, SubdomainEntry};

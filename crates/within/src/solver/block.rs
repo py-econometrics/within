@@ -103,7 +103,8 @@ impl Solver<'_> {
         // per thread: its peak is a spread batch's from 8 threads up and above it on fewer
         // (measured 1.3x to 1.6x on 4 threads and on 1); width 4 peaks where a spread batch on 4
         // threads does and is about a third slower on hard batches.
-        let sizes = inflight::matrix::Packing::Even.packs(climbers.len());
+        let even = inflight::pack::Packing::even().up_to(schwarz_precond::MAX_PACK_WIDTH);
+        let sizes = even.packs(climbers.len());
         let mut climbers = climbers.into_iter();
         for (size, _) in sizes {
             let group = climbers.by_ref().take(size).collect();

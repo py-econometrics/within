@@ -55,7 +55,7 @@ use super::{
 #[cfg(doc)]
 use super::{mlsmr, MlsmrOptions};
 use crate::{MemBuffer, MemStack, Operator, SolveError};
-use inflight::matrix::Packing;
+use inflight::pack::Packing;
 
 /// Optional behaviors for [`block_mlsmr`].
 #[derive(Clone, Copy, Default)]
@@ -217,7 +217,8 @@ pub(super) fn solve_columns(
     // Blocks of at most `MAX_PACK_WIDTH`, as even as the count allows; the queue pops the first
     // first.
     let mut first = first.into_iter();
-    let mut queue: Vec<Group> = (Packing::Even.packs(first.len()))
+    let mut queue: Vec<Group> = (Packing::even().up_to(crate::MAX_PACK_WIDTH))
+        .packs(first.len())
         .map(|(width, _)| Group {
             members: first.by_ref().take(width).collect(),
             spent: 0,
