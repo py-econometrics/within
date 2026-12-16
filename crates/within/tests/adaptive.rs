@@ -200,21 +200,19 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let refs: Vec<&[f64]> = ys.iter().map(Vec::as_slice).collect();
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
 
-    let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal)
-        .expect("solver")
-        .solve_batch(&refs, &tight())
-        .expect("diagonal batch");
+    // What a column that finished on the diagonal would have spent: its solve alone there.
+    let on_diagonal =
+        Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal).expect("solver");
+    let diagonal: Vec<usize> = refs
+        .iter()
+        .map(|y| on_diagonal.solve(y, &tight()).expect("diagonal").iterations)
+        .collect();
     let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
     let batch = solver.solve_batch(&refs, &tight()).expect("adaptive batch");
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.converged.iter().all(|&c| c), "{:?}", batch.converged);
 
-    for (k, (&ladder, &diagonal)) in batch
-        .iterations
-        .iter()
-        .zip(&diagonal.iterations)
-        .enumerate()
-    {
+    for (k, (&ladder, &diagonal)) in batch.iterations.iter().zip(&diagonal).enumerate() {
         assert!(
             ladder < diagonal,
             "RHS {k} finished on the diagonal in the batch: {ladder} iterations vs {diagonal}"

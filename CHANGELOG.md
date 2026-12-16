@@ -10,6 +10,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
+- `solve_batch` solves a batch's hard right-hand sides in blocks of at most 8 that share one Krylov space (#660). Under `Adaptive`, each column first runs alone on the rung the call starts on, and the columns that rung hands off climb on together; under a fixed preconditioner every column starts in a block.
+  - A batch that ends on its first `Adaptive` rung is unchanged, bits included.
+  - A column's coefficients agree with `solve`'s within `tol`, no longer bit for bit, and depend on the columns it is solved with. They do not depend on the thread count.
+  - A block holds 8 columns in flight where columns solved side by side hold one per thread: a hard batch's peak memory is 1.2–1.6× higher on 4 threads and on 1.
 - LSMR has one implementation, the block LSMR: one right-hand side is a block of one column (#660). Against the scalar recurrence it replaces:
   - Coefficients and iteration counts differ in the last digits, within `tol`. A stop within rounding of `tol` may be certified where it ended in `FalseConvergence`, or the reverse: about 0.2 % of ill-conditioned preconditioned test systems each way.
   - An operator whose norm lies past about `1e244` is solved, at a scale that holds its products; `mlsmr` failed there with `InvalidInput`.

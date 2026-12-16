@@ -1,5 +1,4 @@
-//! PROTOTYPE(#660) Q2: `PROBE_BLOCK=1` solves a batch's hard columns in blocks of at most
-//! `PROBE_BLOCK_WIDTH` (8 by default) through [`block_mlsmr`].
+//! A batch's hard columns are solved in blocks of at most 8 through [`block_mlsmr`].
 //!
 //! A rung that hands off on a stall is a probe, and each column runs it alone, as a spread batch
 //! does: a column that ends there never meets a block, and costs what it costs today. The columns
@@ -21,13 +20,14 @@ use crate::precond::Current;
 use crate::system::{Response, SystemMatrix};
 use crate::WithinError;
 
-/// `PROBE_BLOCK` set.
-pub(super) fn enabled() -> bool {
-    std::env::var_os("PROBE_BLOCK").is_some()
+/// PROTOTYPE(#660): `PROBE_SPREAD` set, every column of a batch climbs alone, as before the
+/// blocks: the baseline the harness measures against.
+pub(super) fn spread() -> bool {
+    std::env::var_os("PROBE_SPREAD").is_some()
 }
 
-/// The widest block: `PROBE_BLOCK_WIDTH`, 8 without it, the widest the K-wide applies are built
-/// for. A block holds its width in columns in flight, each with the working set `mlsmr` holds for
+/// The widest block: 8, the widest the K-wide applies are built for (PROTOTYPE(#660):
+/// `PROBE_BLOCK_WIDTH` narrows it for the harness). A block holds its width in columns in flight, each with the working set `mlsmr` holds for
 /// one, where a spread batch holds one column per thread: a block's peak is a spread batch's from
 /// 8 threads up, and above it on fewer (measured 1.3x to 1.6x on 4 threads and on 1). A narrower
 /// block trades speed for that: width 4 peaks where a spread batch on 4 threads does and is about

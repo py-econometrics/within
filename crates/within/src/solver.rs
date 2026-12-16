@@ -325,7 +325,9 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Every RHS climbs on its own from the rung the call starts on; each rung is built once.
+    /// One RHS climbs on its own from the rung the call starts on. A batch's columns each run
+    /// that rung alone, and the ones it hands off climb on together as blocks ([`block`]). Each
+    /// rung is built once.
     fn solve_all(
         &self,
         ys: &[&[f64]],
@@ -333,16 +335,16 @@ impl<'a> Solver<'a> {
     ) -> Result<Vec<RhsSolution>, WithinError> {
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
-        if pseudo::enabled() && ys.len() > 1 {
+        if ys.len() < 2 || block::spread() {
+            return ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect();
+        }
+        if pseudo::enabled() {
             return self.solve_pseudo(start, ys, lsmr);
         }
-        if block::enabled() && ys.len() > 1 {
-            return self.solve_block(start, ys, lsmr);
-        }
-        if let Some(k) = recycle::count().filter(|_| ys.len() > 1) {
+        if let Some(k) = recycle::count() {
             return self.solve_recycled(start, ys, lsmr, k);
         }
-        ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
+        self.solve_block(start, ys, lsmr)
     }
 
     /// Construct a solver.
@@ -432,7 +434,17 @@ impl<'a> Solver<'a> {
         })
     }
 
-    /// Solve for multiple RHS vectors in parallel.
+    /// Solve for multiple RHS vectors together.
+    ///
+    /// On a rung that can hand off (`Adaptive`), each column first runs that rung alone, the
+    /// columns side by side, and the ones it hands off climb on as blocks of at most 8; under a
+    /// fixed preconditioner every column starts in a block. A block's columns share one Krylov
+    /// space: a hard batch takes fewer iterations than its columns would one by one.
+    ///
+    /// A column that met a block has coefficients that agree with [`Solver::solve`]'s within
+    /// `tol`, not bit for bit, and that depend on the columns it is solved with, not on the
+    /// thread count. A block holds 8 columns in flight where columns solved side by side hold one
+    /// per thread: on fewer than 8 threads a hard batch peaks higher.
     pub fn solve_batch<'o>(
         &self,
         ys: &[&[f64]],
@@ -534,7 +546,7 @@ pub fn solve<'a, 'o>(
 
 /// Solve fixed-effects least squares for multiple response vectors.
 ///
-/// Same as [`solve`] but solves all RHS vectors in parallel (via rayon),
+/// Same as [`solve`] but solves all RHS vectors together, as [`Solver::solve_batch`] does,
 /// reusing the preconditioner across all solves.
 pub fn solve_batch<'a, 'o>(
     design: impl IntoDesign<'a>,

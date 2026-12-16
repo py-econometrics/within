@@ -9,6 +9,8 @@
 //! Usage: `batch-probe <panel> <batch|single> [k]`; threads from `RAYON_NUM_THREADS`, the LSMR
 //! tolerance from `PROBE_TOL` (1e-8), its budget from `PROBE_MAXITER` (20000), the preconditioner
 //! from `PROBE_PRECOND` (`off`, `diagonal`, `schwarz`; the library default without it).
+//! A batch climbs as blocks of at most `PROBE_BLOCK_WIDTH` (8); `PROBE_SPREAD=1` solves every column
+//! alone, the baseline, and `PROBE_RECYCLE=k` and `PROBE_PSEUDO=1` pick the other prototypes.
 //!
 //! Per phase (setup = `Solver::new`, solve = the solves): wall seconds, instructions retired
 //! (`proc_pid_rusage`, macOS), and the peak live bytes of a tracking allocator (capacity, not
