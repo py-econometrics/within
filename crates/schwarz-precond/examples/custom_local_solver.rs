@@ -4,6 +4,7 @@
 //! of the local submatrix extracted from the global operator.
 
 use faer::{MatRef, Side};
+use schwarz_precond::{Lanes, LanesMut};
 
 use schwarz_precond::{
     mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
@@ -24,22 +25,24 @@ impl Operator for TridiagOperator {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.n {
-            y[i] = 3.0 * x[i];
-            if i > 0 {
-                y[i] -= x[i - 1];
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.n {
+                y[i] = 3.0 * x[i];
+                if i > 0 {
+                    y[i] -= x[i - 1];
+                }
+                if i + 1 < self.n {
+                    y[i] -= x[i + 1];
+                }
             }
-            if i + 1 < self.n {
-                y[i] -= x[i + 1];
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -85,35 +88,37 @@ impl LocalSolver for DenseCholeskyLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _threads: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        let m = self.n_local;
+        x.by_column(_stack, |x, _stack| {
+            let m = self.n_local;
 
-        // Forward solve: L z = b, z overwriting b
-        for i in 0..m {
-            let mut s = x[i];
-            for (j, &zj) in x[..i].iter().enumerate() {
-                s -= self.l_row_major[i * m + j] * zj;
+            // Forward solve: L z = b, z overwriting b
+            for i in 0..m {
+                let mut s = x[i];
+                for (j, &zj) in x[..i].iter().enumerate() {
+                    s -= self.l_row_major[i * m + j] * zj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
 
-        // Backward solve: L^T x = z
-        for i in (0..m).rev() {
-            let mut s = x[i];
-            for (j, &xj) in x.iter().enumerate().skip(i + 1) {
-                s -= self.l_row_major[j * m + i] * xj;
+            // Backward solve: L^T x = z
+            for i in (0..m).rev() {
+                let mut s = x[i];
+                for (j, &xj) in x.iter().enumerate().skip(i + 1) {
+                    s -= self.l_row_major[j * m + i] * xj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 

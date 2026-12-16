@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use schwarz_precond::{MemStack, Operator, StackReq};
+use schwarz_precond::{Lanes, LanesMut, MemStack, Operator, StackReq};
 
 use super::blocks::{
     with_any_shape, with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
@@ -130,11 +130,6 @@ impl Operator for SystemMatrix<'_> {
         self.design.unknowns().len()
     }
 
-    /// Each task's fit, and the adjoint's leaf accumulators.
-    fn scratch(&self) -> StackReq {
-        self.design.split.dynamic().scratch(self.ncols())
-    }
-
     /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
     /// `‖A_r‖₂` while the rounding stays inside the slack (pinned near `e`'s span by the operator
     /// tests), and within 1.07× of it on the bench designs.
@@ -142,53 +137,43 @@ impl Operator for SystemMatrix<'_> {
         Ok(self.design.floor)
     }
 
+    /// Each task's fit and the adjoint's leaf accumulators: one column through the fused
+    /// product, more through the per-segment reader.
+    fn scratch(&self, width: usize) -> StackReq {
+        let rows = self.design.split.dynamic();
+        match width {
+            1 => rows.scratch(self.ncols()),
+            k => schwarz_precond::with_width!(k, K => rows.block_scratch::<K>(self.ncols())),
+        }
+    }
+
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.forward(x, y, stack);
+        match x.width() {
+            1 => self.forward(x.as_flat(), y.into_flat(), stack),
+            k => {
+                schwarz_precond::with_width!(k, K => self.forward_block::<K>(x.as_rows(), y.into_rows(), stack))
+            }
+        }
         Ok(())
     }
 
     fn apply_adjoint_with(
         &self,
-        v: &[f64],
-        x: &mut [f64],
+        v: Lanes,
+        x: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.adjoint(v, x, stack);
-        Ok(())
-    }
-
-    fn block_scratch(&self, k: usize) -> StackReq {
-        let rows = self.design.split.dynamic();
-        schwarz_precond::with_width!(k, K => rows.block_scratch::<K>(self.ncols()),
-            else => panic!("block width {k} unsupported"))
-    }
-
-    fn apply_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        schwarz_precond::with_width!(k, K => self.forward_block::<K>(x.as_chunks().0, y.as_chunks_mut().0, stack),
-            else => panic!("block width {k} unsupported"));
-        Ok(())
-    }
-
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        v: &[f64],
-        x: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        schwarz_precond::with_width!(k, K => self.adjoint_block::<K>(v.as_chunks().0, x.as_chunks_mut().0, stack),
-            else => panic!("block width {k} unsupported"));
+        match v.width() {
+            1 => self.adjoint(v.as_flat(), x.into_flat(), stack),
+            k => {
+                schwarz_precond::with_width!(k, K => self.adjoint_block::<K>(v.as_rows(), x.into_rows(), stack))
+            }
+        }
         Ok(())
     }
 }

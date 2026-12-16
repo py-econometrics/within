@@ -13,7 +13,7 @@
 //! unpreconditioned:
 //!
 //! ```
-//! use schwarz_precond::{mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, SolveError};
+//! use schwarz_precond::{mlsmr, IdentityOp, Lanes, LanesMut, MemStack, MlsmrOptions, Operator, SolveError};
 //!
 //! struct Diag(Vec<f64>);
 //! impl Operator for Diag {
@@ -23,13 +23,15 @@
 //!     fn ncols(&self) -> usize {
 //!         self.0.len()
 //!     }
-//!     fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-//!         for i in 0..self.0.len() {
-//!             y[i] = self.0[i] * x[i];
-//!         }
-//!         Ok(())
+//!     fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+//!         x.by_column(y, stack, |x, y, _| {
+//!             for i in 0..self.0.len() {
+//!                 y[i] = self.0[i] * x[i];
+//!             }
+//!             Ok(())
+//!         })
 //!     }
-//!     fn apply_adjoint_with(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
+//!     fn apply_adjoint_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
 //!         self.apply_with(x, y, stack)
 //!     }
 //! }
@@ -45,73 +47,50 @@
 #![deny(missing_docs)]
 #![warn(clippy::all)]
 
-/// A linear operator with its adjoint; both applies are fallible for one uniform `?` path.
+/// A linear operator with its adjoint, applied to [`Lanes`] of one or more columns; both applies
+/// are fallible for one uniform `?` path.
 ///
-/// An apply's working memory comes from the `stack` its caller lends; the thread limit is the
-/// rayon pool it runs in.
+/// Each column of an apply gets the bits it would get alone. An operator with a kernel for one
+/// column runs it on each through [`Lanes::by_column`]; one with a kernel for `K` at once reads
+/// the rows as `[[f64; K]]` through [`with_width`]. An apply's working memory comes from the
+/// `stack` its caller lends; the thread limit is the rayon pool it runs in.
 pub trait Operator: Send + Sync {
     /// Number of rows in the operator.
     fn nrows(&self) -> usize;
     /// Number of columns in the operator.
     fn ncols(&self) -> usize;
-    /// What one apply, of either side, takes from its stack; nothing unless stated. An operator
-    /// that applies another on its stack must include the other's: the default leaves it out, and
-    /// the inner apply then panics on a stack too small.
-    fn scratch(&self) -> StackReq {
+    /// What one apply of `width` columns, either side, takes from its stack; nothing unless
+    /// stated. An operator that applies another on its stack must include the other's: the
+    /// default leaves it out, and the inner apply then panics on a stack too small.
+    fn scratch(&self, width: usize) -> StackReq {
+        let _ = width;
         StackReq::EMPTY
     }
-    /// Computes `y = A x`; `stack` holds at least [`scratch`](Self::scratch), aligned as it
-    /// states, which [`MemBuffer::new`] gives.
+    /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
+    /// aligned as it states, which [`MemBuffer::new`] gives.
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
-    /// Computes `y = Aᵀ x`; symmetric operators should delegate to `apply_with`.
+    /// Computes `Y = Aᵀ X`; symmetric operators should delegate to `apply_with`.
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
-    /// [`apply_with`](Self::apply_with) on a stack allocated for this call.
+    /// [`apply_with`](Self::apply_with) on one column, on a stack allocated for this call.
     fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
-        self.apply_with(x, y, MemStack::new(&mut MemBuffer::new(self.scratch())))
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_with(x.into(), y.into(), MemStack::new(&mut buffer))
     }
-    /// [`apply_adjoint_with`](Self::apply_adjoint_with) on a stack allocated for this call.
+    /// [`apply_adjoint_with`](Self::apply_adjoint_with) on one column, on a stack allocated for
+    /// this call.
     fn apply_adjoint(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
-        self.apply_adjoint_with(x, y, MemStack::new(&mut MemBuffer::new(self.scratch())))
-    }
-    /// What a block apply of `k` columns, either side, takes from its stack.
-    fn block_scratch(&self, k: usize) -> StackReq {
-        let _ = k;
-        block::by_column_scratch(
-            self.scratch(),
-            self.ncols().max(self.nrows()),
-            self.ncols().max(self.nrows()),
-        )
-    }
-    /// `Y = A X` for `k` row-major columns (`x[i * k + c]`), each column's bits
-    /// as [`apply_with`](Self::apply_with) gives it alone; the default applies column by column.
-    fn apply_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), error::SolveError> {
-        block::by_column(k, x, y, stack, |x, y, s| self.apply_with(x, y, s))
-    }
-    /// `Y = Aᵀ X`, as [`apply_block_with`](Self::apply_block_with).
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), error::SolveError> {
-        block::by_column(k, x, y, stack, |x, y, s| self.apply_adjoint_with(x, y, s))
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_adjoint_with(x.into(), y.into(), MemStack::new(&mut buffer))
     }
     /// A floor `ν ≤ ‖A‖₂`, which [`mlsmr`] certifies a stop against.
     ///
@@ -124,17 +103,26 @@ pub trait Operator: Send + Sync {
     }
 }
 
+/// Test aid: panics unless `op`'s applies of `k` columns, both sides, give each column the bits
+/// of its own apply.
+pub fn assert_columns_alone(op: &dyn Operator, k: usize) {
+    let scratch = op.scratch(k).or(op.scratch(1));
+    let (n, m) = (op.ncols(), op.nrows());
+    lanes::assert_columns_alone(k, n, m, scratch, |x, y, s| op.apply_with(x, y, s));
+    lanes::assert_columns_alone(k, m, n, scratch, |x, y, s| op.apply_adjoint_with(x, y, s));
+}
+
 // Compiles the README usage example as a doctest so it cannot drift from the public API.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-/// Block applies.
-pub mod block;
 /// Domain decomposition primitives: subdomain cores and partition weights.
 pub mod domain;
 /// Typed errors for build and runtime failures.
 pub mod error;
+/// Columns applied together.
+pub mod lanes;
 mod local_solve;
 mod lsmr;
 mod prolongation;
@@ -144,6 +132,7 @@ pub use domain::{PartitionWeights, SubdomainCore};
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
 pub use error::{BuildError, LocalSolveError, SolveError};
 pub use inflight::parallel::Threads;
+pub use lanes::{Lanes, LanesMut};
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::block::{block_mlsmr, BlockOptions};
 pub use lsmr::{

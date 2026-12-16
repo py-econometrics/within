@@ -23,7 +23,7 @@ cargo add schwarz-precond
 
 ```rust
 use schwarz_precond::{
-    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
+    mlsmr, Lanes, LanesMut, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
     SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 
@@ -33,15 +33,18 @@ struct TridiagOp(usize);
 impl Operator for TridiagOp {
     fn nrows(&self) -> usize { self.0 }
     fn ncols(&self) -> usize { self.0 }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.0 {
-            y[i] = 3.0 * x[i];
-            if i > 0          { y[i] -= x[i - 1]; }
-            if i + 1 < self.0 { y[i] -= x[i + 1]; }
-        }
-        Ok(())
+    // One column's kernel, run on each column of the block.
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.0 {
+                y[i] = 3.0 * x[i];
+                if i > 0          { y[i] -= x[i - 1]; }
+                if i + 1 < self.0 { y[i] -= x[i + 1]; }
+            }
+            Ok(())
+        })
     }
-    fn apply_adjoint_with(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
     }
 }
@@ -51,15 +54,17 @@ struct DiagSolver(usize, f64);
 
 impl LocalSolver for DiagSolver {
     fn n_local(&self) -> usize { self.0 }
-    fn scratch(&self, _threads: Threads) -> StackReq { StackReq::EMPTY }
+    fn scratch(&self, _: usize, _threads: Threads) -> StackReq { StackReq::EMPTY }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         _threads: Threads,
-        _stack: &mut MemStack,
+        stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::LocalSolveError> {
-        for v in x.iter_mut() { *v /= self.1; }
-        Ok(())
+        x.by_column(stack, |x, _| {
+            for v in x.iter_mut() { *v /= self.1; }
+            Ok(())
+        })
     }
 }
 

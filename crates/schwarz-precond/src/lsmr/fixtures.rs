@@ -1,6 +1,7 @@
 //! Operators and helpers shared by the LSMR test modules.
 
 use super::*;
+use crate::{Lanes, LanesMut};
 use crate::{Operator, SolveError};
 
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
@@ -37,23 +38,27 @@ impl Operator for OverdeterminedOp {
     fn ncols(&self) -> usize {
         3
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y[0] = x[0];
-        y[1] = x[1];
-        y[2] = x[2];
-        y[3] = x[0] + x[1];
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            y[0] = x[0];
+            y[1] = x[1];
+            y[2] = x[2];
+            y[3] = x[0] + x[1];
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        x[0] = u[0] + u[3];
-        x[1] = u[1] + u[3];
-        x[2] = u[2];
-        Ok(())
+        u.by_column(x, stack, |u, x, _| {
+            x[0] = u[0] + u[3];
+            x[1] = u[1] + u[3];
+            x[2] = u[2];
+            Ok(())
+        })
     }
 }
 
@@ -69,20 +74,24 @@ impl Operator for ZeroSecondRow {
     fn ncols(&self) -> usize {
         2
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y[0] = x[0];
-        y[1] = 0.0;
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            y[0] = x[0];
+            y[1] = 0.0;
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        x[0] = u[0];
-        x[1] = 0.0;
-        Ok(())
+        u.by_column(x, stack, |u, x, _| {
+            x[0] = u[0];
+            x[1] = 0.0;
+            Ok(())
+        })
     }
 }
 
@@ -113,16 +122,18 @@ impl Operator for DiagOp {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
-            *yi = di * xi;
-        }
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
+                *yi = di * xi;
+            }
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -179,26 +190,30 @@ impl Operator for DenseOp {
     fn ncols(&self) -> usize {
         self.cols
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
-            *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
-        }
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
+                *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
+            }
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        for (j, xj) in x.iter_mut().enumerate() {
-            let mut s = 0.0;
-            for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
-                s += row[j] * ui;
+        u.by_column(x, stack, |u, x, _| {
+            for (j, xj) in x.iter_mut().enumerate() {
+                let mut s = 0.0;
+                for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
+                    s += row[j] * ui;
+                }
+                *xj = s;
             }
-            *xj = s;
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 

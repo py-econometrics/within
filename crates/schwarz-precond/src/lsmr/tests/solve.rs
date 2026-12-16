@@ -1,5 +1,6 @@
 //! Solve behaviors: preconditioning, rank, and local reorthogonalization.
 
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::super::*;
@@ -124,21 +125,30 @@ fn test_mlsmr_underdetermined_system() {
         fn ncols(&self) -> usize {
             3
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y[0] = x[0];
-            y[1] = x[1];
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                y[0] = x[0];
+                y[1] = x[1];
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
-            _: &mut MemStack,
+            u: Lanes,
+            x: LanesMut,
+            stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            x[0] = u[0];
-            x[1] = u[1];
-            x[2] = 0.0;
-            Ok(())
+            u.by_column(x, stack, |u, x, _| {
+                x[0] = u[0];
+                x[1] = u[1];
+                x[2] = 0.0;
+                Ok(())
+            })
         }
     }
 
@@ -160,22 +170,31 @@ fn test_mlsmr_rank_deficient_system() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            let s = x[0] + x[1];
-            y[0] = s;
-            y[1] = 2.0 * s;
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                let s = x[0] + x[1];
+                y[0] = s;
+                y[1] = 2.0 * s;
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
-            _: &mut MemStack,
+            u: Lanes,
+            x: LanesMut,
+            stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            let s = u[0] + 2.0 * u[1];
-            x[0] = s;
-            x[1] = s;
-            Ok(())
+            u.by_column(x, stack, |u, x, _| {
+                let s = u[0] + 2.0 * u[1];
+                x[0] = s;
+                x[1] = s;
+                Ok(())
+            })
         }
     }
 

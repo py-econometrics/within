@@ -1,7 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
-use schwarz_precond::{MemStack, Operator, StackReq};
+use schwarz_precond::{Lanes, LanesMut, MemStack, Operator, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,69 +31,42 @@ impl Operator for DiagonalPreconditioner {
         self.inv_diag.len()
     }
 
+    /// `Y = D X`, row by row.
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        self.apply_block_with(1, x, y, stack)
-    }
-
-    fn block_scratch(&self, _: usize) -> StackReq {
-        StackReq::EMPTY
-    }
-
-    /// `Y = D X` on `k` row-major columns.
-    fn apply_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         _: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        let n = self.inv_diag.len() * k;
-        if x.len() != n || y.len() != n {
+        let (n, k) = (self.inv_diag.len(), x.width());
+        if x.rows() != n || y.rows() != n {
             return Err(schwarz_precond::SolveError::InvalidInput {
                 context: "DiagonalPreconditioner::apply",
                 message: format!(
-                    "x.len()={}, y.len()={}, expected n_dofs={}",
-                    x.len(),
-                    y.len(),
-                    n
+                    "x.rows()={}, y.rows()={}, expected n_dofs={n}",
+                    x.rows(),
+                    y.rows()
                 ),
             });
         }
-        for ((yr, xr), &di) in y
+        let rows = y
+            .into_flat()
             .chunks_exact_mut(k)
-            .zip(x.chunks_exact(k))
-            .zip(self.inv_diag.iter())
-        {
-            for (yi, &xi) in yr.iter_mut().zip(xr) {
-                *yi = di * xi;
-            }
+            .zip(x.as_flat().chunks_exact(k));
+        for ((yr, xr), &di) in rows.zip(self.inv_diag.iter()) {
+            yr.iter_mut().zip(xr).for_each(|(yi, &xi)| *yi = di * xi);
         }
         Ok(())
-    }
-
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        self.apply_block_with(k, x, y, stack)
     }
 
     /// A diagonal operator is symmetric (`M^T = M`), so the adjoint is `apply`.
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.apply_with(x, y, stack)
+        Operator::apply_with(self, x, y, stack)
     }
 }
 
@@ -231,7 +204,7 @@ impl Preconditioner {
 
     /// What [`apply_with`](Self::apply_with) takes from its stack in the current rayon pool.
     pub fn scratch(&self) -> StackReq {
-        <Self as Operator>::scratch(self)
+        <Self as Operator>::scratch(self, 1)
     }
 
     /// [`apply`](Self::apply) on `stack`, which holds at least [`scratch`](Self::scratch), as
@@ -242,7 +215,7 @@ impl Preconditioner {
         y: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        <Self as Operator>::apply_with(self, x, y, stack)
+        <Self as Operator>::apply_with(self, x.into(), y.into(), stack)
     }
 
     /// Time spent building this preconditioner.
@@ -260,14 +233,14 @@ impl Operator for Preconditioner {
         self.map.operator().ncols()
     }
 
-    fn scratch(&self) -> StackReq {
-        self.map.operator().scratch()
+    fn scratch(&self, width: usize) -> StackReq {
+        self.map.operator().scratch(width)
     }
 
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         self.map.operator().apply_with(x, y, stack)
@@ -275,35 +248,11 @@ impl Operator for Preconditioner {
 
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.apply_with(x, y, stack)
-    }
-
-    fn block_scratch(&self, k: usize) -> StackReq {
-        self.map.operator().block_scratch(k)
-    }
-
-    fn apply_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        self.map.operator().apply_block_with(k, x, y, stack)
-    }
-
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        self.apply_block_with(k, x, y, stack)
+        Operator::apply_with(self, x, y, stack)
     }
 }
 

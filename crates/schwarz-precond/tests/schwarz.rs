@@ -1,5 +1,6 @@
 mod common;
 
+use schwarz_precond::LanesMut;
 use std::env;
 use std::process::Command;
 use std::thread;
@@ -43,23 +44,25 @@ impl LocalSolver for NestedRayonIdentitySolver {
         self.n
     }
 
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _threads: Threads) -> StackReq {
         StackReq::EMPTY
     }
 
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        // Identity, forking per chunk so the apply runs nested Rayon work.
-        if threads == Threads::All {
-            x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
-                std::hint::black_box(chunk);
-            });
-        }
-        Ok(())
+        x.by_column(_stack, |x, _stack| {
+            // Identity, forking per chunk so the apply runs nested Rayon work.
+            if threads == Threads::All {
+                x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
+                    std::hint::black_box(chunk);
+                });
+            }
+            Ok(())
+        })
     }
 
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -623,19 +626,21 @@ impl LocalSolver for WideAligned {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, _: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::new_aligned::<u8>(100, 256)
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         _: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
-        assert_eq!(workspace.as_ptr() as usize % 256, 0);
-        x[0] *= 0.5;
-        Ok(())
+        x.by_column(stack, |x, stack| {
+            let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
+            assert_eq!(workspace.as_ptr() as usize % 256, 0);
+            x[0] *= 0.5;
+            Ok(())
+        })
     }
 }
 
@@ -660,7 +665,7 @@ impl LocalSolver for ByBudget {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, threads: Threads) -> StackReq {
         match threads {
             Threads::All => StackReq::new::<u8>(1 << 20),
             Threads::Count(_) => StackReq::new::<u8>(64),
@@ -668,15 +673,17 @@ impl LocalSolver for ByBudget {
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        let wanted = Some(self.scratch(threads)).filter(|&req| stack.can_hold(req));
-        let req = wanted.unwrap_or(self.scratch(Threads::ONE));
-        let _ = stack.make_uninit::<u8>(req.size_bytes());
-        x[0] *= 0.5;
-        Ok(())
+        x.by_column(stack, |x, stack| {
+            let wanted = Some(self.scratch(1, threads)).filter(|&req| stack.can_hold(req));
+            let req = wanted.unwrap_or(self.scratch(1, Threads::ONE));
+            let _ = stack.make_uninit::<u8>(req.size_bytes());
+            x[0] *= 0.5;
+            Ok(())
+        })
     }
     fn inner_parallelism_work_estimate(&self) -> usize {
         self.work
@@ -696,7 +703,7 @@ fn the_stack_holds_each_local_solve_at_the_budget_this_pool_gives_it(
         .collect();
     let schwarz = SchwarzPreconditioner::new(entries);
     in_pool(4, || {
-        assert_eq!(schwarz.scratch().size_bytes() >= 1 << 20, every_thread);
+        assert_eq!(schwarz.scratch(1).size_bytes() >= 1 << 20, every_thread);
         let mut z = vec![0.0; n_subdomains as usize];
         schwarz.apply(&vec![2.0; z.len()], &mut z).expect("apply");
         assert!(z.iter().all(|&v| v == 1.0));
@@ -711,11 +718,15 @@ fn a_stack_sized_in_one_pool_serves_an_apply_in_another() {
         ByBudget { work: 1 },
     )];
     let schwarz = SchwarzPreconditioner::new(entries);
-    let req = in_pool(1, || schwarz.scratch());
+    let req = in_pool(1, || schwarz.scratch(1));
     let mut buffer = MemBuffer::new(req);
     let mut z = vec![0.0; 1];
     in_pool(4, || {
-        schwarz.apply_with(&[2.0], &mut z, MemStack::new(&mut buffer))
+        schwarz.apply_with(
+            [2.0][..].into(),
+            (&mut z).into(),
+            MemStack::new(&mut buffer),
+        )
     })
     .expect("apply");
     assert_eq!(z, [1.0]);

@@ -179,7 +179,7 @@ pub(super) fn adjoint_image<A: Operator + ?Sized>(
     // Scaling first flushes the entries far below `‖rhs‖`, which `Aᵀ` may amplify back into range.
     let k = exponent(rhs_norm);
     if rhs_norm.is_normal() {
-        operator.apply_adjoint_with(rhs, g, stack)?;
+        operator.apply_adjoint_with(rhs.into(), (&mut *g).into(), stack)?;
         let g_norm = par_norm(g);
         // Scaled down, a finite image only loses digits: only an overflow needs it. Scaled up, a
         // non-finite image only overflows further, while a zero or subnormal one may be an
@@ -198,7 +198,7 @@ pub(super) fn adjoint_image<A: Operator + ?Sized>(
     unit.iter_mut()
         .zip(rhs)
         .for_each(|(u, &r)| *u = ldexp(r, -k));
-    operator.apply_adjoint_with(unit, g, stack)?;
+    operator.apply_adjoint_with((&*unit).into(), (&mut *g).into(), stack)?;
     Ok(AdjointImage {
         k,
         g_norm: par_norm(g),

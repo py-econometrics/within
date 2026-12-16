@@ -54,6 +54,7 @@ use super::{
 };
 #[cfg(doc)]
 use super::{mlsmr, MlsmrOptions};
+use crate::lanes::{even_widths, MAX_WIDTH};
 use crate::{MemBuffer, MemStack, Operator, SolveError};
 
 /// Optional behaviors for [`block_mlsmr`].
@@ -71,8 +72,9 @@ pub struct BlockOptions<'a> {
     pub local_size: Option<usize>,
 }
 
-/// Block LSMR on the columns `bs` (at most 8 that are nonzero or have a start): each column's
-/// result is what [`mlsmr`] promises for it alone, and one column is `mlsmr`.
+/// Block LSMR on the columns `bs`, in blocks of at most [`MAX_WIDTH`] as even as their count
+/// allows (zero columns without a start are solved by zero first): each column's result is what
+/// [`mlsmr`] promises for it alone, and one column is `mlsmr`.
 ///
 /// A column the block certifies gives its right-hand side's storage to the result's residual:
 /// that `bs[j]` is left empty. Every other one is left as it came.
@@ -212,13 +214,15 @@ pub(super) fn solve_columns(
         escalation: options.escalation,
         window: options.local_size.unwrap_or(0).min(a.nrows().min(n)),
     };
-    let mut queue = Vec::new();
-    if !first.is_empty() {
-        queue.push(Group {
-            members: first,
+    // Blocks of at most `MAX_WIDTH`, as even as the count allows; the queue pops the first first.
+    let mut first = first.into_iter();
+    let mut queue: Vec<Group> = even_widths(first.len(), MAX_WIDTH)
+        .map(|width| Group {
+            members: first.by_ref().take(width).collect(),
             spent: 0,
-        });
-    }
+        })
+        .collect();
+    queue.reverse();
     // One pass for the block, one more per restart of its refuted stops, and one of its own for
     // a column the block could not carry.
     while let Some(Group { members, spent }) = queue.pop() {
@@ -230,8 +234,7 @@ pub(super) fn solve_columns(
             .collect();
         let starts: Option<Vec<&[f64]>> = members.iter().map(|m| m.x.as_deref()).collect();
         let carried: Vec<Carried> = members.iter().map(|m| m.carried).collect();
-        let (outcomes, iterations) = crate::with_width!(k, K => pass::<K>(&run, &mut columns, starts.as_deref(), &carried, spent, &mut stats)?,
-            else => return Err(invalid_input(format!("block width {k} unsupported"))));
+        let (outcomes, iterations) = crate::with_width!(k, K => pass::<K>(&run, &mut columns, starts.as_deref(), &carried, spent, &mut stats)?);
         let mut again = Vec::new();
         for (member, outcome) in members.into_iter().zip(outcomes) {
             match outcome {
@@ -442,11 +445,8 @@ fn pass<const K: usize>(
         (0..K).map(|j| Tolerances::new(sized[j].1, tol)).collect();
     // The pass applies one operator at a time, a block's or an audit's of one column: one buffer
     // holds the largest of them.
-    let single = a.scratch().or(m.scratch());
-    let mut buffer = MemBuffer::new(match K {
-        1 => single,
-        _ => a.block_scratch(K).or(m.block_scratch(K)).or(single),
-    });
+    let single = a.scratch(1).or(m.scratch(1));
+    let mut buffer = MemBuffer::new(a.scratch(K).or(m.scratch(K)).or(single));
     let mut columns: Vec<Column> = (0..K).map(|_| Column::Open).collect();
     let mut floor: Option<f64> = None;
     let mut last = [(f64::INFINITY, f64::INFINITY); K];
@@ -961,8 +961,7 @@ fn pass<const K: usize>(
     Ok((outcomes, it))
 }
 
-/// `Y = op X`, or `Y = opᵀ X`, on `K` columns. One column's block apply is the operator's own
-/// apply, and runs as it.
+/// `Y = op X`, or `Y = opᵀ X`, on `K` columns.
 fn apply<const K: usize>(
     buffer: &mut MemBuffer,
     op: &dyn Operator,
@@ -971,12 +970,9 @@ fn apply<const K: usize>(
     y: &mut [[f64; K]],
 ) -> Result<(), SolveError> {
     let stack = MemStack::new(buffer);
-    let (x, y) = (x.as_flattened(), y.as_flattened_mut());
-    match (K, adjoint) {
-        (1, true) => op.apply_adjoint_with(x, y, stack),
-        (1, false) => op.apply_with(x, y, stack),
-        (_, true) => op.apply_adjoint_block_with(K, x, y, stack),
-        (_, false) => op.apply_block_with(K, x, y, stack),
+    match adjoint {
+        true => op.apply_adjoint_with(x.into(), y.into(), stack),
+        false => op.apply_with(x.into(), y.into(), stack),
     }
 }
 
@@ -995,7 +991,7 @@ fn hidden_gradient(
     let mut r = rhs.to_vec();
     if let Some(x) = x {
         let mut image = vec![0.0; a.nrows()];
-        a.apply_with(x, &mut image, MemStack::new(buffer))?;
+        a.apply_with(x.into(), (&mut image).into(), MemStack::new(buffer))?;
         r.iter_mut().zip(&image).for_each(|(r, i)| *r -= i);
     }
     let residual = finite(vec_norm(&r), "warm-start residual norm")?;
@@ -1061,7 +1057,7 @@ fn metric_gradient(
     };
     normalize(&mut g, unit);
     let mut v = vec![0.0; a.ncols()];
-    m.apply_with(&g, &mut v, MemStack::new(buffer))?;
+    m.apply_with((&g).into(), (&mut v).into(), MemStack::new(buffer))?;
     let alpha = alpha_from_vp(&v, &g)?;
     Ok(Magnitude::product(ldexp(1.0, image.k), unit) * Magnitude::from(alpha))
 }
@@ -1104,7 +1100,7 @@ fn audit(
     buffer: &mut MemBuffer,
 ) -> Result<(Vec<f64>, Option<Verdict>), SolveError> {
     let mut r = vec![0.0; a.nrows()];
-    a.apply_with(x, &mut r, MemStack::new(buffer))?;
+    a.apply_with(x.into(), (&mut r).into(), MemStack::new(buffer))?;
     each((&mut r[..], b), |_, (r, b)| {
         r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
     });

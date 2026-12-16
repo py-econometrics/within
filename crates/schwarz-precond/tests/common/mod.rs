@@ -1,5 +1,6 @@
 //! Shared test fixtures for schwarz-precond integration tests.
 
+use schwarz_precond::{Lanes, LanesMut};
 use schwarz_precond::{
     LocalSolveError, LocalSolver, MemStack, Operator, SolveError, StackReq, SubdomainCore,
     SubdomainEntry, Threads,
@@ -28,22 +29,24 @@ impl Operator for TridiagOperator {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.n {
-            y[i] = self.diag_val * x[i];
-            if i > 0 {
-                y[i] -= x[i - 1];
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.n {
+                y[i] = self.diag_val * x[i];
+                if i > 0 {
+                    y[i] -= x[i - 1];
+                }
+                if i + 1 < self.n {
+                    y[i] -= x[i + 1];
+                }
             }
-            if i + 1 < self.n {
-                y[i] -= x[i + 1];
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -73,20 +76,22 @@ impl LocalSolver for UniformDiagLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _threads: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        assert_eq!(x.len(), self.n_local);
-        for v in x.iter_mut() {
-            *v *= self.inv_diag;
-        }
-        Ok(())
+        x.by_column(_stack, |x, _stack| {
+            assert_eq!(x.len(), self.n_local);
+            for v in x.iter_mut() {
+                *v *= self.inv_diag;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -129,18 +134,20 @@ impl LocalSolver for FailingLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _threads: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        _x: &mut [f64],
+        _x: LanesMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        Err(LocalSolveError::BackendFailed {
-            context: "test.failing_local_solver",
-            message: format!("deliberate failure for n={}", self.n_local),
+        _x.by_column(_stack, |_x, _stack| {
+            Err(LocalSolveError::BackendFailed {
+                context: "test.failing_local_solver",
+                message: format!("deliberate failure for n={}", self.n_local),
+            })
         })
     }
 }

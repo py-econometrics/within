@@ -13,7 +13,7 @@ mod tests;
 mod tolerances;
 mod trigger;
 
-use crate::{MemBuffer, MemStack, Operator, SolveError};
+use crate::{Lanes, LanesMut, MemBuffer, MemStack, Operator, SolveError};
 #[cfg(doc)]
 use block::block_mlsmr;
 use kernels::{normalize, par_norm};
@@ -252,40 +252,17 @@ impl Operator for IdentityOp {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y.copy_from_slice(x);
+    fn apply_with(&self, x: Lanes, y: LanesMut, _: &mut MemStack) -> Result<(), SolveError> {
+        y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
-    }
-    fn block_scratch(&self, _: usize) -> crate::StackReq {
-        crate::StackReq::EMPTY
-    }
-    fn apply_block_with(
-        &self,
-        _: usize,
-        x: &[f64],
-        y: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        y.copy_from_slice(x);
-        Ok(())
-    }
-    fn apply_adjoint_block_with(
-        &self,
-        _: usize,
-        x: &[f64],
-        y: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        y.copy_from_slice(x);
-        Ok(())
     }
 }
 
@@ -333,46 +310,19 @@ impl<T: Operator + ?Sized> Operator for AsDyn<'_, T> {
     fn ncols(&self) -> usize {
         self.0.ncols()
     }
-    fn scratch(&self) -> crate::StackReq {
-        self.0.scratch()
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        self.0.scratch(width)
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], s: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.0.apply_with(x, y, s)
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         s: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.0.apply_adjoint_with(x, y, s)
-    }
-    fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
-        self.0.apply(x, y)
-    }
-    fn apply_adjoint(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
-        self.0.apply_adjoint(x, y)
-    }
-    fn block_scratch(&self, k: usize) -> crate::StackReq {
-        self.0.block_scratch(k)
-    }
-    fn apply_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        s: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.0.apply_block_with(k, x, y, s)
-    }
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        x: &[f64],
-        y: &mut [f64],
-        s: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.0.apply_adjoint_block_with(k, x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {
         self.0.norm_floor()
@@ -387,7 +337,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
     // Not all ones: a projected operator such as `(I − P_e) A` annihilates exactly that structure.
     let mut x: Vec<f64> = (0..op.ncols() as u64).map(splitmix64_unit).collect();
     let mut y = vec![0.0; op.nrows()];
-    let mut buffer = MemBuffer::new(op.scratch());
+    let mut buffer = MemBuffer::new(op.scratch(1));
     let mut floor = 0.0f64;
     let mut x_norm = par_norm(&x);
     for _ in 0..POWER_STEPS {
@@ -396,13 +346,13 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
             break;
         }
         normalize(&mut x, x_norm);
-        op.apply_with(&x, &mut y, MemStack::new(&mut buffer))?;
+        op.apply_with((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
         let y_norm = par_norm(&y);
         if !y_norm.is_normal() {
             break;
         }
         normalize(&mut y, y_norm);
-        op.apply_adjoint_with(&y, &mut x, MemStack::new(&mut buffer))?;
+        op.apply_adjoint_with((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
         x_norm = par_norm(&x);
         floor = floor.max(y_norm);
         if x_norm.is_finite() {
@@ -414,7 +364,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
 
 /// Entry `i` of a fixed pseudo-random vector in `[-1, 1)`: the SplitMix64 output for seed `i + 1`
 /// (Steele, Lea & Flood 2014), so the start needs no RNG dependency and is the same on every run.
-pub(crate) fn splitmix64_unit(i: u64) -> f64 {
+fn splitmix64_unit(i: u64) -> f64 {
     let mut z = (i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);

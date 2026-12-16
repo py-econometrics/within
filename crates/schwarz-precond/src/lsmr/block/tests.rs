@@ -2,6 +2,7 @@ use super::*;
 use crate::lsmr::fixtures::{normal_equation_residual, residual, DenseOp, DiagOp as Diag};
 use crate::lsmr::{mlsmr, MlsmrOptions};
 use crate::{IdentityOp, Staleness};
+use crate::{Lanes, LanesMut};
 
 /// SplitMix64 in `[-1, 1)`.
 fn rng(seed: u64) -> impl FnMut() -> f64 {
@@ -124,6 +125,21 @@ fn every_width_certifies_in_the_block() {
         );
         assert_solved(&op, &bs, &results, 1e-10);
         assert_near_columns(&op, &id, &bs, &results, 1e-6);
+    }
+}
+
+/// Columns past the widest block solve in even blocks: 13 as the first 7 and the last 6 would.
+#[test]
+fn more_columns_than_a_block_solve_in_even_blocks() {
+    let op = dense(400, 120, 1, |j| 1.0 + j as f64 / 40.0);
+    let id = IdentityOp { n: 120 };
+    let bs = columns(400, 10, 13);
+    let (all, _) = run(&op, &bs, &id, 1e-10, 2000);
+    let (head, _) = run(&op, &bs[..7], &id, 1e-10, 2000);
+    let (tail, _) = run(&op, &bs[7..], &id, 1e-10, 2000);
+    assert_solved(&op, &bs, &all, 1e-10);
+    for (a, b) in all.iter().zip(head.iter().chain(&tail)) {
+        assert_eq!(a.x, b.x);
     }
 }
 
@@ -742,17 +758,19 @@ fn an_operator_that_turns_to_nan() {
         fn ncols(&self) -> usize {
             self.0.cols
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], s: &mut MemStack) -> Result<(), SolveError> {
-            self.0.apply_with(x, y, s)?;
-            if self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 40 {
-                y[0] = f64::NAN;
-            }
-            Ok(())
+        fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
+            x.by_column(y, s, |x, y, s| {
+                self.0.apply_with(x.into(), (&mut *y).into(), s)?;
+                if self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 40 {
+                    y[0] = f64::NAN;
+                }
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Lanes,
+            y: LanesMut,
             s: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.0.apply_adjoint_with(x, y, s)

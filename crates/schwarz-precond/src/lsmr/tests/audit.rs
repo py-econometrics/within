@@ -1,4 +1,5 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::super::block::{solve, BlockOptions};
@@ -44,13 +45,13 @@ impl<A: Operator> Operator for Floored<'_, A> {
     fn ncols(&self) -> usize {
         self.inner.ncols()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], s: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Lanes, y: LanesMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_with(x, y, s)
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Lanes,
+        y: LanesMut,
         s: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.inner.apply_adjoint_with(x, y, s)
@@ -173,20 +174,24 @@ impl Operator for FailingForward {
     fn ncols(&self) -> usize {
         2
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        let applied = (self.applied).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let fails = if applied < 2 { 1.0 } else { self.fails };
-        (y[0], y[1]) = (fails * x[0], fails * 2.0 * x[1]);
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            let applied = (self.applied).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let fails = if applied < 2 { 1.0 } else { self.fails };
+            (y[0], y[1]) = (fails * x[0], fails * 2.0 * x[1]);
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
-        _: &mut MemStack,
+        x: Lanes,
+        y: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        (y[0], y[1]) = (x[0], 2.0 * x[1]);
-        Ok(())
+        x.by_column(y, stack, |x, y, _| {
+            (y[0], y[1]) = (x[0], 2.0 * x[1]);
+            Ok(())
+        })
     }
 }
 

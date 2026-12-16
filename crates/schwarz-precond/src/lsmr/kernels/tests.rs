@@ -1,5 +1,6 @@
 //! White-box checks on the kernels.
 
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::{adjoint_image, alpha_from_vp, dot, par_dot};
@@ -79,7 +80,7 @@ fn a_negatively_rounded_pair_clamps_however_the_resum_rounds() {
 fn a_scaled_image_measures_the_same_on_either_buffer(#[case] d: Vec<f64>, #[case] b: [f64; 3]) {
     let op = DiagOp(d);
     let r = crate::lsmr::vec_norm(&b);
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let own = adjoint_image(&op, &b, r, None, &mut g, MemStack::new(&mut buf)).expect("adjoint");
     let lent = adjoint_image(&op, &b, r, Some(&mut unit), &mut g, MemStack::new(&mut buf));
@@ -101,20 +102,24 @@ impl Operator for CountedColumn {
     fn ncols(&self) -> usize {
         1
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y.fill(self.s * x[0]);
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            y.fill(self.s * x[0]);
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        self.adjoint_applies
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        x[0] = self.s * u[0] + self.s * u[1];
-        Ok(())
+        u.by_column(x, stack, |u, x, _| {
+            self.adjoint_applies
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            x[0] = self.s * u[0] + self.s * u[1];
+            Ok(())
+        })
     }
 }
 
@@ -134,7 +139,7 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
         adjoint_applies: 0.into(),
     };
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
@@ -152,7 +157,7 @@ fn a_non_finite_image_below_unit_norm_takes_one_apply() {
     };
     let rhs = [0.6, 0.6];
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
@@ -171,7 +176,7 @@ fn a_finite_subnormal_image_is_kept_above_unit_norm() {
     };
     let rhs = [3.0, 0.0];
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");

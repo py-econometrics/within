@@ -26,14 +26,7 @@ use crate::WithinError;
 /// width 4 peaks where a spread batch on 4 threads does and is about a third slower on hard
 /// batches. The width is fixed, not read off the thread count: the bits must not depend on the
 /// threads.
-const WIDTH: usize = schwarz_precond::block::MAX_WIDTH;
-
-/// The sizes of the fewest blocks of at most `width` that hold `count` columns, as even as the
-/// count allows: 9 columns at width 8 are 5 and 4, not 8 and a column left to climb alone.
-fn even_sizes(count: usize, width: usize) -> impl Iterator<Item = usize> {
-    let blocks = count.div_ceil(width);
-    (0..blocks).map(move |b| count / blocks + usize::from(b < count % blocks))
-}
+const WIDTH: usize = schwarz_precond::lanes::MAX_WIDTH;
 
 /// A column on its way up the ladder: where the rung below left it.
 struct Climber {
@@ -114,7 +107,7 @@ impl Solver<'_> {
         }
         // Blocks in caller order, each one's right-hand sides prepared as its turn comes: no more
         // of them are held than one block's.
-        let sizes = even_sizes(climbers.len(), WIDTH);
+        let sizes = schwarz_precond::lanes::even_widths(climbers.len(), WIDTH);
         let mut climbers = climbers.into_iter();
         for size in sizes {
             let group = climbers.by_ref().take(size).collect();
@@ -210,7 +203,6 @@ impl Solver<'_> {
 mod tests {
     use rayon::prelude::*;
 
-    use super::even_sizes;
     use crate::config::{LsmrOptions, Schwarz};
     use crate::solver::RhsSolution;
     use crate::{Effect, PreconditionerConfig, Solver, Staleness};
@@ -377,18 +369,5 @@ mod tests {
             most(&block),
             most(&spread)
         );
-    }
-
-    #[test]
-    fn blocks_are_as_even_as_the_count_allows() {
-        let sizes = |n: usize, width: usize| even_sizes(n, width).collect::<Vec<_>>();
-        assert!(sizes(0, 8).is_empty());
-        assert_eq!(sizes(8, 8), [8]);
-        assert_eq!(sizes(9, 8), [5, 4]);
-        assert_eq!(sizes(13, 8), [7, 6]);
-        assert_eq!(sizes(16, 8), [8, 8]);
-        assert_eq!(sizes(17, 8), [6, 6, 5]);
-        assert_eq!(sizes(8, 4), [4, 4]);
-        assert_eq!(sizes(3, 2), [2, 1]);
     }
 }

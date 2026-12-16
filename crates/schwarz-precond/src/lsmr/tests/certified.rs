@@ -3,6 +3,7 @@
 //! against the exact `‖A‖₂ = max dᵢ`, through the default power-iteration norm floor, and all but
 //! a bounded few converge.
 
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::super::{mlsmr, splitmix64_unit, vec_norm, LsmrStopReason, MlsmrOptions};
@@ -21,24 +22,28 @@ impl Operator for Padded {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        let (top, zero) = y.split_at_mut(self.0.len());
-        for ((y, d), x) in top.iter_mut().zip(&self.0).zip(x) {
-            *y = d * x;
-        }
-        zero.fill(0.0);
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            let (top, zero) = y.split_at_mut(self.0.len());
+            for ((y, d), x) in top.iter_mut().zip(&self.0).zip(x) {
+                *y = d * x;
+            }
+            zero.fill(0.0);
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        for ((x, d), u) in x.iter_mut().zip(&self.0).zip(u) {
-            *x = d * u;
-        }
-        Ok(())
+        u.by_column(x, stack, |u, x, _| {
+            for ((x, d), u) in x.iter_mut().zip(&self.0).zip(u) {
+                *x = d * u;
+            }
+            Ok(())
+        })
     }
 }
 

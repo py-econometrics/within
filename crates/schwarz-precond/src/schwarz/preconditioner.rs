@@ -7,7 +7,7 @@ use dyn_stack::{MemStack, StackReq};
 use crate::error::SolveError;
 use crate::local_solve::{LocalSolver, SubdomainEntry};
 use crate::prolongation::Prolongation;
-use crate::Operator;
+use crate::{Lanes, LanesMut, Operator};
 use inflight::parallel::{Pieces, Threads, Workspaces};
 
 /// Persists `n_dofs`, which entries alone cannot recover when some columns are uncovered.
@@ -60,7 +60,7 @@ pub struct SchwarzPreconditioner<S: LocalSolver> {
     slot_starts: Arc<[usize]>,
     /// Per block width `k` at index `k - 1`, and per budget in
     /// [`LOCAL_BUDGETS`](Self::LOCAL_BUDGETS): each local solve's workspace at it.
-    workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::block::MAX_WIDTH]>,
+    workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::lanes::MAX_WIDTH]>,
     prolongation: Arc<Prolongation>,
     /// Total over largest subdomain work: below `OUTER_CAPACITY_TARGET` of the pool, the
     /// subdomains cannot fill it, so each local solve gets every thread.
@@ -144,13 +144,8 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
     /// The workspaces at each budget for blocks of `k` columns, built when first asked for.
     fn workspaces_for(&self, k: usize) -> &[Workspaces; 2] {
         self.workspaces[k - 1].get_or_init(|| {
-            Self::LOCAL_BUDGETS.map(|t| {
-                Workspaces::new(
-                    self.subdomains
-                        .iter()
-                        .map(|e| e.solver().block_scratch(k, t)),
-                )
-            })
+            Self::LOCAL_BUDGETS
+                .map(|t| Workspaces::new(self.subdomains.iter().map(|e| e.solver().scratch(k, t))))
         })
     }
 
@@ -175,7 +170,7 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
 
     /// `z = M⁻¹ r` on `K` row-major columns, each as alone: each subdomain writes only its own
     /// outputs and workspace.
-    fn apply_lanes<const K: usize>(
+    fn apply_rows<const K: usize>(
         &self,
         r: &[[f64; K]],
         z: &mut [[f64; K]],
@@ -242,44 +237,19 @@ impl<S: LocalSolver> Operator for SchwarzPreconditioner<S> {
 
     /// The stacked local outputs, then every local solve's workspace at the budget this pool
     /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
-    fn scratch(&self) -> StackReq {
-        self.scratch_for::<1>()
+    fn scratch(&self, width: usize) -> StackReq {
+        crate::with_width!(width, K => self.scratch_for::<K>())
     }
 
     /// `z = M⁻¹ r`: each subdomain writes only its own outputs and workspace.
-    fn apply_with(&self, r: &[f64], z: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
-        self.apply_lanes::<1>(r.as_chunks().0, z.as_chunks_mut().0, stack)
-    }
-
-    fn block_scratch(&self, k: usize) -> StackReq {
-        crate::with_width!(k, K => self.scratch_for::<K>(), else => panic!("block width {k} past {}", crate::block::MAX_WIDTH))
-    }
-
-    fn apply_block_with(
-        &self,
-        k: usize,
-        r: &[f64],
-        z: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        crate::with_width!(k, K => self.apply_lanes::<K>(r.as_chunks().0, z.as_chunks_mut().0, stack),
-            else => panic!("block width {k} past {}", crate::block::MAX_WIDTH))
-    }
-
-    fn apply_adjoint_block_with(
-        &self,
-        k: usize,
-        r: &[f64],
-        z: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_block_with(k, r, z, stack)
+    fn apply_with(&self, r: Lanes, z: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        crate::with_width!(r.width(), K => self.apply_rows::<K>(r.as_rows(), z.into_rows(), stack))
     }
 
     fn apply_adjoint_with(
         &self,
-        r: &[f64],
-        z: &mut [f64],
+        r: Lanes,
+        z: LanesMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(r, z, stack)

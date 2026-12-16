@@ -1,5 +1,6 @@
 //! Breakdown, early-exit and input-validation paths.
 
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::super::*;
@@ -37,19 +38,28 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
         fn ncols(&self) -> usize {
             1
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y[0] = x[0];
-            y[1] = 0.0;
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                y[0] = x[0];
+                y[1] = 0.0;
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
-            _: &mut MemStack,
+            u: Lanes,
+            x: LanesMut,
+            stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            x[0] = u[0];
-            Ok(())
+            u.by_column(x, stack, |u, x, _| {
+                x[0] = u[0];
+                Ok(())
+            })
         }
     }
 
@@ -189,15 +199,22 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y[0] = -x[1] - 1e-10 * x[0];
-            y[1] = x[0] - 1e-10 * x[1];
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                y[0] = -x[1] - 1e-10 * x[0];
+                y[1] = x[0] - 1e-10 * x[1];
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Lanes,
+            y: LanesMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)
@@ -263,14 +280,21 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y.copy_from_slice(x);
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                y.copy_from_slice(x);
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Lanes,
+            y: LanesMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)
@@ -303,16 +327,23 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            for (yi, &xi) in y.iter_mut().zip(x) {
-                *yi = -xi;
-            }
-            Ok(())
+        fn apply_with(
+            &self,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
+        ) -> Result<(), SolveError> {
+            x.by_column(y, stack, |x, y, _| {
+                for (yi, &xi) in y.iter_mut().zip(x) {
+                    *yi = -xi;
+                }
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Lanes,
+            y: LanesMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)
@@ -458,21 +489,25 @@ fn an_overflow_after_the_start_is_an_error() {
         }
         fn apply_with(
             &self,
-            _x: &[f64],
-            y: &mut [f64],
-            _: &mut MemStack,
+            _x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            y.fill(f64::MAX);
-            Ok(())
+            _x.by_column(y, stack, |_x, y, _| {
+                y.fill(f64::MAX);
+                Ok(())
+            })
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
-            _: &mut MemStack,
+            x: Lanes,
+            y: LanesMut,
+            stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            y.copy_from_slice(x);
-            Ok(())
+            x.by_column(y, stack, |x, y, _| {
+                y.copy_from_slice(x);
+                Ok(())
+            })
         }
     }
     let err = lsmr(&OverflowingForward, &[1.0, 1.0], 1e-10, 50, None)

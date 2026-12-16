@@ -1,5 +1,6 @@
 //! Thread-count independence: the same solve returns the same bits in any pool.
 
+use crate::{Lanes, LanesMut};
 use rstest::rstest;
 
 use super::super::*;
@@ -26,26 +27,30 @@ impl Operator for Wrapped {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for (i, yi) in y.iter_mut().enumerate() {
-            let (a, b) = self.cols(i);
-            *yi = x[a] + 0.5 * x[b];
-        }
-        Ok(())
+    fn apply_with(&self, x: Lanes, y: LanesMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for (i, yi) in y.iter_mut().enumerate() {
+                let (a, b) = self.cols(i);
+                *yi = x[a] + 0.5 * x[b];
+            }
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Lanes,
+        x: LanesMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        x.fill(0.0);
-        for (i, &ui) in u.iter().enumerate() {
-            let (a, b) = self.cols(i);
-            x[a] += ui;
-            x[b] += 0.5 * ui;
-        }
-        Ok(())
+        u.by_column(x, stack, |u, x, _| {
+            x.fill(0.0);
+            for (i, &ui) in u.iter().enumerate() {
+                let (a, b) = self.cols(i);
+                x[a] += ui;
+                x[b] += 0.5 * ui;
+            }
+            Ok(())
+        })
     }
 }
 

@@ -11,8 +11,8 @@ use std::ops::Range;
 use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
 use rayon::prelude::*;
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights, SchwarzPreconditioner,
-    StackReq, SubdomainCore, SubdomainEntry, Threads,
+    LanesMut, LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights,
+    SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 use serde::{Deserialize, Serialize};
 
@@ -346,35 +346,9 @@ fn budget(threads: Threads) -> approx_chol::Threads {
     }
 }
 
-impl LocalSolver for BlockSolver {
-    fn n_local(&self) -> usize {
-        match self {
-            Self::Pair { inverse } => inverse.n(),
-            Self::Levels(levels) => levels.n_local(),
-        }
-    }
-
-    fn scratch(&self, threads: Threads) -> StackReq {
-        self.block_scratch(1, threads)
-    }
-
-    fn solve_local(
-        &self,
-        x: &mut [f64],
-        threads: Threads,
-        stack: &mut MemStack,
-    ) -> Result<(), LocalSolveError> {
-        self.solve_local_block::<1>(x.as_chunks_mut().0, threads, stack)
-    }
-
-    fn block_scratch(&self, k: usize, threads: Threads) -> StackReq {
-        match self {
-            Self::Pair { inverse } => inverse.scratch(k, budget(threads)),
-            Self::Levels(levels) => StackReq::new::<f64>(levels.widest() * k),
-        }
-    }
-
-    fn solve_local_block<const K: usize>(
+impl BlockSolver {
+    /// [`LocalSolver::solve_local`] on `K` columns.
+    fn solve_rows<const K: usize>(
         &self,
         x: &mut [[f64; K]],
         threads: Threads,
@@ -392,6 +366,31 @@ impl LocalSolver for BlockSolver {
                 Ok(())
             }
         }
+    }
+}
+
+impl LocalSolver for BlockSolver {
+    fn n_local(&self) -> usize {
+        match self {
+            Self::Pair { inverse } => inverse.n(),
+            Self::Levels(levels) => levels.n_local(),
+        }
+    }
+
+    fn scratch(&self, width: usize, threads: Threads) -> StackReq {
+        match self {
+            Self::Pair { inverse } => inverse.scratch(width, budget(threads)),
+            Self::Levels(levels) => StackReq::new::<f64>(levels.widest() * width),
+        }
+    }
+
+    fn solve_local(
+        &self,
+        x: LanesMut,
+        threads: Threads,
+        stack: &mut MemStack,
+    ) -> Result<(), LocalSolveError> {
+        schwarz_precond::with_width!(x.width(), K => self.solve_rows::<K>(x.into_rows(), threads, stack))
     }
 
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -519,8 +518,8 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e.solver(), BlockSolver::Levels(_)));
             assert!(has_levels, "test is vacuous without a level subdomain");
-            for k in 1..=schwarz_precond::block::MAX_WIDTH {
-                schwarz_precond::block::assert_columns_alone(schwarz.operator(), k);
+            for k in 1..=schwarz_precond::lanes::MAX_WIDTH {
+                schwarz_precond::assert_columns_alone(schwarz.operator(), k);
             }
         }
     }
@@ -547,10 +546,10 @@ mod tests {
         // The workers' slopes are the only unknowns.
         assert_eq!(domain.core.global_indices(), (0..5).collect::<Vec<u32>>());
         let mut x = vec![1.0; 5];
-        let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
+        let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::All));
         domain
             .solver
-            .solve_local(&mut x, Threads::All, MemStack::new(&mut buffer))
+            .solve_local((&mut x).into(), Threads::All, MemStack::new(&mut buffer))
             .expect("solve");
         assert_eq!(x[4], 0.0);
         assert!(
@@ -597,7 +596,7 @@ mod tests {
             block(&[2, 3], &singular);
         })
         .expect("two blocks");
-        let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
+        let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::All));
         // `x[j][i]`: entry `i` of the applied map's column `j`.
         let x: Vec<Vec<f64>> = (0..4)
             .map(|j| {
@@ -606,7 +605,7 @@ mod tests {
                 let stack = MemStack::new(&mut buffer);
                 domain
                     .solver
-                    .solve_local(&mut e, Threads::All, stack)
+                    .solve_local((&mut e).into(), Threads::All, stack)
                     .expect("solve");
                 e
             })

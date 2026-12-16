@@ -16,6 +16,7 @@ use dyn_stack::{MemStack, StackReq};
 
 use crate::domain::SubdomainCore;
 use crate::error::{BuildError, LocalSolveError};
+use crate::lanes::LanesMut;
 use inflight::parallel::Threads;
 
 /// The `Aᵢ⁻¹` operator: solves the restricted system `Aᵢ = Rᵢ A Rᵢᵀ`, exactly or approximately.
@@ -23,46 +24,22 @@ pub trait LocalSolver: Send + Sync {
     /// Number of DOFs in the subdomain.
     fn n_local(&self) -> usize;
 
-    /// What `solve_local` can use from its stack at `threads`; at `Threads::ONE`, all it needs.
-    fn scratch(&self, threads: Threads) -> StackReq;
+    /// What `solve_local` can use from its stack for `width` columns at `threads`; at
+    /// `Threads::ONE`, all it needs.
+    fn scratch(&self, width: usize, threads: Threads) -> StackReq;
 
-    /// Solves in place: `x` spans `n_local()`, rhs in, solution out; bits depend on `x` alone.
+    /// Solves in place on [`LanesMut`] spanning `n_local()` rows, rhs in, solution out; each
+    /// column's bits as it would solve alone. A solver for one column runs it on each through
+    /// [`LanesMut::by_column`].
     ///
-    /// `stack` holds at least `scratch(Threads::ONE)`, with stale contents; less than `scratch(threads)` only runs fewer tasks at once.
+    /// `stack` holds at least `scratch(width, Threads::ONE)`, with stale contents; less than
+    /// `scratch(width, threads)` only runs fewer tasks at once.
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: LanesMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError>;
-
-    /// What [`solve_local_block`](Self::solve_local_block) can use from its stack for `k`
-    /// columns at `threads`; the default solves column by column through one column's copy.
-    fn block_scratch(&self, k: usize, threads: Threads) -> StackReq {
-        let _ = k;
-        self.scratch(threads)
-            .and(StackReq::new::<f64>(self.n_local()))
-    }
-
-    /// [`solve_local`](Self::solve_local) on `K` columns, row-major, each column's bits as it
-    /// would solve alone; the default solves column by column.
-    fn solve_local_block<const K: usize>(
-        &self,
-        x: &mut [[f64; K]],
-        threads: Threads,
-        stack: &mut MemStack,
-    ) -> Result<(), LocalSolveError>
-    where
-        Self: Sized,
-    {
-        let (mut column, stack) = stack.make_with(self.n_local(), |_| 0.0);
-        for c in 0..K {
-            column.iter_mut().zip(x.iter()).for_each(|(d, s)| *d = s[c]);
-            self.solve_local(&mut column, threads, stack)?;
-            x.iter_mut().zip(column.iter()).for_each(|(d, s)| d[c] = *s);
-        }
-        Ok(())
-    }
 
     /// Estimated local work that can benefit from more than one thread; zero when there is none.
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -109,8 +86,7 @@ impl<S: LocalSolver> SubdomainEntry<S> {
     }
 
     /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out` on `K` columns, row-major; `stack` holds at
-    /// least the solver's scratch. One column solves through [`LocalSolver::solve_local`], more
-    /// through [`LocalSolver::solve_local_block`].
+    /// least the solver's scratch.
     pub(crate) fn apply_weighted_local_block<const K: usize>(
         &self,
         r: &[[f64; K]],
@@ -122,12 +98,7 @@ impl<S: LocalSolver> SubdomainEntry<S> {
             return Ok(());
         }
         self.core.restrict_weighted_block(r, out);
-        if K == 1 {
-            self.solver
-                .solve_local(out.as_flattened_mut(), threads, stack)?;
-        } else {
-            self.solver.solve_local_block(out, threads, stack)?;
-        }
+        self.solver.solve_local(out.into(), threads, stack)?;
         self.core.weight_block(out);
         Ok(())
     }
@@ -186,12 +157,12 @@ mod tests {
         fn n_local(&self) -> usize {
             self.n
         }
-        fn scratch(&self, _threads: Threads) -> StackReq {
+        fn scratch(&self, _: usize, _: Threads) -> StackReq {
             StackReq::EMPTY
         }
         fn solve_local(
             &self,
-            _x: &mut [f64],
+            _x: LanesMut,
             _threads: Threads,
             _stack: &mut MemStack,
         ) -> Result<(), LocalSolveError> {
