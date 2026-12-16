@@ -83,7 +83,7 @@ pub trait Operator: Send + Sync {
     fn apply_adjoint(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
         self.apply_adjoint_with(x, y, MemStack::new(&mut MemBuffer::new(self.scratch())))
     }
-    /// PROTOTYPE(#660): what a block apply of `k` columns, either side, takes from its stack.
+    /// What a block apply of `k` columns, either side, takes from its stack.
     fn block_scratch(&self, k: usize) -> StackReq {
         let _ = k;
         block::by_column_scratch(
@@ -92,7 +92,7 @@ pub trait Operator: Send + Sync {
             self.ncols().max(self.nrows()),
         )
     }
-    /// PROTOTYPE(#660): `Y = A X` for `k` row-major columns (`x[i * k + c]`), each column's bits
+    /// `Y = A X` for `k` row-major columns (`x[i * k + c]`), each column's bits
     /// as [`apply_with`](Self::apply_with) gives it alone; the default applies column by column.
     fn apply_block_with(
         &self,
@@ -103,7 +103,7 @@ pub trait Operator: Send + Sync {
     ) -> Result<(), error::SolveError> {
         block::by_column(k, x, y, stack, |x, y, s| self.apply_with(x, y, s))
     }
-    /// PROTOTYPE(#660): `Y = Aᵀ X`, as [`apply_block_with`](Self::apply_block_with).
+    /// `Y = Aᵀ X`, as [`apply_block_with`](Self::apply_block_with).
     fn apply_adjoint_block_with(
         &self,
         k: usize,
@@ -129,7 +129,7 @@ pub trait Operator: Send + Sync {
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-/// PROTOTYPE(#660): block applies.
+/// Block applies.
 pub mod block;
 /// Domain decomposition primitives: subdomain cores and partition weights.
 pub mod domain;
@@ -146,7 +146,6 @@ pub use error::{BuildError, LocalSolveError, SolveError};
 pub use inflight::parallel::Threads;
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::block::{block_mlsmr, BlockOptions};
-pub use lsmr::recycle;
 pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, Staleness, StalenessError,

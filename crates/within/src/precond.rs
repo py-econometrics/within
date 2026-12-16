@@ -59,7 +59,7 @@ impl Operator for DiagonalPreconditioner {
         StackReq::EMPTY
     }
 
-    /// PROTOTYPE(#660): `Y = D X` on `k` row-major columns.
+    /// `Y = D X` on `k` row-major columns.
     fn apply_block_with(
         &self,
         k: usize,

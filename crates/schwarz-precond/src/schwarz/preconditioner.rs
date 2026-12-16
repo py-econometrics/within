@@ -64,7 +64,7 @@ pub struct SchwarzPreconditioner<S: LocalSolver> {
     /// Total over largest subdomain work: below `OUTER_CAPACITY_TARGET` of the pool, the
     /// subdomains cannot fill it, so each local solve gets every thread.
     outer_capacity: f64,
-    /// PROTOTYPE(#660): per width `k ≥ 2` at index `k - 2`, the workspaces at each budget.
+    /// Per width `k ≥ 2` at index `k - 2`, the workspaces at each budget.
     block_workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::block::MAX_WIDTH - 1]>,
 }
 

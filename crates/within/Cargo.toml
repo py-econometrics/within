@@ -14,7 +14,6 @@ categories.workspace = true
 schwarz-precond = { workspace = true, features = ["serde"] }
 approx-chol = { version = "0.9.0", features = ["serde"] }
 inflight.workspace = true
-faer.workspace = true  # PROTOTYPE(#660) Q1: dense Ritz deflation
 serde = { workspace = true, features = ["rc"] }
 postcard.workspace = true
 ndarray = "0.17"

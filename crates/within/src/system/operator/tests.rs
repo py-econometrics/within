@@ -126,7 +126,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         })
         .collect();
     close(&got, &expect);
-    // PROTOTYPE(#660): the block applies give each column its own bits.
+    // The block applies give each column its own bits.
     for k in 1..=schwarz_precond::block::MAX_WIDTH {
         schwarz_precond::block::assert_columns_alone(&SystemMatrix::new(design), k);
     }

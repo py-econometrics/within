@@ -20,24 +20,14 @@ use crate::precond::Current;
 use crate::system::{Response, SystemMatrix};
 use crate::WithinError;
 
-/// PROTOTYPE(#660): `PROBE_SPREAD` set, every column of a batch climbs alone, as before the
-/// blocks: the baseline the harness measures against.
-pub(super) fn spread() -> bool {
-    std::env::var_os("PROBE_SPREAD").is_some()
-}
-
-/// The widest block: 8, the widest the K-wide applies are built for (PROTOTYPE(#660):
-/// `PROBE_BLOCK_WIDTH` narrows it for the harness). A block holds its width in columns in flight, each with the working set `mlsmr` holds for
-/// one, where a spread batch holds one column per thread: a block's peak is a spread batch's from
-/// 8 threads up, and above it on fewer (measured 1.3x to 1.6x on 4 threads and on 1). A narrower
-/// block trades speed for that: width 4 peaks where a spread batch on 4 threads does and is about
-/// a third slower on hard batches. The width is fixed, not read off the thread count: the bits
-/// must not depend on the threads.
-fn width() -> usize {
-    let width: usize =
-        std::env::var("PROBE_BLOCK_WIDTH").map_or(8, |w| w.parse().expect("PROBE_BLOCK_WIDTH"));
-    width.clamp(2, schwarz_precond::block::MAX_WIDTH)
-}
+/// The widest block: 8, the widest the K-wide applies are built for. A block holds its width in
+/// columns in flight, each with the working set `mlsmr` holds for one, where a spread batch holds
+/// one column per thread: a block's peak is a spread batch's from 8 threads up, and above it on
+/// fewer (measured 1.3x to 1.6x on 4 threads and on 1). A narrower block trades speed for that:
+/// width 4 peaks where a spread batch on 4 threads does and is about a third slower on hard
+/// batches. The width is fixed, not read off the thread count: the bits must not depend on the
+/// threads.
+const WIDTH: usize = schwarz_precond::block::MAX_WIDTH;
 
 /// `columns` in the fewest blocks of at most `width`, as even as the count allows: 9 columns at
 /// width 8 are 5 and 4, not 8 and a column left to climb alone.
@@ -92,7 +82,6 @@ impl Solver<'_> {
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
-        let trace = std::env::var_os("PROBE_TRACE").is_some();
         let mut out: Vec<Option<RhsSolution>> = (0..ys.len()).map(|_| None).collect();
         let mut build = 0.0;
         let mut climbers: Vec<Climber> = Vec::new();
@@ -109,14 +98,6 @@ impl Solver<'_> {
                     Ok(solution) => out[column] = Some(solution),
                     Err(climber) => climbers.push(climber),
                 }
-            }
-            if trace {
-                eprintln!(
-                    "[probe-block] probe rung={:?} columns={} stalled={}",
-                    start.at(),
-                    ys.len(),
-                    climbers.len()
-                );
             }
             if !climbers.is_empty() {
                 let (above, built) = self.ladder.above(&self.design, &start)?;
@@ -135,12 +116,12 @@ impl Solver<'_> {
         // of them are held than one block's.
         let order: Vec<usize> = (0..climbers.len()).collect();
         let mut climbers: Vec<Option<Climber>> = climbers.into_iter().map(Some).collect();
-        for members in even_chunks(&order, width()).filter(|members| !members.is_empty()) {
+        for members in even_chunks(&order, WIDTH).filter(|members| !members.is_empty()) {
             let group: Vec<Climber> = members
                 .iter()
                 .map(|&c| climbers[c].take().expect("each climber is in one block"))
                 .collect();
-            build += self.climb_block(rung, group, ys, lsmr, &mut out, trace)?;
+            build += self.climb_block(rung, group, ys, lsmr, &mut out)?;
         }
         let mut solutions = Vec::with_capacity(ys.len());
         for (j, solution) in out.into_iter().enumerate() {
@@ -198,7 +179,6 @@ impl Solver<'_> {
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
         out: &mut [Option<RhsSolution>],
-        trace: bool,
     ) -> Result<f64, WithinError> {
         let a = SystemMatrix::new(&self.design);
         let identity = IdentityOp { n: a.ncols() };
@@ -242,15 +222,6 @@ impl Solver<'_> {
             let started = Instant::now();
             let results = block_mlsmr(&a, &mut bs, m, lsmr.tol, lsmr.maxiter - most, options)?;
             let secs = started.elapsed().as_secs_f64() / open.len() as f64;
-            if trace {
-                eprintln!(
-                    "[probe-block] rung={:?} columns={} iterations={:?} stops={:?}",
-                    rung.at(),
-                    open.len(),
-                    results.iter().map(|r| r.iterations).collect::<Vec<_>>(),
-                    results.iter().map(|r| r.stop_reason).collect::<Vec<_>>()
-                );
-            }
             let mut still = Vec::new();
             for ((&g, result), b) in open.iter().zip(results).zip(bs) {
                 group[g].seconds.lsmr += secs;

@@ -47,7 +47,7 @@ use super::magnitude::{exponent, ldexp, Magnitude};
 use super::tolerances::{backward_error, Tolerances, Verdict};
 use super::trigger::{Asked, Next, Trigger};
 use super::{
-    finite, invalid_input, recycle, validate_lsmr_inputs, vec_norm, EscalationPolicy, LsmrResult,
+    finite, invalid_input, validate_lsmr_inputs, vec_norm, EscalationPolicy, LsmrResult,
     LsmrStopReason, Progress, MAX_RESTARTS,
 };
 #[cfg(doc)]
@@ -101,20 +101,8 @@ pub(crate) struct Stats {
     pub(crate) restarts: usize,
     /// A small solve met a zero or non-finite pivot.
     pub(crate) breakdown: bool,
-    /// The space was exhausted: no direction left.
-    pub(crate) exhausted: bool,
     /// Per audit: iteration, column, estimated `‖r‖`, measured `‖r‖`.
     pub(crate) audits: Vec<(usize, usize, f64, f64)>,
-    /// Seconds in the loop's `A`, `Aᵀ` and `M` applies, its `n_obs`-side and `n`-side passes, its
-    /// small factorizations and its audits.
-    pub(crate) seconds: [f64; 7],
-}
-
-/// Adds the time since `*since` to `into` and restarts the clock.
-fn lap(since: &mut std::time::Instant, into: &mut f64) {
-    let now = std::time::Instant::now();
-    *into += (now - *since).as_secs_f64();
-    *since = now;
 }
 
 /// A column's right-hand side.
@@ -430,8 +418,6 @@ fn pass<const K: usize>(
     // What is left of the budget is this pass's own.
     let maxiter = maxiter - spent;
     let (nobs, n) = (a.nrows(), a.ncols());
-    let trace = std::env::var_os("PROBE_TRACE").is_some();
-    let entered = std::time::Instant::now();
     // Each column's scale and norm on its own thread.
     let sized: Vec<(f64, f64)> = bs
         .par_iter()
@@ -645,10 +631,6 @@ fn pass<const K: usize>(
         let mut pt = p;
         let mut window = Window::new(window);
         window.push(&v, &pt);
-        if K == 1 && start.rank == 1 {
-            let (alpha, beta) = (start.coeff.at(0, 0), c0.at(0, 0) * scale[0]);
-            recycle::pass_start(alpha, beta, v.as_flattened());
-        }
         let mut rec = Recurrence::start(start.coeff.t(), &c0);
         for j in 0..K {
             // A gradient at rounding's level against `‖Â‖‖b‖` is none the block can read.
@@ -686,10 +668,8 @@ fn pass<const K: usize>(
                 break;
             }
             it += 1;
-            let mut clock = std::time::Instant::now();
             // U_{k+1} E_{k+1} = A V_k − U_k D_k, `U` left as `ũ·tu`.
             apply(&mut buffer, a, false, &v, &mut q)?;
-            lap(&mut clock, &mut stats.seconds[0]);
             let gram = sub_gram(&mut q, sigma, &u, &pad(&tu.mul(&rec.d)));
             let Some(left) = ortho(
                 &mut q,
@@ -706,7 +686,6 @@ fn pass<const K: usize>(
                 break;
             };
             stats.deflated += rec.d.c - left.rank;
-            lap(&mut clock, &mut stats.seconds[3]);
             std::mem::swap(&mut u, &mut q);
             tu = left.t;
             let mut e = left.coeff;
@@ -735,12 +714,9 @@ fn pass<const K: usize>(
                 }
             } else {
                 apply(&mut buffer, a, true, &u, &mut p)?;
-                lap(&mut clock, &mut stats.seconds[1]);
                 lincomb(&mut p, &pad(&tu.scaled(sigma)), &pt, &pad(&e.t()));
-                lap(&mut clock, &mut stats.seconds[4]);
                 apply(&mut buffer, m, false, &p, &mut v)?;
                 window.clean(&mut v, &mut p);
-                lap(&mut clock, &mut stats.seconds[2]);
                 let mut basis = ortho(
                     &mut v,
                     Some(&mut p),
@@ -773,14 +749,12 @@ fn pass<const K: usize>(
                 stats.deflated += e.r - right.rank;
                 right
             };
-            lap(&mut clock, &mut stats.seconds[4]);
             let Some(step) = rec.step(&e, right.coeff.t()) else {
                 end = End::Breakdown;
                 it -= 1;
                 break;
             };
             metric_norm_estimate = rec.metric_norm_estimate;
-            lap(&mut clock, &mut stats.seconds[5]);
             advance(
                 &mut v,
                 &p,
@@ -794,13 +768,7 @@ fn pass<const K: usize>(
             if right.rank > 0 {
                 window.push(&v, &pt);
             }
-            if K == 1 {
-                // `α_{k+1}` and `β_{k+1}` of `Â`, zero where the direction was dropped.
-                let entry = |m: &Mat| if m.r > 0 { m.at(0, 0) / sigma } else { 0.0 };
-                recycle::step(entry(&right.coeff), entry(&e), v.as_flattened());
-            }
-            lap(&mut clock, &mut stats.seconds[4]);
-            let mut asks: Vec<(usize, Option<Asked>, f64)> = Vec::new();
+            let mut asks: Vec<(usize, Option<Asked>)> = Vec::new();
             for j in 0..K {
                 if matches!(columns[j], Column::Certified { .. } | Column::Alone) {
                     continue;
@@ -814,8 +782,8 @@ fn pass<const K: usize>(
                     backward_error(Magnitude::from(normar), rec.metric_norm_estimate, residual);
                 match triggers[j].ask(last[j].0, estimate) {
                     Next::Continue => {}
-                    Next::Audit(asked) => asks.push((j, Some(asked), estimate)),
-                    Next::ExitAudit => asks.push((j, None, estimate)),
+                    Next::Audit(asked) => asks.push((j, Some(asked))),
+                    Next::ExitAudit => asks.push((j, None)),
                 }
             }
             // Columns asking together are measured together: `q` and `p` are free until the next
@@ -893,20 +861,12 @@ fn pass<const K: usize>(
                     out
                 }
             };
-            for ((j, asked, estimate), (measured, verdict, r)) in asks.into_iter().zip(measured) {
+            for ((j, asked), (measured, verdict, r)) in asks.into_iter().zip(measured) {
                 stats.audits.push((spent + it, j, last[j].0, measured));
                 let ends = match asked {
                     Some(asked) => triggers[j].ends_pass(asked, verdict.as_ref()),
                     None => true,
                 };
-                if trace {
-                    eprintln!(
-                        "[probe-block] it={it} col={j} est={estimate:.3e} est_r={:.3e} \
-                         measured_r={measured:.3e} verdict={} ends={ends}",
-                        last[j].0,
-                        describe(&verdict)
-                    );
-                }
                 if !ends {
                     continue;
                 }
@@ -956,7 +916,6 @@ fn pass<const K: usize>(
                     },
                 };
             }
-            lap(&mut clock, &mut stats.seconds[6]);
             // The block stalls as its slowest open column does.
             let slowest = (0..K)
                 .filter(|&j| matches!(columns[j], Column::Open))
@@ -978,7 +937,6 @@ fn pass<const K: usize>(
     drop((u, q, v));
     stats.iterations += it;
     stats.breakdown |= end == End::Breakdown;
-    stats.exhausted |= end == End::Exhausted;
 
     // What the pass left open: an exit audit where the space ended; the budget's or the rule's
     // verdict, unmeasured as `mlsmr` leaves it, where they ended it. A refuted column rode on:
@@ -1091,12 +1049,6 @@ fn pass<const K: usize>(
                 let (r, verdict) = audit(a, &xj, bj, &tolerances[j], &mut floor, &mut buffer)?;
                 let measured = vec_norm(&r);
                 stats.audits.push((spent + it, j, last[j].0, measured));
-                if trace {
-                    eprintln!(
-                        "[probe-block] exit it={it} col={j} measured_r={measured:.3e} verdict={}",
-                        describe(&verdict)
-                    );
-                }
                 match verdict {
                     Some(Verdict::Certified(reason)) => {
                         if let Rhs::Given(b) = &mut *bs[j] {
@@ -1159,25 +1111,6 @@ fn pass<const K: usize>(
         });
     }
     drop(x);
-    if trace {
-        let restarts = outcomes
-            .iter()
-            .filter(|o| !matches!(o, Outcome::Ended(_)))
-            .count();
-        eprintln!(
-            "[probe-block] K={K} it={it} deflated_rhs={} deflated={} extra_passes={:?} restarts={restarts} \
-             breakdown={} exhausted={} escalated={} pass={:.3}s \
-             seconds[A, At, M, nobs, n, small, audits]={:.3?}",
-            stats.deflated_rhs,
-            stats.deflated,
-            stats.extra_passes,
-            end == End::Breakdown,
-            end == End::Exhausted,
-            end == End::Escalated,
-            entered.elapsed().as_secs_f64(),
-            stats.seconds
-        );
-    }
     // Only an audit measures `x`, and an entry that is not finite never recovers.
     for outcome in &outcomes {
         if let Outcome::Ended(result) = outcome {
@@ -1370,14 +1303,6 @@ fn sum_columns<const K: usize>(parts: Vec<[f64; K]>) -> [f64; K] {
         (0..K).for_each(|j| a[j] += b[j]);
         a
     })
-}
-
-fn describe(verdict: &Option<Verdict>) -> String {
-    match verdict {
-        Some(Verdict::Certified(s)) => format!("{s:?}"),
-        Some(Verdict::Refuted { backward_error }) => format!("refuted {backward_error:.3e}"),
-        None => "none".into(),
-    }
 }
 
 /// `r = b − A x` measured, then [`Tolerances::certify`] on it, asking for `Aᵀr` and `‖A‖`'s floor

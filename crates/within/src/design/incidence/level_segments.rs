@@ -457,7 +457,7 @@ impl LevelSegments {
         StackReq::new::<f64>(rest).and(StackReq::new::<f64>(self.n_runs() * len))
     }
 
-    /// PROTOTYPE(#660): [`scratch`](Self::scratch) for a fitted pass on `K` columns.
+    /// [`scratch`](Self::scratch) for a fitted pass on `K` columns.
     pub(crate) fn block_scratch<const K: usize>(&self, n: usize, len: usize) -> StackReq {
         let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
         StackReq::new::<[f64; K]>(rest).and(StackReq::new::<[f64; K]>(self.n_runs() * len))

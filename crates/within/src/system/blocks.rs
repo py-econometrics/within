@@ -415,7 +415,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.segments.scratch(n, self.width())
     }
 
-    /// PROTOTYPE(#660): [`scratch`](Self::scratch) for a block apply of `K` columns.
+    /// [`scratch`](Self::scratch) for a block apply of `K` columns.
     pub(super) fn block_scratch<const K: usize>(&self, n: usize) -> StackReq {
         self.segments.block_scratch::<K>(n, self.width())
     }

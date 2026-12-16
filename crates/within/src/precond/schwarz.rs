@@ -515,7 +515,7 @@ mod tests {
         assert!(counts.len() > 1, "test is vacuous: counts {counts:?}");
     }
 
-    /// PROTOTYPE(#660): Schwarz and the diagonal, on pair and level subdomains alike, give each
+    /// Schwarz and the diagonal, on pair and level subdomains alike, give each
     /// column of a block apply its own bits.
     #[test]
     fn a_block_apply_is_each_column_alone() {

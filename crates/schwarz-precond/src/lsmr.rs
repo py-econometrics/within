@@ -311,7 +311,6 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
 ) -> Result<LsmrResult, SolveError> {
-    recycle::run_start();
     let starts = start.map(|x0| [x0]);
     let options = block::BlockOptions {
         escalation: options.escalation,
@@ -475,64 +474,5 @@ fn invalid_input(message: String) -> SolveError {
     SolveError::InvalidInput {
         context: "lsmr",
         message,
-    }
-}
-
-/// PROTOTYPE(#660, ported from #612 d99a7328): records each pass's `(α, β)` and its `v` basis
-/// while armed, for Ritz vectors of the preconditioned operator.
-pub mod recycle {
-    use std::sync::Mutex;
-
-    /// One pass: `α₁…`, `β₁…` and `v₁…`, step for step.
-    #[derive(Default)]
-    pub struct Pass {
-        /// `α₁, α₂, …`.
-        pub alphas: Vec<f64>,
-        /// `β₁, β₂, …`.
-        pub betas: Vec<f64>,
-        /// `v₁, v₂, …`.
-        pub vs: Vec<Vec<f64>>,
-    }
-
-    static ARMED: Mutex<Option<Vec<Pass>>> = Mutex::new(None);
-
-    /// Starts recording, dropping whatever was recorded.
-    pub fn arm() {
-        *ARMED.lock().expect("recorder") = Some(Vec::new());
-    }
-
-    /// Stops recording; the passes recorded since [`arm`] or the last run start.
-    pub fn take() -> Vec<Pass> {
-        ARMED.lock().expect("recorder").take().unwrap_or_default()
-    }
-
-    /// A run starts: only its passes count.
-    pub(super) fn run_start() {
-        if let Some(passes) = ARMED.lock().expect("recorder").as_mut() {
-            passes.clear();
-        }
-    }
-
-    pub(super) fn pass_start(alpha: f64, beta: f64, v: &[f64]) {
-        if let Some(passes) = ARMED.lock().expect("recorder").as_mut() {
-            passes.push(Pass {
-                alphas: vec![alpha],
-                betas: vec![beta],
-                vs: vec![v.to_vec()],
-            });
-        }
-    }
-
-    pub(super) fn step(alpha: f64, beta: f64, v: &[f64]) {
-        if let Some(pass) = ARMED
-            .lock()
-            .expect("recorder")
-            .as_mut()
-            .and_then(|p| p.last_mut())
-        {
-            pass.alphas.push(alpha);
-            pass.betas.push(beta);
-            pass.vs.push(v.to_vec());
-        }
     }
 }

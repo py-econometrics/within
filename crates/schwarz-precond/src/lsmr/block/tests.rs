@@ -968,66 +968,6 @@ fn an_operator_that_turns_to_nan() {
     }
 }
 
-/// Times the `n_obs`-side pass against plain streaming passes of the same shape.
-#[test]
-#[ignore = "a timing probe: cargo test --release -- --ignored nobs_pass --nocapture"]
-fn nobs_pass_timing() {
-    const K: usize = 8;
-    let rows = 1_000_000;
-    let mut next = rng(300);
-    let u: Vec<[f64; K]> = (0..rows).map(|_| std::array::from_fn(|_| next())).collect();
-    let mut q: Vec<[f64; K]> = (0..rows).map(|_| std::array::from_fn(|_| next())).collect();
-    let c: Mk<K> = std::array::from_fn(|i| {
-        std::array::from_fn(|j| if i <= j { 0.01 * (i + j) as f64 } else { 0.0 })
-    });
-    let best = |f: &mut dyn FnMut()| {
-        (0..7)
-            .map(|_| {
-                let t = std::time::Instant::now();
-                f();
-                t.elapsed().as_secs_f64()
-            })
-            .fold(f64::INFINITY, f64::min)
-    };
-    let fused = best(&mut || {
-        std::hint::black_box(sub_gram(&mut q, 1.0, &u, &c));
-    });
-    let only_gram = best(&mut || {
-        std::hint::black_box(gram(&q, None));
-    });
-    let copy = best(&mut || {
-        q.par_chunks_mut(CHUNK)
-            .zip(u.par_chunks(CHUNK))
-            .for_each(|(q, u)| {
-                for (q, u) in q.iter_mut().zip(u) {
-                    for j in 0..K {
-                        q[j] -= 0.5 * u[j];
-                    }
-                }
-            });
-    });
-    let sub = best(&mut || {
-        q.par_chunks_mut(CHUNK)
-            .zip(u.par_chunks(CHUNK))
-            .for_each(|(q, u)| {
-                for (q, u) in q.iter_mut().zip(u) {
-                    let d = row_mul(u, &c);
-                    for j in 0..K {
-                        q[j] -= d[j];
-                    }
-                }
-            });
-    });
-    eprintln!("sub alone {:.2} ms", sub * 1e3);
-    eprintln!(
-        "threads {}: sub_gram {:.2} ms, gram alone {:.2} ms, axpy alone {:.2} ms",
-        rayon::current_num_threads(),
-        fused * 1e3,
-        only_gram * 1e3,
-        copy * 1e3
-    );
-}
-
 /// A certified column's residual stands where its right-hand side stood: the right-hand side is
 /// left empty and the result's residual is `b − A x`. A column the block does not certify keeps
 /// its right-hand side.

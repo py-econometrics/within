@@ -1,4 +1,4 @@
-//! PROTOTYPE(#660): block applies, `K` columns at once, row-major (`x[i][c]` is column `c`'s entry
+//! Block applies, `K` columns at once, row-major (`x[i][c]` is column `c`'s entry
 //! `i`), each column's bits as its own apply gives them.
 
 use dyn_stack::{MemStack, StackReq};
@@ -81,7 +81,7 @@ pub fn by_column(
     Ok(())
 }
 
-/// PROTOTYPE(#660) test aid: panics unless `op`'s block applies of `k` columns, both sides, give
+/// Test aid: panics unless `op`'s block applies of `k` columns, both sides, give
 /// each column the bits of its own apply. The columns span 2⁻⁶⁰…2⁶⁰ in magnitude, one is zero.
 pub fn assert_columns_alone(op: &dyn crate::Operator, k: usize) {
     use dyn_stack::MemBuffer;
