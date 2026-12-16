@@ -33,6 +33,15 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
+# Release-like build for day-to-day iteration: parallel codegen, no cross-crate
+# LTO, incremental. Not for timings you quote: those use `release`.
+# Build with `cargo build --profile fast` or `maturin develop --profile fast`.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # Release-equivalent build that keeps line-level debug info so samply/perf/
 # dtrace can resolve stack frames. Build with `cargo build --profile profiling`.
 [profile.profiling]
