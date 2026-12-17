@@ -1,0 +1,362 @@
+//! What a within call reports to inflight: its scopes and events, worded for a log, with the
+//! scopes and events of approx-chol's builds and schwarz-precond's LSMR runs nested at trace.
+
+use std::fmt;
+
+use inflight::{Level, Reports, Within};
+use schwarz_precond::{Lsmr, LsmrEvent, LsmrStopReason};
+
+use crate::design::{ChannelPair, CoefficientAddress};
+
+/// A part of a within call.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    /// A one-shot [`solve`](crate::solve) or [`solve_batch`](crate::solve_batch): a setup, then a
+    /// solve.
+    Call,
+    /// [`Solver::new`](crate::Solver::new): the design reduced and its first rung built.
+    Setup,
+    /// A rung's build.
+    Rung {
+        /// `"diagonal"` or `"schwarz"`.
+        kind: &'static str,
+    },
+    /// A channel pair's Schwarz subdomain, factored.
+    Domain {
+        /// Its two channels.
+        pair: ChannelPair,
+    },
+    /// The rung above, built when a solve stalled.
+    Escalation {
+        /// The iteration the solve stalled at.
+        iteration: usize,
+    },
+    /// A solve of `columns` right-hand sides.
+    Solve {
+        /// Right-hand sides.
+        columns: usize,
+        /// LSMR's tolerance.
+        tol: f64,
+        /// LSMR's budget per column.
+        maxiter: usize,
+    },
+    /// One column of a batch.
+    Column {
+        /// Its position in the batch.
+        index: usize,
+    },
+    /// An LSMR run, schwarz-precond's: at trace.
+    Lsmr(Lsmr),
+    /// A factorization's stage, approx-chol's: at trace.
+    Build(approx_chol::Build),
+}
+
+/// What a within call reports inside its scopes.
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Note {
+    /// The design: observations, terms, coefficients, whether weighted.
+    Design {
+        /// Observations.
+        observations: usize,
+        /// Terms.
+        terms: usize,
+        /// Coefficients.
+        coefficients: usize,
+        /// Whether weighted.
+        weighted: bool,
+    },
+    /// One term of the design.
+    Term {
+        /// Its position.
+        term: usize,
+        /// Its levels.
+        levels: usize,
+        /// Whether it has an intercept.
+        intercept: bool,
+        /// Its slopes.
+        slopes: usize,
+        /// Whether the system eliminates it.
+        eliminated: bool,
+    },
+    /// Directions the data cannot identify: erased levels' intercepts and dropped slopes.
+    Unidentified {
+        /// How many.
+        count: usize,
+    },
+    /// One unidentified direction: at debug.
+    Direction(CoefficientAddress),
+    /// The preconditioner's rungs, and the rule that climbs them.
+    Ladder(String),
+    /// A diagonal rung built.
+    Diagonal {
+        /// Coordinates with a zero diagonal, pinned to zero.
+        pinned: usize,
+    },
+    /// A Schwarz rung built.
+    Schwarz {
+        /// Pair subdomains.
+        pairs: usize,
+        /// Whether a level subdomain was built.
+        levels: bool,
+        /// Entries of the pair factors.
+        nnz: usize,
+        /// Bytes the pair factors hold.
+        bytes: usize,
+    },
+    /// A pair's factor.
+    Factor {
+        /// Its vertices.
+        vertices: usize,
+        /// Its components.
+        components: usize,
+        /// Its entries.
+        nnz: usize,
+        /// Its bytes.
+        bytes: usize,
+    },
+    /// A pair's component clamped to dominance: at warn.
+    Clamp {
+        /// The pair.
+        pair: ChannelPair,
+        /// How far from dominance.
+        violation: f64,
+    },
+    /// A column finished.
+    Column {
+        /// Its position in the batch.
+        index: usize,
+        /// Why LSMR stopped last.
+        reason: LsmrStopReason,
+        /// Iterations over every rung.
+        iterations: usize,
+        /// Relative normal-equation residual, the metric's, usually estimated.
+        residual: f64,
+        /// Rungs climbed.
+        climbed: usize,
+    },
+    /// How many columns of a batch stopped for `reason`: at debug.
+    Stops {
+        /// The reason.
+        reason: LsmrStopReason,
+        /// How many.
+        count: usize,
+    },
+    /// A column that did not converge: at warn.
+    NotConverged {
+        /// Its position in the batch.
+        index: usize,
+        /// Why it stopped.
+        reason: LsmrStopReason,
+    },
+    /// The solve's summary.
+    Solved {
+        /// Columns that converged.
+        converged: usize,
+        /// Columns.
+        columns: usize,
+        /// Iterations: fewest, median, most.
+        iterations: [usize; 3],
+        /// The largest relative normal-equation residual.
+        residual: f64,
+    },
+    /// An LSMR run's event.
+    Lsmr(LsmrEvent),
+    /// A factorization's event.
+    Build(approx_chol::BuildEvent),
+}
+
+impl Reports for Step {
+    type Event = Note;
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Call => "call",
+            Self::Setup => "setup",
+            Self::Rung { .. } => "rung",
+            Self::Domain { .. } => "domain",
+            Self::Escalation { .. } => "escalation",
+            Self::Solve { .. } => "solve",
+            Self::Column { .. } => "column",
+            Self::Lsmr(lsmr) => lsmr.name(),
+            Self::Build(build) => build.name(),
+        }
+    }
+
+    fn level(&self) -> Level {
+        match self {
+            Self::Call | Self::Setup | Self::Escalation { .. } | Self::Solve { .. } => Level::Info,
+            Self::Rung { .. } | Self::Domain { .. } => Level::Debug,
+            Self::Column { .. } | Self::Lsmr(_) | Self::Build(_) => Level::Trace,
+        }
+    }
+}
+
+impl Within<Lsmr> for Step {
+    fn scope(inner: &Lsmr) -> Self {
+        Self::Lsmr(*inner)
+    }
+    fn event(inner: &LsmrEvent) -> Option<Note> {
+        Some(Note::Lsmr(*inner))
+    }
+    fn level_of(_: Level) -> Level {
+        Level::Trace
+    }
+}
+
+impl Within<approx_chol::Build> for Step {
+    fn scope(inner: &approx_chol::Build) -> Self {
+        Self::Build(*inner)
+    }
+    fn event(inner: &approx_chol::BuildEvent) -> Option<Note> {
+        Some(Note::Build(*inner))
+    }
+    fn level_of(_: Level) -> Level {
+        Level::Trace
+    }
+}
+
+/// `bytes` as MiB.
+struct Mib(usize);
+
+impl fmt::Display for Mib {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:.1} MiB", self.0 as f64 / f64::from(1u32 << 20))
+    }
+}
+
+impl fmt::Display for Step {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Call => f.write_str("within"),
+            Self::Setup => f.write_str("setup"),
+            Self::Rung { kind } => write!(f, "{kind} rung"),
+            Self::Domain { pair } => write!(f, "domain {pair}"),
+            Self::Escalation { iteration } => {
+                write!(f, "escalation: stalled at iteration {iteration}")
+            }
+            Self::Solve {
+                columns,
+                tol,
+                maxiter,
+            } => write!(
+                f,
+                "solve: {columns} column{}, tol = {tol:.0e}, maxiter = {maxiter}",
+                if *columns == 1 { "" } else { "s" }
+            ),
+            Self::Column { index } => write!(f, "column {index}"),
+            Self::Lsmr(lsmr) => lsmr.fmt(f),
+            Self::Build(build) => build.fmt(f),
+        }
+    }
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Design {
+                observations,
+                terms,
+                coefficients,
+                weighted,
+            } => write!(
+                f,
+                "design: {observations} observations, {terms} terms, {coefficients} coefficients, {}",
+                if *weighted { "weighted" } else { "unweighted" }
+            ),
+            Self::Term {
+                term,
+                levels,
+                intercept,
+                slopes,
+                eliminated,
+            } => {
+                write!(f, "term {term}: {levels} levels")?;
+                if *intercept {
+                    f.write_str(", intercept")?;
+                }
+                if *slopes > 0 {
+                    write!(f, ", {slopes} slope{}", if *slopes == 1 { "" } else { "s" })?;
+                }
+                if *eliminated {
+                    f.write_str(", eliminated")?;
+                }
+                Ok(())
+            }
+            Self::Unidentified { count } => write!(f, "{count} unidentified directions"),
+            Self::Direction(address) => write!(f, "unidentified: {address:?}"),
+            Self::Ladder(ladder) => write!(f, "preconditioner: {ladder}"),
+            Self::Diagonal { pinned } => write!(f, "diagonal: {pinned} coordinates pinned"),
+            Self::Schwarz {
+                pairs,
+                levels,
+                nnz,
+                bytes,
+            } => write!(
+                f,
+                "schwarz: {pairs} pair domains{}, factors nnz = {nnz}, {}",
+                if *levels { " and a level domain" } else { "" },
+                Mib(*bytes)
+            ),
+            Self::Factor {
+                vertices,
+                components,
+                nnz,
+                bytes,
+            } => write!(
+                f,
+                "{vertices} vertices, {components} components, nnz = {nnz}, {}",
+                Mib(*bytes)
+            ),
+            Self::Clamp { pair, violation } => write!(
+                f,
+                "domain {pair}: a component clamped to dominance, violation {violation:.2e}"
+            ),
+            Self::Column {
+                index,
+                reason,
+                iterations,
+                residual,
+                climbed,
+            } => write!(
+                f,
+                "column {index}: {reason:?} after {iterations} iterations, normal-eq residual (metric, estimate) {residual:.2e}, {climbed} rungs climbed"
+            ),
+            Self::Stops { reason, count } => write!(f, "{count} columns stopped: {reason:?}"),
+            Self::NotConverged { index, reason } => {
+                write!(f, "column {index} did not converge: {reason:?}")
+            }
+            Self::Solved {
+                converged,
+                columns,
+                iterations: [least, median, most],
+                residual,
+            } => {
+                write!(f, "converged {converged} of {columns}, ")?;
+                match columns {
+                    1 => write!(f, "{least} iterations")?,
+                    _ => write!(f, "iterations {least} / {median} / {most}")?,
+                }
+                write!(
+                    f,
+                    ", largest normal-eq residual (metric, estimate) {residual:.2e}"
+                )
+            }
+            Self::Lsmr(event) => event.fmt(f),
+            Self::Build(event) => event.fmt(f),
+        }
+    }
+}
+
+/// Runs `body` in a scope nothing hears and nothing interrupts: for a part called outside a
+/// within call, such as a test of it.
+#[cfg(test)]
+pub(crate) fn unheard<R, E: inflight::Interrupting>(
+    body: impl FnOnce(&inflight::Scope<'_, Step>) -> Result<R, E>,
+) -> Result<R, E> {
+    let outcome = inflight::try_run(inflight::Control::default(), Step::Setup, body)?;
+    Ok(outcome
+        .completed()
+        .expect("a default control never interrupts"))
+}

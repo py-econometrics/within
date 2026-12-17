@@ -46,9 +46,22 @@ impl<'r> Response<'r> {
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
     /// weight erased a row.
+    #[cfg(test)]
     pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Fit {
+        let Ok(fit) = self.fit_checked::<std::convert::Infallible>(x, measured, &|| Ok(()));
+        fit
+    }
+
+    /// As [`fit`](Self::fit), asking `check` between its steps.
+    pub(crate) fn fit_checked<E>(
+        self,
+        x: Vec<f64>,
+        measured: Option<Vec<f64>>,
+        check: &dyn Fn() -> Result<(), E>,
+    ) -> Result<Fit, E> {
         let design = self.design;
         let x_e = recover(design, &self.y, &x);
+        check()?;
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
                 design.weights.unscale(&mut residual);
@@ -56,12 +69,13 @@ impl<'r> Response<'r> {
             }
             _ => demean(design, &self.y, &x, &x_e),
         };
+        check()?;
         let mut beta = design.place(&x, &x_e);
         design.back_transform(&mut beta);
-        Fit {
+        Ok(Fit {
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
-        }
+        })
     }
 }
 

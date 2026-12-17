@@ -1,0 +1,23 @@
+[package]
+name = "harness-91"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype for inflight#91 only: within's phases timed at each log level, stopped at a chosen instant, and traced between checks."
+
+[workspace]
+
+[features]
+# The prototype's API: a control on each call, a log at a level. Without it, main's API.
+proto = ["dep:inflight"]
+
+[dependencies]
+within = { path = "../../crates/within" }
+inflight = { path = "../../../inflight", optional = true }
+rayon = "1.12"
+rand = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

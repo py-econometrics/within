@@ -20,7 +20,8 @@ use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
 use crate::system::{LevelBlocks, ReducedDesign};
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Note, Step};
+use inflight::{Level, Scope};
 use pairs::{factor_config, form, pair_blocks, FormedPair};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
@@ -48,11 +49,35 @@ impl FeSchwarz {
 
 /// The Schwarz map over every cross-term channel pair and the level blocks; `None` without a
 /// subdomain to act on.
-pub(super) fn build(
+/// The Schwarz map over every cross-term channel pair and the level blocks, `None` without a
+/// subdomain to act on; in the rung's scope `rung`, counting its domains in `bar`'s progress.
+pub(super) fn build_in(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
+    rung: &Scope<'_, Step>,
+    bar: &Scope<'_, Step>,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
-    let (domains, warnings) = build_local_domains(design, config)?;
+    let (domains, warnings) = build_local_domains_in(design, config, rung, bar)?;
+    rung.event_at(Level::Debug, || {
+        let (mut pairs, mut nnz, mut bytes, mut levels) = (0, 0, 0, false);
+        for domain in &domains {
+            match &domain.solver {
+                BlockSolver::Pair { inverse } => {
+                    pairs += 1;
+                    nnz += inverse.nnz();
+                    bytes += inverse.bytes();
+                }
+                BlockSolver::Levels(_) => levels = true,
+            }
+        }
+        Note::Schwarz {
+            pairs,
+            levels,
+            nnz,
+            bytes,
+        }
+    });
+    rung.check()?;
     if domains.is_empty() {
         return Ok((None, warnings));
     }
@@ -86,14 +111,27 @@ struct LocalDomain {
 }
 
 /// One subdomain per pair block of `S` with a component to act on, and one over its level blocks.
+#[cfg(test)]
 fn build_local_domains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
+    crate::report::unheard(|scope| build_local_domains_in(design, config, scope, scope))
+}
+
+fn build_local_domains_in(
+    design: &ReducedDesign<'_>,
+    config: &LocalSolverConfig,
+    rung: &Scope<'_, Step>,
+    bar: &Scope<'_, Step>,
+) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let blocks = pair_blocks(design);
-    let mut domains: Vec<Option<LocalDomain>> = blocks.iter().map(|_| None).collect();
+    let total = Some(blocks.len() as u64);
+    bar.progress(0, total);
+    let mut domains: Vec<Result<Option<LocalDomain>, BuildError>> =
+        blocks.iter().map(|_| Ok(None)).collect();
     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
     let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
     // The largest block forms first, so its factor, the longest, runs beside the others' forming.
@@ -102,22 +140,29 @@ fn build_local_domains(
     rayon::scope(|scope| {
         for ((domain_slot, pair_warnings), block) in queue {
             let pair = block.pair;
-            let formed = form(block, approx, scaling, |clamps| {
-                *pair_warnings = unscalable(pair, clamps, on_failure)?;
+            let formed = form(block, approx, scaling, rung, |clamps| {
+                *pair_warnings = unscalable(pair, clamps, on_failure, rung)?;
                 Ok(())
             })?;
-            scope.spawn(move |_| *domain_slot = domain(formed));
+            scope.spawn(move |_| {
+                *domain_slot = rung.within(Step::Domain { pair }, |scope| domain(formed, scope));
+                bar.advance(1, total);
+            });
         }
         Ok::<(), BuildError>(())
     })?;
+    // The first pair's error, in pair order, whichever failed first in time.
+    let domains: Vec<Option<LocalDomain>> = domains.into_iter().collect::<Result<_, _>>()?;
     let mut domains: Vec<LocalDomain> = domains.into_iter().flatten().collect();
     let warnings = warnings.into_iter().flatten().collect();
+    rung.check()?;
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
     // Built inside the closure: its gathered entries are freed once the level subdomain is.
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
+    rung.check()?;
 
     compute_partition_weights(&mut domains, design.unknowns().len());
 
@@ -130,12 +175,15 @@ fn unscalable(
     pair: ChannelPair,
     clamps: &mut dyn Iterator<Item = &Clamp>,
     on_failure: ScalingFailure,
+    scope: &Scope<'_, Step>,
 ) -> Result<Vec<BuildWarning>, BuildError> {
     let mut warnings = Vec::new();
     for clamp in clamps {
         if clamp.scaling == ScalingOutcome::Certified {
             continue;
         }
+        let violation = clamp.violation;
+        scope.event_at(Level::Warn, || Note::Clamp { pair, violation });
         match on_failure {
             ScalingFailure::Warn => warnings.push(BuildWarning::UnscalableComponent {
                 pair,
@@ -148,17 +196,23 @@ fn unscalable(
 }
 
 /// `formed`'s subdomain over its vertices, `None` without a component to act on.
-fn domain(formed: FormedPair) -> Option<LocalDomain> {
-    let (inverse, unknown) = formed.factor();
+fn domain(formed: FormedPair, scope: &Scope<'_, Step>) -> Result<Option<LocalDomain>, BuildError> {
+    let (inverse, unknown) = formed.factor(scope)?;
+    scope.event_at(Level::Debug, || Note::Factor {
+        vertices: inverse.n(),
+        components: inverse.components().len(),
+        nnz: inverse.nnz(),
+        bytes: inverse.bytes(),
+    });
     if inverse.components().len() == 0 {
-        return None;
+        return Ok(None);
     }
     let global = |vertex| u32::try_from(unknown(vertex)).expect("the DOF space fits u32");
     // The factor's components are disjoint blocks, so one subdomain per pair solves each alone.
-    Some(LocalDomain {
+    Ok(Some(LocalDomain {
         core: SubdomainCore::uniform((0..inverse.n()).map(global).collect()),
         solver: BlockSolver::Pair { inverse },
-    })
+    }))
 }
 
 /// The subdomain over the channels of the level blocks `blocks` hands over, `None` without one.

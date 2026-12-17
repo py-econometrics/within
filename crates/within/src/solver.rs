@@ -4,8 +4,8 @@
 
 use std::time::Instant;
 
+use inflight::{try_run, Control, Level, Outcome, Scope};
 use ndarray::ArrayView2;
-use rayon::prelude::*;
 use schwarz_precond::{LsmrResult, LsmrStopReason};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
@@ -13,7 +13,7 @@ use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
-use crate::{BuildError, BuildWarning, WithinError};
+use crate::{BuildError, BuildWarning, Note, Step, WithinError};
 
 #[cfg(test)]
 mod tests;
@@ -248,6 +248,97 @@ struct RhsSolution {
     iterations: usize,
     residual: f64,
     seconds: Seconds,
+    reason: LsmrStopReason,
+    climbed: usize,
+}
+
+/// A call's result, its interruption carried as its error's.
+fn ended<R, E: From<inflight::Interruption>>(run: Result<Outcome<R>, E>) -> Result<R, E> {
+    match run? {
+        Outcome::Completed(result) => Ok(result),
+        Outcome::Interrupted { reason, .. } => Err(E::from(reason)),
+    }
+}
+
+/// The design's opening lines: its shape, each term, and its unidentified directions.
+fn report_design(scope: &Scope<'_, Step>, design: &ReducedDesign<'_>) {
+    let layout = design.layout();
+    scope.event_at(Level::Info, || Note::Design {
+        observations: design.n_obs(),
+        terms: layout.n_terms(),
+        coefficients: layout.n_dofs(),
+        weighted: design.is_weighted(),
+    });
+    for (term, t) in layout.terms().iter().enumerate() {
+        scope.event_at(Level::Info, || Note::Term {
+            term,
+            levels: t.n_levels(),
+            intercept: t.intercept(),
+            slopes: t.n_slopes(),
+            eliminated: term == design.eliminated(),
+        });
+    }
+    scope.event_at(Level::Info, || Note::Unidentified {
+        count: design.unidentified().count(),
+    });
+    if scope.hears(Level::Debug) {
+        for position in design.unidentified() {
+            scope.event_at(Level::Debug, || {
+                Note::Direction(layout.caller_address(position))
+            });
+        }
+    }
+}
+
+/// A solve's closing lines: per column or per stop reason, the columns that did not converge,
+/// and the summary.
+fn report_solved(scope: &Scope<'_, Step>, solutions: &[RhsSolution]) {
+    let column = match solutions.len() {
+        1 => Level::Debug,
+        _ => Level::Trace,
+    };
+    for (index, s) in solutions.iter().enumerate() {
+        scope.event_at(column, || Note::Column {
+            index,
+            reason: s.reason,
+            iterations: s.iterations,
+            residual: s.residual,
+            climbed: s.climbed,
+        });
+    }
+    if solutions.len() > 1 && scope.hears(Level::Debug) {
+        let mut reasons: Vec<(LsmrStopReason, usize)> = Vec::new();
+        for s in solutions {
+            match reasons.iter_mut().find(|(r, _)| *r == s.reason) {
+                Some((_, count)) => *count += 1,
+                None => reasons.push((s.reason, 1)),
+            }
+        }
+        for (reason, count) in reasons {
+            scope.event_at(Level::Debug, || Note::Stops { reason, count });
+        }
+    }
+    if scope.hears(Level::Warn) {
+        for (index, s) in solutions.iter().enumerate().filter(|(_, s)| !s.converged) {
+            let reason = s.reason;
+            scope.event_at(Level::Warn, || Note::NotConverged { index, reason });
+        }
+    }
+    scope.event_at(Level::Info, || {
+        let mut iterations: Vec<usize> = solutions.iter().map(|s| s.iterations).collect();
+        iterations.sort_unstable();
+        let pick = |at: usize| iterations.get(at).copied().unwrap_or(0);
+        Note::Solved {
+            converged: solutions.iter().filter(|s| s.converged).count(),
+            columns: solutions.len(),
+            iterations: [
+                pick(0),
+                pick(iterations.len() / 2),
+                pick(iterations.len().saturating_sub(1)),
+            ],
+            residual: solutions.iter().map(|s| s.residual).fold(0.0, f64::max),
+        }
+    });
 }
 
 impl<'a> Solver<'a> {
@@ -257,9 +348,11 @@ impl<'a> Solver<'a> {
         mut rung: Current<'s>,
         y: &[f64],
         lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
     ) -> Result<RhsSolution, WithinError> {
         let started = Instant::now();
         let rhs = self.design.response(y)?;
+        scope.check()?;
         let mut seconds = Seconds {
             prepare: started.elapsed().as_secs_f64(),
             ..Seconds::default()
@@ -267,16 +360,22 @@ impl<'a> Solver<'a> {
         // The whole ladder shares the caller's budget; each rung resumes from the last one's x.
         let mut x: Option<Vec<f64>> = None;
         let mut spent = 0;
+        let mut climbed = 0;
         let a = SystemMatrix::new(&self.design);
         loop {
             let started = Instant::now();
-            let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
+            let result = scope
+                .nest(|control| rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref(), control))?;
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
             if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(&self.design, &rung)?;
+                let escalation = Step::Escalation { iteration: spent };
+                let (above, built) = scope.within(escalation, |escalation| {
+                    self.ladder.above(&self.design, &rung, escalation)
+                })?;
                 seconds.build += built.as_secs_f64();
                 rung = above;
+                climbed += 1;
                 x = Some(result.x);
                 continue;
             }
@@ -285,10 +384,14 @@ impl<'a> Solver<'a> {
                 x,
                 true_residual,
                 normal_eq_residual,
+                stop_reason,
                 ..
             } = result;
+            scope.check()?;
             return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
+                fit: rhs.fit_checked(x, true_residual, &|| scope.check())?,
+                reason: stop_reason,
+                climbed,
                 converged,
                 iterations: spent,
                 // Usually the recurrence's estimate, at no extra cost; a measured value on the
@@ -301,14 +404,42 @@ impl<'a> Solver<'a> {
     }
 
     /// Every RHS climbs on its own from the rung the call starts on; each rung is built once.
+    ///
+    /// A single column climbs on the calling thread; a batch's columns each in a scope of their
+    /// own, the call's error the first failing column's, in column order.
     fn solve_all(
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
     ) -> Result<Vec<RhsSolution>, WithinError> {
         // Read once: a column must not start on a rung a sibling built during this call.
         let start = self.ladder.current()?;
-        ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
+        let solutions = match ys {
+            [y] => vec![self.climb(start, y, lsmr, scope)?],
+            _ => {
+                let total = Some(ys.len() as u64);
+                scope.progress(0, total);
+                let mut slots: Vec<Option<RhsSolution>> = ys.iter().map(|_| None).collect();
+                schwarz_precond::Threads::All.try_for_each_item(
+                    &mut slots[..],
+                    |index, slot: &mut Option<RhsSolution>| {
+                        let column = Step::Column { index };
+                        let solved = scope
+                            .within(column, |column| self.climb(start, ys[index], lsmr, column))?;
+                        *slot = Some(solved);
+                        scope.advance(1, total);
+                        Ok::<(), WithinError>(())
+                    },
+                )?;
+                slots
+                    .into_iter()
+                    .map(|s| s.expect("every column solved"))
+                    .collect()
+            }
+        };
+        report_solved(scope, &solutions);
+        Ok(solutions)
     }
 
     /// Construct a solver.
@@ -333,14 +464,44 @@ impl<'a> Solver<'a> {
         weights: Option<&[f64]>,
         preconditioner: impl Into<PreconditionerInput>,
     ) -> Result<Self, BuildError> {
+        Self::new_with(design, weights, preconditioner, Control::default())
+    }
+
+    /// As [`new`](Self::new), under `control`: what may interrupt the setup at its safe points
+    /// ([`BuildError::Interrupted`]) and what hears it, a [`Step::Setup`].
+    ///
+    /// # Errors
+    /// As [`new`](Self::new)'s, or [`BuildError::Interrupted`].
+    pub fn new_with(
+        design: impl IntoDesign<'a>,
+        weights: Option<&[f64]>,
+        preconditioner: impl Into<PreconditionerInput>,
+        control: Control<'_, Step>,
+    ) -> Result<Self, BuildError> {
+        let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+        ended(try_run(control, Step::Setup, |setup| {
+            Self::set_up(design, weights, preconditioner, setup)
+        }))
+    }
+
+    fn set_up(
+        design: Design<'a>,
+        weights: Option<&[f64]>,
+        preconditioner: PreconditionerInput,
+        setup: &Scope<'_, Step>,
+    ) -> Result<Self, BuildError> {
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
-        let design = design.into_design()?.reduce(weights)?;
-        let ladder = match preconditioner.into() {
-            PreconditionerInput::Default => Ladder::new(&design, PreconditionerConfig::default())?,
-            PreconditionerInput::Config(c) => Ladder::new(&design, c)?,
+        let design = design.reduce_checked(weights, &|| setup.check())?;
+        report_design(setup, &design);
+        let ladder = match preconditioner {
+            PreconditionerInput::Default => {
+                Ladder::new(&design, PreconditionerConfig::default(), setup)?
+            }
+            PreconditionerInput::Config(c) => Ladder::new(&design, c, setup)?,
             PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
         };
+        setup.event_at(Level::Info, || Note::Ladder(ladder.describe()));
         Ok(Self { design, ladder })
     }
 
@@ -371,11 +532,34 @@ impl<'a> Solver<'a> {
         y: &[f64],
         lsmr: impl Into<Option<&'o LsmrOptions>>,
     ) -> Result<SolveResult, WithinError> {
+        self.solve_with(y, lsmr, Control::default())
+    }
+
+    /// As [`solve`](Self::solve), under `control`, a [`Step::Solve`].
+    ///
+    /// # Errors
+    /// As [`solve`](Self::solve)'s, or an interruption.
+    pub fn solve_with<'o>(
+        &self,
+        y: &[f64],
+        lsmr: impl Into<Option<&'o LsmrOptions>>,
+        control: Control<'_, Step>,
+    ) -> Result<SolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
+        ended(try_run(control, solve_step(1, lsmr), |solve| {
+            self.solve_in(y, lsmr, solve)
+        }))
+    }
 
+    fn solve_in(
+        &self,
+        y: &[f64],
+        lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
+    ) -> Result<SolveResult, WithinError> {
         let t_start = Instant::now();
-        let solutions = self.solve_all(&[y], lsmr)?;
+        let solutions = self.solve_all(&[y], lsmr, scope)?;
         let solution = solutions
             .into_iter()
             .next()
@@ -404,12 +588,36 @@ impl<'a> Solver<'a> {
         ys: &[&[f64]],
         lsmr: impl Into<Option<&'o LsmrOptions>>,
     ) -> Result<BatchSolveResult, WithinError> {
-        let t_start = Instant::now();
+        self.solve_batch_with(ys, lsmr, Control::default())
+    }
+
+    /// As [`solve_batch`](Self::solve_batch), under `control`, a [`Step::Solve`].
+    ///
+    /// # Errors
+    /// As [`solve_batch`](Self::solve_batch)'s, or an interruption.
+    pub fn solve_batch_with<'o>(
+        &self,
+        ys: &[&[f64]],
+        lsmr: impl Into<Option<&'o LsmrOptions>>,
+        control: Control<'_, Step>,
+    ) -> Result<BatchSolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
+        ended(try_run(control, solve_step(ys.len(), lsmr), |solve| {
+            self.solve_batch_in(ys, lsmr, solve)
+        }))
+    }
+
+    fn solve_batch_in(
+        &self,
+        ys: &[&[f64]],
+        lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
+    ) -> Result<BatchSolveResult, WithinError> {
+        let t_start = Instant::now();
         let n_rhs = ys.len();
 
-        let solutions = self.solve_all(ys, lsmr)?;
+        let solutions = self.solve_all(ys, lsmr, scope)?;
         let build_secs = solutions.iter().map(|s| s.seconds.build).sum();
 
         let mut x = Vec::with_capacity(self.design.layout().n_dofs() * n_rhs);
@@ -488,14 +696,46 @@ pub fn solve<'a, 'o>(
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
 ) -> Result<SolveResult, WithinError> {
+    solve_with(design, y, weights, lsmr, preconditioner, Control::default())
+}
+
+/// As [`solve`], under `control`: a [`Step::Call`] holding the setup and the solve.
+///
+/// # Errors
+/// As [`solve`]'s, or an interruption.
+pub fn solve_with<'a, 'o>(
+    design: impl IntoDesign<'a>,
+    y: &[f64],
+    weights: Option<&[f64]>,
+    lsmr: impl Into<Option<&'o LsmrOptions>>,
+    preconditioner: impl Into<PreconditionerInput>,
+    control: Control<'_, Step>,
+) -> Result<SolveResult, WithinError> {
     let t_start = Instant::now();
-    let solver = Solver::new(design, weights, preconditioner)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(y, lsmr)?;
-    // Include solver construction (preconditioner build) in setup time
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok(result)
+    let default = LsmrOptions::default();
+    let lsmr = lsmr.into().unwrap_or(&default);
+    let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+    ended(try_run(control, Step::Call, |call| {
+        let solver = call.within(Step::Setup, |setup| {
+            Solver::set_up(design, weights, preconditioner, setup)
+        })?;
+        let time_setup = t_start.elapsed().as_secs_f64();
+        let mut result =
+            call.within(solve_step(1, lsmr), |solve| solver.solve_in(y, lsmr, solve))?;
+        // Include solver construction (preconditioner build) in setup time
+        result.time_setup += time_setup;
+        result.time_total = t_start.elapsed().as_secs_f64();
+        Ok::<_, WithinError>(result)
+    }))
+}
+
+/// A solve's scope, for `columns` under `lsmr`.
+fn solve_step(columns: usize, lsmr: &LsmrOptions) -> Step {
+    Step::Solve {
+        columns,
+        tol: lsmr.tol,
+        maxiter: lsmr.maxiter,
+    }
 }
 
 /// Solve fixed-effects least squares for multiple response vectors.
@@ -509,11 +749,42 @@ pub fn solve_batch<'a, 'o>(
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
 ) -> Result<BatchSolveResult, WithinError> {
+    solve_batch_with(
+        design,
+        ys,
+        weights,
+        lsmr,
+        preconditioner,
+        Control::default(),
+    )
+}
+
+/// As [`solve_batch`], under `control`: a [`Step::Call`] holding the setup and the solve.
+///
+/// # Errors
+/// As [`solve_batch`]'s, or an interruption.
+pub fn solve_batch_with<'a, 'o>(
+    design: impl IntoDesign<'a>,
+    ys: &[&[f64]],
+    weights: Option<&[f64]>,
+    lsmr: impl Into<Option<&'o LsmrOptions>>,
+    preconditioner: impl Into<PreconditionerInput>,
+    control: Control<'_, Step>,
+) -> Result<BatchSolveResult, WithinError> {
     let t_start = Instant::now();
-    let solver = Solver::new(design, weights, preconditioner)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve_batch(ys, lsmr)?;
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok(result)
+    let default = LsmrOptions::default();
+    let lsmr = lsmr.into().unwrap_or(&default);
+    let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+    ended(try_run(control, Step::Call, |call| {
+        let solver = call.within(Step::Setup, |setup| {
+            Solver::set_up(design, weights, preconditioner, setup)
+        })?;
+        let time_setup = t_start.elapsed().as_secs_f64();
+        let mut result = call.within(solve_step(ys.len(), lsmr), |solve| {
+            solver.solve_batch_in(ys, lsmr, solve)
+        })?;
+        result.time_setup += time_setup;
+        result.time_total = t_start.elapsed().as_secs_f64();
+        Ok::<_, WithinError>(result)
+    }))
 }

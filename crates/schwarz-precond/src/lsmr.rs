@@ -287,6 +287,74 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
 ) -> Result<LsmrResult, SolveError> {
+    mlsmr_with(
+        operator,
+        b,
+        preconditioner,
+        tol,
+        maxiter,
+        start,
+        options,
+        inflight::Control::default(),
+    )
+}
+
+/// As [`mlsmr`], under `control`: what may interrupt the run, checked before each iteration, and
+/// what hears it, an [`Lsmr`](crate::Lsmr) scope with its iterations, audits, hand-off and stop.
+///
+/// # Errors
+/// [`mlsmr`]'s, or [`SolveError::Interrupted`].
+#[allow(clippy::too_many_arguments)]
+pub fn mlsmr_with<A: Operator + ?Sized, M: Operator + ?Sized>(
+    operator: &A,
+    b: &[f64],
+    preconditioner: &M,
+    tol: f64,
+    maxiter: usize,
+    start: Option<&[f64]>,
+    options: MlsmrOptions<'_>,
+    control: inflight::Control<'_, crate::Lsmr>,
+) -> Result<LsmrResult, SolveError> {
+    let root = crate::Lsmr {
+        n: operator.ncols(),
+        tol,
+        maxiter,
+        warm: start.is_some(),
+    };
+    let run = inflight::try_run(control, root, |scope| {
+        let result = mlsmr_in(
+            operator,
+            b,
+            preconditioner,
+            tol,
+            maxiter,
+            start,
+            options,
+            scope,
+        )?;
+        scope.event_at(inflight::Level::Info, || crate::LsmrEvent::Stopped {
+            reason: result.stop_reason,
+            iterations: result.iterations,
+            residual: result.residual_norm,
+            measured: result.true_residual.is_some(),
+            normal_eq: result.normal_eq_residual,
+        });
+        Ok::<_, SolveError>(result)
+    })?;
+    run.into_result().map_err(SolveError::Interrupted)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mlsmr_in<A: Operator + ?Sized, M: Operator + ?Sized>(
+    operator: &A,
+    b: &[f64],
+    preconditioner: &M,
+    tol: f64,
+    maxiter: usize,
+    start: Option<&[f64]>,
+    options: MlsmrOptions<'_>,
+    scope: &inflight::Scope<'_, crate::Lsmr>,
+) -> Result<LsmrResult, SolveError> {
     validate_lsmr_inputs(operator, b, tol)?;
     let n = operator.ncols();
     if preconditioner.nrows() != n || preconditioner.ncols() != n {
@@ -367,6 +435,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
         tolerances,
         maxiter,
         escalation,
+        scope,
     )
 }
 
@@ -452,6 +521,7 @@ struct SolveStart<'a> {
 }
 
 /// Runs LSMR on the correction to `x0`, restarting from any tolerance stop `b − A x` refutes.
+#[allow(clippy::too_many_arguments, reason = "prototype for inflight#91")]
 fn lsmr_from_bidiag<B: Bidiagonalization>(
     mut bidiag: B,
     mut step1: BidiagStep,
@@ -460,7 +530,10 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     tolerances: Tolerances,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
+    scope: &inflight::Scope<'_, crate::Lsmr>,
 ) -> Result<LsmrResult, SolveError> {
+    use crate::LsmrEvent;
+    use inflight::Level;
     let n = bidiag.v().len();
     let (reference, b_norm) = (start.reference, start.b_norm);
     let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
@@ -515,6 +588,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut trigger = Trigger::new(&tolerances, ratio);
         let ended = 'pass: {
             while iterations < maxiter {
+                scope.check()?;
                 iterations += 1;
                 let step = bidiag.step()?;
                 convergence.observe(step);
@@ -523,6 +597,12 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
 
                 // The tolerance test catches breakdown when the residual recurrences collapse.
                 let estimate = convergence.metric_backward_error_estimate(&recurrence);
+                scope.event_at(Level::Trace, || LsmrEvent::Iteration {
+                    iteration: iterations,
+                    residual: recurrence.residual_estimate(),
+                    normal_eq: reference.relative(recurrence.normal_eq_residual_estimate()),
+                    backward_error: estimate,
+                });
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
@@ -532,6 +612,11 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         correction.extend_from_slice(solution.correction());
                         let x = with_base(correction, base.as_deref());
                         let audited = audit(bidiag, &tolerances, x, b)?;
+                        scope.event_at(Level::Debug, || LsmrEvent::Audit {
+                            iteration: iterations,
+                            residual: audited.staged.norm(),
+                            certified: matches!(audited.verdict, Some(Verdict::Certified(_))),
+                        });
                         if trigger.ends_pass(asked, audited.verdict.as_ref()) {
                             break 'pass PassEnd::Audited(audited);
                         }
@@ -545,6 +630,9 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && iterations < maxiter {
+                        scope.event_at(Level::Debug, || LsmrEvent::HandOff {
+                            iteration: iterations,
+                        });
                         break 'pass PassEnd::Stop(LsmrStopReason::Escalated);
                     }
                 }

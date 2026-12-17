@@ -5,6 +5,8 @@ members = [
     "crates/within-py",
 ]
 resolver = "2"
+# Prototype for inflight#91: the harness builds on its own.
+exclude = ["probe-91"]
 
 [workspace.package]
 version = "0.5.0"
@@ -17,7 +19,7 @@ categories = ["mathematics", "science", "algorithms"]
 [workspace.dependencies]
 schwarz-precond = { version = "0.5.0", path = "crates/schwarz-precond" }
 faer = { version = "0.24.4", default-features = false, features = ["std"] }
-inflight = { version = "0.5.0", features = ["rayon"] }
+inflight = { path = "../inflight", features = ["rayon"] }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", features = ["use-std"] }

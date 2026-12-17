@@ -106,6 +106,7 @@ pub mod error;
 mod local_solve;
 mod lsmr;
 mod prolongation;
+mod report;
 mod schwarz;
 
 pub use domain::{PartitionWeights, SubdomainCore};
@@ -114,7 +115,8 @@ pub use error::{BuildError, LocalSolveError, SolveError};
 pub use inflight::parallel::Threads;
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::{
-    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
+    mlsmr, mlsmr_with, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, Staleness, StalenessError,
 };
+pub use report::{Lsmr, LsmrEvent};
 pub use schwarz::SchwarzPreconditioner;

@@ -75,4 +75,22 @@ pub enum SolveError {
         /// Validation failure details.
         message: String,
     },
+    /// The run was interrupted at a safe point, by its [`Control`](inflight::Control).
+    #[error("interrupted: {0:?}")]
+    Interrupted(inflight::Interruption),
+}
+
+impl From<inflight::Interruption> for SolveError {
+    fn from(reason: inflight::Interruption) -> Self {
+        Self::Interrupted(reason)
+    }
+}
+
+impl inflight::Interrupting for SolveError {
+    fn interruption(&self) -> Option<inflight::Interruption> {
+        match self {
+            Self::Interrupted(reason) => Some(*reason),
+            _ => None,
+        }
+    }
 }

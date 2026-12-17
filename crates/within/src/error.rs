@@ -6,6 +6,39 @@ use crate::design::ChannelPair;
 
 pub use schwarz_precond::SolveError;
 
+use inflight::{Interrupting, Interruption};
+
+impl From<Interruption> for BuildError {
+    fn from(reason: Interruption) -> Self {
+        Self::Interrupted(reason)
+    }
+}
+
+impl Interrupting for BuildError {
+    fn interruption(&self) -> Option<Interruption> {
+        match self {
+            Self::Interrupted(reason) => Some(*reason),
+            _ => None,
+        }
+    }
+}
+
+impl From<Interruption> for WithinError {
+    fn from(reason: Interruption) -> Self {
+        Self::Build(BuildError::Interrupted(reason))
+    }
+}
+
+impl Interrupting for WithinError {
+    fn interruption(&self) -> Option<Interruption> {
+        match self {
+            Self::Build(e) => e.interruption(),
+            Self::Solve(e) => e.interruption(),
+            _ => None,
+        }
+    }
+}
+
 /// Errors produced while validating inputs or building solver components.
 #[derive(Debug, Clone, Error)]
 #[non_exhaustive]
@@ -108,6 +141,9 @@ pub enum BuildError {
         /// Total degrees of freedom implied by the design.
         n_dofs: usize,
     },
+    /// The call was interrupted at a safe point, by its [`Control`](inflight::Control).
+    #[error("interrupted: {0:?}")]
+    Interrupted(inflight::Interruption),
 }
 
 /// A non-fatal solver-build event.

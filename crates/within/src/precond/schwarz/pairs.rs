@@ -14,7 +14,16 @@ use approx_chol::{
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
-use crate::BuildError;
+use crate::{BuildError, Step};
+use inflight::{Interrupting, Scope};
+
+/// approx-chol's error as within's: its interruption carried out as within's own.
+fn failed(e: approx_chol::BuildError) -> BuildError {
+    match e.interruption() {
+        Some(reason) => BuildError::Interrupted(reason),
+        None => BuildError::LocalSolverBuild(e.to_string()),
+    }
+}
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
 /// with `e`'s.
@@ -173,21 +182,29 @@ pub(super) fn form(
     block: PairBlock<'_>,
     approx: Config,
     scaling: ScalingPolicy,
+    scope: &Scope<'_, Step>,
     admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<(), BuildError>,
 ) -> Result<FormedPair, BuildError> {
-    let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
     let PairBlock { factor, shape, .. } = block;
     let stage = match &shape {
         BlockShape::Kept { .. } => {
-            let reduced = Sgdd::reduce(factor, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+            let reduced = scope
+                .nest(|control| Sgdd::reduce(factor, scaling, Threads::All, control))
+                .map_err(failed)?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             Stage::Kept(reduced, approx)
         }
         BlockShape::Complement { side, .. } => {
-            let reduced =
-                Complement::reduce_onto(factor, *side, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
-            Stage::Complement(reduced.form(approx, Threads::All))
+            let reduced = scope
+                .nest(|control| {
+                    Complement::reduce_onto(factor, *side, scaling, Threads::All, control)
+                })
+                .map_err(failed)?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+            let formed = scope
+                .nest(|control| reduced.form(approx, Threads::All, control))
+                .map_err(failed)?;
+            Stage::Complement(formed)
         }
     };
     Ok(FormedPair { shape, stage })
@@ -209,12 +226,18 @@ enum Stage {
 impl FormedPair {
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
     /// the unknown at each of its vertices.
-    pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
+    pub(super) fn factor(
+        self,
+        scope: &Scope<'_, Step>,
+    ) -> Result<(ApproxInverse, impl Fn(usize) -> usize), BuildError> {
         let inverse = match self.stage {
-            Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All),
-            Stage::Complement(formed) => formed.factor(Threads::All),
-        };
+            Stage::Kept(reduced, approx) => {
+                scope.nest(|control| reduced.factor(approx, Threads::All, control))
+            }
+            Stage::Complement(formed) => scope.nest(|control| formed.factor(Threads::All, control)),
+        }
+        .map_err(failed)?;
         let shape = self.shape;
-        (inverse, move |vertex| shape.unknown(vertex))
+        Ok((inverse, move |vertex| shape.unknown(vertex)))
     }
 }
