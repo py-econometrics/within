@@ -47,8 +47,6 @@ impl FeSchwarz {
     }
 }
 
-/// The Schwarz map over every cross-term channel pair and the level blocks; `None` without a
-/// subdomain to act on.
 /// The Schwarz map over every cross-term channel pair and the level blocks, `None` without a
 /// subdomain to act on; in the rung's scope `rung`, counting its domains in `bar`'s progress.
 pub(super) fn build_in(
