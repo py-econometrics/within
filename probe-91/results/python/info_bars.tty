@@ -1,0 +1,12 @@
+INFO within: setup
+INFO within:   design: 10000000 observations, 3 terms, 1043488 coefficients, unweighted
+INFO within:   term 0: 1000000 levels, intercept, eliminated
+INFO within:   term 1: 10 levels, intercept
+INFO within:   term 2: 43478 levels, intercept
+INFO within:   0 unidentified directions
+INFO within:   preconditioner: diagonal (climbs on Staleness { window: 4, threshold: 0.7 }) → schwarz
+INFO within: setup done in 138.5 ms
+INFO within: solve: 8 columns, tol = 1e-9, maxiter = 1000
+solve: 8 columns, tol = 1e-9, maxiter = 1000:  25%|█████████▌                            | 2/8 [00:00<00:02,  2.42it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000:  38%|██████████████▎                       | 3/8 [00:01<00:02,  2.49it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000:  50%|███████████████████                   | 4/8 [00:01<00:01,  2.67it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000:  62%|███████████████████████▊              | 5/8 [00:01<00:01,  2.65it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000:  75%|████████████████████████████▌         | 6/8 [00:02<00:00,  2.63it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000:  88%|█████████████████████████████████▎    | 7/8 [00:02<00:00,  2.62it/s]                                                                                                                       INFO within:   converged 8 of 8, iterations 5 / 5 / 5, largest normal-eq residual (metric, estimate) 3.12e-8
+solve: 8 columns, tol = 1e-9, maxiter = 1000:  88%|█████████████████████████████████▎    | 7/8 [00:03<00:00,  2.62it/s]solve: 8 columns, tol = 1e-9, maxiter = 1000: 100%|██████████████████████████████████████| 8/8 [00:03<00:00,  2.61it/s]                                                                                                                       INFO within: solve done in 3.13 s
+solve: 8 columns, tol = 1e-9, maxiter = 1000: 100%|██████████████████████████████████████| 8/8 [00:03<00:00,  2.61it/s]                                                                                                                       

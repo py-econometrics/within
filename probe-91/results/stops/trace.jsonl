@@ -1,0 +1,6 @@
+{"case": "difficult:10000000/default", "threads": 1, "arm": "", "load": 5.77, "checks": 3573, "phase_ms": {"design": 12.6, "setup": 93.1, "solve": 1080.4}, "worst_gap_ms": {"design": 12.63, "setup": 8.0, "solve": 521.24}}
+{"case": "difficult:10000000/default", "threads": 4, "arm": "", "load": 6.33, "checks": 3573, "phase_ms": {"design": 9.8, "setup": 28.2, "solve": 408.2}, "worst_gap_ms": {"design": 9.77, "setup": 24.29, "solve": 226.31}}
+{"case": "difficult:10000000/schwarz", "threads": 1, "arm": "", "load": 6.49, "checks": 3571, "phase_ms": {"design": 10.7, "setup": 506.6, "solve": 510.7}, "worst_gap_ms": {"design": 10.72, "setup": 414.02, "solve": 71.28}}
+{"case": "difficult:10000000/schwarz", "threads": 4, "arm": "", "load": 5.6, "checks": 3571, "phase_ms": {"design": 9.6, "setup": 213.7, "solve": 166.3}, "worst_gap_ms": {"design": 9.61, "setup": 185.81, "solve": 30.35}}
+{"case": "random:10000000/default", "threads": 4, "arm": "", "load": 5.51, "checks": 257, "phase_ms": {"design": 9.9, "setup": 35.4, "solve": 126.7}, "worst_gap_ms": {"design": 9.86, "setup": 31.75, "solve": 29.35}}
+{"case": "slopes:1000000/default", "threads": 4, "arm": "", "load": 5.5, "checks": 38, "phase_ms": {"design": 1.7, "setup": 13.5, "solve": 20.2}, "worst_gap_ms": {"design": 1.72, "setup": 9.07, "solve": 3.31}}

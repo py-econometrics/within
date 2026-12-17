@@ -1,0 +1,6 @@
+difficult:10000000 t1 default done (1/6) elapsed 30s left ~149s
+difficult:10000000 t4 default done (2/6) elapsed 43s left ~86s
+difficult:10000000 t1 schwarz done (3/6) elapsed 68s left ~68s
+difficult:10000000 t4 schwarz done (4/6) elapsed 79s left ~39s
+random:10000000 t4 default done (5/6) elapsed 87s left ~17s
+slopes:1000000 t4 default done (6/6) elapsed 89s left ~0s
