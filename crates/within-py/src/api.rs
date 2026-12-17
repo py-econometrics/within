@@ -7,9 +7,10 @@ use std::time::Instant;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
 use pyo3::prelude::*;
 
+use inflight::Control;
 use within::{
     BatchSolveResult, BuildError, BuildWarning, Design, Effect, IntoDesign, LsmrOptions,
-    PreconditionerInput, SolveResult, Solver, WithinError,
+    PreconditionerInput, SolveResult, Solver, Step, WithinError,
 };
 
 use crate::budget::ThreadBudget;
@@ -30,11 +31,12 @@ fn build_and_solve<'a>(
     weights: Option<&[f64]>,
     lsmr: &LsmrOptions,
     precond: impl Into<PreconditionerInput>,
+    control: Control<'_, Step>,
 ) -> Result<(SolveResult, Vec<BuildWarning>), WithinError> {
     let t_start = Instant::now();
-    let solver = Solver::new(design, weights, precond)?;
+    let solver = Solver::new_with(design, weights, precond, control)?;
     let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(y, lsmr)?;
+    let mut result = solver.solve_with(y, lsmr, control)?;
     result.time_setup += time_setup;
     result.time_total = t_start.elapsed().as_secs_f64();
     Ok((result, solver.warnings().to_vec()))
@@ -47,18 +49,20 @@ fn build_and_solve_batch<'a>(
     weights: Option<&[f64]>,
     lsmr: &LsmrOptions,
     precond: impl Into<PreconditionerInput>,
+    control: Control<'_, Step>,
 ) -> Result<(BatchSolveResult, Vec<BuildWarning>), WithinError> {
     let t_start = Instant::now();
-    let solver = Solver::new(design, weights, precond)?;
+    let solver = Solver::new_with(design, weights, precond, control)?;
     let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve_batch(ys, lsmr)?;
+    let mut result = solver.solve_batch_with(ys, lsmr, control)?;
     result.time_setup += time_setup;
     result.time_total = t_start.elapsed().as_secs_f64();
     Ok((result, solver.warnings().to_vec()))
 }
 
 #[pyfunction]
-#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None))]
+#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, timeout=None))]
+#[allow(clippy::too_many_arguments, reason = "prototype for inflight#91")]
 pub fn solve<'py>(
     py: Python<'py>,
     design: &Bound<'py, PyAny>,
@@ -67,6 +71,7 @@ pub fn solve<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
+    timeout: Option<f64>,
 ) -> PyResult<PySolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -79,30 +84,35 @@ pub fn solve<'py>(
     let w_view = weights.as_ref().map(|w| w.as_array());
 
     match extract_design(py, design)? {
-        DesignSource::Persistent(design) => run_solve_with_warnings(py, budget, move || {
-            let y_cow = coerce_to_slice(&y_arr);
-            let w_cow = w_view.as_ref().map(coerce_to_slice);
-            build_and_solve(design, &y_cow, w_cow.as_deref(), &params, precond)
-        }),
-        DesignSource::Categories(categories) => {
-            let cats = categories.as_array();
-            run_solve_with_warnings(py, budget, move || {
+        DesignSource::Persistent(design) => {
+            run_solve_with_warnings(py, budget, timeout, move |control| {
                 let y_cow = coerce_to_slice(&y_arr);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve(cats, &y_cow, w_cow.as_deref(), &params, precond)
+                build_and_solve(design, &y_cow, w_cow.as_deref(), &params, precond, control)
             })
         }
-        DesignSource::Effects(terms) => run_solve_with_warnings(py, budget, move || {
-            let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-            let y_cow = coerce_to_slice(&y_arr);
-            let w_cow = w_view.as_ref().map(coerce_to_slice);
-            build_and_solve(effects, &y_cow, w_cow.as_deref(), &params, precond)
-        }),
+        DesignSource::Categories(categories) => {
+            let cats = categories.as_array();
+            run_solve_with_warnings(py, budget, timeout, move |control| {
+                let y_cow = coerce_to_slice(&y_arr);
+                let w_cow = w_view.as_ref().map(coerce_to_slice);
+                build_and_solve(cats, &y_cow, w_cow.as_deref(), &params, precond, control)
+            })
+        }
+        DesignSource::Effects(terms) => {
+            run_solve_with_warnings(py, budget, timeout, move |control| {
+                let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
+                let y_cow = coerce_to_slice(&y_arr);
+                let w_cow = w_view.as_ref().map(coerce_to_slice);
+                build_and_solve(effects, &y_cow, w_cow.as_deref(), &params, precond, control)
+            })
+        }
     }
 }
 
 #[pyfunction]
-#[pyo3(signature = (design, Y, weights=None, options=None, preconditioner=None, threads=None))]
+#[pyo3(signature = (design, Y, weights=None, options=None, preconditioner=None, threads=None, timeout=None))]
+#[allow(clippy::too_many_arguments, reason = "prototype for inflight#91")]
 pub fn solve_batch<'py>(
     py: Python<'py>,
     design: &Bound<'py, PyAny>,
@@ -111,6 +121,7 @@ pub fn solve_batch<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
+    timeout: Option<f64>,
 ) -> PyResult<PyBatchSolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -124,33 +135,47 @@ pub fn solve_batch<'py>(
     match extract_design(py, design)? {
         DesignSource::Persistent(design) => {
             validate_batch_rows(y_arr.nrows(), design.n_obs())?;
-            run_batch_with_warnings(py, budget, move || {
+            run_batch_with_warnings(py, budget, timeout, move |control| {
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(design, &col_refs, w_cow.as_deref(), &params, precond)
+                build_and_solve_batch(
+                    design,
+                    &col_refs,
+                    w_cow.as_deref(),
+                    &params,
+                    precond,
+                    control,
+                )
             })
         }
         DesignSource::Categories(categories) => {
             let cats = categories.as_array();
             validate_batch_rows(y_arr.nrows(), cats.nrows())?;
-            run_batch_with_warnings(py, budget, move || {
+            run_batch_with_warnings(py, budget, timeout, move |control| {
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(cats, &col_refs, w_cow.as_deref(), &params, precond)
+                build_and_solve_batch(cats, &col_refs, w_cow.as_deref(), &params, precond, control)
             })
         }
         DesignSource::Effects(terms) => {
             if let Some(first) = terms.first() {
                 validate_batch_rows(y_arr.nrows(), first.get().levels.len())?;
             }
-            run_batch_with_warnings(py, budget, move || {
+            run_batch_with_warnings(py, budget, timeout, move |control| {
                 let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(effects, &col_refs, w_cow.as_deref(), &params, precond)
+                build_and_solve_batch(
+                    effects,
+                    &col_refs,
+                    w_cow.as_deref(),
+                    &params,
+                    precond,
+                    control,
+                )
             })
         }
     }

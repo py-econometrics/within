@@ -189,6 +189,11 @@ impl<'a> ReducedDesign<'a> {
         &self.diagonal
     }
 
+    /// How many columns the elimination absorbs, `diag(S) = 0`.
+    pub(crate) fn absorbed(&self) -> usize {
+        self.absorbed.len()
+    }
+
     /// The term the system eliminates, `e`.
     pub(crate) fn eliminated(&self) -> usize {
         self.split.eliminated()
@@ -215,7 +220,13 @@ impl<'a> ReducedDesign<'a> {
     pub(crate) fn unidentified(&self) -> impl Iterator<Item = CoefficientPosition> + '_ {
         let design = &self.split;
         let terms = design.layout().terms().iter().zip(&design.slopes);
-        terms.enumerate().flat_map(move |(term, (layout, slopes))| {
+        // A term leaves a direction unidentified only where `W` erases a level of its intercept
+        // or a slope drops: the others are skipped whole, not walked level by level.
+        let erases = design.weights.erases_rows();
+        let terms = terms.enumerate().filter(move |(_, (layout, slopes))| {
+            (erases && layout.intercept_column().is_some()) || !slopes.columns().is_empty()
+        });
+        terms.flat_map(move |(term, (layout, slopes))| {
             (0..layout.n_levels()).flat_map(move |level| {
                 let intercept = layout
                     .intercept_column()

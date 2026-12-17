@@ -339,6 +339,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `out_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
     /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where it
     /// exceeds the [`rounding_slack`] of the level's rows and `own = ‖a_{j,l}‖²`.
+    #[allow(clippy::too_many_lines)]
     pub(super) fn column_energies(&self, out: &mut [f64], interrupted: &(dyn Fn() -> bool + Sync)) {
         // Asked every `CHECK_LEVELS` levels: once it says yes, the remaining levels are skipped
         // and the caller's check ends the call.
@@ -353,8 +354,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         // where `e` has one such column.
         let level = |level: usize, rows: Range<usize>, acc: &mut [f64], scratch: &mut [f64]| {
             use std::sync::atomic::Ordering::Relaxed;
-            if level.is_multiple_of(CHECK_LEVELS) && interrupted() {
-                stopped.store(true, Relaxed);
+            if level.is_multiple_of(CHECK_LEVELS) {
+                poll(interrupted, &stopped);
             }
             if stopped.load(Relaxed) {
                 return;
@@ -769,5 +770,15 @@ fn with_kept<R: TermRow>(
             DynamicKept::Plain(terms) => run!(&terms[..]),
             DynamicKept::Mixed(terms) => run!(&terms[..]),
         },
+    }
+}
+
+/// Raises `stopped` once `interrupted` says yes; out of line, so the level loop it guards stays as
+/// tight as without it.
+#[cold]
+#[inline(never)]
+fn poll(interrupted: &(dyn Fn() -> bool + Sync), stopped: &std::sync::atomic::AtomicBool) {
+    if interrupted() {
+        stopped.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }

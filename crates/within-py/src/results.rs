@@ -263,15 +263,21 @@ pub(crate) fn emit_build_warnings(py: Python<'_>, warnings: &[BuildWarning]) -> 
 pub(crate) fn run_solve_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PySolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(SolveResult, Vec<BuildWarning>), E>,
+    F: Send
+        + FnOnce(inflight::Control<'_, within::Step>) -> Result<(SolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    // The log goes to the `within` logger at its level, with bars at INFO on a console; a
+    // signal or `timeout` interrupts the call at its next check.
+    let (result, warnings) = inflight::logged(py, "within", timeout, |control| {
+        budget
+            .run(move || solve(control))
+            .map_err(IntoPyErr::into_py_err)
+    })?;
     emit_build_warnings(py, &warnings)?;
     Ok(into_py_result(py, result))
 }
@@ -280,15 +286,23 @@ where
 pub(crate) fn run_batch_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PyBatchSolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
+    F: Send
+        + FnOnce(
+            inflight::Control<'_, within::Step>,
+        ) -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    // The log goes to the `within` logger at its level, with bars at INFO on a console; a
+    // signal or `timeout` interrupts the call at its next check.
+    let (result, warnings) = inflight::logged(py, "within", timeout, |control| {
+        budget
+            .run(move || solve(control))
+            .map_err(IntoPyErr::into_py_err)
+    })?;
     emit_build_warnings(py, &warnings)?;
     into_py_batch_result(py, result)
 }

@@ -278,15 +278,22 @@ fn report_design(scope: &Scope<'_, Step>, design: &ReducedDesign<'_>) {
             eliminated: term == design.eliminated(),
         });
     }
-    scope.event_at(Level::Info, || Note::Unidentified {
-        count: design.unidentified().count(),
-    });
-    if scope.hears(Level::Debug) {
-        for position in design.unidentified() {
-            scope.event_at(Level::Debug, || {
-                Note::Direction(layout.caller_address(position))
-            });
+    // One walk over the levels: listed at debug, else counted.
+    match scope.hears(Level::Debug) {
+        true => {
+            let mut directions = Vec::new();
+            design.unidentified().for_each(|p| directions.push(p));
+            let count = directions.len();
+            scope.event_at(Level::Info, || Note::Unidentified { count });
+            for position in directions {
+                scope.event_at(Level::Debug, || {
+                    Note::Direction(layout.caller_address(position))
+                });
+            }
         }
+        false => scope.event_at(Level::Info, || Note::Unidentified {
+            count: design.unidentified().count(),
+        }),
     }
 }
 

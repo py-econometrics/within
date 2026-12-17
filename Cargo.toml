@@ -3,6 +3,7 @@ members = [
     "crates/schwarz-precond",
     "crates/within",
     "crates/within-py",
+    "crates/batch-probe",
 ]
 resolver = "2"
 # Prototype for inflight#91: the harness builds on its own.

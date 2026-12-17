@@ -130,7 +130,7 @@ impl Rung<'_> {
                 Self::Diagonal => {
                     let map = diagonal_map(design)?;
                     rung.event_at(inflight::Level::Debug, || crate::Note::Diagonal {
-                        pinned: design.diagonal().iter().filter(|&&d| d == 0.0).count(),
+                        pinned: design.absorbed(),
                     });
                     (Some(Map::Diagonal(map)), Vec::new())
                 }
