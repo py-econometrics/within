@@ -158,8 +158,11 @@ pub enum Note {
         columns: usize,
         /// Iterations: fewest, median, most.
         iterations: [usize; 3],
-        /// The largest relative normal-equation residual.
+        /// The largest relative normal-equation residual among the columns that have one; NaN
+        /// where none has.
         residual: f64,
+        /// The columns without one (LSMR reports NaN where no meaningful value exists).
+        unavailable: usize,
     },
     /// An LSMR run's event.
     Lsmr(LsmrEvent),
@@ -332,16 +335,28 @@ impl fmt::Display for Note {
                 columns,
                 iterations: [least, median, most],
                 residual,
+                unavailable,
             } => {
                 write!(f, "converged {converged} of {columns}, ")?;
                 match columns {
                     1 => write!(f, "{least} iterations")?,
                     _ => write!(f, "iterations {least} / {median} / {most}")?,
                 }
-                write!(
-                    f,
-                    ", largest normal-eq residual (metric, estimate) {residual:.2e}"
-                )
+                match (unavailable, columns) {
+                    (0, _) => write!(
+                        f,
+                        ", largest normal-eq residual (metric, estimate) {residual:.2e}"
+                    ),
+                    (_, 1) => write!(f, ", no normal-eq residual available"),
+                    _ if *unavailable == *columns => {
+                        write!(f, ", no column has a normal-eq residual")
+                    }
+                    _ => write!(
+                        f,
+                        ", largest normal-eq residual (metric, estimate) {residual:.2e}, \
+                         {unavailable} columns without one"
+                    ),
+                }
             }
             Self::Lsmr(event) => event.fmt(f),
             Self::Build(event) => event.fmt(f),
@@ -359,4 +374,29 @@ pub(crate) fn unheard<R, E: inflight::Interrupting>(
     Ok(outcome
         .completed()
         .expect("a default control never interrupts"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Note;
+
+    fn solved(residual: f64, unavailable: usize, columns: usize) -> String {
+        let iterations = [5, 5, 5];
+        let (converged, residual) = (columns, residual);
+        Note::Solved {
+            converged,
+            columns,
+            iterations,
+            residual,
+            unavailable,
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn a_column_without_a_residual_never_reads_as_zero() {
+        assert!(solved(f64::NAN, 1, 1).ends_with("no normal-eq residual available"));
+        assert!(solved(f64::NAN, 3, 3).ends_with("no column has a normal-eq residual"));
+        assert!(solved(3e-8, 1, 3).ends_with("3.00e-8, 1 columns without one"));
+    }
 }

@@ -343,7 +343,13 @@ fn report_solved(scope: &Scope<'_, Step>, solutions: &[RhsSolution]) {
                 pick(iterations.len() / 2),
                 pick(iterations.len().saturating_sub(1)),
             ],
-            residual: solutions.iter().map(|s| s.residual).fold(0.0, f64::max),
+            residual: solutions
+                .iter()
+                .map(|s| s.residual)
+                .filter(|r| !r.is_nan())
+                .reduce(f64::max)
+                .unwrap_or(f64::NAN),
+            unavailable: solutions.iter().filter(|s| s.residual.is_nan()).count(),
         }
     });
 }

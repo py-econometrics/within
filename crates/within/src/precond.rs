@@ -118,14 +118,15 @@ impl Rung<'_> {
         }
     }
 
-    /// Build the map in `bar`'s scope, which counts a Schwarz build's domains; `None` when it has
+    /// Build the map in a rung scope inside `scope`, the rung counting a Schwarz build's domains,
+    /// which a bar above it shows; `None` when it has
     /// nothing to act on (Schwarz with no subdomain).
     fn build(
         &self,
         design: &ReducedDesign<'_>,
-        bar: &inflight::Scope<'_, crate::Step>,
+        scope: &inflight::Scope<'_, crate::Step>,
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
-        bar.within(crate::Step::Rung { kind: self.kind() }, |rung| {
+        scope.within(crate::Step::Rung { kind: self.kind() }, |rung| {
             Ok(match self {
                 Self::Diagonal => {
                     let map = diagonal_map(design)?;
@@ -136,7 +137,7 @@ impl Rung<'_> {
                 }
                 Self::Schwarz(schwarz) => {
                     let (schwarz, warnings) =
-                        schwarz::build_in(design, &schwarz.local_solver, rung, bar)?;
+                        schwarz::build_in(design, &schwarz.local_solver, rung)?;
                     (schwarz.map(Map::Schwarz), warnings)
                 }
             })

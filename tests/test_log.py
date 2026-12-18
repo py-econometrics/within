@@ -145,3 +145,40 @@ def test_a_timeout_stops_a_long_solve_promptly():
     stopped = time.perf_counter() - started
     assert stopped < timeout + 0.25, (whole, timeout, stopped)
     assert full.converged
+
+
+def test_the_application_handlers_keep_their_levels_and_stay_in_place(monkeypatch):
+    # A terminal at INFO draws bars; a console handler set to ERROR still prints no INFO.
+    import io
+    import sys
+
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True, raising=False)
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setLevel(logging.ERROR)
+    logger = logging.getLogger("within")
+    root = logging.getLogger()
+    before = (list(root.handlers), list(logger.handlers))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        categories, y = _big(200_000)
+        within.solve(categories, y)
+        assert stream.getvalue() == ""
+        assert logger.handlers == [*before[1], handler]
+        assert root.handlers == before[0]
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(logging.NOTSET)
+
+
+def test_without_tqdm_info_still_logs(monkeypatch, caplog):
+    import sys
+
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True, raising=False)
+    monkeypatch.setitem(sys.modules, "tqdm", None)
+    monkeypatch.setitem(sys.modules, "tqdm.auto", None)
+    categories, y = _problem()
+    with caplog.at_level(logging.INFO, logger="within"):
+        within.solve(categories, y)
+    assert any(m.startswith("converged 1 of 1") for m in _messages(caplog))

@@ -15,6 +15,14 @@ import time
 import numpy as np
 import within
 
+if os.environ.get("LEVEL"):
+    # Verbose logging on during the stops: every line into a file.
+    import logging
+
+    handler = logging.FileHandler("/tmp/stops91.log", mode="w")
+    logging.getLogger("within").addHandler(handler)
+    logging.getLogger("within").setLevel(int(os.environ["LEVEL"]))
+
 ROWS = int(sys.argv[1]) if len(sys.argv) > 1 else 10_000_000
 STOPS = int(sys.argv[2]) if len(sys.argv) > 2 else 20
 rng = np.random.default_rng(0)

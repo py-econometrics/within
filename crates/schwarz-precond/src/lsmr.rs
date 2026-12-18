@@ -520,6 +520,35 @@ struct SolveStart<'a> {
     reference: NormalEqReference,
 }
 
+/// How far a run's backward error has come down toward `tol`, on a log scale from the first
+/// iteration's: what its bar shows.
+struct TowardTol {
+    tol: f64,
+    first: Option<f64>,
+}
+
+impl TowardTol {
+    const STEPS: u64 = 1000;
+
+    fn new(tol: f64) -> Self {
+        Self { tol, first: None }
+    }
+
+    fn at(&mut self, estimate: f64) -> u64 {
+        if !(estimate.is_finite() && estimate > 0.0) {
+            return 0;
+        }
+        let first = *self.first.get_or_insert(estimate);
+        let share = (first / estimate).ln() / (first / self.tol).ln();
+        match share.is_finite() {
+            // Truncation, as `share` lies in [0, 1]: under `STEPS` until `tol` is met.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            true => (share.clamp(0.0, 1.0) * Self::STEPS as f64) as u64,
+            false => 0,
+        }
+    }
+}
+
 /// Runs LSMR on the correction to `x0`, restarting from any tolerance stop `b − A x` refutes.
 #[allow(clippy::too_many_arguments, reason = "prototype for inflight#91")]
 fn lsmr_from_bidiag<B: Bidiagonalization>(
@@ -541,6 +570,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     let mut restarts = 0;
     let mut x_now = Vec::new();
     let mut ratio = None;
+    let mut toward_tol = TowardTol::new(tolerances.rel_tol());
     loop {
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
@@ -603,6 +633,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     normal_eq: reference.relative(recurrence.normal_eq_residual_estimate()),
                     backward_error: estimate,
                 });
+                scope.progress(toward_tol.at(estimate), Some(TowardTol::STEPS));
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),

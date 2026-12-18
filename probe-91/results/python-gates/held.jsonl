@@ -1,0 +1,6 @@
+{"arm": "warn", "wall_s": 7.428256040904671, "call_mb": 1452.140625, "peak_mb": 3468.671875, "lines": 0, "iterations_total": 8216, "load": 7.5810546875}
+{"arm": "trace", "wall_s": 7.450111000100151, "call_mb": 1449.609375, "peak_mb": 3466.4375, "lines": 10624, "iterations_total": 8216, "load": 7.6142578125}
+{"arm": "warn", "wall_s": 7.574489749968052, "call_mb": 1445.203125, "peak_mb": 3461.953125, "lines": 0, "iterations_total": 8216, "load": 10.54638671875}
+{"arm": "trace", "wall_s": 7.595556915970519, "call_mb": 1441.6875, "peak_mb": 3458.15625, "lines": 10624, "iterations_total": 8216, "load": 10.08740234375}
+{"arm": "warn", "wall_s": 7.513899584067985, "call_mb": 1456.875, "peak_mb": 3473.328125, "lines": 0, "iterations_total": 8216, "load": 9.7724609375}
+{"arm": "trace", "wall_s": 7.424832791090012, "call_mb": 1453.59375, "peak_mb": 3470.015625, "lines": 10624, "iterations_total": 8216, "load": 11.23193359375}

@@ -48,14 +48,13 @@ impl FeSchwarz {
 }
 
 /// The Schwarz map over every cross-term channel pair and the level blocks, `None` without a
-/// subdomain to act on; in the rung's scope `rung`, counting its domains in `bar`'s progress.
+/// subdomain to act on; in the rung's scope `rung`, which counts its domains.
 pub(super) fn build_in(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
     rung: &Scope<'_, Step>,
-    bar: &Scope<'_, Step>,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
-    let (domains, warnings) = build_local_domains_in(design, config, rung, bar)?;
+    let (domains, warnings) = build_local_domains_in(design, config, rung)?;
     rung.event_at(Level::Debug, || {
         let (mut pairs, mut nnz, mut bytes, mut levels) = (0, 0, 0, false);
         for domain in &domains {
@@ -114,20 +113,19 @@ fn build_local_domains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
-    crate::report::unheard(|scope| build_local_domains_in(design, config, scope, scope))
+    crate::report::unheard(|scope| build_local_domains_in(design, config, scope))
 }
 
 fn build_local_domains_in(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
     rung: &Scope<'_, Step>,
-    bar: &Scope<'_, Step>,
 ) -> Result<(Vec<LocalDomain>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let blocks = pair_blocks(design);
     let total = Some(blocks.len() as u64);
-    bar.progress(0, total);
+    rung.progress(0, total);
     let mut domains: Vec<Result<Option<LocalDomain>, BuildError>> =
         blocks.iter().map(|_| Ok(None)).collect();
     let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
@@ -144,7 +142,7 @@ fn build_local_domains_in(
             })?;
             scope.spawn(move |_| {
                 *domain_slot = rung.within(Step::Domain { pair }, |scope| domain(formed, scope));
-                bar.advance(1, total);
+                rung.advance(1, total);
             });
         }
         Ok::<(), BuildError>(())
