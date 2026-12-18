@@ -13,4 +13,6 @@ Against within main 6e38d547, on a shared 12-core M-series Mac (each run logs th
 | [python/single_bar.tty](python/single_bar.tty) | a single column's bar, its residual's way to `tol`, on a 36-iteration chain panel |
 | [python/info_bars.tty](python/info_bars.tty) | a terminal's view of an 8-column batch at INFO: lines above, the tqdm bar below |
 
+`round2-none.jsonl`: the second round's no-listener counts at 1M, equal to the first's.
+
 Scripts: `gates.sh` and `gates.py` (the campaign), `summary.py`, `hard.py`, `stops.py` and `stops_table.py`, `python/stops.py` and `python/table.py`; the harness is `../harness` (`harness-91`), the hard panels come from `../hard/hard_cases.py`.
