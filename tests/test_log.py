@@ -47,7 +47,9 @@ def test_solve_reports_its_phases_on_the_within_logger(caplog):
     with caplog.at_level(logging.INFO, logger="within"):
         within.solve(categories, y)
     messages = _messages(caplog)
-    assert messages[0] == "setup"
+    # One call, its setup and its solve inside, as Rust's `solve` makes it.
+    assert messages[:2] == ["within", "setup"]
+    assert messages[-1].startswith("within done in ")
     assert any(m.startswith("design: 9 observations") for m in messages)
     assert any(m.startswith("solve: 1 column") for m in messages)
     assert any(m.startswith("converged 1 of 1") for m in messages)

@@ -217,13 +217,19 @@ pub(crate) fn into_py_batch_result(
     })
 }
 
-/// Run native work with the GIL released, on the call's thread budget. The log goes to the
-/// `within` logger at its level, with bars at INFO on a console; a signal or `timeout`
-/// interrupts the work at its next check.
+/// Observations past which a call runs beside the main thread, where a signal interrupts it.
+/// Measured, two terms, one thread: that thread costs 25–30 µs a call, 50% of a call at 1000
+/// rows, 1.6% at 30,000, 0.5% at 100,000; below this, a signal waits for the call's end.
+const BESIDE_ABOVE: usize = 1 << 15;
+
+/// Run native work on `rows` observations with the GIL released, on the call's thread budget. The
+/// log goes to the `within` logger at its level, with bars at INFO on a console; a `timeout`
+/// interrupts the work at its next check, and, past [`BESIDE_ABOVE`] rows, a signal too.
 pub(crate) fn run_logged<T, E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
+    rows: usize,
     work: F,
 ) -> PyResult<T>
 where
@@ -231,6 +237,12 @@ where
     E: IntoPyErr + Send,
     F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
 {
+    if rows <= BESIDE_ABOVE {
+        return inflight::logged_here(py, "within", timeout, |control| {
+            py.detach(|| budget.run(move || work(control)))
+                .map_err(IntoPyErr::into_py_err)
+        });
+    }
     inflight::logged(py, "within", timeout, |control| {
         budget
             .run(move || work(control))
@@ -243,13 +255,14 @@ pub(crate) fn run_solve<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
+    rows: usize,
     solve: F,
 ) -> PyResult<PySolveResult>
 where
     E: IntoPyErr + Send,
     F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<SolveResult, E>,
 {
-    let result = run_logged(py, budget, timeout, solve)?;
+    let result = run_logged(py, budget, timeout, rows, solve)?;
     Ok(into_py_result(py, result))
 }
 
@@ -258,13 +271,14 @@ pub(crate) fn run_batch<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
+    rows: usize,
     solve: F,
 ) -> PyResult<PyBatchSolveResult>
 where
     E: IntoPyErr + Send,
     F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<BatchSolveResult, E>,
 {
-    let result = run_logged(py, budget, timeout, solve)?;
+    let result = run_logged(py, budget, timeout, rows, solve)?;
     into_py_batch_result(py, result)
 }
 
@@ -283,6 +297,7 @@ pub(crate) fn run_solve_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
+    rows: usize,
     solve: F,
 ) -> PyResult<PySolveResult>
 where
@@ -290,7 +305,7 @@ where
     F: Send
         + FnOnce(inflight::Control<'_, within::Step>) -> Result<(SolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = run_logged(py, budget, timeout, solve)?;
+    let (result, warnings) = run_logged(py, budget, timeout, rows, solve)?;
     emit_build_warnings(py, &warnings)?;
     Ok(into_py_result(py, result))
 }
@@ -300,6 +315,7 @@ pub(crate) fn run_batch_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
+    rows: usize,
     solve: F,
 ) -> PyResult<PyBatchSolveResult>
 where
@@ -309,7 +325,7 @@ where
             inflight::Control<'_, within::Step>,
         ) -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = run_logged(py, budget, timeout, solve)?;
+    let (result, warnings) = run_logged(py, budget, timeout, rows, solve)?;
     emit_build_warnings(py, &warnings)?;
     into_py_batch_result(py, result)
 }

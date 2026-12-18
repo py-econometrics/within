@@ -299,23 +299,13 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
 ) -> Result<LsmrResult, SolveError> {
+    // Its log goes to `tracing` under the target `schwarz_precond` where the `tracing` feature is
+    // on and a subscriber keeps anything of it.
     #[cfg(feature = "tracing")]
-    {
-        let spans = inflight::log::Spans::new("schwarz_precond");
-        if spans.enabled() {
-            let control = inflight::Control::listening(&spans);
-            return mlsmr_with(
-                operator,
-                b,
-                preconditioner,
-                tol,
-                maxiter,
-                start,
-                options,
-                control,
-            );
-        }
-    }
+    let spans = inflight::log::Spans::new("schwarz_precond");
+    #[cfg(feature = "tracing")]
+    let control = inflight::Control::listening(&spans);
+    #[cfg(not(feature = "tracing"))]
     let control = inflight::Control::default();
     mlsmr_with(
         operator,

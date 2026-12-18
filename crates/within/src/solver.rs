@@ -254,10 +254,7 @@ struct RhsSolution {
 
 /// A call's result, its interruption carried as its error's.
 fn ended<R, E: From<inflight::Interruption>>(run: Result<Outcome<R>, E>) -> Result<R, E> {
-    match run? {
-        Outcome::Completed(result) => Ok(result),
-        Outcome::Interrupted { reason, .. } => Err(E::from(reason)),
-    }
+    Ok(run?.into_result()?)
 }
 
 /// The design's opening lines: its shape, each term, and its unidentified directions.
@@ -284,21 +281,17 @@ fn report_design(
         });
     }
     // One walk over the levels: listed at debug, else counted.
-    match scope.hears(Level::Debug) {
-        true => {
-            let mut directions = Vec::new();
-            design.unidentified().for_each(|p| directions.push(p));
-            let count = directions.len();
-            scope.event(Level::Info, || Note::Unidentified { count });
-            for position in directions {
-                scope.event(Level::Debug, || {
-                    Note::Direction(layout.caller_address(position))
-                });
-            }
-        }
-        false => scope.event(Level::Info, || Note::Unidentified {
-            count: design.unidentified().count(),
-        }),
+    let listed = scope
+        .hears(Level::Debug)
+        .then(|| design.unidentified().collect::<Vec<_>>());
+    let count = listed
+        .as_ref()
+        .map_or_else(|| design.unidentified().count(), Vec::len);
+    scope.event(Level::Info, || Note::Unidentified { count });
+    for position in listed.into_iter().flatten() {
+        scope.event(Level::Debug, || {
+            Note::Direction(layout.caller_address(position))
+        });
     }
 }
 
@@ -752,12 +745,8 @@ pub fn solve_with<'a, 'o>(
 /// `tracing` feature is on and a subscriber keeps anything of it, else nothing hears it.
 fn plain<R>(call: impl FnOnce(Control<'_, Step>) -> R) -> R {
     #[cfg(feature = "tracing")]
-    {
-        let spans = inflight::log::Spans::new("within");
-        if spans.enabled() {
-            return call(Control::listening(&spans));
-        }
-    }
+    return call(Control::listening(&inflight::log::Spans::new("within")));
+    #[cfg(not(feature = "tracing"))]
     call(Control::default())
 }
 

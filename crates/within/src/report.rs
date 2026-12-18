@@ -177,7 +177,7 @@ impl Reports for Step {
 
     fn name(&self) -> &'static str {
         match self {
-            Self::Call => "call",
+            Self::Call => "within",
             Self::Setup => "setup",
             Self::Rung { .. } => "rung",
             Self::Domain { .. } => "domain",
@@ -219,15 +219,6 @@ impl Within<approx_chol::Build> for Step {
     }
     fn event_level(_: Level) -> Level {
         Level::Trace
-    }
-}
-
-/// `bytes` as MiB.
-struct Mib(usize);
-
-impl fmt::Display for Mib {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:.1} MiB", self.0 as f64 / f64::from(1u32 << 20))
     }
 }
 
@@ -306,7 +297,7 @@ impl fmt::Display for Note {
                 f,
                 "schwarz: {pairs} pair domains{}, factors nnz = {nnz}, {}",
                 if *levels { " and a level domain" } else { "" },
-                Mib(*bytes)
+                inflight::log::Bytes(*bytes)
             ),
             Self::Factor {
                 vertices,
@@ -316,7 +307,7 @@ impl fmt::Display for Note {
             } => write!(
                 f,
                 "{vertices} vertices, {components} components, nnz = {nnz}, {}",
-                Mib(*bytes)
+                inflight::log::Bytes(*bytes)
             ),
             Self::Clamp { pair, violation } => write!(
                 f,
