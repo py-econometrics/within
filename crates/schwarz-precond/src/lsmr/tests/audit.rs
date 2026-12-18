@@ -99,20 +99,31 @@ fn run_script(
         alpha: 1.0,
         beta: 1.0,
     };
-    let r = lsmr_from_bidiag(
-        stream,
-        step1,
-        &[1.0, 1.0],
-        SolveStart {
-            x0: None,
-            b_norm: std::f64::consts::SQRT_2,
-            reference: NormalEqReference::new(None, step1),
-        },
-        Tolerances::new(1.0, tol),
+    let root = crate::Lsmr {
+        n: 2,
+        tol,
         maxiter,
-        escalation,
-    )
-    .expect("scripted run");
+        warm: false,
+    };
+    let r = inflight::try_run(inflight::Control::default(), root, |scope| {
+        lsmr_from_bidiag(
+            stream,
+            step1,
+            &[1.0, 1.0],
+            SolveStart {
+                x0: None,
+                b_norm: std::f64::consts::SQRT_2,
+                reference: NormalEqReference::new(None, step1),
+            },
+            Tolerances::new(1.0, tol),
+            maxiter,
+            escalation,
+            scope,
+        )
+    })
+    .expect("scripted run")
+    .completed()
+    .expect("never interrupted");
     (r, audited.into_inner())
 }
 

@@ -252,7 +252,10 @@ class Effect:
         levels: NDArray[np.uint32],
         intercept: bool,
         slopes: list[NDArray[np.float64]] | None = None,
-    ) -> None: ...
+        name: str | None = None,
+    ) -> None:
+        """``name`` names the term where a log reports it."""
+        ...
 
 class Design:
     """Persistent fixed-effects design.
@@ -279,6 +282,7 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    timeout: float | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for a single response vector.
 
@@ -309,6 +313,13 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool. The result is the same at any count.
+        timeout: Seconds after which the call stops at its next check and
+            raises ``TimeoutError``. Default: no limit. Ctrl-C stops it the
+            same way and raises ``KeyboardInterrupt``.
+
+    The call logs to the ``within`` logger at its level: the design and its
+    unidentified directions, the preconditioner's build, and each solve. At
+    ``INFO`` on a console, with ``tqdm`` installed, each step draws a bar.
 
     Returns:
         A ``SolveResult`` with coefficients, demeaned response, convergence
@@ -319,6 +330,7 @@ def solve(
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges).
+        TimeoutError: If ``timeout`` passed before the call finished.
 
     Example::
 
@@ -340,6 +352,7 @@ def solve_batch(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    timeout: float | None = None,
 ) -> BatchSolveResult:
     """Solve fixed-effects normal equations for multiple response vectors.
 
@@ -358,6 +371,7 @@ def solve_batch(
         preconditioner: Preconditioner configuration; see :func:`solve` for the
             accepted forms.
         threads: Thread count; see :func:`solve`.
+        timeout: Seconds before ``TimeoutError``; see :func:`solve`.
 
     Returns:
         A ``BatchSolveResult`` with stacked coefficients and per-RHS metadata.
@@ -410,24 +424,30 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        timeout: float | None = None,
     ) -> None:
-        """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
+        """Build the design and preconditioner on ``threads`` threads, within ``timeout``
+        seconds, logging as :func:`solve` does."""
         ...
     def solve(
         self,
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        timeout: float | None = None,
     ) -> SolveResult:
-        """Solve for a single response vector with the given LSMR tuning."""
+        """Solve for a single response vector with the given LSMR tuning; ``threads`` and
+        ``timeout`` as in :func:`solve`."""
         ...
     def solve_batch(
         self,
         Y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        timeout: float | None = None,
     ) -> BatchSolveResult:
-        """Solve for multiple response vectors in parallel."""
+        """Solve for multiple response vectors in parallel; ``threads`` and ``timeout`` as
+        in :func:`solve`."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

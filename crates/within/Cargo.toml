@@ -12,7 +12,7 @@ categories.workspace = true
 
 [dependencies]
 schwarz-precond = { workspace = true, features = ["serde"] }
-approx-chol = { version = "0.9.0", features = ["serde"] }
+approx-chol = { path = "../../../approx-chol/crates/approx-chol", features = ["serde"] }
 inflight.workspace = true
 serde = { workspace = true, features = ["rc"] }
 postcard.workspace = true
@@ -21,6 +21,10 @@ once_cell.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
 rustc-hash = "2"
+
+[features]
+# The plain entry points log through `tracing` under the target `within` where a subscriber keeps it.
+tracing = ["inflight/tracing", "schwarz-precond/tracing"]
 
 [dev-dependencies]
 inflight = { workspace = true, features = ["testing"] }

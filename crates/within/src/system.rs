@@ -64,14 +64,29 @@ pub(crate) struct ReducedDesign<'a> {
 impl<'a> Design<'a> {
     /// `D̃ = D·R` for caller-order `weights` (`None` unweighted) with `e` eliminated: reuses `E`
     /// and orthogonalizes each term's slopes in place.
+    #[cfg(test)]
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
-        let Design { incidence, slopes } = self;
+        self.reduce_checked(weights, &|| Ok(()))
+    }
+
+    /// As [`reduce`](Self::reduce), asking `check` between its steps and inside its column
+    /// energies.
+    pub(crate) fn reduce_checked(
+        self,
+        weights: Option<&[f64]>,
+        check: &(dyn Fn() -> Result<(), inflight::Interruption> + Sync),
+    ) -> Result<ReducedDesign<'a>, BuildError> {
+        let Design {
+            incidence, slopes, ..
+        } = self;
         let weights = RowWeights::new(&incidence, weights)?;
+        check()?;
         let slopes: Vec<OrthogonalSlopes> = slopes
             .into_par_iter()
             .enumerate()
             .map(|(term, slopes)| slopes.orthogonalize(incidence.term(term), &weights))
             .collect();
+        check()?;
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
         let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
@@ -86,8 +101,12 @@ impl<'a> Design<'a> {
         // level's part 0 within its `rounding_slack`; then each column's energy less its summed
         // slack.
         let n = split.unknowns().len();
+        check()?;
         let mut energies = vec![0.0; 2 * n];
-        split.dynamic().column_energies(&mut energies);
+        split
+            .dynamic()
+            .column_energies(&mut energies, &|| check().is_err());
+        check()?;
         let floor = energies[n..].iter().fold(0.0f64, |m, &d| m.max(d)).sqrt();
         energies.truncate(n);
         energies.shrink_to_fit();
@@ -172,6 +191,11 @@ impl<'a> ReducedDesign<'a> {
         &self.diagonal
     }
 
+    /// How many columns the elimination absorbs, `diag(S) = 0`.
+    pub(crate) fn absorbed(&self) -> usize {
+        self.absorbed.len()
+    }
+
     /// The term the system eliminates, `e`.
     pub(crate) fn eliminated(&self) -> usize {
         self.split.eliminated()
@@ -198,7 +222,13 @@ impl<'a> ReducedDesign<'a> {
     pub(crate) fn unidentified(&self) -> impl Iterator<Item = CoefficientPosition> + '_ {
         let design = &self.split;
         let terms = design.layout().terms().iter().zip(&design.slopes);
-        terms.enumerate().flat_map(move |(term, (layout, slopes))| {
+        // A term leaves a direction unidentified only where `W` erases a level of its intercept
+        // or a slope drops: the others are skipped whole, not walked level by level.
+        let erases = design.weights.erases_rows();
+        let terms = terms.enumerate().filter(move |(_, (layout, slopes))| {
+            (erases && layout.intercept_column().is_some()) || !slopes.columns().is_empty()
+        });
+        terms.flat_map(move |(term, (layout, slopes))| {
             (0..layout.n_levels()).flat_map(move |level| {
                 let intercept = layout
                     .intercept_column()

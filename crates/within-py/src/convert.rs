@@ -36,6 +36,10 @@ impl IntoPyErr for SolveError {
 
 impl IntoPyErr for WithinError {
     fn into_py_err(self) -> PyErr {
+        // An interruption raises as inflight maps it: `KeyboardInterrupt`, `TimeoutError`.
+        if let Some(reason) = inflight::Interrupting::interruption(&self) {
+            return reason.into();
+        }
         match self {
             WithinError::Solve(e) => e.into_py_err(),
             _ => value_err(self),

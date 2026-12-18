@@ -217,35 +217,54 @@ pub(crate) fn into_py_batch_result(
     })
 }
 
-/// Run a native single-response solve with the GIL released, on the call's thread budget.
+/// Run native work with the GIL released, on the call's thread budget. The log goes to the
+/// `within` logger at its level, with bars at INFO on a console; a signal or `timeout`
+/// interrupts the work at its next check.
+pub(crate) fn run_logged<T, E, F>(
+    py: Python<'_>,
+    budget: ThreadBudget,
+    timeout: Option<f64>,
+    work: F,
+) -> PyResult<T>
+where
+    T: Send,
+    E: IntoPyErr + Send,
+    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
+{
+    inflight::logged(py, "within", timeout, |control| {
+        budget
+            .run(move || work(control))
+            .map_err(IntoPyErr::into_py_err)
+    })
+}
+
+/// [`run_logged`] for a single-response solve.
 pub(crate) fn run_solve<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PySolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<SolveResult, E>,
+    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<SolveResult, E>,
 {
-    let result = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let result = run_logged(py, budget, timeout, solve)?;
     Ok(into_py_result(py, result))
 }
 
-/// Batch counterpart to [`run_solve`]; the conversion itself is fallible.
+/// [`run_logged`] for a batch solve; the conversion itself is fallible.
 pub(crate) fn run_batch<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PyBatchSolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<BatchSolveResult, E>,
+    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<BatchSolveResult, E>,
 {
-    let result = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let result = run_logged(py, budget, timeout, solve)?;
     into_py_batch_result(py, result)
 }
 
@@ -263,15 +282,15 @@ pub(crate) fn emit_build_warnings(py: Python<'_>, warnings: &[BuildWarning]) -> 
 pub(crate) fn run_solve_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PySolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(SolveResult, Vec<BuildWarning>), E>,
+    F: Send
+        + FnOnce(inflight::Control<'_, within::Step>) -> Result<(SolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let (result, warnings) = run_logged(py, budget, timeout, solve)?;
     emit_build_warnings(py, &warnings)?;
     Ok(into_py_result(py, result))
 }
@@ -280,15 +299,17 @@ where
 pub(crate) fn run_batch_with_warnings<E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
+    timeout: Option<f64>,
     solve: F,
 ) -> PyResult<PyBatchSolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
+    F: Send
+        + FnOnce(
+            inflight::Control<'_, within::Step>,
+        ) -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let (result, warnings) = run_logged(py, budget, timeout, solve)?;
     emit_build_warnings(py, &warnings)?;
     into_py_batch_result(py, result)
 }

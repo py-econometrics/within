@@ -110,17 +110,37 @@ impl Rung<'_> {
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no subdomain).
+    /// What a log calls it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Diagonal => "diagonal",
+            Self::Schwarz(_) => "schwarz",
+        }
+    }
+
+    /// Build the map in a rung scope inside `scope`, the rung counting a Schwarz build's domains,
+    /// which a bar above it shows; `None` when it has
+    /// nothing to act on (Schwarz with no subdomain).
     fn build(
         &self,
         design: &ReducedDesign<'_>,
+        scope: &inflight::Scope<'_, crate::Step>,
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
-        Ok(match self {
-            Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
-            Self::Schwarz(schwarz) => {
-                let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
-                (schwarz.map(Map::Schwarz), warnings)
-            }
+        scope.within(crate::Step::Rung { kind: self.kind() }, |rung| {
+            Ok(match self {
+                Self::Diagonal => {
+                    let map = diagonal_map(design)?;
+                    rung.event(inflight::Level::Debug, || crate::Note::Diagonal {
+                        pinned: design.absorbed(),
+                    });
+                    (Some(Map::Diagonal(map)), Vec::new())
+                }
+                Self::Schwarz(schwarz) => {
+                    let (schwarz, warnings) =
+                        schwarz::build_in(design, &schwarz.local_solver, rung)?;
+                    (schwarz.map(Map::Schwarz), warnings)
+                }
+            })
         })
     }
 }

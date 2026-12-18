@@ -12,6 +12,8 @@ categories.workspace = true
 
 [features]
 serde = ["dep:serde"]
+# A plain `mlsmr` logs through `tracing` under the target `schwarz_precond` where a subscriber keeps it.
+tracing = ["inflight/tracing"]
 
 [dependencies]
 dyn-stack = { version = "0.13.2", default-features = false, features = ["alloc"] }
