@@ -76,7 +76,7 @@ pub enum SolveError {
         message: String,
     },
     /// The run was interrupted at a safe point, by its [`Control`](inflight::Control).
-    #[error("interrupted: {0:?}")]
+    #[error("interrupted by {0}")]
     Interrupted(inflight::Interruption),
 }
 

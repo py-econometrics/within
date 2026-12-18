@@ -88,11 +88,11 @@ pub fn solve<'py>(
     // Defer slice coercion into the released closures, so the F-contiguous path copies nothing.
     let y_arr = y.as_array();
     let w_view = weights.as_ref().map(|w| w.as_array());
-    let rows = y_arr.len();
+    let values = y_arr.len();
 
     match extract_design(py, design)? {
         DesignSource::Persistent(design) => {
-            run_solve_with_warnings(py, budget, timeout, rows, move |control| {
+            run_solve_with_warnings(py, budget, timeout, values, move |control| {
                 let y_cow = coerce_to_slice(&y_arr);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
                 build_and_solve(
@@ -106,7 +106,7 @@ pub fn solve<'py>(
         }
         DesignSource::Categories(categories) => {
             let cats = categories.as_array();
-            run_solve_with_warnings(py, budget, timeout, rows, move |control| {
+            run_solve_with_warnings(py, budget, timeout, values, move |control| {
                 let y_cow = coerce_to_slice(&y_arr);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
                 build_and_solve(
@@ -119,7 +119,7 @@ pub fn solve<'py>(
             })
         }
         DesignSource::Effects(terms) => {
-            run_solve_with_warnings(py, budget, timeout, rows, move |control| {
+            run_solve_with_warnings(py, budget, timeout, values, move |control| {
                 let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
                 let y_cow = coerce_to_slice(&y_arr);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
@@ -159,12 +159,12 @@ pub fn solve_batch<'py>(
 
     let y_arr = y.as_array();
     let w_view = weights.as_ref().map(|w| w.as_array());
-    let rows = y_arr.nrows();
+    let values = y_arr.len();
 
     match extract_design(py, design)? {
         DesignSource::Persistent(design) => {
             validate_batch_rows(y_arr.nrows(), design.n_obs())?;
-            run_batch_with_warnings(py, budget, timeout, rows, move |control| {
+            run_batch_with_warnings(py, budget, timeout, values, move |control| {
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
@@ -180,7 +180,7 @@ pub fn solve_batch<'py>(
         DesignSource::Categories(categories) => {
             let cats = categories.as_array();
             validate_batch_rows(y_arr.nrows(), cats.nrows())?;
-            run_batch_with_warnings(py, budget, timeout, rows, move |control| {
+            run_batch_with_warnings(py, budget, timeout, values, move |control| {
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
                 let w_cow = w_view.as_ref().map(coerce_to_slice);
@@ -197,7 +197,7 @@ pub fn solve_batch<'py>(
             if let Some(first) = terms.first() {
                 validate_batch_rows(y_arr.nrows(), first.get().levels.len())?;
             }
-            run_batch_with_warnings(py, budget, timeout, rows, move |control| {
+            run_batch_with_warnings(py, budget, timeout, values, move |control| {
                 let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
                 let columns = extract_columns(&y_arr);
                 let col_refs = column_refs(&columns);
@@ -392,6 +392,7 @@ impl PySolver {
 
         let design = extract_owned_design(py, design, budget)?;
 
+        // Its setup reads each row once.
         let rows = design.n_obs();
         let solver = run_logged(py, budget, timeout, rows, move |control| {
             let w_cow = w_view.as_ref().map(coerce_to_slice);
@@ -456,7 +457,7 @@ impl PySolver {
 
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_batch(py, budget, timeout, n_obs, |control| {
+        let result = run_batch(py, budget, timeout, y_arr.len(), |control| {
             self.solver.solve_batch_with(&col_refs, &params, control)
         })?;
         self.emit_deferred_warnings(py)?;

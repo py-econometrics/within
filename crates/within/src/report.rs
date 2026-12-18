@@ -285,7 +285,7 @@ impl fmt::Display for Note {
                 Ok(())
             }
             Self::Unidentified { count } => write!(f, "{count} unidentified directions"),
-            Self::Direction(address) => write!(f, "unidentified: {address:?}"),
+            Self::Direction(address) => write!(f, "unidentified: {address}"),
             Self::Ladder(ladder) => write!(f, "preconditioner: {ladder}"),
             Self::Diagonal { pinned } => write!(f, "diagonal: {pinned} coordinates pinned"),
             Self::Schwarz {
@@ -388,6 +388,18 @@ mod tests {
             unavailable,
         }
         .to_string()
+    }
+
+    #[test]
+    fn an_unidentified_direction_reads_as_its_term_column_and_level() {
+        let address = crate::CoefficientAddress {
+            channel: crate::Channel { term: 2, column: 1 },
+            level: 17,
+        };
+        assert_eq!(
+            Note::Direction(address).to_string(),
+            "unidentified: term 2 column 1, level 17"
+        );
     }
 
     #[test]

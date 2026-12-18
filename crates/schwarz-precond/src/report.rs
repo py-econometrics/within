@@ -34,7 +34,8 @@ pub enum LsmrEvent {
         /// The metric backward error, estimated.
         backward_error: f64,
     },
-    /// An audit measured `‖r‖`: certified, or refuted (and the run restarts): at [`Level::Debug`].
+    /// An audit measured `‖r‖`, and whether it certified the stop: at [`Level::Debug`]. One that does
+    /// not may restart the run or only move the next audit's trigger.
     Audit {
         /// The iteration it audited.
         iteration: usize,
@@ -106,7 +107,7 @@ impl fmt::Display for LsmrEvent {
             } => write!(
                 f,
                 "audit at iteration {iteration}: ‖r‖ = {residual:.3e} measured, {}",
-                if certified { "certified" } else { "refuted, restarting" }
+                if certified { "certified" } else { "not certified" }
             ),
             Self::HandOff { iteration } => write!(f, "hand-off requested at iteration {iteration}"),
             Self::Stopped {
@@ -137,5 +138,31 @@ impl fmt::Display for LsmrStopReason {
             Self::FalseConvergence => "false convergence, each tolerance stop refuted",
             Self::Escalated => "escalated",
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LsmrEvent;
+
+    // An audit that does not certify may only move the next audit's trigger: it says no more.
+    #[test]
+    fn an_audit_says_only_whether_it_certified() {
+        let audit = |certified| {
+            LsmrEvent::Audit {
+                iteration: 7,
+                residual: 1e-3,
+                certified,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            audit(true),
+            "audit at iteration 7: ‖r‖ = 1.000e-3 measured, certified"
+        );
+        assert_eq!(
+            audit(false),
+            "audit at iteration 7: ‖r‖ = 1.000e-3 measured, not certified"
+        );
     }
 }

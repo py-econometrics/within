@@ -202,3 +202,37 @@ def test_a_persistent_solver_logs_each_call_and_a_spent_timeout_stops_it(caplog)
         solver.solve(y, timeout=0.0)
     with pytest.raises(TimeoutError):
         solver.solve_batch(np.stack([y, y], axis=1), timeout=0.0)
+
+
+def test_ctrl_c_stops_a_long_batch_on_few_rows_soon_after_the_signal():
+    # Few rows, many columns: the batch's work, not its rows, decides whether a signal reaches it.
+    import _thread
+    import signal
+    import threading
+
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("Python delivers signals on the main thread only")
+    rng = np.random.default_rng(0)
+    n = 2000
+    categories = np.asfortranarray(
+        np.stack([rng.integers(0, 400, n), rng.integers(0, 300, n)], axis=1).astype(
+            np.uint32
+        )
+    )
+    Y = np.asfortranarray(rng.standard_normal((n, 128)))
+    options = within.LsmrOptions(tol=1e-14, maxiter=100_000)
+    started = time.perf_counter()
+    within.solve_batch(categories, Y, options=options, threads=1)
+    whole = time.perf_counter() - started
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    timer = threading.Timer(whole / 10, _thread.interrupt_main)
+    try:
+        timer.start()
+        started = time.perf_counter()
+        with pytest.raises(KeyboardInterrupt):
+            within.solve_batch(categories, Y, options=options, threads=1)
+        stopped = time.perf_counter() - started
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, previous)
+    assert stopped < whole / 2, (whole, stopped)

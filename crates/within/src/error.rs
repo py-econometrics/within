@@ -142,7 +142,7 @@ pub enum BuildError {
         n_dofs: usize,
     },
     /// The call was interrupted at a safe point, by its [`Control`](inflight::Control).
-    #[error("interrupted: {0:?}")]
+    #[error("interrupted by {0}")]
     Interrupted(inflight::Interruption),
 }
 

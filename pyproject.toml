@@ -31,7 +31,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.24",
-    # The log's bars at INFO on a console; `delay` came in 4.60.
+    # The log's bars at INFO on a console.
     "tqdm>=4.60",
 ]
 
