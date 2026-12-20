@@ -5,17 +5,20 @@
 
 use std::num::NonZeroU32;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{
-    ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
+    ApproxInverse, Build, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
 use crate::{BuildError, Step};
-use inflight::{Interrupting, Scope};
+use inflight::{
+    Closed, ControlRef, Ended, Interrupting, Level, Listen, Opened, Progress, Scope, Work,
+};
 
 /// approx-chol's error as within's: its interruption carried out as within's own.
 fn failed(e: approx_chol::BuildError) -> BuildError {
@@ -23,6 +26,73 @@ fn failed(e: approx_chol::BuildError) -> BuildError {
         Some(reason) => BuildError::Interrupted(reason),
         None => BuildError::LocalSolverBuild(e.to_string()),
     }
+}
+
+/// One call of approx-chol's as `vertices` of the build's count: the count moves by the share of
+/// its own vertices the call has counted, and by the rest once the call completes.
+struct Counted<'w> {
+    count: Work<'w, Step>,
+    vertices: u64,
+    moved: AtomicU64,
+}
+
+impl Counted<'_> {
+    // The call has done `vertices` of its own; calls report from any thread.
+    fn reach(&self, vertices: u64) {
+        let moved = self.moved.fetch_max(vertices, Ordering::Relaxed);
+        if vertices > moved {
+            self.count.advance((vertices - moved) as usize);
+        }
+    }
+}
+
+/// Hears the call's root, which counts the call's vertices, and nothing inside it.
+impl Listen<Build> for Counted<'_> {
+    fn open(&self, _: &Build) -> Opened<'_, Build> {
+        Opened::With(Box::new(Root(self)))
+    }
+    fn hears(&self, _: Level) -> bool {
+        false
+    }
+}
+
+struct Root<'c, 'w>(&'c Counted<'w>);
+
+impl Listen<Build> for Root<'_, '_> {
+    fn open(&self, _: &Build) -> Opened<'_, Build> {
+        Opened::Skip
+    }
+    fn progress(&self, Progress { done, total }: Progress) {
+        if let Some(total) = total.filter(|&total| total > 0) {
+            let share = u128::from(self.0.vertices) * u128::from(done.min(total));
+            self.0.reach((share / u128::from(total)) as u64);
+        }
+    }
+    fn hears(&self, _: Level) -> bool {
+        false
+    }
+    fn closed(&self, closed: Closed) {
+        if closed.ended == Ended::Completed {
+            self.0.reach(self.0.vertices);
+        }
+    }
+}
+
+/// `call` of approx-chol's inside `scope`, counted as `vertices` of `count`.
+fn counted<R>(
+    scope: &Scope<'_, Step>,
+    count: Work<'_, Step>,
+    vertices: usize,
+    call: impl FnOnce(ControlRef<'_, Build>) -> Result<R, approx_chol::BuildError>,
+) -> Result<R, BuildError> {
+    let counted = Counted {
+        count,
+        vertices: vertices as u64,
+        moved: AtomicU64::new(0),
+    };
+    scope
+        .nest(|control| call((&control.observed_by(&counted)).into()))
+        .map_err(failed)
 }
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
@@ -77,16 +147,26 @@ pub(super) struct PairBlock<'p> {
     pub(super) pair: ChannelPair,
     /// `G`'s block on `pair`: `G = V Vᵀ`, one column per observation.
     factor: BipartiteFactorWidth2<'p, f64>,
+    /// The vertices of `factor`'s graph: both channels' levels.
+    graph: usize,
     shape: BlockShape,
 }
 
 impl PairBlock<'_> {
     /// The vertices of its operator, which the build queues it by.
     pub(super) fn n_vertices(&self) -> usize {
-        match &self.shape {
-            BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
-            BlockShape::Complement { kept, .. } => kept.len(),
-        }
+        self.shape.n_vertices()
+    }
+
+    /// What its build counts, as approx-chol's calls that build it count their own work: its
+    /// graph's vertices for the reduction, again for a complement's forming, and its operator's
+    /// for the factor.
+    pub(super) fn counted(&self) -> usize {
+        let forming = match self.shape {
+            BlockShape::Kept { .. } => 0,
+            BlockShape::Complement { .. } => self.graph,
+        };
+        self.graph + forming + self.shape.n_vertices()
     }
 }
 
@@ -104,6 +184,13 @@ enum BlockShape {
 }
 
 impl BlockShape {
+    fn n_vertices(&self) -> usize {
+        match self {
+            Self::Kept { rows, cols } => rows.len() + cols.len(),
+            Self::Complement { kept, .. } => kept.len(),
+        }
+    }
+
     /// The unknown at vertex `vertex` of the block's operator.
     fn unknown(&self, vertex: usize) -> usize {
         match self {
@@ -115,11 +202,11 @@ impl BlockShape {
 }
 
 /// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`:
-/// left `pair.rows`, right `pair.cols`, channels of two terms.
+/// left `pair.rows`, right `pair.cols`, channels of two terms; and the vertices of its graph.
 fn pair_factor<'d>(
     design: &'d ReducedDesign<'_>,
     pair: ChannelPair,
-) -> BipartiteFactorWidth2<'d, f64> {
+) -> (BipartiteFactorWidth2<'d, f64>, usize) {
     let side = |block: ChannelBlock<'d>| {
         match block.loading {
             Some(z) => FactorWidth1::valued(block.n_levels, block.levels, z),
@@ -127,13 +214,17 @@ fn pair_factor<'d>(
         }
         .expect("levels index their term")
     };
-    let left = side(design.channel_block(pair.rows));
-    let right = side(design.channel_block(pair.cols));
-    match design.sqrt_weights() {
-        Some(s) => BipartiteFactorWidth2::scaled(left, right, s),
-        None => BipartiteFactorWidth2::new(left, right),
+    let (rows, cols) = (
+        design.channel_block(pair.rows),
+        design.channel_block(pair.cols),
+    );
+    let graph = rows.n_levels + cols.n_levels;
+    let factor = match design.sqrt_weights() {
+        Some(s) => BipartiteFactorWidth2::scaled(side(rows), side(cols), s),
+        None => BipartiteFactorWidth2::new(side(rows), side(cols)),
     }
-    .expect("both sides read the same observations")
+    .expect("both sides read the same observations");
+    (factor, graph)
 }
 
 /// The local operators: every pair of kept channels of different terms, then every kept channel
@@ -141,10 +232,14 @@ fn pair_factor<'d>(
 pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
     let channels: Vec<(Channel, Range<usize>)> = design.unknowns().channels(layout).collect();
-    let block = |pair, shape| PairBlock {
-        pair,
-        factor: pair_factor(design, pair),
-        shape,
+    let block = |pair, shape| {
+        let (factor, graph) = pair_factor(design, pair);
+        PairBlock {
+            pair,
+            factor,
+            graph,
+            shape,
+        }
     };
     let mut blocks = Vec::new();
     for (i, (rows, at_rows)) in channels.iter().enumerate() {
@@ -183,27 +278,31 @@ pub(super) fn form(
     approx: Config,
     scaling: ScalingPolicy,
     scope: &Scope<'_, Step>,
+    count: Work<'_, Step>,
     admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<(), BuildError>,
 ) -> Result<FormedPair, BuildError> {
-    let PairBlock { factor, shape, .. } = block;
+    let PairBlock {
+        factor,
+        graph,
+        shape,
+        ..
+    } = block;
     let stage = match &shape {
         BlockShape::Kept { .. } => {
-            let reduced = scope
-                .nest(|control| Sgdd::reduce(factor, scaling, Threads::All, control))
-                .map_err(failed)?;
+            let reduced = counted(scope, count, graph, |control| {
+                Sgdd::reduce(factor, scaling, Threads::All, control)
+            })?;
             admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             Stage::Kept(reduced, approx)
         }
         BlockShape::Complement { side, .. } => {
-            let reduced = scope
-                .nest(|control| {
-                    Complement::reduce_onto(factor, *side, scaling, Threads::All, control)
-                })
-                .map_err(failed)?;
+            let reduced = counted(scope, count, graph, |control| {
+                Complement::reduce_onto(factor, *side, scaling, Threads::All, control)
+            })?;
             admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
-            let formed = scope
-                .nest(|control| reduced.form(approx, Threads::All, control))
-                .map_err(failed)?;
+            let formed = counted(scope, count, graph, |control| {
+                reduced.form(approx, Threads::All, control)
+            })?;
             Stage::Complement(formed)
         }
     };
@@ -229,15 +328,17 @@ impl FormedPair {
     pub(super) fn factor(
         self,
         scope: &Scope<'_, Step>,
+        count: Work<'_, Step>,
     ) -> Result<(ApproxInverse, impl Fn(usize) -> usize), BuildError> {
+        let (vertices, shape) = (self.shape.n_vertices(), self.shape);
         let inverse = match self.stage {
-            Stage::Kept(reduced, approx) => {
-                scope.nest(|control| reduced.factor(approx, Threads::All, control))
-            }
-            Stage::Complement(formed) => scope.nest(|control| formed.factor(Threads::All, control)),
-        }
-        .map_err(failed)?;
-        let shape = self.shape;
+            Stage::Kept(reduced, approx) => counted(scope, count, vertices, |control| {
+                reduced.factor(approx, Threads::All, control)
+            }),
+            Stage::Complement(formed) => counted(scope, count, vertices, |control| {
+                formed.factor(Threads::All, control)
+            }),
+        }?;
         Ok((inverse, move |vertex| shape.unknown(vertex)))
     }
 }

@@ -21,8 +21,8 @@ use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning, Note, Step};
-use inflight::Scope;
-use pairs::{factor_config, form, pair_blocks, FormedPair};
+use inflight::{Scope, Work};
+use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
 mod pairs;
@@ -124,23 +124,26 @@ fn build_local_domains_in(
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let blocks = pair_blocks(design);
+    // The build counts in vertices, as approx-chol's calls that build each block count their
+    // own, so the count moves inside a large block's build.
+    let vertices = rung.count(blocks.iter().map(PairBlock::counted).sum(), "vertices");
     // The largest block forms first, so its factor, the longest, runs beside the others' forming;
     // one block forms at a time, so only one block's forming transients are held at once. The
     // error is the first pair's, in pair order, whichever failed first in time.
-    let built = rung
-        .each("domains", blocks)
+    let built = vertices
+        .each(blocks)
         .named(|_, block| Step::Domain { pair: block.pair })
         .largest_first(|block| block.n_vertices())
         .prepare_serially(|block, rung| {
             let (pair, mut warnings) = (block.pair, Vec::new());
-            let formed = form(block, approx, scaling, rung, |clamps| {
+            let formed = form(block, approx, scaling, rung, vertices, |clamps| {
                 warnings = unscalable(pair, clamps, on_failure, rung)?;
                 Ok(())
             })?;
             Ok::<_, BuildError>((formed, warnings))
         })
         .in_parallel(Threads::All)
-        .try_map(|(formed, warnings), scope| Ok((domain(formed, scope)?, warnings)))?;
+        .try_map(|(formed, warnings), scope| Ok((domain(formed, scope, vertices)?, warnings)))?;
     let (domains, warnings): (Vec<_>, Vec<_>) = built.into_iter().unzip();
     let mut domains: Vec<LocalDomain> = domains.into_iter().flatten().collect();
     let warnings = warnings.into_iter().flatten().collect();
@@ -185,8 +188,12 @@ fn unscalable(
 }
 
 /// `formed`'s subdomain over its vertices, `None` without a component to act on.
-fn domain(formed: FormedPair, scope: &Scope<'_, Step>) -> Result<Option<LocalDomain>, BuildError> {
-    let (inverse, unknown) = formed.factor(scope)?;
+fn domain(
+    formed: FormedPair,
+    scope: &Scope<'_, Step>,
+    vertices: Work<'_, Step>,
+) -> Result<Option<LocalDomain>, BuildError> {
+    let (inverse, unknown) = formed.factor(scope, vertices)?;
     scope.debug(|| Note::Factor {
         vertices: inverse.n(),
         components: inverse.components().len(),
