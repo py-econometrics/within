@@ -21,7 +21,7 @@ use crate::design::ChannelPair;
 use crate::linalg::{dot, GramBasisWorkspace};
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning, Note, Step};
-use inflight::{Level, Scope};
+use inflight::Scope;
 use pairs::{factor_config, form, pair_blocks, FormedPair};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
@@ -55,7 +55,7 @@ pub(super) fn build_in(
     rung: &Scope<'_, Step>,
 ) -> Result<(Option<FeSchwarz>, Vec<BuildWarning>), BuildError> {
     let (domains, warnings) = build_local_domains_in(design, config, rung)?;
-    rung.event(Level::Debug, || {
+    rung.debug(|| {
         let (mut pairs, mut nnz, mut bytes, mut levels) = (0, 0, 0, false);
         for domain in &domains {
             match &domain.solver {
@@ -124,31 +124,24 @@ fn build_local_domains_in(
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let blocks = pair_blocks(design);
-    let total = Some(blocks.len() as u64);
-    rung.progress(0, total);
-    let mut domains: Vec<Result<Option<LocalDomain>, BuildError>> =
-        blocks.iter().map(|_| Ok(None)).collect();
-    let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
-    let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
-    // The largest block forms first, so its factor, the longest, runs beside the others' forming.
-    queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
-    // One block forms at a time, so only one block's forming transients are held at once.
-    rayon::scope(|scope| {
-        for ((domain_slot, pair_warnings), block) in queue {
-            let pair = block.pair;
+    // The largest block forms first, so its factor, the longest, runs beside the others' forming;
+    // one block forms at a time, so only one block's forming transients are held at once. The
+    // error is the first pair's, in pair order, whichever failed first in time.
+    let built = rung
+        .each("domains", blocks)
+        .named(|_, block| Step::Domain { pair: block.pair })
+        .largest_first(|block| block.n_vertices())
+        .prepare_serially(|block, rung| {
+            let (pair, mut warnings) = (block.pair, Vec::new());
             let formed = form(block, approx, scaling, rung, |clamps| {
-                *pair_warnings = unscalable(pair, clamps, on_failure, rung)?;
+                warnings = unscalable(pair, clamps, on_failure, rung)?;
                 Ok(())
             })?;
-            scope.spawn(move |_| {
-                *domain_slot = rung.within(Step::Domain { pair }, |scope| domain(formed, scope));
-                rung.advance(1, total);
-            });
-        }
-        Ok::<(), BuildError>(())
-    })?;
-    // The first pair's error, in pair order, whichever failed first in time.
-    let domains: Vec<Option<LocalDomain>> = domains.into_iter().collect::<Result<_, _>>()?;
+            Ok::<_, BuildError>((formed, warnings))
+        })
+        .in_parallel(Threads::All)
+        .try_map(|(formed, warnings), scope| Ok((domain(formed, scope)?, warnings)))?;
+    let (domains, warnings): (Vec<_>, Vec<_>) = built.into_iter().unzip();
     let mut domains: Vec<LocalDomain> = domains.into_iter().flatten().collect();
     let warnings = warnings.into_iter().flatten().collect();
     rung.check()?;
@@ -179,7 +172,7 @@ fn unscalable(
             continue;
         }
         let violation = clamp.violation;
-        scope.event(Level::Warn, || Note::Clamp { pair, violation });
+        scope.warn(|| Note::Clamp { pair, violation });
         match on_failure {
             ScalingFailure::Warn => warnings.push(BuildWarning::UnscalableComponent {
                 pair,
@@ -194,7 +187,7 @@ fn unscalable(
 /// `formed`'s subdomain over its vertices, `None` without a component to act on.
 fn domain(formed: FormedPair, scope: &Scope<'_, Step>) -> Result<Option<LocalDomain>, BuildError> {
     let (inverse, unknown) = formed.factor(scope)?;
-    scope.event(Level::Debug, || Note::Factor {
+    scope.debug(|| Note::Factor {
         vertices: inverse.n(),
         components: inverse.components().len(),
         nnz: inverse.nnz(),

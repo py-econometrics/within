@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use inflight::{Control, Interrupting, Scope};
+use inflight::{ControlRef, Interrupting, Scope};
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
     mlsmr_with, EscalationPolicy, IdentityOp, Lsmr, LsmrResult, MlsmrOptions, Operator, SolveError,
@@ -47,7 +47,7 @@ impl Current<'_> {
         lsmr: &LsmrOptions,
         spent: usize,
         start: Option<&[f64]>,
-        control: Control<'_, Lsmr>,
+        control: ControlRef<'_, Lsmr>,
     ) -> Result<LsmrResult, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {

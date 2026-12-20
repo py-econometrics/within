@@ -105,7 +105,7 @@ fn run_script(
         maxiter,
         warm: false,
     };
-    let r = inflight::try_run(inflight::Control::default(), root, |scope| {
+    let r = inflight::try_run(inflight::ControlRef::default(), root, |scope| {
         lsmr_from_bidiag(
             stream,
             step1,

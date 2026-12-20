@@ -236,7 +236,7 @@ pub(crate) fn run_logged<T, E, F>(
 where
     T: Send,
     E: IntoPyErr + Send,
-    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
+    F: Send + FnOnce(inflight::ControlRef<'_, within::Step>) -> Result<T, E>,
 {
     if values <= BESIDE_ABOVE {
         return inflight::logged_here(py, "within", timeout, |control| {
@@ -261,7 +261,7 @@ pub(crate) fn run_solve<E, F>(
 ) -> PyResult<PySolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<SolveResult, E>,
+    F: Send + FnOnce(inflight::ControlRef<'_, within::Step>) -> Result<SolveResult, E>,
 {
     let result = run_logged(py, budget, timeout, values, solve)?;
     Ok(into_py_result(py, result))
@@ -277,7 +277,7 @@ pub(crate) fn run_batch<E, F>(
 ) -> PyResult<PyBatchSolveResult>
 where
     E: IntoPyErr + Send,
-    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<BatchSolveResult, E>,
+    F: Send + FnOnce(inflight::ControlRef<'_, within::Step>) -> Result<BatchSolveResult, E>,
 {
     let result = run_logged(py, budget, timeout, values, solve)?;
     into_py_batch_result(py, result)
@@ -304,7 +304,9 @@ pub(crate) fn run_solve_with_warnings<E, F>(
 where
     E: IntoPyErr + Send,
     F: Send
-        + FnOnce(inflight::Control<'_, within::Step>) -> Result<(SolveResult, Vec<BuildWarning>), E>,
+        + FnOnce(
+            inflight::ControlRef<'_, within::Step>,
+        ) -> Result<(SolveResult, Vec<BuildWarning>), E>,
 {
     let (result, warnings) = run_logged(py, budget, timeout, values, solve)?;
     emit_build_warnings(py, &warnings)?;
@@ -323,7 +325,7 @@ where
     E: IntoPyErr + Send,
     F: Send
         + FnOnce(
-            inflight::Control<'_, within::Step>,
+            inflight::ControlRef<'_, within::Step>,
         ) -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
 {
     let (result, warnings) = run_logged(py, budget, timeout, values, solve)?;
