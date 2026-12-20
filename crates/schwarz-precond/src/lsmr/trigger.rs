@@ -77,6 +77,17 @@ impl<'t> Trigger<'t> {
         }
     }
 
+    /// The stream's backward-error `estimate` as the tolerance reads it: over the ratio the
+    /// trigger's level holds, so it meets the tolerance where it meets the level. A level of 0,
+    /// the leg off, leaves it as the stream reads it.
+    pub(super) fn calibrated(&self, estimate: f64) -> f64 {
+        if self.level > 0.0 {
+            estimate * (self.tolerances.rel_tol() / self.level)
+        } else {
+            estimate
+        }
+    }
+
     /// The pass's next move after an iteration whose stream reads `‖r_k‖ = residual` and the
     /// backward error `estimate`; the residual leg first. Only measuring `x` can certify a stop.
     pub(super) fn ask(&mut self, residual: f64, estimate: f64) -> Next {

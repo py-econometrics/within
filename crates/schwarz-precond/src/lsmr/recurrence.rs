@@ -302,6 +302,17 @@ pub(super) enum Verdict {
     Refuted { backward_error: f64 },
 }
 
+impl Verdict {
+    /// The backward error it found: the measured one where it refutes, and at most `read`, the
+    /// stream's reading, and the tolerance where it certifies.
+    pub(super) fn backward_error(&self, read: f64, tolerances: &Tolerances) -> f64 {
+        match *self {
+            Self::Certified(_) => read.min(tolerances.rel_tol()),
+            Self::Refuted { backward_error } => backward_error,
+        }
+    }
+}
+
 /// The run's tolerances: what an audit certifies against, fixed for the run.
 #[derive(Clone, Copy)]
 pub(super) struct Tolerances {

@@ -27,6 +27,8 @@ use results::{PyBatchSolveResult, PyCoefficientLayout, PySolveResult, PyUnidenti
 
 #[pymodule(gil_used = false)]
 fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The logger's finest lines say `TRACE`, and `setLevel("TRACE")` works.
+    inflight::name_trace_level(m.py())?;
     m.add_class::<PySolveResult>()?;
     m.add_class::<PyBatchSolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;

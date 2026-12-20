@@ -83,6 +83,40 @@ fn run_script(
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
 ) -> (LsmrResult, Vec<usize>) {
+    run_heard(step, audits, tol, maxiter, escalation, &())
+}
+
+/// The convergence a run reports, in order.
+#[derive(Default)]
+struct Readings(std::sync::Mutex<Vec<inflight::Convergence>>);
+
+impl inflight::Listen<crate::Lsmr> for Readings {
+    fn converge(&self, convergence: inflight::Convergence) {
+        self.0.lock().unwrap().push(convergence);
+    }
+}
+
+/// [`calibration_run`]'s convergence readings, with whether it converged.
+fn calibration_readings(step: (f64, f64), audits: &[(f64, f64)]) -> (bool, Vec<f64>) {
+    let readings = Readings::default();
+    let (r, _) = run_heard(step, audits, 1e-4, 100, None, &readings);
+    let readings = readings.0.into_inner().unwrap();
+    assert!(readings.iter().all(|reading| reading.tol == 1e-4));
+    (
+        r.converged(),
+        readings.iter().map(|reading| reading.estimate).collect(),
+    )
+}
+
+/// [`run_script`], heard by `listener`.
+fn run_heard(
+    step: (f64, f64),
+    audits: &[(f64, f64)],
+    tol: f64,
+    maxiter: usize,
+    escalation: Option<&dyn EscalationPolicy>,
+    listener: &dyn inflight::Listen<crate::Lsmr>,
+) -> (LsmrResult, Vec<usize>) {
     let audited = std::cell::RefCell::new(Vec::new());
     let stream = ScriptedStream {
         v: vec![1.0, 2.0],
@@ -105,7 +139,7 @@ fn run_script(
         maxiter,
         warm: false,
     };
-    let r = inflight::try_run(inflight::ControlRef::default(), root, |scope| {
+    let r = inflight::try_run(inflight::ControlRef::listening(listener), root, |scope| {
         lsmr_from_bidiag(
             stream,
             step1,
@@ -461,6 +495,34 @@ fn an_early_audit_that_certifies_ends_the_run() {
     assert!(r.converged());
     assert_eq!(audited_at, [6]);
     assert_eq!(r.iterations, 6);
+}
+
+/// The audit certified what the tolerance asks, so the convergence reads as met, though the
+/// metric estimate stands 64 times above `tol`.
+#[test]
+fn a_certified_early_audit_reads_the_tolerance_met() {
+    let (converged, estimates) = calibration_readings((0.5, 1.0), &[(1.0, 1e-6)]);
+    assert!(converged);
+    assert!(estimates[..estimates.len() - 1].iter().all(|&e| e > 1e-4));
+    assert!(*estimates.last().unwrap() <= 1e-4, "{estimates:?}");
+}
+
+/// An audit that refutes reads what it measured, and the estimates after it read on that scale:
+/// the early audit finds the metric 125 times the unpreconditioned error's 1.25e-4, the trigger
+/// moves to where the estimate meets `tol` on that scale, and the next iteration's meets it.
+#[test]
+fn a_refuted_audit_reads_what_it_measured_and_calibrates_the_estimate() {
+    let (converged, estimates) = calibration_readings((0.5, 1.0), &[(1.0, 1.25e-4), (1.0, 1e-6)]);
+    assert!(converged);
+    let n = estimates.len();
+    // Iteration 6's estimate, the audit's measurement, iteration 7's estimate at half of it,
+    // and its audit's certificate.
+    assert_eq!(estimates[n - 3], 1.25e-4, "{estimates:?}");
+    assert!(
+        estimates[n - 2] <= 1e-4 && estimates[n - 2] > 0.5e-4,
+        "{estimates:?}"
+    );
+    assert!(estimates[n - 1] <= 1e-4, "{estimates:?}");
 }
 
 /// A trigger whose audit finds the metric reading low ends the pass: the restart measures that

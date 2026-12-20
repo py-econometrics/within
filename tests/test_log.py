@@ -236,3 +236,10 @@ def test_ctrl_c_stops_a_long_batch_on_few_rows_soon_after_the_signal():
         timer.cancel()
         signal.signal(signal.SIGINT, previous)
     assert stopped < whole / 2, (whole, stopped)
+
+
+def test_the_finest_level_is_named_trace(caplog):
+    assert logging.getLevelName(5) == "TRACE"
+    with caplog.at_level("TRACE", logger="within"):
+        within.solve(*_problem())
+    assert {record.levelname for record in caplog.records} >= {"INFO", "TRACE"}

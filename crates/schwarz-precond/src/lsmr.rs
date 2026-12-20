@@ -611,6 +611,9 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         let mut solution = SolutionState::init(bidiag.v(), step1.beta);
         let mut prev_rot = RotationStep::initial();
         let mut trigger = Trigger::new(&tolerances, ratio);
+        // What the pass's convergence reads last: the estimate as the tolerance reads it.
+        let target = scope.converge(tolerances.rel_tol());
+        let mut read = f64::INFINITY;
         let ended = 'pass: {
             while iterations < maxiter {
                 scope.check()?;
@@ -628,7 +631,8 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     normal_eq: reference.relative(recurrence.normal_eq_residual_estimate()),
                     backward_error: estimate,
                 });
-                scope.converge(tolerances.rel_tol()).estimate(estimate);
+                read = trigger.calibrated(estimate);
+                target.estimate(read);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
                     Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
@@ -638,6 +642,11 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                         correction.extend_from_slice(solution.correction());
                         let x = with_base(correction, base.as_deref());
                         let audited = audit(bidiag, &tolerances, x, b)?;
+                        // An audit measures what the estimate only reads.
+                        if let Some(verdict) = &audited.verdict {
+                            read = verdict.backward_error(read, &tolerances);
+                            target.estimate(read);
+                        }
                         scope.debug(|| LsmrEvent::Audit {
                             iteration: iterations,
                             residual: audited.staged.norm(),
@@ -690,7 +699,11 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
             PassEnd::ExitAudit(stream) => {
                 let x = with_base(solution.into_correction(), base.as_deref());
                 finite_entries(&x)?;
-                audit(stream, &tolerances, x, b)?
+                let audited = audit(stream, &tolerances, x, b)?;
+                if let Some(verdict) = &audited.verdict {
+                    target.estimate(verdict.backward_error(read, &tolerances));
+                }
+                audited
             }
         };
         let residual_norm = audited.staged.norm();
