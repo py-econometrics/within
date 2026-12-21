@@ -7,7 +7,7 @@ use std::time::Instant;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
 use pyo3::prelude::*;
 
-use inflight::ControlRef;
+use inflight::Control;
 use within::{
     BatchSolveResult, BuildWarning, Design, Effect, IntoDesign, PreconditionerInput, SolveResult,
     Solver, Step, WithinError,
@@ -49,8 +49,8 @@ fn build_and_solve<'a, R: Timed>(
     design: impl IntoDesign<'a>,
     weights: Option<&[f64]>,
     precond: impl Into<PreconditionerInput>,
-    control: ControlRef<'_, Step>,
-    solve: impl FnOnce(&Solver<'a>, ControlRef<'_, Step>) -> Result<R, WithinError>,
+    control: Control<'_, Step>,
+    solve: impl FnOnce(&Solver<'a>, Control<'_, Step>) -> Result<R, WithinError>,
 ) -> Result<(R, Vec<BuildWarning>), WithinError> {
     let t_start = Instant::now();
     let run = inflight::try_run(control, Step::Call, |call| {

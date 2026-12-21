@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use inflight::{try_run, ControlRef, Level, Outcome, Scope};
+use inflight::{try_run, Control, Level, Outcome, Scope};
 use ndarray::ArrayView2;
 use schwarz_precond::{LsmrResult, LsmrStopReason};
 
@@ -466,11 +466,11 @@ impl<'a> Solver<'a> {
     ///
     /// # Errors
     /// As [`new`](Self::new)'s, or [`BuildError::Interrupted`].
-    pub fn new_with<'c>(
+    pub fn new_with(
         design: impl IntoDesign<'a>,
         weights: Option<&[f64]>,
         preconditioner: impl Into<PreconditionerInput>,
-        control: impl Into<ControlRef<'c, Step>>,
+        control: Control<'_, Step>,
     ) -> Result<Self, BuildError> {
         let (design, preconditioner) = (design.into_design()?, preconditioner.into());
         ended(try_run(control, Step::Setup, |setup| {
@@ -534,11 +534,11 @@ impl<'a> Solver<'a> {
     ///
     /// # Errors
     /// As [`solve`](Self::solve)'s, or an interruption.
-    pub fn solve_with<'o, 'c>(
+    pub fn solve_with<'o>(
         &self,
         y: &[f64],
         lsmr: impl Into<Option<&'o LsmrOptions>>,
-        control: impl Into<ControlRef<'c, Step>>,
+        control: Control<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
@@ -590,11 +590,11 @@ impl<'a> Solver<'a> {
     ///
     /// # Errors
     /// As [`solve_batch`](Self::solve_batch)'s, or an interruption.
-    pub fn solve_batch_with<'o, 'c>(
+    pub fn solve_batch_with<'o>(
         &self,
         ys: &[&[f64]],
         lsmr: impl Into<Option<&'o LsmrOptions>>,
-        control: impl Into<ControlRef<'c, Step>>,
+        control: Control<'_, Step>,
     ) -> Result<BatchSolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
@@ -698,13 +698,13 @@ pub fn solve<'a, 'o>(
 ///
 /// # Errors
 /// As [`solve`]'s, or an interruption.
-pub fn solve_with<'a, 'o, 'c>(
+pub fn solve_with<'a, 'o>(
     design: impl IntoDesign<'a>,
     y: &[f64],
     weights: Option<&[f64]>,
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
-    control: impl Into<ControlRef<'c, Step>>,
+    control: Control<'_, Step>,
 ) -> Result<SolveResult, WithinError> {
     let t_start = Instant::now();
     let default = LsmrOptions::default();
@@ -726,11 +726,11 @@ pub fn solve_with<'a, 'o, 'c>(
 
 /// Runs a plain entry point's `call`: its log goes to `tracing` under the target `within` where the
 /// `tracing` feature is on and a subscriber keeps anything of it, else nothing hears it.
-fn plain<R>(call: impl FnOnce(ControlRef<'_, Step>) -> R) -> R {
+fn plain<R>(call: impl FnOnce(Control<'_, Step>) -> R) -> R {
     #[cfg(feature = "tracing")]
-    return call(ControlRef::listening(&inflight::log::Spans::new("within")));
+    return call(Control::listening(&inflight::log::Spans::new("within")));
     #[cfg(not(feature = "tracing"))]
-    call(ControlRef::default())
+    call(Control::default())
 }
 
 /// A solve's scope, for `columns` under `lsmr`.
@@ -760,13 +760,13 @@ pub fn solve_batch<'a, 'o>(
 ///
 /// # Errors
 /// As [`solve_batch`]'s, or an interruption.
-pub fn solve_batch_with<'a, 'o, 'c>(
+pub fn solve_batch_with<'a, 'o>(
     design: impl IntoDesign<'a>,
     ys: &[&[f64]],
     weights: Option<&[f64]>,
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
-    control: impl Into<ControlRef<'c, Step>>,
+    control: Control<'_, Step>,
 ) -> Result<BatchSolveResult, WithinError> {
     let t_start = Instant::now();
     let default = LsmrOptions::default();

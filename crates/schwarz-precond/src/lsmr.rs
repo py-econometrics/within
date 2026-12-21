@@ -304,9 +304,9 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     #[cfg(feature = "tracing")]
     let spans = inflight::log::Spans::new("schwarz_precond");
     #[cfg(feature = "tracing")]
-    let control = inflight::ControlRef::listening(&spans);
+    let control = inflight::Control::listening(&spans);
     #[cfg(not(feature = "tracing"))]
-    let control = inflight::ControlRef::default();
+    let control = inflight::Control::default();
     mlsmr_with(
         operator,
         b,
@@ -328,7 +328,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     clippy::too_many_arguments,
     reason = "mlsmr's arguments and its control"
 )]
-pub fn mlsmr_with<'c, A: Operator + ?Sized, M: Operator + ?Sized>(
+pub fn mlsmr_with<A: Operator + ?Sized, M: Operator + ?Sized>(
     operator: &A,
     b: &[f64],
     preconditioner: &M,
@@ -336,7 +336,7 @@ pub fn mlsmr_with<'c, A: Operator + ?Sized, M: Operator + ?Sized>(
     maxiter: usize,
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
-    control: impl Into<inflight::ControlRef<'c, crate::Lsmr>>,
+    control: inflight::Control<'_, crate::Lsmr>,
 ) -> Result<LsmrResult, SolveError> {
     let root = crate::Lsmr {
         n: operator.ncols(),

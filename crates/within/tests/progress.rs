@@ -29,8 +29,13 @@ fn a_schwarz_setup_counts_its_blocks_vertices_and_moves_inside_a_block() {
     let seen = Mutex::new(Vec::new());
     let tally =
         Tally::<Step>::new().on_progress(|done, total| seen.lock().unwrap().push((done, total)));
-    let control = Control::new().observed_by(&tally);
-    Solver::new_with(categories.view(), None, common::additive(), &control).expect("setup");
+    Solver::new_with(
+        categories.view(),
+        None,
+        common::additive(),
+        Control::listening(&tally),
+    )
+    .expect("setup");
     let seen = seen.into_inner().unwrap();
 
     // The workers are eliminated. The firm-year block is kept whole: its graph's vertices for its

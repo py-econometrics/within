@@ -75,7 +75,7 @@ pub enum SolveError {
         /// Validation failure details.
         message: String,
     },
-    /// The run was interrupted at a safe point, by its [`ControlRef`](inflight::ControlRef).
+    /// The run was interrupted at a safe point, by its [`Control`](inflight::Control).
     #[error("interrupted by {0}")]
     Interrupted(inflight::Interruption),
 }

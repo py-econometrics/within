@@ -139,7 +139,7 @@ fn run_heard(
         maxiter,
         warm: false,
     };
-    let r = inflight::try_run(inflight::ControlRef::listening(listener), root, |scope| {
+    let r = inflight::try_run(inflight::Control::listening(listener), root, |scope| {
         lsmr_from_bidiag(
             stream,
             step1,

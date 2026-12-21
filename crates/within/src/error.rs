@@ -141,7 +141,7 @@ pub enum BuildError {
         /// Total degrees of freedom implied by the design.
         n_dofs: usize,
     },
-    /// The call was interrupted at a safe point, by its [`ControlRef`](inflight::ControlRef).
+    /// The call was interrupted at a safe point, by its [`Control`](inflight::Control).
     #[error("interrupted by {0}")]
     Interrupted(inflight::Interruption),
 }

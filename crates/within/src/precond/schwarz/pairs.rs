@@ -17,7 +17,7 @@ use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
 use crate::{BuildError, Step};
 use inflight::{
-    Closed, ControlRef, Ended, Interrupting, Level, Listen, Opened, Progress, Scope, Work,
+    Closed, Control, Ended, Interrupting, Level, Listen, Opened, Progress, Scope, Work,
 };
 
 /// approx-chol's error as within's: its interruption carried out as within's own.
@@ -83,7 +83,7 @@ fn counted<R>(
     scope: &Scope<'_, Step>,
     count: Work<'_, Step>,
     vertices: usize,
-    call: impl FnOnce(ControlRef<'_, Build>) -> Result<R, approx_chol::BuildError>,
+    call: impl FnOnce(Control<'_, Build>) -> Result<R, approx_chol::BuildError>,
 ) -> Result<R, BuildError> {
     let counted = Counted {
         count,
@@ -91,7 +91,12 @@ fn counted<R>(
         moved: AtomicU64::new(0),
     };
     scope
-        .nest(|control| call((&control.observed_by(&counted)).into()))
+        .nest(|control| {
+            call(Control::new(
+                control.interrupt(),
+                &(control.listen(), &counted),
+            ))
+        })
         .map_err(failed)
 }
 

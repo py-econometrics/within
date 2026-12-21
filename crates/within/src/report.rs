@@ -367,7 +367,7 @@ impl fmt::Display for Note {
 pub(crate) fn unheard<R, E: inflight::Interrupting>(
     body: impl FnOnce(&inflight::Scope<'_, Step>) -> Result<R, E>,
 ) -> Result<R, E> {
-    let outcome = inflight::try_run(inflight::ControlRef::default(), Step::Setup, body)?;
+    let outcome = inflight::try_run(inflight::Control::default(), Step::Setup, body)?;
     Ok(outcome
         .completed()
         .expect("a default control never interrupts"))
