@@ -16,9 +16,7 @@ use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMo
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
 use crate::{BuildError, Step};
-use inflight::{
-    Closed, Control, Ended, Interrupting, Level, Listen, Opened, Progress, Scope, Work,
-};
+use inflight::{Closed, Control, Ended, Interrupting, Listen, Opened, Progress, Scope, Work};
 
 /// approx-chol's error as within's: its interruption carried out as within's own.
 fn failed(e: approx_chol::BuildError) -> BuildError {
@@ -51,9 +49,6 @@ impl Listen<Build> for Counted<'_> {
     fn open(&self, _: &Build) -> Opened<'_, Build> {
         Opened::With(Box::new(Root(self)))
     }
-    fn hears(&self, _: Level) -> bool {
-        false
-    }
 }
 
 struct Root<'c, 'w>(&'c Counted<'w>);
@@ -67,9 +62,6 @@ impl Listen<Build> for Root<'_, '_> {
             let share = u128::from(self.0.vertices) * u128::from(done.min(total));
             self.0.reach((share / u128::from(total)) as u64);
         }
-    }
-    fn hears(&self, _: Level) -> bool {
-        false
     }
     fn closed(&self, closed: Closed) {
         if closed.ended == Ended::Completed {
