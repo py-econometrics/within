@@ -87,8 +87,8 @@ class LsmrOptions:
             the short recurrence runs alone. ``5..20`` is cheap insurance
             for ill-conditioned problems where rounding causes the
             bidiagonalization to lose orthogonality and convergence to
-            stall. Memory cost is ``2 * local_size`` doubles per reduced
-            unknown (see :class:`Preconditioner`), preconditioned or not.
+            stall. Memory cost is up to ``2 * local_size`` doubles
+            per kept unknown (see :class:`Preconditioner`), preconditioned or not.
     """
 
     @property
@@ -353,8 +353,9 @@ def solve_batch(
             performance; a ``UserWarning`` is emitted otherwise), or a list of
             :class:`Effect` terms.
         Y: Response matrix, shape ``(n_obs, k)``, dtype ``float64``. Each column
-            is a separate response vector. Pass it F-contiguous: a C-order
-            array is copied in full for the whole solve.
+            is a separate response vector. Pass it
+            F-contiguous: a C-order array with several columns is copied in full
+            on every call, so convert it once if you reuse it.
         weights: Observation weights. Default: unit weights.
         options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Preconditioner configuration; see :func:`solve` for the
@@ -381,7 +382,7 @@ class Preconditioner:
     deserialised manually via ``Preconditioner(bytes_payload)`` (the same
     payload produced by ``__reduce__`` / ``pickle.dumps``).
 
-    It acts on the reduced unknowns, those left after the largest term is
+    It acts on the kept unknowns, those left after the largest term is
     eliminated: ``nrows`` and ``ncols`` count them, and there are fewer than
     the design's ``n_dofs``.
     """
@@ -392,7 +393,7 @@ class Preconditioner:
     ) -> NDArray[np.float64]:
         """Apply the preconditioner: ``y = M⁻¹ x``; ``threads`` as in :func:`solve`.
 
-        ``x`` has one entry per reduced unknown (``nrows``), not ``n_dofs``.
+        ``x`` has one entry per kept unknown (``nrows``), not ``n_dofs``.
         """
         ...
     @property

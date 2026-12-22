@@ -42,7 +42,8 @@ beta_true = np.array([1.0, -2.0, 0.5])
 X = np.random.randn(n, 3)
 y = X @ beta_true + np.random.randn(n)
 
-result = solve_batch(fe, np.asfortranarray(np.column_stack([y, X])))
+Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: solve_batch needs no copy of it
+result = solve_batch(fe, Y)
 y_tilde, X_tilde = result.demeaned[:, 0], result.demeaned[:, 1:]
 beta_hat = np.linalg.lstsq(X_tilde, y_tilde, rcond=None)[0]
 print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
@@ -55,11 +56,11 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 | Function | Description |
 |---|---|
 | `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve a single right-hand side. Returns `SolveResult`. |
-| `solve_batch(design, Y, weights?, options?, preconditioner?, threads?)` | Solve multiple RHS vectors in parallel. `Y` has shape `(n_obs, k)`; pass it F-contiguous, as a C-order array is copied in full for the whole solve. Returns `BatchSolveResult`. |
+| `solve_batch(design, Y, weights?, options?, preconditioner?, threads?)` | Solve multiple RHS vectors in parallel. `Y` has shape `(n_obs, k)`; pass it F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `BatchSolveResult`. |
 
 `design` is a 2-D `uint32` array of category codes with shape `(n_obs, n_factors)`, or a list of `Effect` terms for varying slopes. A `UserWarning` is emitted when a C-contiguous array is passed — if the data is already sorted by the largest factor, `np.asfortranarray(design)` gives faster solves; unsorted input is copied internally either way.
 
-`threads` runs the call on a pool of that many threads; the default is the global Rayon pool. The result is the same at any count.
+`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
 
 ### Persistent solver
 
@@ -70,7 +71,7 @@ from within import Solver
 
 solver = Solver(fe)
 r = solver.solve(y)                            # reuses preconditioner
-r = solver.solve_batch(np.asfortranarray(np.column_stack([y, X])))
+r = solver.solve_batch(Y)
 
 precond = solver.preconditioner                # picklable property
 solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
@@ -98,7 +99,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 | `PreconditionerConfig.Additive()` | Additive Schwarz shortcut, built up front. |
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
 | `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
-| `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(S)^{-1}`, `S` the Gramian of the system with the largest term partialled out. |
+| `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(S)^{-1}`, `S` the Gramian of the system with the largest term partialled out; a zero entry stays zero. |
 | `Preconditioner` (built) | Reuse a previously-built preconditioner across solvers. |
 
 Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.

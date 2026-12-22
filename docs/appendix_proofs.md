@@ -45,7 +45,7 @@ identification" (chapter 1, chapter 5) rests on 1 and 2.
 term's channels (intercept first). Orthogonalization centers the slopes on their weighted level
 mean and orthonormalizes them in the $W$-weighted inner product, giving $\tilde X_\ell = X_\ell R_\ell$
 with $R_\ell$ upper triangular once the slopes are put in the order they are picked, largest
-remaining variance first; a slope linearly dependent on the intercept and the slopes picked before
+remaining $W$-norm first; a slope linearly dependent on the intercept and the slopes picked before
 it becomes a zero column. $R$ is block diagonal over (term, level),
 and $\tilde D = DR$.
 

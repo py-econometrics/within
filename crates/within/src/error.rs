@@ -83,10 +83,10 @@ pub enum BuildError {
     /// Schwarz preconditioner structural validation failed.
     #[error("preconditioner build failed: {0}")]
     Preconditioner(#[source] schwarz_precond::BuildError),
-    /// A pre-built preconditioner's shape does not match the design's reduced unknowns.
+    /// A pre-built preconditioner's shape does not match the design's kept unknowns.
     #[error(
         "prebuilt preconditioner shape ({actual_rows}x{actual_cols}) does not match \
-         {expected} reduced unknowns of the design"
+         {expected} kept unknowns of the design"
     )]
     PreconditionerDimensionMismatch {
         /// Expected number of rows and columns: the unknowns left after the largest term is
