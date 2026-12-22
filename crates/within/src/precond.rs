@@ -42,7 +42,7 @@ impl Operator for DiagonalPreconditioner {
             return Err(schwarz_precond::SolveError::InvalidInput {
                 context: "DiagonalPreconditioner::apply",
                 message: format!(
-                    "x.len()={}, y.len()={}, expected n_dofs={}",
+                    "x.len()={}, y.len()={}, expected {} reduced unknowns",
                     x.len(),
                     y.len(),
                     n

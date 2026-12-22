@@ -87,8 +87,8 @@ class LsmrOptions:
             the short recurrence runs alone. ``5..20`` is cheap insurance
             for ill-conditioned problems where rounding causes the
             bidiagonalization to lose orthogonality and convergence to
-            stall. Memory cost is ``local_size * n_dofs`` doubles
-            unpreconditioned, ``2 * local_size * n_dofs`` preconditioned.
+            stall. Memory cost is ``2 * local_size`` doubles per reduced
+            unknown (see :class:`Preconditioner`), preconditioned or not.
     """
 
     @property
@@ -217,8 +217,9 @@ class BatchSolveResult:
             (see ``SolveResult.residual``).
         time_solve: Wall-clock solve time for each RHS, in seconds.
         time_setup: Wall-clock time for the shared setup phase (solver and
-            preconditioner construction), in seconds; 0 when a pre-built
-            preconditioner was reused.
+            preconditioner construction), in seconds. From
+            :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
+            to this call, else 0.
         time_total: Wall-clock time for the entire batch (including shared setup),
             in seconds.
     """
@@ -352,7 +353,8 @@ def solve_batch(
             performance; a ``UserWarning`` is emitted otherwise), or a list of
             :class:`Effect` terms.
         Y: Response matrix, shape ``(n_obs, k)``, dtype ``float64``. Each column
-            is a separate response vector.
+            is a separate response vector. Pass it F-contiguous: a C-order
+            array is copied in full for the whole solve.
         weights: Observation weights. Default: unit weights.
         options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
         preconditioner: Preconditioner configuration; see :func:`solve` for the
@@ -378,13 +380,20 @@ class Preconditioner:
     :class:`Solver`. Pickleable for offline construction; can also be
     deserialised manually via ``Preconditioner(bytes_payload)`` (the same
     payload produced by ``__reduce__`` / ``pickle.dumps``).
+
+    It acts on the reduced unknowns, those left after the largest term is
+    eliminated: ``nrows`` and ``ncols`` count them, and there are fewer than
+    the design's ``n_dofs``.
     """
 
     def __init__(self, data: bytes) -> None: ...
     def apply(
         self, x: NDArray[np.float64], threads: int | None = None
     ) -> NDArray[np.float64]:
-        """Apply the preconditioner: ``y = M⁻¹ x``; ``threads`` as in :func:`solve`."""
+        """Apply the preconditioner: ``y = M⁻¹ x``; ``threads`` as in :func:`solve`.
+
+        ``x`` has one entry per reduced unknown (``nrows``), not ``n_dofs``.
+        """
         ...
     @property
     def nrows(self) -> int: ...
@@ -427,7 +436,7 @@ class Solver:
         options: LsmrOptions | None = None,
         threads: int | None = None,
     ) -> BatchSolveResult:
-        """Solve for multiple response vectors in parallel."""
+        """Solve for multiple response vectors in parallel; ``Y`` as in :func:`solve_batch`."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

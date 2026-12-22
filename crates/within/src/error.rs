@@ -83,13 +83,14 @@ pub enum BuildError {
     /// Schwarz preconditioner structural validation failed.
     #[error("preconditioner build failed: {0}")]
     Preconditioner(#[source] schwarz_precond::BuildError),
-    /// A pre-built preconditioner's shape does not match the design's DOF count.
+    /// A pre-built preconditioner's shape does not match the design's reduced unknowns.
     #[error(
         "prebuilt preconditioner shape ({actual_rows}x{actual_cols}) does not match \
-         design DOF count {expected}"
+         {expected} reduced unknowns of the design"
     )]
     PreconditionerDimensionMismatch {
-        /// Expected number of rows and columns (design `n_dofs`).
+        /// Expected number of rows and columns: the unknowns left after the largest term is
+        /// eliminated, fewer than the design's `n_dofs`.
         expected: usize,
         /// Actual row count of the supplied preconditioner.
         actual_rows: usize,

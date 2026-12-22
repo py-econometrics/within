@@ -98,7 +98,9 @@ take. "(not: …)" lists synonyms we don't use.
 - **Unidentified direction:** a direction of $\beta$ that does not change the fit, a vector of
   $\ker G$. Shifts of a constant between terms are one kind (see *Identified*). The per-level
   kind is reported to the caller: the intercept of a weightless level, or a **dropped slope**,
-  one whose loadings within its level are collinear with the intercept and the earlier slopes.
+  one whose loadings within its level are collinear with the intercept and the slopes the level
+  keeps. Slopes are kept by largest remaining variance, not declaration order, so the choice
+  depends on their units and can differ between levels.
   Its coefficient is $0$, never NaN.
 - **Correct mod identification:** $\hat\beta$ solves the normal equations. Solutions differ only
   by unidentified directions, so this is the correctness criterion; $\hat\beta$ itself can
