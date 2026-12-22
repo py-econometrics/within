@@ -179,6 +179,8 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). This is why `x` can differ from reference tools that instead drop a reference level; the identified fit — `demeaned` — is unaffected by the choice.
 
+Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
+
 ## Rust API
 
 ```rust
