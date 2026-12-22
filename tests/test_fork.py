@@ -9,7 +9,7 @@ import textwrap
 
 import pytest
 
-# Runs in its own interpreter, so the fork sees only the threads within started.
+# Runs in its own interpreter, so the pools it forks with are the ones it started itself.
 _FORK_PROBE = textwrap.dedent(
     """
     import multiprocessing
@@ -41,11 +41,14 @@ _FORK_PROBE = textwrap.dedent(
     else:
         solve(threads)
     expected = solve(1)
-    process = multiprocessing.get_context("fork").Process(target=child, daemon=True)
+    process = multiprocessing.get_context("fork").Process(target=child)
     process.start()
     process.join(20)
-    if process.exitcode != 0:
-        sys.exit(f"the forked child's exit code: {process.exitcode} (None: it hung)")
+    exitcode = process.exitcode
+    process.kill()
+    process.join()
+    if exitcode != 0:
+        sys.exit(f"the forked child's exit code: {exitcode} (None: it hung)")
     """
 )
 
