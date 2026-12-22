@@ -10,7 +10,7 @@ use super::blocks::{DynamicKept, KeptTerms};
 use super::term::TermRow;
 use super::SplitDesign;
 use crate::design::Channel;
-use crate::WithinError;
+use crate::{SolveError, WithinError};
 
 /// One response in the internal observation order of `design`, with its reduced image `b`.
 pub(crate) struct Response<'r> {
@@ -45,8 +45,8 @@ impl<'r> Response<'r> {
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row.
-    pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Fit {
+    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Result<Fit, SolveError> {
         let design = self.design;
         let x_e = recover(design, &self.y, &x);
         let demeaned = match measured {
@@ -58,10 +58,16 @@ impl<'r> Response<'r> {
         };
         let mut beta = design.place(&x, &x_e);
         design.back_transform(&mut beta);
-        Fit {
+        if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
+            return Err(SolveError::NonFinite {
+                context: "back-transform",
+                message: format!("coefficient {index} in the caller's units ({value})"),
+            });
+        }
+        Ok(Fit {
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
-        }
+        })
     }
 }
 

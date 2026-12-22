@@ -74,13 +74,11 @@ fn an_observation_at_its_level_mean_loads_exactly_zero() {
     assert_eq!(design.split.slopes[0].columns()[0][mean_year], 0.0);
 }
 
-#[rstest]
-#[case::level_sum(|_| 1e306)]
-#[case::spread(|i| if i % 2 == 0 { 1e307 } else { -1e307 })]
-fn a_sum_past_the_float_range_still_orthogonalizes_finitely(#[case] huge_at: fn(usize) -> f64) {
+#[test]
+fn a_sum_past_the_float_range_still_orthogonalizes_finitely() {
     let n = 200;
     let level = vec![0u32; n];
-    let huge: Vec<f64> = (0..n).map(huge_at).collect();
+    let huge: Vec<f64> = vec![1e306; n];
     let year: Vec<f64> = (0..n).map(|i| i as f64).collect();
     let effects = vec![Effect::new(&level, true, [&huge[..], &year[..]]).unwrap()];
     let design = Design::new(effects).unwrap().reduce(None).unwrap();

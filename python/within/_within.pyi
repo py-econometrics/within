@@ -246,7 +246,10 @@ class BatchSolveResult:
     def time_total(self) -> float: ...
 
 class Effect:
-    """One factor's effect: level codes, an optional intercept, and slope covariates."""
+    """One factor's effect: level codes, an optional intercept, and slope covariates.
+
+    Rescale extreme slopes: the README gives the range the solver takes.
+    """
 
     def __init__(
         self,
