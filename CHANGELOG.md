@@ -18,6 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
 - Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
 - Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space, or on 32-bit targets past the address space, returns an error instead of panicking (#717).
+- The docs say to rebuild a `Preconditioner` built while levels had zero weight once they have weight again (#714), and that `Adaptive` does not escalate on false convergence (#719).
 - The docs say an F-contiguous `Y` avoids `solve_batch`'s full copy, and the README examples pass one (#715).
 - The docs and the dimension-mismatch error say a preconditioner acts on the kept unknowns, not `n_dofs`; they also correct which collinear slope is dropped, when Schwarz is built, `local_size`'s memory and `time_setup` (#722).
 - `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).

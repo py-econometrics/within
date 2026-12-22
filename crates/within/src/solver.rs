@@ -319,7 +319,9 @@ impl<'a> Solver<'a> {
     /// - `None` — build the library default preconditioner
     /// - `&PreconditionerConfig` / `Some(&PreconditionerConfig)` — build from a
     ///   [`PreconditionerConfig`] variant
-    /// - [`Preconditioner`] or `&Preconditioner` — reuse a previously built one
+    /// - [`Preconditioner`] or `&Preconditioner` — reuse a previously built one; rebuild one that
+    ///   was built while whole levels had zero weight if they have weight now, as the solve can end
+    ///   with `converged = false`
     ///
     /// `weights` is `None` for an unweighted solve. Supplied weights are validated
     /// in caller observation order, then retained internally only as `√w` in the
