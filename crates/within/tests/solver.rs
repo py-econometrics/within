@@ -427,3 +427,21 @@ fn subnormal_level_weights_stay_finite(
         );
     }
 }
+
+/// Workers explain a `y` constant on each of them, but not a firm effect of a few ulps.
+#[rstest]
+#[case::explained(0.0)]
+#[case::signal(0.5)]
+fn a_response_the_largest_term_explains_needs_no_iterations(#[case] signal: f64) {
+    let categories = ndarray::Array2::from_shape_fn((80, 2), |(i, t)| [i / 2, i % 2][t] as u32);
+    let weights: Vec<f64> = (0..80).map(|i| 0.1 + (i % 7) as f64 * 0.3).collect();
+    let y: Vec<f64> = (0..80)
+        .map(|i| 1e15 + (i / 2) as f64 + signal * (i % 2) as f64)
+        .collect();
+    let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
+    let result = solver.solve(&y, &default_params()).expect("solve");
+    assert!(result.converged);
+    assert_eq!(result.iterations == 0, signal == 0.0);
+    let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
+    assert!(left < 0.25, "{left}");
+}
