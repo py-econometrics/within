@@ -208,7 +208,8 @@ pub struct LsmrOptions {
     pub tol: f64,
     /// Maximum LSMR iterations before declaring non-convergence.
     pub maxiter: usize,
-    /// Window of past `v` vectors for windowed MGS; `None` disables. Costs `local_size · n`.
+    /// Window of past `v` vectors for windowed MGS; `None` disables. Costs up to
+    /// `2 · local_size` doubles per kept unknown, preconditioned or not.
     pub local_size: Option<usize>,
 }
 

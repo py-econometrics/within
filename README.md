@@ -58,7 +58,8 @@ beta_true = np.array([1.0, -2.0, 0.5])
 X = np.random.randn(n, 3)
 y = X @ beta_true + np.random.randn(n)
 
-result = solve_batch(fe, np.column_stack([y, X]))
+Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: solve_batch needs no copy of it
+result = solve_batch(fe, Y)
 y_tilde, X_tilde = result.demeaned[:, 0], result.demeaned[:, 1:]
 beta_hat = np.linalg.lstsq(X_tilde, y_tilde, rcond=None)[0]
 print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
@@ -96,10 +97,12 @@ print(result.x[i])
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?)` | Solve a single right-hand side. Returns `SolveResult`. |
-| `solve_batch(design, Y, weights?, options?, preconditioner?)` | Solve multiple RHS vectors in parallel. `Y` has shape `(n_obs, k)`. Returns `BatchSolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve a single right-hand side. Returns `SolveResult`. |
+| `solve_batch(design, Y, weights?, options?, preconditioner?, threads?)` | Solve multiple RHS vectors in parallel. `Y` has shape `(n_obs, k)`; pass it F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `BatchSolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
+
+`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
 
 ### Persistent solver
 
@@ -111,7 +114,7 @@ from within import Design, Solver, solve
 design = Design(fe)
 solver = Solver(design)
 r = solver.solve(y)                            # reuses preconditioner
-r = solver.solve_batch(np.column_stack([y, X]))
+r = solver.solve_batch(Y)
 
 precond = solver.preconditioner                # picklable property
 solver2 = Solver(design, preconditioner=precond)  # skip re-factorization
@@ -122,10 +125,10 @@ weighted = solve(design, y, weights=np.ones(n))
 
 | Property / Method | Description |
 |---|---|
-| `Design(design)` | Build an owned native design for reuse across solves and solvers. |
-| `Solver(design, weights?, preconditioner?)` | Build solver. Factorizes the preconditioner at construction. |
-| `.solve(y, options?)` | Solve a single RHS with the given LSMR tuning. Returns `SolveResult`. |
-| `.solve_batch(Y, options?)` | Solve multiple RHS columns in parallel. Returns `BatchSolveResult`. |
+| `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
+| `Solver(design, weights?, preconditioner?, threads?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
+| `.solve(y, options?, threads?)` | Solve a single RHS with the given LSMR tuning. Returns `SolveResult`. |
+| `.solve_batch(Y, options?, threads?)` | Solve multiple RHS columns in parallel. Returns `BatchSolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 
@@ -144,7 +147,7 @@ The `preconditioner` argument accepts any of:
 | `None` (default) | Library default — Adaptive: diagonal, escalating to additive Schwarz on a stalled contraction. |
 | `PreconditionerConfig.Off()` | Explicit identity — solve unpreconditioned. |
 | `PreconditionerConfig.Additive()` | Additive Schwarz shortcut, built up front. |
-| `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |
+| `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(S)^{-1}`, `S` the Gramian of the system with the largest term partialled out; a zero entry stays zero. |
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
 | `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
 | `Preconditioner` instance | Reuse a previously-built preconditioner across solvers. |
