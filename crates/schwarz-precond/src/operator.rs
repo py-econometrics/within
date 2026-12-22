@@ -16,9 +16,9 @@ use crate::{Pack, PackMut};
 /// are fallible for one uniform `?` path.
 ///
 /// An apply takes `x` of [`ncols`](Self::ncols) rows (`nrows` for the adjoint) and `y` of the
-/// other side's, both of one width, and writes every entry of `y`. Each column gets the bits it
-/// would get alone. Its working memory comes from the `stack` its caller lends; the thread limit is
-/// the rayon pool it runs in.
+/// other side's, both of one width, and writes every entry of `y`. The caller chooses the width,
+/// any from 1, and each column gets the bits it would get alone. Working memory comes from the
+/// `stack` the caller lends; the thread limit is the rayon pool the apply runs in.
 ///
 /// An operator with a kernel for several columns at once implements [`OperatorKernel`] in place of
 /// this trait. One with a kernel for a single column implements this trait and runs the kernel on

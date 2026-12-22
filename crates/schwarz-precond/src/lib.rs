@@ -92,11 +92,7 @@ pub use error::{BuildError, LocalSolveError, SolveError};
 pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
 /// inflight's [`PackMut`](inflight::pack::PackMut) of `f64`: the columns an apply writes.
 pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
-/// The widest [`Pack`] an [`Operator`] or [`LocalSolver`] is handed: [`block_mlsmr`] splits more
-/// columns, and applies dispatch through [`with_width`]'s default widths.
-pub const MAX_PACK_WIDTH: usize = inflight::pack::DEFAULT_MAX_WIDTH;
 pub use inflight::parallel::Threads;
-pub use inflight::with_width;
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::block::{block_mlsmr, BlockOptions, BLOCK_WIDTH};
 pub use lsmr::{
