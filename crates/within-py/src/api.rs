@@ -9,8 +9,8 @@ use pyo3::prelude::*;
 
 use inflight::Control;
 use within::{
-    BatchSolveResult, BuildWarning, Design, Effect, IntoDesign, PreconditionerInput, SolveResult,
-    Solver, Step, WithinError,
+    BatchSolveResult, BuildError, BuildWarning, Design, Effect, IntoDesign, PreconditionerInput,
+    SolveResult, Solver, Step, WithinError,
 };
 
 use crate::budget::ThreadBudget;
@@ -238,25 +238,28 @@ impl PyEffect {
     #[new]
     #[pyo3(signature = (levels, intercept, slopes=None, name=None))]
     fn new<'py>(
+        py: Python<'py>,
         levels: PyReadonlyArray1<'py, u32>,
         intercept: bool,
         slopes: Option<Vec<PyReadonlyArray1<'py, f64>>>,
         name: Option<String>,
     ) -> PyResult<Self> {
-        let levels = levels.as_array().to_vec();
-        let slopes: Vec<Vec<f64>> = slopes
-            .unwrap_or_default()
-            .iter()
-            .map(|s| s.as_array().to_vec())
-            .collect();
-        // Validate through the native constructor so the rules live in one place.
-        Effect::new(&levels, intercept, slopes.iter().map(Vec::as_slice)).map_err(value_err)?;
-        Ok(Self {
-            levels,
-            intercept,
-            slopes,
-            name: name.map(Into::into),
+        let level_view = levels.as_array();
+        let slopes = slopes.unwrap_or_default();
+        let slope_views: Vec<_> = slopes.iter().map(|s| s.as_array()).collect();
+        py.detach(|| -> Result<Self, BuildError> {
+            let levels = level_view.to_vec();
+            let slopes: Vec<Vec<f64>> = slope_views.iter().map(|s| s.to_vec()).collect();
+            // Validate through the native constructor so the rules live in one place.
+            Effect::new(&levels, intercept, slopes.iter().map(Vec::as_slice))?;
+            Ok(Self {
+                levels,
+                intercept,
+                slopes,
+                name: name.map(Into::into),
+            })
         })
+        .map_err(value_err)
     }
 }
 
@@ -312,17 +315,16 @@ fn extract_owned_design(
         DesignSource::Persistent(design) => Ok(design),
         DesignSource::Categories(categories) => {
             let categories = categories.as_array();
-            py.detach(move || {
-                budget.run(|| Design::from_categories(categories).map(Design::into_owned))
-            })
-            .map_err(value_err)
-        }
-        DesignSource::Effects(terms) => py
-            .detach(move || {
-                budget.run(|| {
-                    let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-                    Design::new(effects).map(Design::into_owned)
+            budget
+                .run(py, || {
+                    Design::from_categories(categories).map(Design::into_owned)
                 })
+                .map_err(value_err)
+        }
+        DesignSource::Effects(terms) => budget
+            .run(py, || {
+                let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
+                Design::new(effects).map(Design::into_owned)
             })
             .map_err(value_err),
     }
@@ -418,11 +420,11 @@ impl PySolver {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d("y", y)?;
         let y_arr = y.as_array();
-        let y_cow = coerce_to_slice(&y_arr);
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_solve(py, budget, timeout, y_cow.len(), |control| {
-            self.solver.solve_with(&y_cow, &params, control)
+        let result = run_solve(py, budget, timeout, y_arr.len(), |control| {
+            self.solver
+                .solve_with(&coerce_to_slice(&y_arr), &params, control)
         })?;
         self.emit_deferred_warnings(py)?;
         Ok(result)
@@ -451,13 +453,12 @@ impl PySolver {
             )));
         }
 
-        let columns = extract_columns(&y_arr);
-        let col_refs = column_refs(&columns);
-
         let params = resolve_lsmr_config(options)?;
 
         let result = run_batch(py, budget, timeout, y_arr.len(), |control| {
-            self.solver.solve_batch_with(&col_refs, &params, control)
+            let columns = extract_columns(&y_arr);
+            self.solver
+                .solve_batch_with(&column_refs(&columns), &params, control)
         })?;
         self.emit_deferred_warnings(py)?;
         Ok(result)

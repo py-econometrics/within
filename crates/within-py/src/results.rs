@@ -240,13 +240,14 @@ where
 {
     if values <= BESIDE_ABOVE {
         return inflight::logged_here(py, "within", timeout, |control| {
-            py.detach(|| budget.run(move || work(control)))
+            budget
+                .run(py, move || work(control))
                 .map_err(IntoPyErr::into_py_err)
         });
     }
     inflight::logged(py, "within", timeout, |control| {
         budget
-            .run(move || work(control))
+            .install(move || work(control))
             .map_err(IntoPyErr::into_py_err)
     })
 }

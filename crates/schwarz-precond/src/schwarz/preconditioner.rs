@@ -49,6 +49,13 @@ where
                 h.n_dofs
             )));
         }
+        // The last DOF's index must fit `u32`; a corrupt count past that overflows the prolongation.
+        if u32::try_from(h.n_dofs.saturating_sub(1)).is_err() {
+            return Err(serde::de::Error::custom(format!(
+                "n_dofs ({}) exceeds the u32 index space",
+                h.n_dofs
+            )));
+        }
         Ok(SchwarzPreconditioner::with_n_dofs(h.subdomains, h.n_dofs))
     }
 }
