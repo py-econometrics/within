@@ -13,31 +13,33 @@
 //! unpreconditioned:
 //!
 //! ```
-//! use schwarz_precond::{
-//!     mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, Pack, PackMut, SolveError, StackReq,
-//! };
+//! use schwarz_precond::{mlsmr, IdentityOp, MemStack, MlsmrOptions, OperatorKernel, SolveError};
 //!
 //! struct Diag(Vec<f64>);
-//! impl Operator for Diag {
-//!     fn nrows(&self) -> usize {
-//!         self.0.len()
+//!
+//! // Written for `K` columns at once, `Diag` is an `Operator` for any number.
+//! impl OperatorKernel for Diag {
+//!     fn shape(&self) -> (usize, usize) {
+//!         (self.0.len(), self.0.len())
 //!     }
-//!     fn ncols(&self) -> usize {
-//!         self.0.len()
+//!     fn apply_columns<const K: usize>(
+//!         &self,
+//!         x: &[[f64; K]],
+//!         y: &mut [[f64; K]],
+//!         _: &mut MemStack,
+//!     ) -> Result<(), SolveError> {
+//!         for ((y, x), d) in y.iter_mut().zip(x).zip(&self.0) {
+//!             *y = x.map(|x| d * x);
+//!         }
+//!         Ok(())
 //!     }
-//!     fn scratch(&self, width: usize) -> StackReq {
-//!         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
-//!     }
-//!     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
-//!         x.by_column(y, stack, |x, y, _| {
-//!             for i in 0..self.0.len() {
-//!                 y[i] = self.0[i] * x[i];
-//!             }
-//!             Ok(())
-//!         })
-//!     }
-//!     fn apply_adjoint_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
-//!         self.apply_with(x, y, stack)
+//!     fn apply_adjoint_columns<const K: usize>(
+//!         &self,
+//!         x: &[[f64; K]],
+//!         y: &mut [[f64; K]],
+//!         stack: &mut MemStack,
+//!     ) -> Result<(), SolveError> {
+//!         self.apply_columns(x, y, stack)
 //!     }
 //! }
 //!
@@ -101,5 +103,5 @@ pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, Staleness, StalenessError,
 };
-pub use operator::Operator;
+pub use operator::{Operator, OperatorKernel};
 pub use schwarz::SchwarzPreconditioner;

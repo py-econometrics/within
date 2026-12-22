@@ -1,6 +1,12 @@
-//! [`Operator`]: what a solve applies.
+//! [`Operator`], what a solve applies, and [`OperatorKernel`], an operator written for `K` columns
+//! at once.
+
+#[cfg(test)]
+mod tests;
 
 use dyn_stack::{MemBuffer, MemStack, StackReq};
+use inflight::pack::Packing;
+use inflight::with_width;
 
 use crate::error::SolveError;
 use crate::lsmr::power_floor;
@@ -11,10 +17,12 @@ use crate::{Pack, PackMut};
 ///
 /// An apply takes `x` of [`ncols`](Self::ncols) rows (`nrows` for the adjoint) and `y` of the
 /// other side's, both of one width, and writes every entry of `y`. Each column gets the bits it
-/// would get alone. An operator with a kernel for one column runs it on each through
-/// [`Pack::by_column`]; one with a kernel for `K` at once reads the rows as `[[f64; K]]` through
-/// [`with_width`](crate::with_width). An apply's working memory comes from the `stack` its caller lends; the thread
-/// limit is the rayon pool it runs in.
+/// would get alone. Its working memory comes from the `stack` its caller lends; the thread limit is
+/// the rayon pool it runs in.
+///
+/// An operator with a kernel for several columns at once implements [`OperatorKernel`] in place of
+/// this trait. One with a kernel for a single column implements this trait and runs the kernel on
+/// each through [`Pack::by_column`]; so does one that hands its pack on to other operators.
 pub trait Operator: Send + Sync {
     /// Number of rows in the operator.
     fn nrows(&self) -> usize;
@@ -56,4 +64,113 @@ pub trait Operator: Send + Sync {
     fn norm_floor(&self) -> Result<f64, SolveError> {
         power_floor(self)
     }
+}
+
+/// An [`Operator`] written once for `K` columns side by side: row `i` of `x` holds entry `i` of
+/// each. Every kernel is an [`Operator`]: an apply checks its sides against
+/// [`shape`](Self::shape), cuts the columns into packs, and runs each pack at its own `K`, which is
+/// 1 to 8.
+///
+/// Each column must get the bits it would get alone, at every `K`. The [crate's example](crate)
+/// implements one.
+pub trait OperatorKernel: Send + Sync {
+    /// Its rows and columns: [`Operator::nrows`] and [`Operator::ncols`].
+    fn shape(&self) -> (usize, usize);
+    /// What one apply of `K` columns, either side, takes from its stack; a kernel that applies
+    /// another operator includes the other's.
+    fn scratch_columns<const K: usize>(&self) -> StackReq {
+        StackReq::EMPTY
+    }
+    /// Computes `Y = A X`, writing every entry of `y`, which comes in holding anything.
+    fn apply_columns<const K: usize>(
+        &self,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError>;
+    /// Computes `Y = Aᵀ X`, writing every entry of `y`, which comes in holding anything.
+    fn apply_adjoint_columns<const K: usize>(
+        &self,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError>;
+    /// The [`Operator::norm_floor`] it knows; without one it is measured.
+    fn known_norm_floor(&self) -> Option<f64> {
+        None
+    }
+}
+
+/// How a kernel's columns are cut: into packs of the widths [`with_width`] dispatches.
+const PACKING: Packing = Packing::even();
+
+impl<A: OperatorKernel> Operator for A {
+    fn nrows(&self) -> usize {
+        self.shape().0
+    }
+
+    fn ncols(&self) -> usize {
+        self.shape().1
+    }
+
+    fn scratch(&self, width: usize) -> StackReq {
+        // The adjoint swaps the sides, whose staging sums to the same.
+        let (nrows, ncols) = self.shape();
+        Pack::by_packs_scratch(
+            width,
+            ncols,
+            nrows,
+            PACKING,
+            |k| with_width!(k, K => self.scratch_columns::<K>()),
+        )
+    }
+
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        let (nrows, ncols) = self.shape();
+        check_sides(&x, &y, (ncols, nrows))?;
+        x.by_packs(y, PACKING, stack, |x, y, stack| {
+            with_width!(x.width(), K => self.apply_columns::<K>(x.as_rows(), y.into_rows(), stack))
+        })
+    }
+
+    fn apply_adjoint_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        let (nrows, ncols) = self.shape();
+        check_sides(&x, &y, (nrows, ncols))?;
+        x.by_packs(y, PACKING, stack, |x, y, stack| {
+            with_width!(x.width(), K => self.apply_adjoint_columns::<K>(x.as_rows(), y.into_rows(), stack))
+        })
+    }
+
+    fn norm_floor(&self) -> Result<f64, SolveError> {
+        match self.known_norm_floor() {
+            Some(floor) => Ok(floor),
+            None => power_floor(self),
+        }
+    }
+}
+
+/// Refuses an apply from other than `rows_in` rows into `rows_out`, or between two widths.
+fn check_sides(
+    x: &Pack,
+    y: &PackMut,
+    (rows_in, rows_out): (usize, usize),
+) -> Result<(), SolveError> {
+    if (x.rows(), y.rows()) == (rows_in, rows_out) && x.width() == y.width() {
+        return Ok(());
+    }
+    Err(SolveError::InvalidInput {
+        context: "Operator::apply",
+        message: format!(
+            "x is {}x{} and y {}x{}, expected {rows_in} rows into {rows_out}, of one width",
+            x.rows(),
+            x.width(),
+            y.rows(),
+            y.width()
+        ),
+    })
 }
