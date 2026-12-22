@@ -115,6 +115,11 @@ measured ratio of the metric backward error to the unpreconditioned one (never l
 convergence**: `converged = false`, with `residual` the relative normal-equation residual measured
 at $x_k$ in the $M^{-1}$ metric (NaN if $\lVert r_k \rVert$ is not finite).
 
+False convergence ends the solve under `Adaptive` too: only a stall moves it from the diagonal to
+Schwarz (chapter 3, 3.2), even where Schwarz would certify. In a test on small panels with weights
+up to 16 decades apart, that left 13 of 1885 solves uncertified; `Additive` certified all of them
+([#719](https://github.com/py-econometrics/within/issues/719)).
+
 Why can the estimate be small while the truth is not, beyond bias and drift? Because $M^{-1}$ can
 have a kernel. From a cold start, modified LSMR's iterates lie in $\mathrm{range}\, M^{-1}$
 (restarts keep them there), and at the best
@@ -144,6 +149,11 @@ The harmful case needs a local solve with a kernel its operator lacks: for insta
 component whose surplus is so small that it is treated as floating (chapter 6, 6.7), or a factor
 damaged by rounding. Nothing in the construction produces it, and nothing in the metric would
 notice it; the audit is what does.
+
+All this holds for the weights the map was built under. Reused under others, a map keeps its own
+kernel: it does not act on a level that had no weight at the build. Where such levels have weight
+now, the solve can end in false convergence; rebuild the map from the new weights
+([#714](https://github.com/py-econometrics/within/issues/714)).
 
 ## 5.6 What a solve reports
 

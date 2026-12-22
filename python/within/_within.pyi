@@ -305,7 +305,9 @@ def solve(
             ``PreconditionerConfig.Diagonal()`` uses diagonal/Jacobi scaling.
             ``PreconditionerConfig.Additive(...)`` overrides the local-solver
             settings. A previously-built ``Preconditioner`` instance
-            reuses an existing factorisation.
+            reuses an existing factorisation. Rebuild one that was built while
+            whole levels had zero weight if they have weight now: the solve can
+            end with ``converged=False``.
         threads: Run on a pool of this many threads, built on first use and
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon

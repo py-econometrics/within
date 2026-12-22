@@ -100,7 +100,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 | `PreconditionerConfig.Additive(local_solver?)` | Tuned additive Schwarz. Argument types import from `within.config`. |
 | `PreconditionerConfig.Adaptive(local_solver?, stall?)` | Tuned form of the default; the factorization is built only on escalation. |
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(S)^{-1}`, `S` the Gramian of the system with the largest term partialled out; a zero entry stays zero. |
-| `Preconditioner` (built) | Reuse a previously-built preconditioner across solvers. |
+| `Preconditioner` (built) | Reuse a previously-built preconditioner across solvers. Rebuild it if it was built while whole levels had zero weight and they have weight now: the solve can end with `converged=False`. |
 
 Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
