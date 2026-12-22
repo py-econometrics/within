@@ -36,7 +36,8 @@ impl Operator for TridiagOp {
     fn scratch(&self, width: usize) -> StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
-    // One column's kernel, run on each column of the block.
+    // A kernel for one column, run on each. One written for several columns at once implements
+    // `OperatorKernel` in place of `Operator`.
     fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for i in 0..self.0 {

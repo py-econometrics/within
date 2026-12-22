@@ -18,7 +18,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Coefficients and iteration counts differ in the last digits, within `tol`. A stop within rounding of `tol` may be certified where it ended in `FalseConvergence`, or the reverse: about 0.2 % of ill-conditioned preconditioned test systems each way.
   - An operator whose norm lies past about `1e244` is solved, at a scale that holds its products; `mlsmr` failed there with `InvalidInput`.
   - An operator or preconditioner image that is not finite still fails with `InvalidInput`; the message reads `a block of the bidiagonalization is not finite: …` (was `non-finite β`, `non-finite ‖v‖` or `non-finite ‖p̃‖`).
-- **BREAKING:** schwarz-precond's `Operator` and `LocalSolver` apply to inflight's `Pack`, at most 8 columns interleaved in one slice (#660). `apply_with`, `apply_adjoint_with` and `solve_local` take `Pack`/`PackMut` in place of slices, and `scratch` takes the width; a kernel of one column runs on each column through `by_column`, which stages them on the stack: `Operator::scratch` defaults to that staging, and a `LocalSolver` that uses it adds `PackMut::by_column_scratch`. `apply` and `apply_adjoint` still take one column's slices; `with_width!` is re-exported, and `MAX_PACK_WIDTH` (8) is the widest pack an apply is handed.
+- **BREAKING (Rust, `schwarz-precond`):** Operators and local solvers apply to several columns at once, interleaved in one slice (#660):
+  - `Operator::apply` and `apply_adjoint` take any number of columns, as inflight's `Pack`/`PackMut`, and a stack; they were `apply_with` and `apply_adjoint_with`, on slices. The one-column forms that allocated their own stack are gone. `scratch` takes the number of columns and has no default.
+  - An operator with a kernel for several columns implements the new `OperatorKernel`, for rows of `K` entries, and is an `Operator` through it: its columns are cut into packs of at most 8 and its sides are checked against its shape. One with a kernel for a single column implements `Operator` and runs it on each through `Pack::by_column`.
+  - `LocalSolver::solve_local` takes rows of `K` entries, `K` from 1 to 8, and `scratch` takes `K`; a solver for a single column runs through `PackMut::by_column`. `LocalSolver` is no longer dyn-compatible: subdomains of different solvers share an enum.
+  - `block_mlsmr` solves several right-hand sides, at most `BLOCK_WIDTH` (8) in one Krylov space.
 
 ### Fixed
 
