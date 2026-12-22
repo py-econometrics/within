@@ -57,6 +57,10 @@ use super::{mlsmr, MlsmrOptions};
 use crate::{MemBuffer, MemStack, Operator, SolveError};
 use inflight::pack::Packing;
 
+/// The most columns [`block_mlsmr`] solves in one Krylov space: a wider block takes fewer iterations
+/// and more memory. A column's answer depends on it, within `tol`.
+pub const BLOCK_WIDTH: usize = 8;
+
 /// Optional behaviors for [`block_mlsmr`].
 #[derive(Clone, Copy, Default)]
 pub struct BlockOptions<'a> {
@@ -72,7 +76,7 @@ pub struct BlockOptions<'a> {
     pub local_size: Option<usize>,
 }
 
-/// Block LSMR on the columns `bs`, in blocks of at most [`MAX_PACK_WIDTH`](crate::MAX_PACK_WIDTH) as even as their count
+/// Block LSMR on the columns `bs`, in blocks of at most [`BLOCK_WIDTH`] as even as their count
 /// allows (zero columns without a start are solved by zero first): each column's result is what
 /// [`mlsmr`] promises for it alone, and one column is `mlsmr`.
 ///
@@ -214,10 +218,10 @@ pub(super) fn solve_columns(
         escalation: options.escalation,
         window: options.local_size.unwrap_or(0).min(a.nrows().min(n)),
     };
-    // Blocks of at most `MAX_PACK_WIDTH`, as even as the count allows; the queue pops the first
+    // Blocks of at most `BLOCK_WIDTH`, as even as the count allows; the queue pops the first
     // first.
     let mut first = first.into_iter();
-    let mut queue: Vec<Group> = (Packing::even().up_to(crate::MAX_PACK_WIDTH))
+    let mut queue: Vec<Group> = (Packing::even().up_to(BLOCK_WIDTH))
         .packs(first.len())
         .map(|(width, _)| Group {
             members: first.by_ref().take(width).collect(),
@@ -236,7 +240,7 @@ pub(super) fn solve_columns(
             .collect();
         let starts: Option<Vec<&[f64]>> = members.iter().map(|m| m.x.as_deref()).collect();
         let carried: Vec<Carried> = members.iter().map(|m| m.carried).collect();
-        let (outcomes, iterations) = crate::with_width!(k, K => pass::<K>(&run, &mut columns, starts.as_deref(), &carried, spent, &mut stats)?);
+        let (outcomes, iterations) = inflight::with_width!(k, K => pass::<K>(&run, &mut columns, starts.as_deref(), &carried, spent, &mut stats)?);
         let mut again = Vec::new();
         for (member, outcome) in members.into_iter().zip(outcomes) {
             match outcome {

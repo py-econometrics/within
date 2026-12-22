@@ -148,7 +148,7 @@ pub const MAX_PACK_WIDTH: usize = inflight::pack::DEFAULT_MAX_WIDTH;
 pub use inflight::parallel::Threads;
 pub use inflight::with_width;
 pub use local_solve::{LocalSolver, SubdomainEntry};
-pub use lsmr::block::{block_mlsmr, BlockOptions};
+pub use lsmr::block::{block_mlsmr, BlockOptions, BLOCK_WIDTH};
 pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, Staleness, StalenessError,
