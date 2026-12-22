@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrResult, LsmrStopReason, Operator, SolveError};
+use schwarz_precond::{LsmrResult, LsmrStopReason};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -250,35 +250,6 @@ struct RhsSolution {
     seconds: Seconds,
 }
 
-/// `‖Aᵀr‖ / ‖b‖` measured at `r = b − A x`; `∞` where it is not finite, so any other iterate beats it.
-/// `‖r‖` cannot rank two refuted iterates: rounding can take it below the optimum's.
-fn measured_gradient(
-    a: &SystemMatrix<'_>,
-    b: &[f64],
-    result: &LsmrResult,
-) -> Result<f64, SolveError> {
-    let mut r = vec![0.0; b.len()];
-    a.apply(&result.x, &mut r)?;
-    // The adjoint wants a vector near unit norm.
-    let scale = match result.residual_norm {
-        norm if norm > 0.0 && norm.is_finite() => norm,
-        _ => 1.0,
-    };
-    for (r, b) in r.iter_mut().zip(b) {
-        *r = (b - *r) / scale;
-    }
-    let mut gradient = vec![0.0; result.x.len()];
-    a.apply_adjoint(&r, &mut gradient)?;
-    // `hypot`: under tiny weights the squares would underflow.
-    let norm = |v: &[f64]| v.iter().fold(0.0, |norm: f64, v| norm.hypot(*v));
-    let measured = norm(&gradient) * (scale / norm(b));
-    Ok(if measured.is_finite() {
-        measured
-    } else {
-        f64::INFINITY
-    })
-}
-
 impl<'a> Solver<'a> {
     /// One RHS up the ladder from `rung`: a stall resumes it from its iterate on the rung above, a
     /// refuted stop starts it cold there.
@@ -304,41 +275,22 @@ impl<'a> Solver<'a> {
             let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
-            let stalled = result.stop_reason == LsmrStopReason::Escalated;
-            let is_refuted = result.stop_reason == LsmrStopReason::FalseConvergence
-                && rung.hands_off()
-                && spent < lsmr.maxiter;
-            if !stalled && !is_refuted {
-                break result;
+            match result.stop_reason {
+                LsmrStopReason::Escalated => x = Some(result.x),
+                // Continuing from a refuted iterate rarely certifies: start cold.
+                LsmrStopReason::FalseConvergence if rung.hands_off() && spent < lsmr.maxiter => {
+                    x = None;
+                    refuted = Some(result);
+                }
+                _ => break result,
             }
             let (above, built) = self.ladder.above(&self.design, &rung)?;
             seconds.build += built.as_secs_f64();
-            // Schwarz found nothing to act on: a cold rerun would only repeat the refuted stop.
-            if is_refuted && above.is_on_rung_of(&rung) {
-                break result;
-            }
             rung = above;
-            if stalled {
-                x = Some(result.x);
-            } else {
-                // LSMR's own restarts from a refuted iterate already failed: start over instead.
-                x = None;
-                refuted = Some(result);
-            }
         };
-        // Neither certified: a rung cut off by `maxiter` may be worse than the one below it.
+        // A cold run cut off by `maxiter` may be far from done: the finished one below it stands.
         let result = match refuted {
-            Some(below) if !result.converged() => {
-                let started = Instant::now();
-                let improves = measured_gradient(&a, rhs.rhs(), &result)?
-                    <= measured_gradient(&a, rhs.rhs(), &below)?;
-                seconds.lsmr += started.elapsed().as_secs_f64();
-                if improves {
-                    result
-                } else {
-                    below
-                }
-            }
+            Some(below) if result.stop_reason == LsmrStopReason::MaxIterations => below,
             _ => result,
         };
         let converged = result.converged();

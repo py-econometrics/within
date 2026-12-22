@@ -14,7 +14,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- An `Adaptive` solve that ends in false convergence on the diagonal starts Schwarz cold while iterations are left; if neither certifies, it returns the one with the smaller measured normal-equation residual (#719).
+- An `Adaptive` solve that ends in false convergence on the diagonal starts Schwarz cold while iterations are left (#719).
 - Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
 - Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).

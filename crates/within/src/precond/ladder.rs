@@ -63,10 +63,6 @@ impl Current<'_> {
     pub(crate) fn hands_off(&self) -> bool {
         self.stall.is_some()
     }
-
-    pub(crate) fn is_on_rung_of(&self, other: &Self) -> bool {
-        self.top.map(|(at, _)| at) == other.top.map(|(at, _)| at)
-    }
 }
 
 /// Every rung's config checked, so a deferred rung never meets an invalid one.

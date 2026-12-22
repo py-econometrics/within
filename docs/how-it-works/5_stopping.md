@@ -118,9 +118,9 @@ at $x_k$ in the $M^{-1}$ metric (NaN if $\lVert r_k \rVert$ is not finite).
 Under the ladder (chapter 3, 3.2) a diagonal run that ends this way with iterations left is not the
 answer yet: the solve runs again on Schwarz within what is left of `maxiter`. It starts cold,
 because continuing from the refuted iterate rarely certifies
-([#719](https://github.com/py-econometrics/within/issues/719)). If Schwarz does not certify either,
-the solve reports, uncertified, the run with the smaller measured $\lVert A_r^\top r \rVert$. A failed
-Schwarz build is an error, as after a stall.
+([#719](https://github.com/py-econometrics/within/issues/719)). The solve reports the Schwarz run,
+certified or not, unless `maxiter` cut that one off: then the diagonal's answer stands, uncertified.
+A failed Schwarz build is an error, as after a stall.
 
 Why can the estimate be small while the truth is not, beyond bias and drift? Because $M^{-1}$ can
 have a kernel. From a cold start, modified LSMR's iterates lie in $\mathrm{range}\, M^{-1}$
