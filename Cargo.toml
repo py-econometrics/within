@@ -25,10 +25,6 @@ thiserror = "2"
 rstest = { version = "0.26.1", default-features = false }
 once_cell = "1.21"
 
-# `Pack::by_packs` (#660 prototype), unreleased: inflight's feat/pack-by-packs checked out beside.
-[patch.crates-io]
-inflight = { path = "../inflight" }
-
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

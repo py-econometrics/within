@@ -98,31 +98,28 @@ impl<A: OperatorKernel> Operator for A {
     }
 
     fn scratch(&self, width: usize) -> StackReq {
-        // The adjoint swaps the sides, whose staging sums to the same.
-        let (nrows, ncols) = self.shape();
-        Pack::by_packs_scratch(
-            width,
-            ncols,
-            nrows,
-            PACKING,
-            |k| with_width!(k, K => self.scratch_columns::<K>()),
-        )
+        if width > PACKING.max_width() {
+            return pack_by_pack_scratch(self, width);
+        }
+        with_width!(width, K => self.scratch_columns::<K>())
     }
 
     fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         let (nrows, ncols) = self.shape();
         check_sides(&x, &y, (ncols, nrows))?;
-        x.by_packs(y, PACKING, stack, |x, y, stack| {
-            with_width!(x.width(), K => self.apply_columns::<K>(x.as_rows(), y.into_rows(), stack))
-        })
+        if x.width() > PACKING.max_width() {
+            return pack_by_pack(x, y, stack, &|x, y, stack| self.apply(x, y, stack));
+        }
+        with_width!(x.width(), K => self.apply_columns::<K>(x.as_rows(), y.into_rows(), stack))
     }
 
     fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         let (nrows, ncols) = self.shape();
         check_sides(&x, &y, (nrows, ncols))?;
-        x.by_packs(y, PACKING, stack, |x, y, stack| {
-            with_width!(x.width(), K => self.apply_adjoint_columns::<K>(x.as_rows(), y.into_rows(), stack))
-        })
+        if x.width() > PACKING.max_width() {
+            return pack_by_pack(x, y, stack, &|x, y, stack| self.apply_adjoint(x, y, stack));
+        }
+        with_width!(x.width(), K => self.apply_adjoint_columns::<K>(x.as_rows(), y.into_rows(), stack))
     }
 
     fn norm_floor(&self) -> Result<f64, SolveError> {
@@ -131,6 +128,43 @@ impl<A: OperatorKernel> Operator for A {
             None => power_floor(self),
         }
     }
+}
+
+/// Applies to more columns than a kernel takes at once: a pack at a time, copied out and back.
+fn pack_by_pack(
+    x: Pack,
+    y: PackMut,
+    stack: &mut MemStack,
+    apply: &dyn Fn(Pack, PackMut, &mut MemStack) -> Result<(), SolveError>,
+) -> Result<(), SolveError> {
+    let (rows_in, rows_out, columns) = (x.rows(), y.rows(), x.width());
+    let y = y.into_flat();
+    let widest = PACKING.max_width();
+    let (mut from, stack) = stack.make_with(rows_in * widest, |_| 0.0);
+    let (mut to, stack) = stack.make_with(rows_out * widest, |_| 0.0);
+    let mut first = 0;
+    for (width, _) in PACKING.packs(columns) {
+        let (from, to) = (&mut from[..rows_in * width], &mut to[..rows_out * width]);
+        for (pack, row) in from
+            .chunks_exact_mut(width)
+            .zip(x.as_flat().chunks_exact(columns))
+        {
+            pack.copy_from_slice(&row[first..first + width]);
+        }
+        apply(Pack::new(from, width), PackMut::new(to, width), stack)?;
+        for (row, pack) in y.chunks_exact_mut(columns).zip(to.chunks_exact(width)) {
+            row[first..first + width].copy_from_slice(pack);
+        }
+        first += width;
+    }
+    Ok(())
+}
+
+/// What [`pack_by_pack`] takes from its stack: a pack a side, and the widest pack's own apply.
+fn pack_by_pack_scratch(op: &dyn Operator, columns: usize) -> StackReq {
+    let copies = StackReq::new::<f64>((op.nrows() + op.ncols()) * PACKING.max_width());
+    let packs = PACKING.packs(columns).map(|(width, _)| op.scratch(width));
+    copies.and(StackReq::any_of(&packs.collect::<Vec<_>>()))
 }
 
 /// Refuses an apply from other than `rows_in` rows into `rows_out`, or between two widths.
