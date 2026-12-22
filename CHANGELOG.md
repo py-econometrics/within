@@ -7,8 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Python: `within` logs to the `within` logger at its level: at `INFO` the design, the preconditioner and each solve, at `DEBUG` a Schwarz build's domains and a batch's columns, and a clamp or a column that did not converge at `WARNING`. At `INFO` on a console each open step has a tqdm row; tqdm is a dependency. `Effect(name=)` names a term in the log (aai-institute/inflight#91).
+- Python: `timeout=` on `solve`, `solve_batch`, `Solver` and its solves raises `TimeoutError` past its seconds, and Ctrl-C stops a call of more than 32768 response values (aai-institute/inflight#91).
+- `solve_with`, `solve_batch_with`, `Solver::new_with`, `solve_with` and `solve_batch_with`, and schwarz-precond's `mlsmr_with`, take an inflight `Control`, which interrupts the call (`BuildError::Interrupted`, `SolveError::Interrupted`) and hears it as `Step` and `Note`. With the feature `tracing` the plain entry points report to a subscriber (aai-institute/inflight#91).
+
 ### Changed
 
+- approx-chol is 0.11 and inflight 0.8 (aai-institute/inflight#91).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 
 ### Fixed

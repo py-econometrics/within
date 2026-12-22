@@ -39,7 +39,12 @@ def _big(rows: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _messages(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [r.getMessage().strip() for r in caplog.records]
+    # Without the seconds since the log began, and the indent.
+    return [_said(r) for r in caplog.records]
+
+
+def _said(record: logging.LogRecord) -> str:
+    return record.getMessage().split("] ", 1)[1].strip()
 
 
 def test_solve_reports_its_phases_on_the_within_logger(caplog):
@@ -73,26 +78,14 @@ def test_a_level_changed_after_the_first_call_takes_effect(caplog):
     assert any(m.startswith("converged") for m in _messages(caplog))
 
 
-def test_a_batch_reports_per_column_and_per_iteration_only_at_trace(caplog):
+def test_a_batch_reports_its_columns_at_debug(caplog):
     categories, y = _problem()
     Y = np.stack([y, 2.0 * y], axis=1)
     with caplog.at_level(logging.DEBUG, logger="within"):
         within.solve_batch(categories, Y)
     messages = _messages(caplog)
     assert "2 columns stopped: normal-equation tolerance met" in messages
-    assert not [m for m in messages if m.startswith("iteration ")]
-    caplog.clear()
-    with caplog.at_level(5, logger="within"):
-        within.solve_batch(categories, Y)
-    messages = _messages(caplog)
-    assert sorted(
-        m.split(":")[0]
-        for m in messages
-        if m.startswith("column ") and "tolerance met" in m
-    ) == [
-        "column 0",
-        "column 1",
-    ]
+    assert {"column 0", "column 1"} <= set(messages)
 
 
 def test_results_are_bitwise_identical_at_every_level(caplog):
@@ -107,17 +100,9 @@ def test_results_are_bitwise_identical_at_every_level(caplog):
         )
 
 
-def test_trace_reports_every_iteration(caplog):
-    categories, y = _problem()
-    with caplog.at_level(5, logger="within"):
-        observed = within.solve(categories, y)
-    iterations = [m for m in _messages(caplog) if m.startswith("iteration ")]
-    assert len(iterations) == observed.iterations
-
-
 class _RaiseOnConverged(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
-        if record.getMessage().strip().startswith("converged"):
+        if _said(record).startswith("converged"):
             raise RuntimeError("handler failed")
 
 
@@ -219,7 +204,7 @@ def test_ctrl_c_stops_a_long_batch_on_few_rows_soon_after_the_signal():
             np.uint32
         )
     )
-    Y = np.asfortranarray(rng.standard_normal((n, 128)))
+    Y = np.asfortranarray(rng.standard_normal((n, 2048)))
     options = within.LsmrOptions(tol=1e-14, maxiter=100_000)
     started = time.perf_counter()
     within.solve_batch(categories, Y, options=options, threads=1)
