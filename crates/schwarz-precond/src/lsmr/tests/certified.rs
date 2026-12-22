@@ -25,7 +25,7 @@ impl Operator for Padded {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             let (top, zero) = y.split_at_mut(self.0.len());
             for ((y, d), x) in top.iter_mut().zip(&self.0).zip(x) {
@@ -35,12 +35,7 @@ impl Operator for Padded {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             for ((x, d), u) in x.iter_mut().zip(&self.0).zip(u) {
                 *x = d * u;

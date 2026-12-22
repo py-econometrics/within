@@ -1,6 +1,7 @@
 use super::*;
 use crate::lsmr::fixtures::{normal_equation_residual, residual, DenseOp, DiagOp as Diag};
 use crate::lsmr::{mlsmr, MlsmrOptions};
+use crate::ApplyAlone;
 use crate::{IdentityOp, Staleness};
 use crate::{Pack, PackMut};
 
@@ -61,7 +62,7 @@ fn frobenius(op: &dyn Operator) -> f64 {
     let mut sq = 0.0;
     for j in 0..op.ncols() {
         e[j] = 1.0;
-        op.apply(&e, &mut y).unwrap();
+        op.apply_alone(&e, &mut y).unwrap();
         sq += y.iter().map(|v| v * v).sum::<f64>();
         e[j] = 0.0;
     }
@@ -151,7 +152,7 @@ fn residual_estimates_are_the_measured_residuals() {
     let mut bs = columns(300, 20, 3);
     // One consistent column: its residual goes to zero, where LSQR's and LSMR's differ most.
     let mut in_range = vec![0.0; 300];
-    op.apply(&column(90, 99), &mut in_range).unwrap();
+    op.apply_alone(&column(90, 99), &mut in_range).unwrap();
     bs.push(in_range);
     let (results, stats) = run(&op, &bs, &id, 1e-9, 2000);
     assert_eq!(stats.restarts, 0);
@@ -549,7 +550,7 @@ fn warm_starts_at_the_edges() {
     let id = IdentityOp { n };
     let exact: Vec<f64> = (0..n).map(|i| i as f64 - 4.0).collect();
     let mut solved = vec![0.0; n];
-    op.apply(&exact, &mut solved).unwrap();
+    op.apply_alone(&exact, &mut solved).unwrap();
     let bs = vec![column(n, 200), solved, vec![0.0; n], column(n, 201)];
     let zero = vec![0.0; n];
     let nudge = column(n, 202);
@@ -761,22 +762,17 @@ fn an_operator_that_turns_to_nan() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), self.0.scratch(1))
         }
-        fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, s, |x, y, s| {
-                self.0.apply_with(x.into(), (&mut *y).into(), s)?;
+                self.0.apply(x.into(), (&mut *y).into(), s)?;
                 if self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 40 {
                     y[0] = f64::NAN;
                 }
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
-            &self,
-            x: Pack,
-            y: PackMut,
-            s: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.0.apply_adjoint_with(x, y, s)
+        fn apply_adjoint(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+            self.0.apply_adjoint(x, y, s)
         }
         fn norm_floor(&self) -> Result<f64, SolveError> {
             Ok(1.0)
@@ -815,7 +811,7 @@ fn a_certified_residual_takes_its_right_hand_sides_place() {
         for ((b, left), got) in bs.iter().zip(&owned).zip(&results) {
             assert!(got.converged() && left.is_empty());
             let mut ax = vec![0.0; 200];
-            op.apply(&got.x, &mut ax).unwrap();
+            op.apply_alone(&got.x, &mut ax).unwrap();
             let r = got.true_residual.as_ref().expect("measured");
             let off = (0..200).fold(0.0f64, |m, i| m.max((b[i] - ax[i] - r[i]).abs()));
             assert!(off <= 1e-13 * vec_norm(b), "{off:e}");

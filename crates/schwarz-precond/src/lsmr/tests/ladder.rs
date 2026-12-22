@@ -4,6 +4,7 @@ use rstest::rstest;
 
 use super::super::*;
 use crate::lsmr::fixtures::*;
+use crate::ApplyAlone;
 use crate::{Operator, SolveError};
 
 #[test]
@@ -23,7 +24,7 @@ fn test_mlsmr_warm_tolerance_is_relative_to_original_rhs() {
     assert_eq!(warm.stop_reason, LsmrStopReason::ResidualTolerance);
 
     let mut r = vec![0.0; op.rows];
-    op.apply(&x0, &mut r).expect("apply");
+    op.apply_alone(&x0, &mut r).expect("apply");
     for (ri, bi) in r.iter_mut().zip(&b) {
         *ri = bi - *ri;
     }

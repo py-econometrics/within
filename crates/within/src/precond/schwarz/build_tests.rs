@@ -10,7 +10,7 @@ use crate::config::{
 };
 use crate::design::Design;
 use crate::system::ReducedDesign;
-use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, Threads};
+use schwarz_precond::{ApplyAlone, LocalSolver, MemBuffer, MemStack, Threads};
 
 const BLOCK_ELIM_NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_BLOCK_ELIM_NESTED_RAYON_CHILD";
 
@@ -66,7 +66,10 @@ fn run_block_elim_nested_rayon_case() {
     // Two subdomains: inner parallelism is off in a 1-thread pool and on in the larger ones.
     let apply = || {
         let mut z = vec![0.0; n_dofs];
-        schwarz.inner.apply(&rhs, &mut z).expect("apply succeeds");
+        schwarz
+            .inner
+            .apply_alone(&rhs, &mut z)
+            .expect("apply succeeds");
         assert!(z.iter().all(|v| v.is_finite()));
         z.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
     };
@@ -124,7 +127,7 @@ fn test_build_additive() {
     let mut z = vec![0.0; design.unknowns().len()];
     schwarz
         .inner
-        .apply(&r, &mut z)
+        .apply_alone(&r, &mut z)
         .expect("schwarz apply succeeds");
 }
 

@@ -41,14 +41,14 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = x[0];
                 y[1] = 0.0;
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             u: Pack,
             x: PackMut,
@@ -200,20 +200,20 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = -x[1] - 1e-10 * x[0];
                 y[1] = x[0] - 1e-10 * x[1];
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             x: Pack,
             y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
+            self.apply(x, y, stack)
         }
     }
 
@@ -279,19 +279,19 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y.copy_from_slice(x);
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             x: Pack,
             y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
+            self.apply(x, y, stack)
         }
     }
 
@@ -324,7 +324,7 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 for (yi, &xi) in y.iter_mut().zip(x) {
                     *yi = -xi;
@@ -332,13 +332,13 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             x: Pack,
             y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
+            self.apply(x, y, stack)
         }
     }
 
@@ -482,13 +482,13 @@ fn an_overflow_after_the_start_is_an_error() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, _x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, _x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             _x.by_column(y, stack, |_x, y, _| {
                 y.fill(f64::MAX);
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             x: Pack,
             y: PackMut,

@@ -30,7 +30,7 @@ impl Operator for Wrapped {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for (i, yi) in y.iter_mut().enumerate() {
                 let (a, b) = self.cols(i);
@@ -39,12 +39,7 @@ impl Operator for Wrapped {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             x.fill(0.0);
             for (i, &ui) in u.iter().enumerate() {

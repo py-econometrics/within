@@ -60,15 +60,34 @@
 pub fn assert_columns_alone(op: &dyn Operator, k: usize) {
     let (n, m) = (op.ncols(), op.nrows());
     use inflight::pack::assert_columns_alone as alone;
-    alone(k, n, m, |w| op.scratch(w), |x, y, s| op.apply_with(x, y, s));
+    alone(k, n, m, |w| op.scratch(w), |x, y, s| op.apply(x, y, s));
     alone(
         k,
         m,
         n,
         |w| op.scratch(w),
-        |x, y, s| op.apply_adjoint_with(x, y, s),
+        |x, y, s| op.apply_adjoint(x, y, s),
     );
 }
+
+/// Test aid: an [`Operator`]'s applies to one column, each on a stack allocated for it. Behind the
+/// `testing` feature.
+#[cfg(any(test, feature = "testing"))]
+pub trait ApplyAlone: Operator {
+    /// [`Operator::apply`] on one column.
+    fn apply_alone(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply(x.into(), y.into(), MemStack::new(&mut buffer))
+    }
+    /// [`Operator::apply_adjoint`] on one column.
+    fn apply_adjoint_alone(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_adjoint(x.into(), y.into(), MemStack::new(&mut buffer))
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl<A: Operator + ?Sized> ApplyAlone for A {}
 
 // Compiles the README usage example as a doctest so it cannot drift from the public API.
 #[cfg(doctest)]

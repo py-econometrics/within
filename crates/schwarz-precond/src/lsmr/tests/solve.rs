@@ -5,6 +5,7 @@ use rstest::rstest;
 
 use super::super::*;
 use crate::lsmr::fixtures::*;
+use crate::ApplyAlone;
 use crate::{Operator, SolveError};
 
 #[test]
@@ -128,14 +129,14 @@ fn test_mlsmr_underdetermined_system() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = x[0];
                 y[1] = x[1];
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             u: Pack,
             x: PackMut,
@@ -171,7 +172,7 @@ fn test_mlsmr_rank_deficient_system() {
         fn scratch(&self, width: usize) -> crate::StackReq {
             Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
-        fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 let s = x[0] + x[1];
                 y[0] = s;
@@ -179,7 +180,7 @@ fn test_mlsmr_rank_deficient_system() {
                 Ok(())
             })
         }
-        fn apply_adjoint_with(
+        fn apply_adjoint(
             &self,
             u: Pack,
             x: PackMut,
@@ -562,7 +563,7 @@ fn the_residual_estimate_is_the_iterates_own(#[values(2, 4, 8)] maxiter: usize) 
     assert_eq!(r.stop_reason, LsmrStopReason::MaxIterations);
 
     let mut residual = vec![0.0; b.len()];
-    op.apply(&r.x, &mut residual).expect("apply");
+    op.apply_alone(&r.x, &mut residual).expect("apply");
     for (ri, &bi) in residual.iter_mut().zip(&b) {
         *ri = bi - *ri;
     }

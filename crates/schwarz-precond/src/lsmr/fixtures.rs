@@ -1,6 +1,7 @@
 //! Operators and helpers shared by the LSMR test modules.
 
 use super::*;
+use crate::ApplyAlone;
 use crate::{Operator, SolveError};
 use crate::{Pack, PackMut};
 
@@ -41,7 +42,7 @@ impl Operator for OverdeterminedOp {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y[0] = x[0];
             y[1] = x[1];
@@ -50,12 +51,7 @@ impl Operator for OverdeterminedOp {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             x[0] = u[0] + u[3];
             x[1] = u[1] + u[3];
@@ -80,19 +76,14 @@ impl Operator for ZeroSecondRow {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y[0] = x[0];
             y[1] = 0.0;
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             x[0] = u[0];
             x[1] = 0.0;
@@ -104,7 +95,7 @@ impl Operator for ZeroSecondRow {
 /// `b − A x`.
 pub(crate) fn residual<O: Operator + ?Sized>(op: &O, x: &[f64], b: &[f64]) -> Vec<f64> {
     let mut ax = vec![0.0; op.nrows()];
-    op.apply(x, &mut ax).expect("apply succeeds");
+    op.apply_alone(x, &mut ax).expect("apply succeeds");
     b.iter().zip(&ax).map(|(bi, ai)| bi - ai).collect()
 }
 
@@ -113,7 +104,7 @@ pub(crate) fn residual<O: Operator + ?Sized>(op: &O, x: &[f64], b: &[f64]) -> Ve
 pub(crate) fn normal_equation_residual<O: Operator + ?Sized>(op: &O, x: &[f64], b: &[f64]) -> f64 {
     let resid = residual(op, x, b);
     let mut atr = vec![0.0; op.ncols()];
-    op.apply_adjoint(&resid, &mut atr)
+    op.apply_adjoint_alone(&resid, &mut atr)
         .expect("apply_adjoint succeeds");
     vec_norm(&atr)
 }
@@ -131,7 +122,7 @@ impl Operator for DiagOp {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
                 *yi = di * xi;
@@ -139,13 +130,8 @@ impl Operator for DiagOp {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.apply(x, y, stack)
     }
 }
 
@@ -202,7 +188,7 @@ impl Operator for DenseOp {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
                 *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
@@ -210,12 +196,7 @@ impl Operator for DenseOp {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             for (j, xj) in x.iter_mut().enumerate() {
                 let mut s = 0.0;
@@ -232,7 +213,7 @@ impl Operator for DenseOp {
 /// `b = A x`, a consistent right-hand side.
 pub(crate) fn consistent_rhs(op: &DenseOp, x: &[f64]) -> Vec<f64> {
     let mut b = vec![0.0; op.rows];
-    op.apply(x, &mut b).expect("apply");
+    op.apply_alone(x, &mut b).expect("apply");
     b
 }
 

@@ -105,18 +105,13 @@ impl Operator for CountedColumn {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y.fill(self.s * x[0]);
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        u: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, u: Pack, x: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         u.by_column(x, stack, |u, x, _| {
             self.adjoint_applies
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

@@ -1,8 +1,8 @@
 //! Shared test fixtures for schwarz-precond integration tests.
 
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, Operator, SolveError, StackReq, SubdomainCore,
-    SubdomainEntry, Threads,
+    LocalSolveError, LocalSolver, MemBuffer, MemStack, Operator, SolveError, StackReq,
+    SubdomainCore, SubdomainEntry, Threads,
 };
 use schwarz_precond::{Pack, PackMut};
 
@@ -32,7 +32,7 @@ impl Operator for TridiagOperator {
     fn scratch(&self, width: usize) -> StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for i in 0..self.n {
                 y[i] = self.diag_val * x[i];
@@ -46,15 +46,26 @@ impl Operator for TridiagOperator {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.apply(x, y, stack)
     }
 }
+
+/// Test aid: an [`Operator`]'s applies to one column, each on a stack allocated for it.
+pub trait ApplyAlone: Operator {
+    /// [`Operator::apply`] on one column.
+    fn apply_alone(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply(x.into(), y.into(), MemStack::new(&mut buffer))
+    }
+    /// [`Operator::apply_adjoint`] on one column.
+    fn apply_adjoint_alone(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_adjoint(x.into(), y.into(), MemStack::new(&mut buffer))
+    }
+}
+
+impl<A: Operator + ?Sized> ApplyAlone for A {}
 
 // ---------------------------------------------------------------------------
 // Local solvers

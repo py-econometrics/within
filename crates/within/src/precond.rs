@@ -1,7 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
-use schwarz_precond::{MemStack, Operator, OperatorKernel, Pack, PackMut, StackReq};
+use schwarz_precond::{MemBuffer, MemStack, Operator, OperatorKernel, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -179,7 +179,8 @@ impl Preconditioner {
 
     /// Apply the preconditioner: writes `M^{-1} x` into `y`, on a stack allocated for this call.
     pub fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), schwarz_precond::SolveError> {
-        <Self as Operator>::apply(self, x, y)
+        let mut buffer = MemBuffer::new(self.scratch());
+        self.apply_with(x, y, MemStack::new(&mut buffer))
     }
 
     /// What [`apply_with`](Self::apply_with) takes from its stack in the current rayon pool.
@@ -195,7 +196,7 @@ impl Preconditioner {
         y: &mut [f64],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        <Self as Operator>::apply_with(self, x.into(), y.into(), stack)
+        <Self as Operator>::apply(self, x.into(), y.into(), stack)
     }
 
     /// Time spent building this preconditioner.
@@ -217,22 +218,22 @@ impl Operator for Preconditioner {
         self.map.operator().scratch(width)
     }
 
-    fn apply_with(
+    fn apply(
         &self,
         x: Pack,
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        self.map.operator().apply_with(x, y, stack)
+        self.map.operator().apply(x, y, stack)
     }
 
-    fn apply_adjoint_with(
+    fn apply_adjoint(
         &self,
         x: Pack,
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        Operator::apply_with(self, x, y, stack)
+        Operator::apply(self, x, y, stack)
     }
 }
 

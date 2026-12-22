@@ -4,6 +4,7 @@
 use rstest::rstest;
 
 use super::*;
+use crate::MemBuffer;
 
 /// A dense rectangular kernel that folds each output row on its stack.
 struct Dense {
@@ -78,8 +79,8 @@ fn applied(op: &dyn Operator, x: &[f64], width: usize, adjoint: bool) -> Vec<f64
     let (x, out) = (Pack::new(x, width), PackMut::new(&mut y, width));
     let stack = MemStack::new(&mut buffer);
     match adjoint {
-        true => op.apply_adjoint_with(x, out, stack),
-        false => op.apply_with(x, out, stack),
+        true => op.apply_adjoint(x, out, stack),
+        false => op.apply(x, out, stack),
     }
     .expect("apply");
     y
@@ -127,6 +128,6 @@ fn sides_that_do_not_fit_are_refused(
     let mut buffer = MemBuffer::new(forward.scratch(width_in));
     let x = || Pack::new(&x, width_in);
     let stack = MemStack::new(&mut buffer);
-    refused(forward.apply_with(x(), PackMut::new(&mut y, width_out), stack));
-    refused(adjoint.apply_adjoint_with(x(), PackMut::new(&mut y, width_out), stack));
+    refused(forward.apply(x(), PackMut::new(&mut y, width_out), stack));
+    refused(adjoint.apply_adjoint(x(), PackMut::new(&mut y, width_out), stack));
 }

@@ -48,11 +48,11 @@ impl<A: Operator> Operator for Floored<'_, A> {
     fn scratch(&self, width: usize) -> crate::StackReq {
         self.inner.scratch(width)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
-        self.inner.apply_with(x, y, s)
+    fn apply(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+        self.inner.apply(x, y, s)
     }
-    fn apply_adjoint_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
-        self.inner.apply_adjoint_with(x, y, s)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+        self.inner.apply_adjoint(x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {
         Ok(self.floor)
@@ -175,7 +175,7 @@ impl Operator for FailingForward {
     fn scratch(&self, width: usize) -> crate::StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             let applied = (self.applied).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let fails = if applied < 2 { 1.0 } else { self.fails };
@@ -183,12 +183,7 @@ impl Operator for FailingForward {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             (y[0], y[1]) = (x[0], 2.0 * x[1]);
             Ok(())

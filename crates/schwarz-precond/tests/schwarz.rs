@@ -13,7 +13,9 @@ use schwarz_precond::{
     PartitionWeights, SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 
-use common::{make_schwarz_entries, FailingLocalSolver, TridiagOperator, UniformDiagLocalSolver};
+use common::{
+    make_schwarz_entries, ApplyAlone, FailingLocalSolver, TridiagOperator, UniformDiagLocalSolver,
+};
 
 fn make_entry<S: LocalSolver>(core: SubdomainCore, solver: S) -> SubdomainEntry<S> {
     SubdomainEntry::try_new(core, solver).expect("valid subdomain entry")
@@ -88,7 +90,7 @@ fn run_nested_rayon_regression_case() {
 
         for _ in 0..8 {
             let mut z = vec![0.0; n];
-            schwarz.apply(&rhs, &mut z).expect("apply succeeds");
+            schwarz.apply_alone(&rhs, &mut z).expect("apply succeeds");
             for (i, (&zi, &ri)) in z.iter().zip(&rhs).enumerate() {
                 assert!(
                     (zi - 2.0 * ri).abs() <= 1e-12,
@@ -195,16 +197,16 @@ fn test_clone_produces_independent_preconditioner(
     let mut z_clone = vec![0.0; n];
 
     original
-        .apply(&r1, &mut z_orig)
+        .apply_alone(&r1, &mut z_orig)
         .expect("original apply succeeds");
     cloned
-        .apply(&r2, &mut z_clone)
+        .apply_alone(&r2, &mut z_clone)
         .expect("cloned apply succeeds");
 
     // Verify independently: apply the original with r2 to check the clone's result.
     let mut z_check = vec![0.0; n];
     original
-        .apply(&r2, &mut z_check)
+        .apply_alone(&r2, &mut z_check)
         .expect("check apply succeeds");
     for i in 0..n {
         assert!(
@@ -218,7 +220,9 @@ fn test_clone_produces_independent_preconditioner(
 
     // Verify the original was not corrupted by the clone's apply.
     let mut z_orig2 = vec![0.0; n];
-    original.apply(&r1, &mut z_orig2).expect("apply succeeds");
+    original
+        .apply_alone(&r1, &mut z_orig2)
+        .expect("apply succeeds");
     for i in 0..n {
         assert!(
             (z_orig[i] - z_orig2[i]).abs() < 1e-14,
@@ -239,9 +243,9 @@ fn test_additive_schwarz_operator_dimensions(
     let r = vec![1.0; n];
     let mut z1 = vec![0.0; n];
     let mut z2 = vec![0.0; n];
-    schwarz.apply(&r, &mut z1).expect("apply succeeds");
+    schwarz.apply_alone(&r, &mut z1).expect("apply succeeds");
     schwarz
-        .apply_adjoint(&r, &mut z2)
+        .apply_adjoint_alone(&r, &mut z2)
         .expect("apply_adjoint succeeds");
     for i in 0..n {
         assert!(
@@ -273,7 +277,7 @@ fn test_additive_schwarz_parallel_apply_stress_no_panics(
         .map(|rhs| {
             let mut z = vec![0.0; n];
             for _ in 0..16 {
-                schwarz.apply(rhs, &mut z).expect("apply succeeds");
+                schwarz.apply_alone(rhs, &mut z).expect("apply succeeds");
             }
             z
         })
@@ -346,7 +350,7 @@ fn test_additive_apply_is_the_subdomain_order_sum_at_any_thread_count(
 ) {
     let schwarz = SchwarzPreconditioner::new(deep_overlap_entries);
     let mut z = vec![f64::NAN; DEEP_OVERLAP_DOFS];
-    in_pool(threads, || schwarz.apply(&wide_range_rhs, &mut z)).expect("apply succeeds");
+    in_pool(threads, || schwarz.apply_alone(&wide_range_rhs, &mut z)).expect("apply succeeds");
     assert!(z
         .iter()
         .map(|v| v.to_bits())
@@ -385,7 +389,7 @@ fn test_additive_schwarz_apply_subdomain_empty_indices() {
     let r: Vec<f64> = vec![];
     let mut z: Vec<f64> = vec![];
     schwarz
-        .apply(&r, &mut z)
+        .apply_alone(&r, &mut z)
         .expect("apply with empty subdomain succeeds");
 }
 
@@ -404,7 +408,7 @@ fn test_solve_local_gets_x_of_its_own_length_beside_larger_subdomains() {
     let schwarz = SchwarzPreconditioner::new(entries);
     let mut z = vec![0.0; 4];
     schwarz
-        .apply(&[1.0, 2.0, 3.0, 4.0], &mut z)
+        .apply_alone(&[1.0, 2.0, 3.0, 4.0], &mut z)
         .expect("apply succeeds");
     assert_eq!(z, [1.0, 2.0, 3.0, 4.0]);
 }
@@ -554,7 +558,7 @@ fn test_additive_schwarz_parallel_readout_large_n() {
 
     let rhs = vec![4.0; n];
     let mut z = vec![0.0; n];
-    let result = schwarz.apply(&rhs, &mut z);
+    let result = schwarz.apply_alone(&rhs, &mut z);
     assert!(result.is_ok(), "apply should succeed: {:?}", result);
 
     // Each DOF: output = 1.0 * (1.0 * 4.0 / 2.0) = 2.0
@@ -580,7 +584,7 @@ fn test_additive_schwarz_apply_returns_err_on_solver_failure() {
     let n = schwarz.nrows();
     let rhs = vec![1.0; n];
     let mut z = vec![0.0; n];
-    let result = schwarz.apply(&rhs, &mut z);
+    let result = schwarz.apply_alone(&rhs, &mut z);
 
     match result {
         Err(SolveError::LocalSolveFailed { subdomain, .. }) => {
@@ -611,7 +615,7 @@ fn with_n_dofs_pads_uncovered_tail_and_applies_zero() {
 
     let rhs = vec![4.0; n_dofs];
     let mut z = vec![f64::NAN; n_dofs];
-    padded.apply(&rhs, &mut z).expect("apply succeeds");
+    padded.apply_alone(&rhs, &mut z).expect("apply succeeds");
     // Covered DOFs: 1.0 * (4.0 / 2.0) = 2.0; uncovered tail stays exactly 0.
     assert_eq!(z, vec![2.0, 2.0, 0.0, 0.0]);
 }
@@ -646,7 +650,9 @@ fn a_local_solve_gets_the_alignment_it_asks_for() {
         .collect();
     let schwarz = SchwarzPreconditioner::new(entries);
     let mut z = vec![0.0; 3];
-    schwarz.apply(&[2.0, 4.0, 6.0], &mut z).expect("apply");
+    schwarz
+        .apply_alone(&[2.0, 4.0, 6.0], &mut z)
+        .expect("apply");
     assert_eq!(z, [1.0, 2.0, 3.0]);
 }
 
@@ -698,7 +704,9 @@ fn the_stack_holds_each_local_solve_at_the_budget_this_pool_gives_it(
     in_pool(4, || {
         assert_eq!(schwarz.scratch(1).size_bytes() >= 1 << 20, every_thread);
         let mut z = vec![0.0; n_subdomains as usize];
-        schwarz.apply(&vec![2.0; z.len()], &mut z).expect("apply");
+        schwarz
+            .apply_alone(&vec![2.0; z.len()], &mut z)
+            .expect("apply");
         assert!(z.iter().all(|&v| v == 1.0));
     });
 }
@@ -715,7 +723,7 @@ fn a_stack_sized_in_one_pool_serves_an_apply_in_another() {
     let mut buffer = MemBuffer::new(req);
     let mut z = vec![0.0; 1];
     in_pool(4, || {
-        schwarz.apply_with(
+        schwarz.apply(
             [2.0][..].into(),
             (&mut z).into(),
             MemStack::new(&mut buffer),

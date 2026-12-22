@@ -60,7 +60,7 @@ fn dense_reduced(design: &crate::system::ReducedDesign<'_>) -> (Vec<Vec<f64>>, V
 /// `A_r x`, `A_rᵀ r` and `diag(S)` against [`dense_reduced`]; the adjoint is 0 on absorbed columns.
 fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     use crate::system::SystemMatrix;
-    use schwarz_precond::Operator;
+    use schwarz_precond::{ApplyAlone, Operator};
     let (columns, own) = dense_reduced(design);
     let energies: Vec<f64> = columns
         .iter()
@@ -99,7 +99,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     };
     let x: Vec<f64> = (0..n_kept).map(|j| noise(7_000 + j)).collect();
     let mut got = vec![0.0; n];
-    SystemMatrix::new(design).apply(&x, &mut got).unwrap();
+    SystemMatrix::new(design).apply_alone(&x, &mut got).unwrap();
     let mut expect = vec![0.0; n];
     for (column, &xj) in columns.iter().zip(&x) {
         for (e, a) in expect.iter_mut().zip(column) {
@@ -111,7 +111,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     let r: Vec<f64> = (0..n).map(|i| noise(9_000 + i)).collect();
     let mut got = vec![0.0; n_kept];
     SystemMatrix::new(design)
-        .apply_adjoint(&r, &mut got)
+        .apply_adjoint_alone(&r, &mut got)
         .unwrap();
     let expect: Vec<f64> = columns
         .iter()
@@ -136,7 +136,7 @@ mod design_tests {
     use super::assert_matches_dense;
     use crate::design::Design;
     use crate::system::SystemMatrix;
-    use schwarz_precond::Operator;
+    use schwarz_precond::ApplyAlone;
 
     #[test]
     fn two_factors_match_the_dense_reduced_matrix() {
@@ -155,10 +155,10 @@ mod design_tests {
             .unwrap();
         assert_eq!(design.unknowns().len(), 0);
         let mut y = vec![1.0; 5];
-        SystemMatrix::new(&design).apply(&[], &mut y).unwrap();
+        SystemMatrix::new(&design).apply_alone(&[], &mut y).unwrap();
         assert_eq!(y, [0.0; 5]);
         SystemMatrix::new(&design)
-            .apply_adjoint(&[1.0; 5], &mut [])
+            .apply_adjoint_alone(&[1.0; 5], &mut [])
             .unwrap();
     }
 
@@ -179,7 +179,7 @@ mod slope_design_tests {
     use crate::design::{Design, Effect};
     use crate::system::ReducedDesign;
     use crate::system::SystemMatrix;
-    use schwarz_precond::Operator;
+    use schwarz_precond::{ApplyAlone, Operator};
 
     /// Every kept shape `with_split` fuses, and the dynamic ones, each with a fused and a dynamic
     /// eliminated term, weighted and not.
@@ -404,8 +404,8 @@ mod slope_design_tests {
         inflight::parallel::testing::assert_pool_independent(|| {
             let matrix = SystemMatrix::new(&design);
             let (mut ax, mut atr) = (vec![0.0; n], vec![0.0; x.len()]);
-            matrix.apply(&x, &mut ax).unwrap();
-            matrix.apply_adjoint(&r, &mut atr).unwrap();
+            matrix.apply_alone(&x, &mut ax).unwrap();
+            matrix.apply_adjoint_alone(&r, &mut atr).unwrap();
             let mut response = design.response(&y).unwrap();
             let rhs = response.rhs_mut().clone();
             let fit = response.fit(x.clone(), None);
@@ -527,7 +527,7 @@ mod slope_design_tests {
         inflight::parallel::testing::assert_pool_independent(|| {
             let mut dtr = vec![0.0; design.unknowns().len()];
             SystemMatrix::new(&design)
-                .apply_adjoint(&r, &mut dtr)
+                .apply_adjoint_alone(&r, &mut dtr)
                 .unwrap();
             dtr.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         });
@@ -545,10 +545,10 @@ mod slope_design_tests {
         let r: Vec<f64> = (0..n).map(|i| noise(29 * i + 5)).collect();
 
         let mut dx = vec![0.0; n];
-        SystemMatrix::new(&design).apply(&x, &mut dx).unwrap();
+        SystemMatrix::new(&design).apply_alone(&x, &mut dx).unwrap();
         let mut dtr = vec![0.0; design.unknowns().len()];
         SystemMatrix::new(&design)
-            .apply_adjoint(&r, &mut dtr)
+            .apply_adjoint_alone(&r, &mut dtr)
             .unwrap();
 
         let lhs: f64 = dx.iter().zip(&r).map(|(a, b)| a * b).sum();
@@ -563,7 +563,7 @@ mod slope_design_tests {
 mod weighted_adjoint_proptests {
     use crate::system::SystemMatrix;
     use proptest::prelude::*;
-    use schwarz_precond::Operator;
+    use schwarz_precond::ApplyAlone;
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(10))]
@@ -602,11 +602,11 @@ mod weighted_adjoint_proptests {
                 .collect();
 
             let mut dx = vec![0.0f64; n_rows];
-            SystemMatrix::new(&design).apply(&x, &mut dx).unwrap();
+            SystemMatrix::new(&design).apply_alone(&x, &mut dx).unwrap();
             let lhs: f64 = dx.iter().zip(&r).map(|(dxi, ri)| dxi * ri).sum();
 
             let mut dtr = vec![0.0f64; n_dofs];
-            SystemMatrix::new(&design).apply_adjoint(&r, &mut dtr).unwrap();
+            SystemMatrix::new(&design).apply_adjoint_alone(&r, &mut dtr).unwrap();
             let rhs: f64 = x.iter().zip(dtr.iter()).map(|(xi, wi)| xi * wi).sum();
 
             prop_assert!(

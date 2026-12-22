@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use dyn_stack::{MemBuffer, MemStack, StackReq};
+use dyn_stack::{MemStack, StackReq};
 use inflight::pack::Packing;
 use inflight::with_width;
 
@@ -35,26 +35,10 @@ pub trait Operator: Send + Sync {
     /// width it hands on, or the inner apply panics on a stack too small.
     fn scratch(&self, width: usize) -> StackReq;
     /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
-    /// aligned as it states, which [`MemBuffer::new`] gives.
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError>;
-    /// Computes `Y = Aᵀ X`; symmetric operators should delegate to `apply_with`.
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError>;
-    /// [`apply_with`](Self::apply_with) on one column, on a stack allocated for this call.
-    fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
-        let mut buffer = MemBuffer::new(self.scratch(1));
-        self.apply_with(x.into(), y.into(), MemStack::new(&mut buffer))
-    }
-    /// [`apply_adjoint_with`](Self::apply_adjoint_with) on one column, on a stack allocated for
-    /// this call.
-    fn apply_adjoint(&self, x: &[f64], y: &mut [f64]) -> Result<(), SolveError> {
-        let mut buffer = MemBuffer::new(self.scratch(1));
-        self.apply_adjoint_with(x.into(), y.into(), MemStack::new(&mut buffer))
-    }
+    /// aligned as it states, which [`MemBuffer::new`](crate::MemBuffer::new) gives.
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError>;
+    /// Computes `Y = Aᵀ X`; symmetric operators should delegate to `apply`.
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError>;
     /// A floor `ν ≤ ‖A‖₂`, which [`mlsmr`](crate::mlsmr) certifies a stop against.
     ///
     /// The default runs a few steps of power iteration on `AᵀA` from a fixed start, costing that
@@ -125,7 +109,7 @@ impl<A: OperatorKernel> Operator for A {
         )
     }
 
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         let (nrows, ncols) = self.shape();
         check_sides(&x, &y, (ncols, nrows))?;
         x.by_packs(y, PACKING, stack, |x, y, stack| {
@@ -133,12 +117,7 @@ impl<A: OperatorKernel> Operator for A {
         })
     }
 
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         let (nrows, ncols) = self.shape();
         check_sides(&x, &y, (nrows, ncols))?;
         x.by_packs(y, PACKING, stack, |x, y, stack| {

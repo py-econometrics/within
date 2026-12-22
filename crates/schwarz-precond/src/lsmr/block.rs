@@ -977,8 +977,8 @@ fn apply<const K: usize>(
 ) -> Result<(), SolveError> {
     let stack = MemStack::new(buffer);
     match adjoint {
-        true => op.apply_adjoint_with(x.into(), y.into(), stack),
-        false => op.apply_with(x.into(), y.into(), stack),
+        true => op.apply_adjoint(x.into(), y.into(), stack),
+        false => op.apply(x.into(), y.into(), stack),
     }
 }
 
@@ -997,7 +997,7 @@ fn hidden_gradient(
     let mut r = rhs.to_vec();
     if let Some(x) = x {
         let mut image = vec![0.0; a.nrows()];
-        a.apply_with(x.into(), (&mut image).into(), MemStack::new(buffer))?;
+        a.apply(x.into(), (&mut image).into(), MemStack::new(buffer))?;
         r.iter_mut().zip(&image).for_each(|(r, i)| *r -= i);
     }
     let residual = finite(vec_norm(&r), "warm-start residual norm")?;
@@ -1063,7 +1063,7 @@ fn metric_gradient(
     };
     normalize(&mut g, unit);
     let mut v = vec![0.0; a.ncols()];
-    m.apply_with((&g).into(), (&mut v).into(), MemStack::new(buffer))?;
+    m.apply((&g).into(), (&mut v).into(), MemStack::new(buffer))?;
     let alpha = alpha_from_vp(&v, &g)?;
     Ok(Magnitude::product(ldexp(1.0, image.k), unit) * Magnitude::from(alpha))
 }
@@ -1106,7 +1106,7 @@ fn audit(
     buffer: &mut MemBuffer,
 ) -> Result<(Vec<f64>, Option<Verdict>), SolveError> {
     let mut r = vec![0.0; a.nrows()];
-    a.apply_with(x.into(), (&mut r).into(), MemStack::new(buffer))?;
+    a.apply(x.into(), (&mut r).into(), MemStack::new(buffer))?;
     each((&mut r[..], b), |_, (r, b)| {
         r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
     });

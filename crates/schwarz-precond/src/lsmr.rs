@@ -255,17 +255,12 @@ impl Operator for IdentityOp {
     fn scratch(&self, _: usize) -> crate::StackReq {
         crate::StackReq::EMPTY
     }
-    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
         y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.apply(x, y, stack)
     }
 }
 
@@ -316,11 +311,11 @@ impl<T: Operator + ?Sized> Operator for AsDyn<'_, T> {
     fn scratch(&self, width: usize) -> crate::StackReq {
         self.0.scratch(width)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
-        self.0.apply_with(x, y, s)
+    fn apply(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+        self.0.apply(x, y, s)
     }
-    fn apply_adjoint_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
-        self.0.apply_adjoint_with(x, y, s)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
+        self.0.apply_adjoint(x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {
         self.0.norm_floor()
@@ -344,13 +339,13 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
             break;
         }
         normalize(&mut x, x_norm);
-        op.apply_with((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
+        op.apply((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
         let y_norm = par_norm(&y);
         if !y_norm.is_normal() {
             break;
         }
         normalize(&mut y, y_norm);
-        op.apply_adjoint_with((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
+        op.apply_adjoint((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
         x_norm = par_norm(&x);
         floor = floor.max(y_norm);
         if x_norm.is_finite() {

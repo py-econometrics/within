@@ -28,7 +28,7 @@ impl Operator for TridiagOperator {
     fn scratch(&self, width: usize) -> StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for i in 0..self.n {
                 y[i] = 3.0 * x[i];
@@ -42,13 +42,8 @@ impl Operator for TridiagOperator {
             Ok(())
         })
     }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
+    fn apply_adjoint(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.apply(x, y, stack)
     }
 }
 
