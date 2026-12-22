@@ -1,0 +1,56 @@
+##### Schwarz
+    Finished `release` profile [optimized] target(s) in 3.15s
+     Running unittests src/lib.rs (target/release/build/within/a7bf6018c14f0085/out/within-a7bf6018c14f0085)
+
+running 1 test
+=== defl/m05_ns_50000.bin: rows 50000, unknowns 3458, map build 0.01s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.50e-4; spells 7226, bodies 651, peeled 175, core bodies 476 (largest 5), vectors 1121
+    columns 153 (live 104) + border terms 10; wide 0; blocks 66 (largest 23); border 10
+    build: structure 0.01s, deflation 0.01s; storage 0.2 MB (+ √wδ per row 0.4 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 1778 / 3588 / 5008 / 6456;  best 9.9e-9  (5s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 1124 / 1906 / 2650 / 3603;  best 1.0e-8  (6s)
+=== defl/m05_ns_250000.bin: rows 250000, unknowns 12994, map build 0.04s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 35781, bodies 2621, peeled 682, core bodies 1939 (largest 5), vectors 4554
+    columns 398 (live 275) + border terms 10; wide 4; blocks 221 (largest 3); border 14
+    build: structure 0.01s, deflation 0.02s; storage 0.9 MB (+ √wδ per row 2.0 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 2129 / 4920 / 7919 / 10776;  best 9.6e-9  (21s)
+test system::deflation::tests::deflation_benchmark has been running for over 60 seconds
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 1474 / 3275 / 5290 / 6836;  best 1.0e-8  (35s)
+=== defl/m05_ns_1000000.bin: rows 1000000, unknowns 53936, map build 0.16s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 144145, bodies 11177, peeled 2984, core bodies 8193 (largest 17), vectors 19346
+    columns 2057 (live 1412) + border terms 10; wide 10; blocks 1173 (largest 3); border 20
+    build: structure 0.05s, deflation 0.09s; storage 8.2 MB (+ √wδ per row 8.0 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 3897 / 8746 / 15997 / >20000;  best 3.8e-8  (161s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 3356 / 7219 / 12710 / 18432;  best 1.0e-8  (394s)
+test system::deflation::tests::deflation_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 621.82s
+
+##### lib
+    Finished `release` profile [optimized] target(s) in 0.19s
+     Running unittests src/lib.rs (target/release/build/within/a7bf6018c14f0085/out/within-a7bf6018c14f0085)
+
+running 1 test
+=== defl/m05_ns_50000.bin: rows 50000, unknowns 3458, map build 0.02s (level blocks α Some("lib"))
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.50e-4; spells 7226, bodies 651, peeled 175, core bodies 476 (largest 5), vectors 1121
+    columns 153 (live 104) + border terms 10; wide 0; blocks 66 (largest 23); border 10
+    build: structure 0.00s, deflation 0.01s; storage 0.2 MB (+ √wδ per row 0.4 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 738 / 1657 / 2322 / 3047;  best 1.0e-8  (2s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 111 / 143 / 169 / 200;  best 9.9e-9  (0s)
+=== defl/m05_ns_250000.bin: rows 250000, unknowns 12994, map build 0.05s (level blocks α Some("lib"))
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 35781, bodies 2621, peeled 682, core bodies 1939 (largest 5), vectors 4554
+    columns 398 (live 275) + border terms 10; wide 4; blocks 221 (largest 3); border 14
+    build: structure 0.01s, deflation 0.02s; storage 0.9 MB (+ √wδ per row 2.0 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 1099 / 2834 / 4251 / 5820;  best 1.0e-8  (11s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 103 / 133 / 164 / 191;  best 9.2e-9  (1s)
+=== defl/m05_ns_1000000.bin: rows 1000000, unknowns 53936, map build 0.19s (level blocks α Some("lib"))
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 144145, bodies 11177, peeled 2984, core bodies 8193 (largest 17), vectors 19346
+    columns 2057 (live 1412) + border terms 10; wide 10; blocks 1173 (largest 3); border 20
+    build: structure 0.05s, deflation 0.09s; storage 8.2 MB (+ √wδ per row 8.0 MB)
+test system::deflation::tests::deflation_benchmark has been running for over 60 seconds
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 1527 / 4295 / 9098 / 15772;  best 1.0e-8  (135s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 118 / 204 / 383 / 416;  best 9.6e-9  (9s)
+test system::deflation::tests::deflation_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 158.76s
+

@@ -1,0 +1,31 @@
+diff --git a/prototypes/patch-coarse/src/bin/generic.rs b/prototypes/patch-coarse/src/bin/generic.rs
+index 17404267..6f2b13c8 100644
+--- a/prototypes/patch-coarse/src/bin/generic.rs
++++ b/prototypes/patch-coarse/src/bin/generic.rs
+@@ -1329,6 +1329,26 @@ fn main() {
+     }
+     let dmax = s.d.iter().cloned().fold(0.0, f64::max);
+     s.live = s.d.iter().map(|&x| x > 1e-12 * dmax).collect();
++    // LIVEREL=<r>: a dof is live when its Schur diagonal exceeds r times its own column's squared
++    // norm, instead of 1e-12 of the largest diagonal anywhere (probe for the convergence contract).
++    let liverel = env_f("LIVEREL", -1.0);
++    if liverel >= 0.0 {
++        let mut col = vec![0.0; s.n];
++        for k in &s.kept {
++            for l in 0..k.nl {
++                for c in 0..k.width {
++                    col[k.dof(c, l)] = k.obs[k.optr[l]..k.optr[l + 1]]
++                        .iter()
++                        .map(|&i| k.r(c, i as usize).powi(2))
++                        .sum();
++                }
++            }
++        }
++        let old = s.live.iter().filter(|&&l| l).count();
++        s.live = (0..s.n).map(|j| col[j] > 0.0 && s.d[j] > liverel * col[j]).collect();
++        let new = s.live.iter().filter(|&&l| l).count();
++        eprintln!("  LIVEREL {liverel:e}: live {new} (global rule {old})");
++    }
+     let s = s;
+     let lb: Vec<[f64; 4]> = (0..s.nnodes)
+         .map(|g| {

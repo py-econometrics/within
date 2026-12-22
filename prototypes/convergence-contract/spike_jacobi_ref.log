@@ -1,0 +1,46 @@
+##### w2_m05_ns_250000 ONE=levels MAXIT=20000
+RESULT levels alone  LSMR 1e-5/6/7/8: 24 / 45 / 81 / 686  [min rel 9.8e-9 at 686]  (solve 2.2s)  build 0.00s  total 2.2s  peak 0.04 GB
+##### w2_m05_ns_1000000 ONE=levels MAXIT=20000
+RESULT levels alone  LSMR 1e-5/6/7/8: 27 / 49 / 91 / 620  [min rel 9.8e-9 at 620]  (solve 9.2s)  build 0.00s  total 9.3s  peak 0.17 GB
+##### w2_m05_ns_4000000 ONE=levels MAXIT=20000
+RESULT levels alone  LSMR 1e-5/6/7/8: 28 / 46 / 103 / 419  [min rel 9.9e-9 at 419]  (solve 30.6s)  build 0.00s  total 30.9s  peak 0.60 GB
+##### w12_m05_ns_20000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 62 / 189 / 1416 / 2425  [min rel 9.3e-9 at 2425]  (solve 1.5s)  build 0.00s  total 1.5s  peak 0.01 GB
+##### w12_m05_et_20000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 56 / 124 / 319 / 445  [min rel 1.0e-8 at 445]  (solve 0.3s)  build 0.00s  total 0.3s  peak 0.01 GB
+##### w12_m05_ns_80000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 57 / 135 / 1248 / 5137  [min rel 1.0e-8 at 5137]  (solve 7.0s)  build 0.00s  total 7.0s  peak 0.02 GB
+##### w12_m05_et_80000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 48 / 116 / 316 / 958  [min rel 1.0e-8 at 958]  (solve 1.3s)  build 0.00s  total 1.3s  peak 0.02 GB
+##### w12_m05_ns_320000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 37 / 93 / 483 / 2064  [min rel 1.0e-8 at 2064]  (solve 8.3s)  build 0.00s  total 8.3s  peak 0.05 GB
+##### w12_m05_et_320000 ONE=levels MAXIT=100000
+RESULT levels alone  LSMR 1e-5/6/7/8: 32 / 83 / 233 / 579  [min rel 9.9e-9 at 579]  (solve 2.3s)  build 0.00s  total 2.4s  peak 0.05 GB
+##### m001_ns_250000 ONE=levels MAXIT=20000
+RESULT levels alone  LSMR 1e-5/6/7/8: 18 / 37 / 58 / 129  [min rel 8.1e-9 at 129]  (solve 0.4s)  build 0.00s  total 0.4s  peak 0.04 GB
+##### m001_et_250000 ONE=levels MAXIT=20000
+RESULT levels alone  LSMR 1e-5/6/7/8: 16 / 28 / 51 / 60  [min rel 4.7e-9 at 60]  (solve 0.2s)  build 0.00s  total 0.2s  peak 0.04 GB
+##### m001_ns_32000000 ONE=levels MAXIT=2000
+RESULT levels alone  LSMR 1e-5/6/7/8: 20 / 39 / 90 / 236  [min rel 9.7e-9 at 236]  (solve 106.5s)  build 0.00s  total 108.5s  peak 4.75 GB
+##### m001_et_32000000 ONE=levels MAXIT=2000
+RESULT levels alone  LSMR 1e-5/6/7/8: 17 / 38 / 68 / 99  [min rel 9.7e-9 at 99]  (solve 45.0s)  build 0.00s  total 46.9s  peak 4.75 GB
+DONE
+##### w12_m05_ns_20000 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 497 / 1544 / 17428 / 39430  [min rel 9.8e-9 at 39430]  (solve 26.0s)  build 0.03s  total 26.0s  peak 0.01 GB
+##### w12_m05_ns_320000 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 19813 / 54418 / >100000 / >100000  [min rel 3.3e-7 at 98364]  (solve 439.3s)  build 0.42s  total 439.8s  peak 0.08 GB
+##### w12_m05_et_320000 ONE=schwarz
+##### w12_m05_ns_20000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 299  LSMR 1e-5/6/7/8: 34 / 120 / 142 / 184  [min rel 9.8e-9 at 184]  (solve 0.2s)  build 0.01s  total 0.2s  peak 0.01 GB
+##### w12_m05_ns_80000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 1518  LSMR 1e-5/6/7/8: 41 / 91 / 213 / 547  [min rel 9.7e-9 at 547]  (solve 1.1s)  build 0.03s  total 1.1s  peak 0.02 GB
+##### w12_m05_ns_320000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 6730  LSMR 1e-5/6/7/8: 26 / 44 / 151 / 456  [min rel 9.9e-9 at 456]  (solve 2.4s)  build 0.10s  total 2.5s  peak 0.07 GB
+##### w12_m05_et_20000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 110  LSMR 1e-5/6/7/8: 49 / 68 / 104 / 170  [min rel 8.7e-9 at 170]  (solve 0.2s)  build 0.01s  total 0.2s  peak 0.01 GB
+##### w12_m05_et_80000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 786  LSMR 1e-5/6/7/8: 32 / 76 / 117 / 245  [min rel 1.0e-8 at 245]  (solve 0.5s)  build 0.03s  total 0.5s  peak 0.02 GB
+##### w12_m05_et_320000 ONE=levels COARSE=patch
+RESULT levels+patch coarse 3930  LSMR 1e-5/6/7/8: 20 / 44 / 72 / 146  [min rel 9.9e-9 at 146]  (solve 0.7s)  build 0.11s  total 0.9s  peak 0.07 GB
+##### m05_ns_4000000 ONE=levels COARSE=none
+RESULT levels alone  LSMR 1e-5/6/7/8: 31 / 56 / 95 / 217  [min rel 9.6e-9 at 217]  (solve 11.5s)  build 0.00s  total 11.8s  peak 0.53 GB

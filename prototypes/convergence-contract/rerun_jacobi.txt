@@ -1,0 +1,27 @@
+    Finished `release` profile [optimized] target(s) in 2m 15s
+     Running unittests src/lib.rs (target/release/build/within/a7bf6018c14f0085/out/within-a7bf6018c14f0085)
+
+running 1 test
+=== defl/m05_ns_50000.bin: rows 50000, unknowns 3458, map build 0.00s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.50e-4; spells 7226, bodies 651, peeled 175, core bodies 476 (largest 5), vectors 1121
+    columns 153 (live 104) + border terms 10; wide 0; blocks 66 (largest 23); border 10
+    build: structure 0.00s, deflation 0.01s; storage 0.2 MB (+ √wδ per row 0.4 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 1593 / 3490 / 5292 / 6791;  best 9.9e-9  (4s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 1127 / 2013 / 2986 / 4042;  best 9.9e-9  (6s)
+=== defl/m05_ns_250000.bin: rows 250000, unknowns 12994, map build 0.00s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 35781, bodies 2621, peeled 682, core bodies 1939 (largest 5), vectors 4554
+    columns 398 (live 275) + border terms 10; wide 4; blocks 221 (largest 3); border 14
+    build: structure 0.01s, deflation 0.02s; storage 0.9 MB (+ √wδ per row 2.0 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 1856 / 4844 / 7709 / 10799;  best 9.9e-9  (20s)
+test system::deflation::tests::deflation_benchmark has been running for over 60 seconds
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 1539 / 3549 / 5932 / 7777;  best 9.9e-9  (39s)
+=== defl/m05_ns_1000000.bin: rows 1000000, unknowns 53936, map build 0.00s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 144145, bodies 11177, peeled 2984, core bodies 8193 (largest 17), vectors 19346
+    columns 2057 (live 1412) + border terms 10; wide 10; blocks 1173 (largest 3); border 20
+    build: structure 0.05s, deflation 0.09s; storage 8.2 MB (+ √wδ per row 8.0 MB)
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 4275 / 9851 / 18988 / >20000;  best 8.2e-8  (159s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 3226 / 7510 / 13193 / 19807;  best 1.0e-8  (406s)
+test system::deflation::tests::deflation_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 635.31s
+

@@ -1,0 +1,86 @@
+--- a/prototypes/patch-coarse/src/bin/generic.rs
++++ b/prototypes/patch-coarse/src/bin/generic.rs
+@@ -1338,15 +1338,11 @@
+                 eprintln!("  local solver {ls:?}");
+                 PreconditionerConfig::Schwarz(Schwarz { local_solver: ls })
+             }
+-            "coarse" => PreconditionerConfig::Coarse {
+-                local_solver: LocalSolverConfig::default(),
+-            },
+             k => panic!("ONE={k}"),
+         };
+         let solver = Solver::new(design, weights.as_deref(), &config).expect("solver");
+         eprintln!(
+-            "  within rung {:?}, warnings {:?}",
+-            solver.rung(),
++            "  within warnings {:?}",
+             solver.warnings()
+         );
+         solver
+@@ -1476,6 +1472,10 @@
+                 .collect::<Vec<f64>>(),
+         )
+     });
++    // LOCALMIX=1 (scratch probe): the local test's M_w is main's Schwarz cut to the window (level
++    // blocks + pairs at 1/sqrt(c+1)), while the global one-level map stays within's own.
++    let wl_local: Option<Vec<f64>> =
++        (env_u("LOCALMIX", 0) == 1).then(|| cnt.iter().map(|&c| 1.0 / (c + 1.0).sqrt()).collect());
+     let one = OneLevel {
+         s: &s,
+         within: pre,
+@@ -2001,10 +2001,11 @@
+                         }
+                     }
+                 }
+-                let sur: Option<(&Vec<f64>, bool)> = match &one.pou {
+-                    Some((_, wl)) => Some((wl, true)),
+-                    None if one.within.is_some() => Some((&unit, false)),
+-                    None => None,
++                let sur: Option<(&Vec<f64>, bool)> = match (&wl_local, &one.pou) {
++                    (Some(w), _) => Some((w, true)),
++                    (None, Some((_, wl))) => Some((wl, true)),
++                    (None, None) if one.within.is_some() => Some((&unit, false)),
++                    (None, None) => None,
+                 };
+                 if let Some((wl, with_levels)) = sur {
+                     // within's Schwarz cut to the window: every pair subdomain's operator restricted
+@@ -2103,8 +2104,12 @@
+         )
+         .collect();
+     drop(windows);
++    // DROP=hub,rigid,condensed,patch (scratch probe): leave those column families out of Z.
++    let drop_kinds = env_s("DROP", "");
++    let dropk = |k: &str| drop_kinds.split(',').any(|d| d == k);
+     let mut cols: Vec<(Vec<u32>, Vec<f64>, bool)> = local
+         .into_iter()
++        .filter(|_| !dropk("patch"))
+         .flatten()
+         .map(|(r, v)| (r, v, false))
+         .collect();
+@@ -2117,7 +2122,7 @@
+ 
+     // global columns: hub units; per large component, per kept term, per channel: its rigid mode;
+     // small components condensed through the range of their block of S
+-    for &g in &cand {
++    for &g in cand.iter().filter(|_| !dropk("hub")) {
+         let (kk, l) = s.node(g);
+         let k = &s.kept[kk];
+         for c in 0..k.width {
+@@ -2162,7 +2167,7 @@
+                             }
+                         }
+                     }
+-                    if !r.is_empty() {
++                    if !r.is_empty() && !dropk("rigid") {
+                         cols.push((r, v, true));
+                         n_rigid += 1;
+                     }
+@@ -2193,7 +2198,7 @@
+             },
+         )
+         .collect();
+-    for c in cond.into_iter().flatten() {
++    for c in cond.into_iter().flatten().filter(|_| !dropk("condensed")) {
+         cols.push((c.0, c.1, false));
+         n_cond += 1;
+     }

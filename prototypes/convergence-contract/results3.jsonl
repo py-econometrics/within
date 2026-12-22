@@ -1,0 +1,21 @@
+{"design": "mobility=0.001", "spec": "near_shared_year", "eps": 0.001, "n_obs": 250000, "rows": 250000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 2005, "converged": true, "residual": 8.779172543669679e-08, "setup": 0.042258168, "solve": 1.489142}
+{"peak_rss": 124583936, "args": "mobility=0.001 near_shared_year 250000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.05", "spec": "near_shared_year", "eps": 0.001, "n_obs": 250000, "rows": 250000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 2864, "converged": true, "residual": 5.2287065103993254e-08, "setup": 0.051503833, "solve": 2.22079125}
+{"peak_rss": 126304256, "args": "mobility=0.05 near_shared_year 250000 Adaptive 1e-8 30000"}
+{"design": "sorting=1e4", "spec": "near_shared_year", "eps": 0.001, "n_obs": 250000, "rows": 250000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 293, "converged": true, "residual": 1.0451057429298012e-08, "setup": 0.12605091599999999, "solve": 0.430763542}
+{"peak_rss": 231243776, "args": "sorting=1e4 near_shared_year 250000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.001", "spec": "near_shared_year", "eps": 0.001, "n_obs": 1000000, "rows": 1000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 3326, "converged": true, "residual": 9.639995700206745e-08, "setup": 0.171847999, "solve": 9.171393209000001}
+{"peak_rss": 390414336, "args": "mobility=0.001 near_shared_year 1000000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.05", "spec": "near_shared_year", "eps": 0.001, "n_obs": 1000000, "rows": 1000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 4608, "converged": true, "residual": 9.4914166117482e-08, "setup": 0.20862225, "solve": 12.989232792}
+{"peak_rss": 396083200, "args": "mobility=0.05 near_shared_year 1000000 Adaptive 1e-8 30000"}
+{"design": "sorting=1e4", "spec": "near_shared_year", "eps": 0.001, "n_obs": 1000000, "rows": 1000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 355, "converged": true, "residual": 2.167720224285686e-08, "setup": 0.747712459, "solve": 2.637070624}
+{"peak_rss": 682983424, "args": "sorting=1e4 near_shared_year 1000000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.001", "spec": "near_shared_year", "eps": 0.001, "n_obs": 4000000, "rows": 4000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 4715, "converged": true, "residual": 1.3109138079786755e-07, "setup": 0.7375818749999999, "solve": 51.358618667}
+{"peak_rss": 1133002752, "args": "mobility=0.001 near_shared_year 4000000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.05", "spec": "near_shared_year", "eps": 0.001, "n_obs": 4000000, "rows": 4000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 8562, "converged": true, "residual": 1.4197855041835967e-07, "setup": 0.9704945410000001, "solve": 96.354525792}
+{"peak_rss": 1248591872, "args": "mobility=0.05 near_shared_year 4000000 Adaptive 1e-8 30000"}
+{"design": "sorting=1e4", "spec": "near_shared_year", "eps": 0.001, "n_obs": 4000000, "rows": 4000000, "precond": "Adaptive", "tol": 1e-08, "maxiter": 30000, "iterations": 361, "converged": true, "residual": 3.451698111965011e-08, "setup": 4.119456292000001, "solve": 13.730788125}
+{"peak_rss": 2783444992, "args": "sorting=1e4 near_shared_year 4000000 Adaptive 1e-8 30000"}
+{"design": "mobility=0.05", "spec": "experience_tenure", "eps": 0.001, "n_obs": 3000000, "rows": 3000000, "precond": "Diagonal", "tol": 1e-08, "maxiter": 30000, "iterations": 549, "converged": true, "residual": 9.72918577307268e-08, "setup": 0.120219084, "solve": 3.48005125}
+{"peak_rss": 803471360, "args": "mobility=0.05 experience_tenure 3000000 Diagonal 1e-8 30000"}
+DONE

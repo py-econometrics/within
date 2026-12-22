@@ -1,0 +1,242 @@
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_ns_250000 250000 [25000, 5164, 10]
+##### m001_ns_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 5164×2 + 10×1; unknowns 10338, live 5357
+  [  0.032s, peak  0.05 GB] Z, SZ: 5305 columns (0 null dropped), nnz(Z) 6378, nnz(SZ) 113854
+  [  0.002s, peak  0.06 GB] S₀: 59273 lower nonzeros (11.2/column)
+  FILLSPLIT local block 5287 columns: S₀ 5740 lower (1.1/col), LDLᵀ 5740 values (1.1/col) in 0.00s; border 18 columns, border nnz of S₀ 53533
+  [  0.003s, peak  0.06 GB] LDLᵀ of S₀: 59493 values (11.2/column)
+BUILD total 0.07s = system+blocks 0.01 + θmax 0.01 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.03 + S₀ 0.00 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 5305  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 1.5e-13 at 1]  (solve 0.0s)  build 0.07s  total 0.1s  peak 0.07 GB
+            65798144  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_et_250000 250000 [25000, 5164, 10]
+##### m001_et_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 5164×2 + 10×1; unknowns 10338, live 483
+  [  0.029s, peak  0.05 GB] Z, SZ: 342 columns (0 null dropped), nnz(Z) 1165, nnz(SZ) 10217
+  [  0.000s, peak  0.05 GB] S₀: 4448 lower nonzeros (13.0/column)
+  FILLSPLIT local block 324 columns: S₀ 599 lower (1.8/col), LDLᵀ 599 values (1.8/col) in 0.00s; border 18 columns, border nnz of S₀ 3849
+  [  0.000s, peak  0.05 GB] LDLᵀ of S₀: 4690 values (13.7/column)
+BUILD total 0.06s = system+blocks 0.01 + θmax 0.01 + graph 0.00 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.03 + S₀ 0.00 + factor 0.00; peak 0.05 GB
+RESULT schwarz+patch coarse 342  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 2.0e-13 at 1]  (solve 0.0s)  build 0.06s  total 0.1s  peak 0.06 GB
+            57147392  maximum resident set size
+##### m05_ns_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10924
+  [  0.036s, peak  0.06 GB] Z, SZ: 5191 columns (0 null dropped), nnz(Z) 22379, nnz(SZ) 204810
+  [  0.006s, peak  0.06 GB] S₀: 67487 lower nonzeros (13.0/column)
+  FILLSPLIT local block 5171 columns: S₀ 8631 lower (1.7/col), LDLᵀ 8634 values (1.7/col) in 0.00s; border 20 columns, border nnz of S₀ 58856
+  [  0.004s, peak  0.07 GB] LDLᵀ of S₀: 67661 values (13.0/column)
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.01 + factor 0.00; peak 0.07 GB
+RESULT schwarz+patch coarse 5191  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            70762496  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_et_250000 250000 [25000, 6492, 10]
+##### m05_et_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9175
+  [  0.035s, peak  0.06 GB] Z, SZ: 3050 columns (0 null dropped), nnz(Z) 18574, nnz(SZ) 160838
+  [  0.004s, peak  0.06 GB] S₀: 42557 lower nonzeros (14.0/column)
+  FILLSPLIT local block 3030 columns: S₀ 5703 lower (1.9/col), LDLᵀ 5703 values (1.9/col) in 0.00s; border 20 columns, border nnz of S₀ 36854
+  [  0.002s, peak  0.06 GB] LDLᵀ of S₀: 42686 values (14.0/column)
+BUILD total 0.08s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 3050  LSMR 1e-5/6/7/8: 13 / 23 / 34 / 49  [min rel 9.1e-9 at 49]  (solve 0.2s)  build 0.08s  total 0.3s  peak 0.07 GB
+            68255744  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_ns_250000 250000 [25000, 11845, 10]
+##### s1e4_ns_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 11845×2 + 10×1; unknowns 23700, live 23113
+  [  0.035s, peak  0.14 GB] Z, SZ: 190 columns (2 null dropped), nnz(Z) 43165, nnz(SZ) 286168
+  [  0.005s, peak  0.14 GB] S₀: 6354 lower nonzeros (33.4/column)
+  FILLSPLIT local block 134 columns: S₀ 4299 lower (32.1/col), LDLᵀ 4299 values (32.1/col) in 0.00s; border 56 columns, border nnz of S₀ 2055
+  [  0.001s, peak  0.14 GB] LDLᵀ of S₀: 6355 values (33.4/column)
+BUILD total 0.10s = system+blocks 0.01 + θmax 0.03 + graph 0.02 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.03 + S₀ 0.00 + factor 0.00; peak 0.14 GB
+RESULT schwarz+patch coarse 190  LSMR 1e-5/6/7/8: 18 / 33 / 84 / 131  [min rel 9.7e-9 at 131]  (solve 0.6s)  build 0.10s  total 0.8s  peak 0.15 GB
+           145391616  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_et_250000 250000 [25000, 11845, 10]
+##### s1e4_et_250000 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 11845×2 + 10×1; unknowns 23700, live 11855
+  [  0.033s, peak  0.10 GB] Z, SZ: 103 columns (23 null dropped), nnz(Z) 14010, nnz(SZ) 129118
+  [  0.003s, peak  0.10 GB] S₀: 2237 lower nonzeros (21.7/column)
+  FILLSPLIT local block 71 columns: S₀ 1194 lower (16.8/col), LDLᵀ 1194 values (16.8/col) in 0.00s; border 32 columns, border nnz of S₀ 1043
+  [  0.000s, peak  0.10 GB] LDLᵀ of S₀: 2243 values (21.8/column)
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.02 + graph 0.02 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.03 + S₀ 0.00 + factor 0.00; peak 0.10 GB
+RESULT schwarz+patch coarse 103  LSMR 1e-5/6/7/8: 11 / 16 / 19 / 23  [min rel 4.8e-9 at 23]  (solve 0.1s)  build 0.09s  total 0.3s  peak 0.10 GB
+           104693760  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_ns_1000000 1000000 [100000, 21801, 10]
+##### m001_ns_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 21801×2 + 10×1; unknowns 43612, live 12841
+  [  0.130s, peak  0.19 GB] Z, SZ: 12601 columns (0 null dropped), nnz(Z) 20286, nnz(SZ) 279587
+  [  0.005s, peak  0.20 GB] S₀: 145233 lower nonzeros (11.5/column)
+  FILLSPLIT local block 12551 columns: S₀ 16010 lower (1.3/col), LDLᵀ 16010 values (1.3/col) in 0.00s; border 50 columns, border nnz of S₀ 129223
+  [  0.007s, peak  0.20 GB] LDLᵀ of S₀: 145915 values (11.6/column)
+BUILD total 0.27s = system+blocks 0.04 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.13 + S₀ 0.01 + factor 0.01; peak 0.20 GB
+RESULT schwarz+patch coarse 12601  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.6e-13 at 1]  (solve 0.0s)  build 0.27s  total 0.5s  peak 0.23 GB
+           231178240  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_et_1000000 1000000 [100000, 21801, 10]
+##### m001_et_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 21801×2 + 10×1; unknowns 43612, live 2060
+  [  0.126s, peak  0.18 GB] Z, SZ: 1456 columns (0 null dropped), nnz(Z) 7853, nnz(SZ) 47678
+  [  0.001s, peak  0.18 GB] S₀: 21475 lower nonzeros (14.7/column)
+  FILLSPLIT local block 1406 columns: S₀ 3918 lower (2.8/col), LDLᵀ 3918 values (2.8/col) in 0.00s; border 50 columns, border nnz of S₀ 17557
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+BUILD total 0.25s = system+blocks 0.04 + θmax 0.06 + graph 0.01 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.13 + S₀ 0.00 + factor 0.00; peak 0.18 GB
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.25s  total 0.4s  peak 0.21 GB
+           212811776  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_1000000 1000000 [100000, 26963, 10]
+##### m05_ns_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 41721
+  [  0.141s, peak  0.23 GB] Z, SZ: 18316 columns (0 null dropped), nnz(Z) 92346, nnz(SZ) 809612
+  [  0.025s, peak  0.24 GB] S₀: 253361 lower nonzeros (13.8/column)
+  FILLSPLIT local block 18236 columns: S₀ 33621 lower (1.8/col), LDLᵀ 33753 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 219740
+  [  0.019s, peak  0.25 GB] LDLᵀ of S₀: 255347 values (13.9/column)
+BUILD total 0.35s = system+blocks 0.05 + θmax 0.06 + graph 0.02 + windows 0.00 + local 0.03 + global 0.01 + SZ 0.14 + S₀ 0.03 + factor 0.02; peak 0.25 GB
+RESULT schwarz+patch coarse 18316  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.7s)  build 0.35s  total 1.3s  peak 0.28 GB
+           283426816  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_et_1000000 1000000 [100000, 26963, 10]
+##### m05_et_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 38040
+  [  0.146s, peak  0.22 GB] Z, SZ: 12753 columns (0 null dropped), nnz(Z) 77630, nnz(SZ) 694233
+  [  0.019s, peak  0.23 GB] S₀: 183965 lower nonzeros (14.4/column)
+  FILLSPLIT local block 12673 columns: S₀ 24125 lower (1.9/col), LDLᵀ 24127 values (1.9/col) in 0.00s; border 80 columns, border nnz of S₀ 159840
+  [  0.012s, peak  0.23 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+BUILD total 0.33s = system+blocks 0.04 + θmax 0.06 + graph 0.02 + windows 0.00 + local 0.02 + global 0.00 + SZ 0.15 + S₀ 0.02 + factor 0.01; peak 0.23 GB
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.6s)  build 0.33s  total 1.1s  peak 0.27 GB
+           268337152  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_ns_1000000 1000000 [100000, 47060, 10]
+##### s1e4_ns_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 47060×2 + 10×1; unknowns 94130, live 91763
+  [  0.150s, peak  0.68 GB] Z, SZ: 500 columns (2 null dropped), nnz(Z) 143970, nnz(SZ) 1444231
+  [  0.021s, peak  0.68 GB] S₀: 14762 lower nonzeros (29.5/column)
+  FILLSPLIT local block 122 columns: S₀ 3132 lower (25.7/col), LDLᵀ 3132 values (25.7/col) in 0.00s; border 378 columns, border nnz of S₀ 11630
+  [  0.001s, peak  0.68 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+BUILD total 0.48s = system+blocks 0.04 + θmax 0.13 + graph 0.13 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.15 + S₀ 0.02 + factor 0.00; peak 0.68 GB
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.6e-9 at 122]  (solve 2.4s)  build 0.48s  total 3.6s  peak 0.72 GB
+           715063296  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_et_1000000 1000000 [100000, 47060, 10]
+##### s1e4_et_1000000 COARSE=patch
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 47060×2 + 10×1; unknowns 94130, live 47070
+  [  0.141s, peak  0.42 GB] Z, SZ: 273 columns (182 null dropped), nnz(Z) 48099, nnz(SZ) 600979
+  [  0.011s, peak  0.43 GB] S₀: 5381 lower nonzeros (19.7/column)
+  FILLSPLIT local block 80 columns: S₀ 901 lower (11.3/col), LDLᵀ 901 values (11.3/col) in 0.00s; border 193 columns, border nnz of S₀ 4480
+  [  0.000s, peak  0.43 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+BUILD total 0.40s = system+blocks 0.04 + θmax 0.10 + graph 0.11 + windows 0.00 + local 0.00 + global 0.00 + SZ 0.14 + S₀ 0.01 + factor 0.00; peak 0.43 GB
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.40s  total 1.1s  peak 0.47 GB
+           467566592  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_ns_4000000 4000000 [400000, 93304, 10]
+##### m001_ns_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 93304×2 + 10×1; unknowns 186618, live 8507
+  [  0.503s, peak  0.67 GB] Z, SZ: 7446 columns (0 null dropped), nnz(Z) 42844, nnz(SZ) 221682
+  [  0.007s, peak  0.68 GB] S₀: 110412 lower nonzeros (14.8/column)
+  FILLSPLIT local block 7254 columns: S₀ 23242 lower (3.2/col), LDLᵀ 23242 values (3.2/col) in 0.00s; border 192 columns, border nnz of S₀ 87170
+  [  0.007s, peak  0.68 GB] LDLᵀ of S₀: 116168 values (15.6/column)
+BUILD total 1.03s = system+blocks 0.18 + θmax 0.26 + graph 0.06 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.50 + S₀ 0.01 + factor 0.01; peak 0.68 GB
+RESULT schwarz+patch coarse 7446  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.5e-12 at 1]  (solve 0.1s)  build 1.03s  total 1.9s  peak 0.82 GB
+           818626560  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m001_et_4000000 4000000 [400000, 93304, 10]
+##### m001_et_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 93304×2 + 10×1; unknowns 186618, live 8493
+  [  0.503s, peak  0.65 GB] Z, SZ: 5828 columns (0 null dropped), nnz(Z) 35149, nnz(SZ) 196774
+  [  0.008s, peak  0.65 GB] S₀: 87193 lower nonzeros (15.0/column)
+  FILLSPLIT local block 5636 columns: S₀ 17083 lower (3.0/col), LDLᵀ 17083 values (3.0/col) in 0.00s; border 192 columns, border nnz of S₀ 70110
+  [  0.005s, peak  0.65 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+BUILD total 1.05s = system+blocks 0.18 + θmax 0.27 + graph 0.06 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.50 + S₀ 0.01 + factor 0.01; peak 0.65 GB
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.5e-12 at 1]  (solve 0.1s)  build 1.05s  total 1.8s  peak 0.78 GB
+           780779520  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_4000000 4000000 [400000, 113485, 10]
+##### m05_ns_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 113485×2 + 10×1; unknowns 226980, live 159736
+  [  0.472s, peak  0.87 GB] Z, SZ: 50997 columns (0 null dropped), nnz(Z) 381705, nnz(SZ) 3027898
+  [  0.087s, peak  0.89 GB] S₀: 776108 lower nonzeros (15.2/column)
+  FILLSPLIT local block 50705 columns: S₀ 108902 lower (2.1/col), LDLᵀ 125911 values (2.5/col) in 0.01s; border 292 columns, border nnz of S₀ 667206
+  [  0.060s, peak  0.89 GB] LDLᵀ of S₀: 1079831 values (21.2/column)
+BUILD total 1.39s = system+blocks 0.20 + θmax 0.28 + graph 0.08 + windows 0.01 + local 0.18 + global 0.02 + SZ 0.47 + S₀ 0.09 + factor 0.06; peak 0.89 GB
+RESULT schwarz+patch coarse 50997  LSMR 1e-5/6/7/8: 18 / 24 / 37 / 61  [min rel 9.0e-9 at 61]  (solve 3.7s)  build 1.39s  total 6.0s  peak 0.99 GB
+           990019584  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_et_4000000 4000000 [400000, 113485, 10]
+##### m05_et_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 113485×2 + 10×1; unknowns 226980, live 159558
+  [  0.453s, peak  0.84 GB] Z, SZ: 43188 columns (0 null dropped), nnz(Z) 324999, nnz(SZ) 2834576
+  [  0.080s, peak  0.86 GB] S₀: 644406 lower nonzeros (14.9/column)
+  FILLSPLIT local block 42896 columns: S₀ 82858 lower (1.9/col), LDLᵀ 83075 values (1.9/col) in 0.00s; border 292 columns, border nnz of S₀ 561548
+  [  0.051s, peak  0.86 GB] LDLᵀ of S₀: 674912 values (15.6/column)
+BUILD total 1.28s = system+blocks 0.18 + θmax 0.29 + graph 0.08 + windows 0.01 + local 0.13 + global 0.02 + SZ 0.45 + S₀ 0.08 + factor 0.05; peak 0.86 GB
+RESULT schwarz+patch coarse 43188  LSMR 1e-5/6/7/8: 17 / 21 / 37 / 51  [min rel 9.5e-9 at 51]  (solve 2.9s)  build 1.28s  total 5.0s  peak 0.95 GB
+           952434688  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_ns_4000000 4000000 [400000, 188224, 10]
+##### s1e4_ns_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 188224×2 + 10×1; unknowns 376458, live 366824
+  [  0.621s, peak  3.23 GB] Z, SZ: 572 columns (2 null dropped), nnz(Z) 553404, nnz(SZ) 5757008
+  [  0.090s, peak  3.25 GB] S₀: 13125 lower nonzeros (22.9/column)
+  FILLSPLIT local block 58 columns: S₀ 153 lower (2.6/col), LDLᵀ 153 values (2.6/col) in 0.00s; border 514 columns, border nnz of S₀ 12972
+  [  0.001s, peak  3.25 GB] LDLᵀ of S₀: 13425 values (23.5/column)
+BUILD total 2.30s = system+blocks 0.19 + θmax 0.64 + graph 0.74 + windows 0.01 + local 0.01 + global 0.01 + SZ 0.62 + S₀ 0.09 + factor 0.00; peak 3.25 GB
+RESULT schwarz+patch coarse 572  LSMR 1e-5/6/7/8: 15 / 15 / 49 / 85  [min rel 8.8e-9 at 85]  (solve 7.6s)  build 2.30s  total 13.9s  peak 3.41 GB
+          3405086720  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/s1e4_et_4000000 4000000 [400000, 188224, 10]
+##### s1e4_et_4000000 COARSE=patch
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 188224×2 + 10×1; unknowns 376458, live 188234
+  [  0.583s, peak  1.89 GB] Z, SZ: 308 columns (248 null dropped), nnz(Z) 186735, nnz(SZ) 2387556
+  [  0.050s, peak  1.90 GB] S₀: 5057 lower nonzeros (16.4/column)
+  FILLSPLIT local block 47 columns: S₀ 68 lower (1.4/col), LDLᵀ 68 values (1.4/col) in 0.00s; border 261 columns, border nnz of S₀ 4989
+  [  0.000s, peak  1.90 GB] LDLᵀ of S₀: 5447 values (17.7/column)
+BUILD total 1.93s = system+blocks 0.18 + θmax 0.47 + graph 0.63 + windows 0.00 + local 0.00 + global 0.01 + SZ 0.58 + S₀ 0.05 + factor 0.00; peak 1.90 GB
+RESULT schwarz+patch coarse 308  LSMR 1e-5/6/7/8: 7 / 13 / 18 / 24  [min rel 1.2e-9 at 24]  (solve 1.8s)  build 1.93s  total 5.5s  peak 2.01 GB
+          2007695360  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_250000_eps1e-1 250000 [25000, 6492, 10]
+##### m05_ns_250000_eps1e-1 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.021s, peak  0.06 GB] Z, SZ: 5200 columns (0 null dropped), nnz(Z) 22242, nnz(SZ) 204793
+  [  0.006s, peak  0.06 GB] S₀: 67489 lower nonzeros (13.0/column)
+  FILLSPLIT local block 5180 columns: S₀ 8623 lower (1.7/col), LDLᵀ 8623 values (1.7/col) in 0.00s; border 20 columns, border nnz of S₀ 58866
+  [  0.004s, peak  0.06 GB] LDLᵀ of S₀: 67627 values (13.0/column)
+BUILD total 0.07s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.02 + S₀ 0.01 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 5200  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 8.3e-9 at 44]  (solve 0.2s)  build 0.07s  total 0.3s  peak 0.07 GB
+            70189056  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_250000_eps1e-2 250000 [25000, 6492, 10]
+##### m05_ns_250000_eps1e-2 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.035s, peak  0.06 GB] Z, SZ: 5215 columns (0 null dropped), nnz(Z) 22398, nnz(SZ) 205312
+  [  0.006s, peak  0.06 GB] S₀: 67747 lower nonzeros (13.0/column)
+  FILLSPLIT local block 5195 columns: S₀ 8655 lower (1.7/col), LDLᵀ 8658 values (1.7/col) in 0.00s; border 20 columns, border nnz of S₀ 59092
+  [  0.004s, peak  0.06 GB] LDLᵀ of S₀: 67921 values (13.0/column)
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.01 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 5215  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            70451200  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_250000_eps1e-4 250000 [25000, 6492, 10]
+##### m05_ns_250000_eps1e-4 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9185
+  [  0.036s, peak  0.05 GB] Z, SZ: 3452 columns (0 null dropped), nnz(Z) 20640, nnz(SZ) 168294
+  [  0.005s, peak  0.06 GB] S₀: 48358 lower nonzeros (14.0/column)
+  FILLSPLIT local block 3432 columns: S₀ 6892 lower (2.0/col), LDLᵀ 6895 values (2.0/col) in 0.00s; border 20 columns, border nnz of S₀ 41466
+  [  0.003s, peak  0.06 GB] LDLᵀ of S₀: 48532 values (14.1/column)
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 3452  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            66437120  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_250000_eps1e-5 250000 [25000, 6492, 10]
+##### m05_ns_250000_eps1e-5 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9185
+  [  0.036s, peak  0.06 GB] Z, SZ: 3447 columns (0 null dropped), nnz(Z) 20614, nnz(SZ) 168210
+  [  0.004s, peak  0.06 GB] S₀: 48277 lower nonzeros (14.0/column)
+  FILLSPLIT local block 3427 columns: S₀ 6869 lower (2.0/col), LDLᵀ 6872 values (2.0/col) in 0.00s; border 20 columns, border nnz of S₀ 41408
+  [  0.003s, peak  0.06 GB] LDLᵀ of S₀: 48451 values (14.1/column)
+BUILD total 0.09s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 3447  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            68567040  maximum resident set size
+/private/tmp/claude-501/-Users-kristof-Projects-within/3a4848bb-aaa6-4267-a320-6de0f73ac58e/scratchpad/spike/m05_ns_250000_eps1e-6 250000 [25000, 6492, 10]
+##### m05_ns_250000_eps1e-6 COARSE=patch
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9185
+  [  0.035s, peak  0.05 GB] Z, SZ: 3064 columns (0 null dropped), nnz(Z) 18941, nnz(SZ) 161820
+  [  0.004s, peak  0.06 GB] S₀: 42828 lower nonzeros (14.0/column)
+  FILLSPLIT local block 3044 columns: S₀ 5756 lower (1.9/col), LDLᵀ 5757 values (1.9/col) in 0.00s; border 20 columns, border nnz of S₀ 37072
+  [  0.002s, peak  0.06 GB] LDLᵀ of S₀: 42945 values (14.0/column)
+BUILD total 0.08s = system+blocks 0.01 + θmax 0.02 + graph 0.00 + windows 0.00 + local 0.01 + global 0.00 + SZ 0.04 + S₀ 0.00 + factor 0.00; peak 0.06 GB
+RESULT schwarz+patch coarse 3064  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 45  [min rel 8.8e-9 at 45]  (solve 0.2s)  build 0.08s  total 0.3s  peak 0.07 GB
+            66617344  maximum resident set size
+##### m001_ns_1000000 COARSE=none
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 21801×2 + 10×1; unknowns 43612, live 12841
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 18 / 37 / 55 / 280  [min rel 9.0e-9 at 280]  (solve 3.2s)  build 0.17s  total 3.4s  peak 0.21 GB
+           206536704  maximum resident set size
+##### m05_ns_1000000 COARSE=none
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 41721
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 40 / 62 / 95 / 710  [min rel 1.0e-8 at 710]  (solve 8.1s)  build 0.20s  total 8.4s  peak 0.23 GB
+           228687872  maximum resident set size
+##### s1e4_ns_1000000 COARSE=none
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 47060×2 + 10×1; unknowns 94130, live 91763
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 21 / 45 / 77 / 167  [min rel 9.9e-9 at 167]  (solve 2.9s)  build 0.73s  total 3.7s  peak 0.63 GB
+           626671616  maximum resident set size
+DONE

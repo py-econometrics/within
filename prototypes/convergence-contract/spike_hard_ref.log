@@ -1,0 +1,24 @@
+##### weighted-spread_c0 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 151 / 399 / 3527 / 6678  [min rel 9.8e-9 at 6678]  (solve 4.6s)  build 0.01s  total 4.6s  peak 0.01 GB
+##### weighted-spread_c0 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 154 / 441 / 3220 / 6278  [min rel 1.0e-8 at 6278]  (solve 4.0s)  build 0.00s  total 4.0s  peak 0.01 GB
+##### weighted-spread_c1 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 145 / 398 / 1189 / 6405  [min rel 9.8e-9 at 6405]  (solve 4.4s)  build 0.01s  total 4.4s  peak 0.01 GB
+##### weighted-spread_c1 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 166 / 422 / 1220 / 9194  [min rel 1.0e-8 at 9194]  (solve 5.9s)  build 0.00s  total 5.9s  peak 0.01 GB
+##### weighted-spread_c2 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 133 / 329 / 1669 / 6091  [min rel 9.9e-9 at 6091]  (solve 4.2s)  build 0.01s  total 4.2s  peak 0.01 GB
+##### weighted-spread_c2 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 136 / 424 / 1687 / 5826  [min rel 1.0e-8 at 5826]  (solve 3.7s)  build 0.00s  total 3.7s  peak 0.01 GB
+##### near-shared-tight_c0 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 33 / 45 / 61 / 77  [min rel 8.8e-9 at 77]  (solve 0.1s)  build 0.01s  total 0.1s  peak 0.01 GB
+##### near-shared-tight_c0 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 60 / 115 / 152 / 197  [min rel 9.5e-9 at 197]  (solve 0.1s)  build 0.00s  total 0.1s  peak 0.01 GB
+##### one-column_c0 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 30 / 43 / 61 / 122  [min rel 9.5e-9 at 122]  (solve 0.1s)  build 0.01s  total 0.1s  peak 0.01 GB
+##### one-column_c0 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 64 / 95 / 137 / 384  [min rel 1.0e-8 at 384]  (solve 0.2s)  build 0.00s  total 0.2s  peak 0.01 GB
+##### disconnected_c0 ONE=schwarz
+RESULT schwarz alone  LSMR 1e-5/6/7/8: 21 / 33 / 35 / 35  [min rel 7.4e-9 at 35]  (solve 0.0s)  build 0.01s  total 0.0s  peak 0.01 GB
+##### disconnected_c0 ONE=levels
+RESULT levels alone  LSMR 1e-5/6/7/8: 6 / 9 / 10 / 12  [min rel 8.9e-10 at 12]  (solve 0.0s)  build 0.00s  total 0.0s  peak 0.01 GB

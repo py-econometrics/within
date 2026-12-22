@@ -1,0 +1,148 @@
+##### m001_ns_4000000
+  LIVEREL 1e-12: live 97501 (global rule 8507)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 93304×2 + 10×1; unknowns 186618, live 97501
+  [  0.511s, peak  0.70 GB] Z, SZ: 96440 columns (0 null dropped), nnz(Z) 131838, nnz(SZ) 2090556
+  [  0.055s, peak  0.79 GB] LDLᵀ of S₀: 1095102 values (11.4/column)
+RESULT schwarz+patch coarse 96440  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.5e-12 at 1]  (solve 0.1s)  build 1.19s  total 2.0s  peak 0.96 GB
+           964378624  maximum resident set size
+##### m001_et_250000
+  LIVEREL 1e-12: live 483 (global rule 483)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 5164×2 + 10×1; unknowns 10338, live 483
+  [  0.028s, peak  0.05 GB] Z, SZ: 342 columns (0 null dropped), nnz(Z) 1165, nnz(SZ) 10217
+  [  0.000s, peak  0.05 GB] LDLᵀ of S₀: 4690 values (13.7/column)
+RESULT schwarz+patch coarse 342  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 2.0e-13 at 1]  (solve 0.0s)  build 0.06s  total 0.1s  peak 0.05 GB
+            54820864  maximum resident set size
+##### m001_et_1000000
+  LIVEREL 1e-12: live 2060 (global rule 2060)
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 21801×2 + 10×1; unknowns 43612, live 2060
+  [  0.126s, peak  0.18 GB] Z, SZ: 1456 columns (0 null dropped), nnz(Z) 7853, nnz(SZ) 47678
+  [  0.001s, peak  0.18 GB] LDLᵀ of S₀: 22169 values (15.2/column)
+RESULT schwarz+patch coarse 1456  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 8.4e-13 at 1]  (solve 0.0s)  build 0.25s  total 0.4s  peak 0.21 GB
+           213549056  maximum resident set size
+##### m001_et_4000000
+  LIVEREL 1e-12: live 8493 (global rule 8493)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 93304×2 + 10×1; unknowns 186618, live 8493
+  [  0.521s, peak  0.67 GB] Z, SZ: 5828 columns (0 null dropped), nnz(Z) 35149, nnz(SZ) 196774
+  [  0.006s, peak  0.67 GB] LDLᵀ of S₀: 92863 values (15.9/column)
+RESULT schwarz+patch coarse 5828  LSMR 1e-5/6/7/8: 1 / 1 / 1 / 1  [min rel 5.5e-12 at 1]  (solve 0.1s)  build 1.09s  total 1.9s  peak 0.80 GB
+           801095680  maximum resident set size
+##### m05_ns_250000
+  LIVEREL 1e-12: live 10949 (global rule 10924)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.035s, peak  0.06 GB] Z, SZ: 5216 columns (0 null dropped), nnz(Z) 22404, nnz(SZ) 205335
+  [  0.004s, peak  0.06 GB] LDLᵀ of S₀: 67936 values (13.0/column)
+RESULT schwarz+patch coarse 5216  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            70828032  maximum resident set size
+##### m05_ns_1000000
+  LIVEREL 1e-12: live 45398 (global rule 41721)
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 45398
+  [  0.139s, peak  0.23 GB] Z, SZ: 21993 columns (0 null dropped), nnz(Z) 96023, nnz(SZ) 886829
+  [  0.021s, peak  0.25 GB] LDLᵀ of S₀: 295794 values (13.4/column)
+RESULT schwarz+patch coarse 21993  LSMR 1e-5/6/7/8: 12 / 21 / 34 / 50  [min rel 1.0e-8 at 50]  (solve 0.7s)  build 0.35s  total 1.3s  peak 0.28 GB
+           284393472  maximum resident set size
+##### m05_ns_4000000
+  LIVEREL 1e-12: live 190943 (global rule 159736)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 113485×2 + 10×1; unknowns 226980, live 190943
+  [  0.458s, peak  0.83 GB] Z, SZ: 82204 columns (0 null dropped), nnz(Z) 412912, nnz(SZ) 3683245
+  [  0.105s, peak  0.87 GB] LDLᵀ of S₀: 1220695 values (14.8/column)
+RESULT schwarz+patch coarse 82204  LSMR 1e-5/6/7/8: 18 / 24 / 37 / 61  [min rel 9.0e-9 at 61]  (solve 3.7s)  build 1.51s  total 6.2s  peak 1.00 GB
+          1001144320  maximum resident set size
+##### m05_et_250000
+  LIVEREL 1e-12: live 9175 (global rule 9175)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9175
+  [  0.034s, peak  0.05 GB] Z, SZ: 3050 columns (0 null dropped), nnz(Z) 18574, nnz(SZ) 160838
+  [  0.002s, peak  0.05 GB] LDLᵀ of S₀: 42686 values (14.0/column)
+RESULT schwarz+patch coarse 3050  LSMR 1e-5/6/7/8: 13 / 23 / 34 / 49  [min rel 9.1e-9 at 49]  (solve 0.2s)  build 0.08s  total 0.3s  peak 0.06 GB
+            64962560  maximum resident set size
+##### m05_et_1000000
+  LIVEREL 1e-12: live 38040 (global rule 38040)
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 26963×2 + 10×1; unknowns 53936, live 38040
+  [  0.145s, peak  0.22 GB] Z, SZ: 12753 columns (0 null dropped), nnz(Z) 77630, nnz(SZ) 694233
+  [  0.012s, peak  0.24 GB] LDLᵀ of S₀: 184601 values (14.5/column)
+RESULT schwarz+patch coarse 12753  LSMR 1e-5/6/7/8: 15 / 22 / 32 / 42  [min rel 1.0e-8 at 42]  (solve 0.6s)  build 0.33s  total 1.1s  peak 0.27 GB
+           269697024  maximum resident set size
+##### m05_et_4000000
+  LIVEREL 1e-12: live 159558 (global rule 159558)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 113485×2 + 10×1; unknowns 226980, live 159558
+  [  0.482s, peak  0.85 GB] Z, SZ: 43188 columns (0 null dropped), nnz(Z) 324999, nnz(SZ) 2834576
+  [  0.052s, peak  0.86 GB] LDLᵀ of S₀: 674912 values (15.6/column)
+RESULT schwarz+patch coarse 43188  LSMR 1e-5/6/7/8: 17 / 21 / 37 / 51  [min rel 9.5e-9 at 51]  (solve 3.0s)  build 1.37s  total 5.1s  peak 0.94 GB
+           944095232  maximum resident set size
+##### s1e4_ns_250000
+  LIVEREL 1e-12: live 23113 (global rule 23113)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 11845×2 + 10×1; unknowns 23700, live 23113
+  [  0.035s, peak  0.13 GB] Z, SZ: 190 columns (2 null dropped), nnz(Z) 43165, nnz(SZ) 286168
+  [  0.001s, peak  0.13 GB] LDLᵀ of S₀: 6355 values (33.4/column)
+RESULT schwarz+patch coarse 190  LSMR 1e-5/6/7/8: 18 / 33 / 84 / 131  [min rel 9.7e-9 at 131]  (solve 0.6s)  build 0.10s  total 0.8s  peak 0.14 GB
+           144736256  maximum resident set size
+##### s1e4_ns_1000000
+  LIVEREL 1e-12: live 91763 (global rule 91763)
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 47060×2 + 10×1; unknowns 94130, live 91763
+  [  0.146s, peak  0.67 GB] Z, SZ: 500 columns (2 null dropped), nnz(Z) 143970, nnz(SZ) 1444231
+  [  0.001s, peak  0.67 GB] LDLᵀ of S₀: 15176 values (30.4/column)
+RESULT schwarz+patch coarse 500  LSMR 1e-5/6/7/8: 12 / 27 / 61 / 122  [min rel 8.6e-9 at 122]  (solve 2.4s)  build 0.47s  total 3.7s  peak 0.71 GB
+           705953792  maximum resident set size
+##### s1e4_ns_4000000
+  LIVEREL 1e-12: live 366824 (global rule 366824)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 188224×2 + 10×1; unknowns 376458, live 366824
+  [  0.628s, peak  3.21 GB] Z, SZ: 572 columns (2 null dropped), nnz(Z) 553404, nnz(SZ) 5757008
+  [  0.001s, peak  3.23 GB] LDLᵀ of S₀: 13425 values (23.5/column)
+RESULT schwarz+patch coarse 572  LSMR 1e-5/6/7/8: 15 / 15 / 49 / 85  [min rel 8.8e-9 at 85]  (solve 7.5s)  build 2.27s  total 13.8s  peak 3.39 GB
+          3389374464  maximum resident set size
+##### s1e4_et_250000
+  LIVEREL 1e-12: live 11855 (global rule 11855)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 11845×2 + 10×1; unknowns 23700, live 11855
+  [  0.033s, peak  0.09 GB] Z, SZ: 103 columns (23 null dropped), nnz(Z) 14010, nnz(SZ) 129118
+  [  0.000s, peak  0.09 GB] LDLᵀ of S₀: 2243 values (21.8/column)
+RESULT schwarz+patch coarse 103  LSMR 1e-5/6/7/8: 11 / 16 / 19 / 23  [min rel 4.8e-9 at 23]  (solve 0.1s)  build 0.09s  total 0.2s  peak 0.10 GB
+           101466112  maximum resident set size
+##### s1e4_et_1000000
+  LIVEREL 1e-12: live 47070 (global rule 47070)
+  N 1000000 eliminated term 0 (100000 levels, 2 channels); kept 47060×2 + 10×1; unknowns 94130, live 47070
+  [  0.138s, peak  0.42 GB] Z, SZ: 273 columns (182 null dropped), nnz(Z) 48099, nnz(SZ) 600979
+  [  0.000s, peak  0.42 GB] LDLᵀ of S₀: 5461 values (20.0/column)
+RESULT schwarz+patch coarse 273  LSMR 1e-5/6/7/8: 9 / 15 / 18 / 23  [min rel 2.2e-9 at 23]  (solve 0.4s)  build 0.40s  total 1.1s  peak 0.47 GB
+           468860928  maximum resident set size
+##### s1e4_et_4000000
+  LIVEREL 1e-12: live 188234 (global rule 188234)
+  N 4000000 eliminated term 0 (400000 levels, 2 channels); kept 188224×2 + 10×1; unknowns 376458, live 188234
+  [  0.599s, peak  1.89 GB] Z, SZ: 308 columns (248 null dropped), nnz(Z) 186735, nnz(SZ) 2387556
+  [  0.000s, peak  1.90 GB] LDLᵀ of S₀: 5447 values (17.7/column)
+RESULT schwarz+patch coarse 308  LSMR 1e-5/6/7/8: 7 / 13 / 18 / 24  [min rel 1.2e-9 at 24]  (solve 1.8s)  build 1.98s  total 5.7s  peak 2.04 GB
+          2040725504  maximum resident set size
+##### m05_ns_250000_eps1e-1
+  LIVEREL 1e-12: live 10949 (global rule 10949)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.021s, peak  0.06 GB] Z, SZ: 5200 columns (0 null dropped), nnz(Z) 22242, nnz(SZ) 204793
+  [  0.004s, peak  0.06 GB] LDLᵀ of S₀: 67627 values (13.0/column)
+RESULT schwarz+patch coarse 5200  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 8.3e-9 at 44]  (solve 0.2s)  build 0.07s  total 0.3s  peak 0.07 GB
+            69992448  maximum resident set size
+##### m05_ns_250000_eps1e-2
+  LIVEREL 1e-12: live 10949 (global rule 10949)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.035s, peak  0.06 GB] Z, SZ: 5215 columns (0 null dropped), nnz(Z) 22398, nnz(SZ) 205312
+  [  0.005s, peak  0.06 GB] LDLᵀ of S₀: 67921 values (13.0/column)
+RESULT schwarz+patch coarse 5215  LSMR 1e-5/6/7/8: 14 / 22 / 33 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            70500352  maximum resident set size
+##### m05_ns_250000_eps1e-4
+  LIVEREL 1e-12: live 10949 (global rule 9185)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.035s, peak  0.06 GB] Z, SZ: 5216 columns (0 null dropped), nnz(Z) 22404, nnz(SZ) 205338
+  [  0.004s, peak  0.06 GB] LDLᵀ of S₀: 67936 values (13.0/column)
+RESULT schwarz+patch coarse 5216  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            71286784  maximum resident set size
+##### m05_ns_250000_eps1e-5
+  LIVEREL 1e-12: live 10949 (global rule 9185)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 10949
+  [  0.035s, peak  0.06 GB] Z, SZ: 5211 columns (0 null dropped), nnz(Z) 22378, nnz(SZ) 205254
+  [  0.005s, peak  0.06 GB] LDLᵀ of S₀: 67855 values (13.0/column)
+RESULT schwarz+patch coarse 5211  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 44  [min rel 9.1e-9 at 44]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            69926912  maximum resident set size
+##### m05_ns_250000_eps1e-6
+  LIVEREL 1e-12: live 9185 (global rule 9185)
+  N 250000 eliminated term 0 (25000 levels, 2 channels); kept 6492×2 + 10×1; unknowns 12994, live 9185
+  [  0.036s, peak  0.06 GB] Z, SZ: 3064 columns (0 null dropped), nnz(Z) 18941, nnz(SZ) 161820
+  [  0.003s, peak  0.06 GB] LDLᵀ of S₀: 42945 values (14.0/column)
+RESULT schwarz+patch coarse 3064  LSMR 1e-5/6/7/8: 14 / 22 / 34 / 45  [min rel 8.8e-9 at 45]  (solve 0.2s)  build 0.09s  total 0.3s  peak 0.07 GB
+            67469312  maximum resident set size
+DONE

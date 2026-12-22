@@ -1,0 +1,32 @@
+##### Jacobi
+    Finished `release` profile [optimized] target(s) in 2m 11s
+     Running unittests src/lib.rs (target/release/build/within/a7bf6018c14f0085/out/within-a7bf6018c14f0085)
+
+running 1 test
+=== defl/m05_ns_1000000.bin: rows 1000000, unknowns 53936, map build 0.00s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 144145, bodies 11177, peeled 2984, core bodies 8193 (largest 17), vectors 19346
+    columns 2057 (live 1412) + border terms 10; wide 10; blocks 1173 (largest 3); border 20
+    build: structure 0.05s, deflation 0.09s; storage 8.2 MB (+ √wδ per row 8.0 MB)
+test system::deflation::tests::deflation_benchmark has been running for over 60 seconds
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 4275 / 9851 / 18988 / 33539;  best 1.0e-8  (223s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 3304 / 7452 / 13188 / 19789;  best 1.0e-8  (397s)
+test system::deflation::tests::deflation_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 619.67s
+
+##### Schwarz
+    Finished `release` profile [optimized] target(s) in 0.19s
+     Running unittests src/lib.rs (target/release/build/within/a7bf6018c14f0085/out/within-a7bf6018c14f0085)
+
+running 1 test
+=== defl/m05_ns_1000000.bin: rows 1000000, unknowns 53936, map build 0.16s (level blocks α None)
+    limit fz ≈ -0.000 + 1.000·wz, ‖δ‖/‖fz − mean‖ = 3.48e-4; spells 144145, bodies 11177, peeled 2984, core bodies 8193 (largest 17), vectors 19346
+    columns 2057 (live 1412) + border terms 10; wide 10; blocks 1173 (largest 3); border 20
+    build: structure 0.06s, deflation 0.09s; storage 8.2 MB (+ √wδ per row 8.0 MB)
+test system::deflation::tests::deflation_benchmark has been running for over 60 seconds
+    within map only:       its to 1e-5/1e-6/1e-7/1e-8: 3897 / 8746 / 15997 / 26120;  best 1.0e-8  (188s)
+    deflated + within map: its to 1e-5/1e-6/1e-7/1e-8: 3370 / 7133 / 12698 / 18348;  best 1.0e-8  (383s)
+test system::deflation::tests::deflation_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 571.04s
+

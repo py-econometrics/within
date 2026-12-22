@@ -1,0 +1,40 @@
+diff --git a/prototypes/patch-coarse/src/bin/generic.rs b/prototypes/patch-coarse/src/bin/generic.rs
+index fa9265ee..917303c5 100644
+--- a/prototypes/patch-coarse/src/bin/generic.rs
++++ b/prototypes/patch-coarse/src/bin/generic.rs
+@@ -1419,6 +1419,8 @@ fn main() {
+         eprintln!("  LIVEREL {liverel:e}: live {new} (global rule {old})");
+     }
+     let s = s;
++    // LB=diag: the diagonal of S in place of its level blocks (plain Jacobi).
++    let lbdiag = env_s("LB", "blocks") == "diag";
+     let lb: Vec<[f64; 4]> = (0..s.nnodes)
+         .map(|g| {
+             let (kk, l) = s.node(g);
+@@ -1436,7 +1438,12 @@ fn main() {
+                     s.live[k.dof(0, l)] as u8 as f64,
+                     s.live[k.dof(1, l)] as u8 as f64,
+                 );
+-                pinv2(b[0] * li, b[1] * li * ls, b[3] * ls)
++                if lbdiag {
++                    let inv = |d: f64, on: f64| if on > 0.0 && d > 0.0 { 1.0 / d } else { 0.0 };
++                    [inv(b[0], li), 0.0, 0.0, inv(b[3], ls)]
++                } else {
++                    pinv2(b[0] * li, b[1] * li * ls, b[3] * ls)
++                }
+             }
+         })
+         .collect();
+@@ -1465,8 +1472,10 @@ fn main() {
+             .for_each(|x| *x = c);
+     }
+     // MIX=0: no Schwarz + levels mix; the local test then runs against plain Schwarz (unit weights)
+-    let mix = env_u("MIX", 1) == 1;
+-    let pou = (pre.is_some() && coarse_kind != "none" && mix).then(|| {
++    // MIX defaults to 1 under a coarse space and 0 without; MIX=1 COARSE=none is Schwarz with
++    // level subdomains alone.
++    let mix = env_u("MIX", (coarse_kind != "none") as usize) == 1;
++    let pou = (pre.is_some() && mix).then(|| {
+         (
+             cnt.iter()
+                 .map(|&c| (c / (c + 1.0)).sqrt())
