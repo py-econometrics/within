@@ -6,8 +6,8 @@ use dyn_stack::{MemStack, StackReq};
 
 use crate::error::SolveError;
 use crate::local_solve::{LocalSolver, SubdomainEntry};
+use crate::operator::{OperatorKernel, PACKING};
 use crate::prolongation::Prolongation;
-use crate::{Operator, Pack, PackMut};
 use inflight::parallel::{Pieces, Threads, Workspaces};
 
 /// Persists `n_dofs`, which entries alone cannot recover when some columns are uncovered.
@@ -58,9 +58,9 @@ pub struct SchwarzPreconditioner<S: LocalSolver> {
     subdomains: Arc<Vec<SubdomainEntry<S>>>,
     /// Subdomain `i` owns slots `slot_starts[i]..slot_starts[i + 1]` of the stacked local vector.
     slot_starts: Arc<[usize]>,
-    /// Per block width `k` at index `k - 1`, and per budget in
+    /// Per width `k` a kernel runs at, at index `k - 1`, and per budget in
     /// [`LOCAL_BUDGETS`](Self::LOCAL_BUDGETS): each local solve's workspace at it.
-    workspaces: Arc<[OnceLock<[Workspaces; 2]>; crate::MAX_PACK_WIDTH]>,
+    workspaces: Arc<[OnceLock<[Workspaces; 2]>; PACKING.max_width()]>,
     prolongation: Arc<Prolongation>,
     /// Total over largest subdomain work: below `OUTER_CAPACITY_TARGET` of the pool, the
     /// subdomains cannot fill it, so each local solve gets every thread.
@@ -127,17 +127,6 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
         self.slot_starts[self.subdomains.len()]
     }
 
-    fn check_len(&self, name: &str, len: usize) -> Result<(), SolveError> {
-        let n_dofs = self.n_dofs();
-        if len == n_dofs {
-            return Ok(());
-        }
-        Err(SolveError::InvalidInput {
-            context: "SchwarzPreconditioner::apply",
-            message: format!("{name}.len() ({len}) != n_dofs ({n_dofs})"),
-        })
-    }
-
     /// Every budget `local_budget` hands a local solve.
     const LOCAL_BUDGETS: [Threads; 2] = [Threads::All, Threads::ONE];
 
@@ -161,23 +150,27 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
             (one, at_one)
         }
     }
+}
 
-    /// What a block apply of `K` columns takes from its stack.
-    fn scratch_for<const K: usize>(&self) -> StackReq {
+impl<S: LocalSolver> OperatorKernel for SchwarzPreconditioner<S> {
+    fn shape(&self) -> (usize, usize) {
+        (self.n_dofs(), self.n_dofs())
+    }
+
+    /// The stacked local outputs, then every local solve's workspace at the budget this pool
+    /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
+    fn scratch_columns<const K: usize>(&self) -> StackReq {
         let (_, workspaces) = self.local_budget(K);
         StackReq::new::<[f64; K]>(self.n_slots()).and(workspaces.scratch())
     }
 
-    /// `z = M⁻¹ r` on `K` row-major columns, each as alone: each subdomain writes only its own
-    /// outputs and workspace.
-    fn apply_rows<const K: usize>(
+    /// `z = M⁻¹ r`: each subdomain writes only its own outputs and workspace.
+    fn apply_columns<const K: usize>(
         &self,
         r: &[[f64; K]],
         z: &mut [[f64; K]],
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        self.check_len("r", r.len())?;
-        self.check_len("z", z.len())?;
         let (mut outputs, stack) = stack.make_with(self.n_slots(), |_| [0.0; K]);
         let (threads, budgeted) = self.local_budget(K);
         let [_, at_one] = self.workspaces_for(K);
@@ -202,6 +195,15 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
         self.prolongation.apply_block(&outputs, z);
         Ok(())
     }
+
+    fn apply_adjoint_columns<const K: usize>(
+        &self,
+        r: &[[f64; K]],
+        z: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.apply_columns(r, z, stack)
+    }
 }
 
 /// One past the largest DOF any subdomain covers.
@@ -223,35 +225,5 @@ impl<S: LocalSolver> Clone for SchwarzPreconditioner<S> {
             workspaces: Arc::clone(&self.workspaces),
             outer_capacity: self.outer_capacity,
         }
-    }
-}
-
-impl<S: LocalSolver> Operator for SchwarzPreconditioner<S> {
-    fn nrows(&self) -> usize {
-        self.n_dofs()
-    }
-
-    fn ncols(&self) -> usize {
-        self.n_dofs()
-    }
-
-    /// The stacked local outputs, then every local solve's workspace at the budget this pool
-    /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
-    fn scratch(&self, width: usize) -> StackReq {
-        crate::with_width!(width, K => self.scratch_for::<K>())
-    }
-
-    /// `z = M⁻¹ r`: each subdomain writes only its own outputs and workspace.
-    fn apply_with(&self, r: Pack, z: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
-        crate::with_width!(r.width(), K => self.apply_rows::<K>(r.as_rows(), z.into_rows(), stack))
-    }
-
-    fn apply_adjoint_with(
-        &self,
-        r: Pack,
-        z: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(r, z, stack)
     }
 }

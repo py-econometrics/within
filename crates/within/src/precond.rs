@@ -1,7 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
-use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
+use schwarz_precond::{MemStack, Operator, OperatorKernel, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,56 +22,31 @@ struct DiagonalPreconditioner {
     inv_diag: Arc<[f64]>,
 }
 
-impl Operator for DiagonalPreconditioner {
-    fn nrows(&self) -> usize {
-        self.inv_diag.len()
+/// `M⁻¹ = D`, its own adjoint.
+impl OperatorKernel for DiagonalPreconditioner {
+    fn shape(&self) -> (usize, usize) {
+        (self.inv_diag.len(), self.inv_diag.len())
     }
 
-    fn ncols(&self) -> usize {
-        self.inv_diag.len()
-    }
-
-    fn scratch(&self, _: usize) -> StackReq {
-        StackReq::EMPTY
-    }
-
-    /// `Y = D X`, row by row.
-    fn apply_with(
+    fn apply_columns<const K: usize>(
         &self,
-        x: Pack,
-        y: PackMut,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
         _: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        let (n, k) = (self.inv_diag.len(), x.width());
-        if x.rows() != n || y.rows() != n || y.width() != k {
-            return Err(schwarz_precond::SolveError::InvalidInput {
-                context: "DiagonalPreconditioner::apply",
-                message: format!(
-                    "x is {}x{k}, y {}x{}, expected n_dofs={n} rows of one width",
-                    x.rows(),
-                    y.rows(),
-                    y.width()
-                ),
-            });
-        }
-        let rows = y
-            .into_flat()
-            .chunks_exact_mut(k)
-            .zip(x.as_flat().chunks_exact(k));
-        for ((yr, xr), &di) in rows.zip(self.inv_diag.iter()) {
-            yr.iter_mut().zip(xr).for_each(|(yi, &xi)| *yi = di * xi);
+        for ((y, x), d) in y.iter_mut().zip(x).zip(self.inv_diag.iter()) {
+            *y = x.map(|x| d * x);
         }
         Ok(())
     }
 
-    /// A diagonal operator is symmetric (`M^T = M`), so the adjoint is `apply`.
-    fn apply_adjoint_with(
+    fn apply_adjoint_columns<const K: usize>(
         &self,
-        x: Pack,
-        y: PackMut,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        Operator::apply_with(self, x, y, stack)
+        self.apply_columns(x, y, stack)
     }
 }
 

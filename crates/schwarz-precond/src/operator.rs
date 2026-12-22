@@ -102,7 +102,7 @@ pub trait OperatorKernel: Send + Sync {
 }
 
 /// How a kernel's columns are cut: into packs of the widths [`with_width`] dispatches.
-const PACKING: Packing = Packing::even();
+pub(crate) const PACKING: Packing = Packing::even();
 
 impl<A: OperatorKernel> Operator for A {
     fn nrows(&self) -> usize {

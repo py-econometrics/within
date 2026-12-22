@@ -508,7 +508,7 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e.solver(), BlockSolver::Levels(_)));
             assert!(has_levels, "test is vacuous without a level subdomain");
-            for k in 1..=schwarz_precond::MAX_PACK_WIDTH {
+            for k in (1..=9).chain([17, 100]) {
                 schwarz_precond::assert_columns_alone(schwarz.operator(), k);
             }
         }
