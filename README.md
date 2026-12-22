@@ -181,6 +181,8 @@ Coefficients for unidentified directions are pinned to the **minimal-norm** valu
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
+If `converged` is `False`, check whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value; more iterations do not help.
+
 ## Rust API
 
 ```rust
