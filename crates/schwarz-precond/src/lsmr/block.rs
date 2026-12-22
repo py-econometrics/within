@@ -10,10 +10,15 @@
 //! [`ortho`]: pivoted Cholesky of its Gram matrix, trusted only where the Gram matrix still holds
 //! digits, the rest re-measured after an explicit projection.
 //!
-//! **No singular solves.** `D_k` has full column rank `s_k` by construction, so the projected
-//! matrix has full column rank and LSMR's two triangular factors `ρ_k`, `ρ̄_k` (`s_k × s_k`) are as
-//! well conditioned as the problem itself. A solve that still meets a zero or non-finite pivot
-//! ends the pass; nothing non-finite reaches `x`.
+//! **No singular solves.** `D_k` has full column rank `s_k` by construction, so in exact arithmetic
+//! the projected matrix has too, and LSMR's two triangular factors `ρ_k`, `ρ̄_k` (`s_k × s_k`) are as
+//! well conditioned as the problem itself. Rounding breaks this where `A` has a null space: what
+//! a block carries along it grows by `E_{k+1}/D_{k+1}` a step, no earlier block holds it to project
+//! against, and once it fills a direction the projected matrix is singular and `x` takes an
+//! arbitrary multiple of a null vector. Two limits stop it: [`TAU`] drops a direction before
+//! dividing by it lifts the rounding, and a step whose `ρ̄_k` falls to [`SINGULAR`] is not taken but
+//! ends the pass, whose columns restart from the `x` before it. So does a solve that meets a zero
+//! or non-finite pivot; nothing non-finite reaches `x`.
 //!
 //! **Stops.** Each column stops as `mlsmr` stops one: its own [`Trigger`] reads the block's
 //! estimates of its `‖r‖` (LSMR's own, from the third QR of Fong & Saunders §3.5 on blocks) and
@@ -105,7 +110,7 @@ pub(crate) struct Stats {
     /// Columns a pass left to a later one: a refuted stop restarting from its iterate, or a
     /// column running alone where its block showed it no gradient.
     pub(crate) restarts: usize,
-    /// A small solve met a zero or non-finite pivot.
+    /// The projected matrix was singular, or a small solve met a zero or non-finite pivot.
     pub(crate) breakdown: bool,
     /// Per audit: iteration, column, estimated `‖r‖`, measured `‖r‖`.
     pub(crate) audits: Vec<(usize, usize, f64, f64)>,
@@ -322,9 +327,22 @@ const TILE: usize = 64;
 /// ones are projected out, is this small against the column: rounding, not data.
 const TAU_RHS: f64 = 1e-14;
 
-/// A later direction is dropped where it is this small against `‖Â‖`'s floor: it is the
-/// recurrence's rounding, `ε‖Â‖`, and what is dropped perturbs `A` by no more.
-const TAU: f64 = 1e-12;
+/// A later direction is dropped where it is this small against `‖Â‖`'s floor. What is dropped
+/// perturbs `A` by no more; what is kept is divided by its size, and the recurrence's rounding,
+/// `ε‖Â‖`, with it. The two errors are equal at `√ε`; this is below it, so that a problem of
+/// condition `1e9` keeps its directions, and well above `ε`, so that the space's end in some
+/// directions does not fill the others with rounding.
+const TAU: f64 = 1e-10;
+
+/// [`TAU`] of a column alone. Its space ends in all its directions at once, which is where it has
+/// converged: there is no other one for the rounding to spoil.
+const TAU_ALONE: f64 = 1e-12;
+
+/// A step of several columns whose `ρ̄` has a diagonal entry this small against `‖Â‖` is not taken.
+/// The entries follow the projected matrix's singular values (LSMR's own condition estimate), and
+/// one that small is a null direction of `A` that rounding brought in, or cannot be told from it.
+/// So past a condition of `1e9` a block may refuse at a tight `tol` what its columns alone reach.
+const SINGULAR: f64 = 1e-9;
 
 /// A pivot of the Gram matrix's Cholesky is trusted while it keeps this share of its column's
 /// squared norm: the Gram matrix holds `ε` of the squared norm, so the pivot still has digits.
@@ -430,6 +448,7 @@ fn pass<const K: usize>(
         escalation,
         window,
     } = run;
+    let tau = if K == 1 { TAU_ALONE } else { TAU };
     // What is left of the budget is this pass's own.
     let maxiter = maxiter - spent;
     let (nobs, n) = (a.nrows(), a.ncols());
@@ -600,7 +619,7 @@ fn pass<const K: usize>(
         // P̃₁ D₁ᵀ = AᵀU₁, V₁ = M P̃₁.
         apply(&mut buffer, a, true, &u, &mut p)?;
         apply(&mut buffer, m, false, &p, &mut v)?;
-        let Some(start) = ortho(&mut v, Some(&mut p), first.rank, None, 0.0, TAU)? else {
+        let Some(start) = ortho(&mut v, Some(&mut p), first.rank, None, 0.0, tau)? else {
             end = End::Breakdown;
             break 'run;
         };
@@ -655,7 +674,7 @@ fn pass<const K: usize>(
                 rec.d.c,
                 Some(gram),
                 rec.metric_norm_estimate,
-                TAU,
+                tau,
             )?
             else {
                 end = End::Breakdown;
@@ -700,7 +719,7 @@ fn pass<const K: usize>(
                     e.r,
                     None,
                     rec.metric_norm_estimate,
-                    TAU,
+                    tau,
                 );
                 // The window cleans `v` and `p̃` apart, so a column that is down to rounding
                 // drifts from `M p̃`: `v` is taken from `p̃` again, and an indefinite `M` stays
@@ -713,7 +732,7 @@ fn pass<const K: usize>(
                         e.r,
                         None,
                         rec.metric_norm_estimate,
-                        TAU,
+                        tau,
                     );
                 }
                 let Some(right) = basis? else {
@@ -1333,7 +1352,8 @@ impl Recurrence {
     }
 
     /// Step `k`, given `E_{k+1}` (`r_{k+1} × s_k`) and `D_{k+1}` (`r_{k+1} × s_{k+1}`); `None`
-    /// where a solve meets a zero or non-finite pivot.
+    /// where the projected matrix is singular: `ρ̄_k` is down to [`SINGULAR`], or a solve meets a zero
+    /// or non-finite pivot.
     fn step(&mut self, e: &Mat, d_next: Mat) -> Option<Step> {
         let (s, sn, kc) = (self.d.c, d_next.c, self.phibar.c);
         let column = Mat::stack(&self.d, e);
@@ -1365,6 +1385,10 @@ impl Recurrence {
         let stacked = Mat::stack(&rhobar_start, &theta_next.t());
         let gbar = stacked.qr();
         let rhobar = gbar.mul(&stacked).rows(0, s);
+        let floor = SINGULAR * self.metric_norm_estimate;
+        if kc > 1 && (0..s).any(|i| rhobar.at(i, i).abs() <= floor) {
+            return None;
+        }
         let rotated = gbar.mul(&Mat::stack(&self.zetabar, &Mat::zeros(sn, kc)));
         let zeta = rotated.rows(0, s);
         let zetabar_next = rotated.rows(s, sn);

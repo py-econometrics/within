@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::*;
 use crate::lsmr::fixtures::{normal_equation_residual, residual, DenseOp, DiagOp as Diag};
 use crate::lsmr::{mlsmr, MlsmrOptions};
@@ -984,5 +986,95 @@ fn an_audit_leaves_the_later_steps_as_they_were(#[case] local_size: Option<usize
 fn every_block_width_dispatches() {
     for width in 1..=crate::BLOCK_WIDTH {
         assert_eq!(inflight::with_width!(width, K => K), width);
+    }
+}
+
+/// Two factors' reduced system, a row per observed pair of levels: its null space holds one
+/// constant per component, `parts` at least. The preconditioner is its Jacobi one.
+fn reduced_pair(levels: [usize; 2], obs: usize, parts: usize, seed: u64) -> (DenseOp, Diag) {
+    let mut next = rng(seed);
+    let mut pick = |n: usize| (((next() + 1.0) / 2.0 * n as f64) as usize).min(n - 1);
+    let mut cells = BTreeMap::<(usize, usize), f64>::new();
+    let mut counts = BTreeMap::<usize, f64>::new();
+    for _ in 0..obs {
+        let i = pick(levels[0]);
+        let j = pick(levels[1].div_ceil(parts)) * parts + i % parts;
+        *cells.entry((i, j)).or_default() += 1.0;
+        *counts.entry(j).or_default() += 1.0;
+    }
+    let (rows, cols) = (cells.len(), levels[0]);
+    let mut data = Vec::with_capacity(rows * cols);
+    for (&(i, j), &n) in &cells {
+        data.extend((0..cols).map(|k| {
+            let mean = cells.get(&(k, j)).unwrap_or(&0.0) / counts[&j];
+            n.sqrt() * (f64::from(u8::from(i == k)) - mean)
+        }));
+    }
+    let inverse = |k: usize| {
+        let square: f64 = data.iter().skip(k).step_by(cols).map(|v| v * v).sum();
+        if square > 1e-20 {
+            1.0 / square
+        } else {
+            0.0
+        }
+    };
+    let m = Diag((0..cols).map(inverse).collect());
+    (DenseOp { rows, cols, data }, m)
+}
+
+/// Where the space ends in some of a block's directions, the rounding along `A`'s null space must
+/// not take their place: `x` would hold an arbitrary multiple of a null vector, and no restart
+/// from it recovers.
+#[test]
+fn a_null_space_stays_out_of_the_solution() {
+    let options = BlockOptions {
+        local_size: Some(10),
+        ..Default::default()
+    };
+    for k in [2, 3, 5] {
+        for seed in 0..100 {
+            let mut next = rng(seed * 31 + k);
+            let mut int = |lo: f64, hi: f64| (lo + (next() + 1.0) / 2.0 * (hi - lo)) as usize;
+            let levels = [int(5.0, 35.0), int(5.0, 35.0)];
+            let sum = (levels[0] + levels[1]) as f64;
+            let (op, m) = reduced_pair(levels, int(sum, 6.0 * sum), int(1.0, 4.0), seed);
+            let bs = columns(op.rows, seed + 1000, k);
+            let (results, stats) = run_with(&op, &bs, &m, 1e-13, 1000, options).unwrap();
+            for got in &results {
+                let stop = got.stop_reason;
+                assert!(got.converged(), "k {k}, seed {seed}: {stop:?}, {stats:?}");
+            }
+        }
+    }
+}
+
+/// The same without a window, on a run long enough to lose the earlier blocks: each row is the
+/// weighted difference of two neighbours on a path, twice, so that no `x` fits both.
+#[test]
+fn a_null_space_stays_out_of_a_long_run() {
+    let cols = 150;
+    for seed in [0, 2] {
+        let mut next = rng(seed);
+        let weights: Vec<f64> = (1..cols).map(|_| next().exp()).collect();
+        let mut op = DenseOp {
+            rows: 2 * weights.len(),
+            cols,
+            data: vec![0.0; 2 * weights.len() * cols],
+        };
+        let mut squares = vec![0.0; cols];
+        for (row, entries) in op.data.chunks_exact_mut(cols).enumerate() {
+            let i = row % weights.len();
+            entries[i] = weights[i];
+            entries[i + 1] = -weights[i];
+            squares[i] += weights[i].powi(2);
+            squares[i + 1] += weights[i].powi(2);
+        }
+        let m = Diag(squares.iter().map(|s| 1.0 / s).collect());
+        let bs = columns(op.rows, seed + 1000, 8);
+        let (results, stats) = run(&op, &bs, &m, 1e-12, 1000);
+        for got in &results {
+            let stop = got.stop_reason;
+            assert!(got.converged(), "seed {seed}: {stop:?}, {stats:?}");
+        }
     }
 }
