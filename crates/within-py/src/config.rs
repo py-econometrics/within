@@ -509,12 +509,7 @@ impl PyPreconditioner {
         // Decoding sizes Schwarz's scratch for the pool it runs on.
         let inner: Preconditioner = ThreadBudget::new(None)?
             .run(|| postcard::from_bytes(data))
-            .map_err(|e| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "failed to deserialize preconditioner: {}",
-                    e
-                ))
-            })?;
+            .map_err(|e| value_err(format!("failed to deserialize preconditioner: {e}")))?;
         Ok(Self::from(inner))
     }
 

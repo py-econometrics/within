@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::IntoPyDict;
 use rayon::ThreadPool;
 
 /// One pool per thread count, built on a call's first use and kept for the process. Count 0 is
@@ -27,11 +27,8 @@ fn forget_inherited_pools() {
 pub(crate) fn register_fork_hook(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let os = m.py().import("os")?;
     if os.hasattr("register_at_fork")? {
-        let kwargs = PyDict::new(m.py());
-        kwargs.set_item(
-            "after_in_child",
-            wrap_pyfunction!(forget_inherited_pools, m)?,
-        )?;
+        let hook = wrap_pyfunction!(forget_inherited_pools, m)?;
+        let kwargs = [("after_in_child", hook)].into_py_dict(m.py())?;
         os.call_method("register_at_fork", (), Some(&kwargs))?;
     }
     Ok(())
@@ -44,25 +41,21 @@ pub(crate) struct ThreadBudget(Option<&'static ThreadPool>);
 impl ThreadBudget {
     /// A count above the available parallelism runs on that many, which bounds the cache.
     pub(crate) fn new(threads: Option<isize>) -> PyResult<Self> {
-        let Some(threads) = threads else {
+        let threads = match threads {
+            None if !FORKED.load(Ordering::Relaxed) => return Ok(Self(None)),
             // Rayon cannot rebuild its global pool, so a forked child runs on one like it.
-            return if FORKED.load(Ordering::Relaxed) {
-                Self::cached(0)
-            } else {
-                Ok(Self(None))
-            };
+            None => 0,
+            Some(threads) => {
+                let max = std::thread::available_parallelism().map_or(1, usize::from);
+                usize::try_from(threads)
+                    .ok()
+                    .filter(|&t| t >= 1)
+                    .ok_or_else(|| {
+                        PyValueError::new_err(format!("threads must be at least 1; got {threads}"))
+                    })?
+                    .min(max)
+            }
         };
-        let threads = usize::try_from(threads)
-            .ok()
-            .filter(|&t| t >= 1)
-            .ok_or_else(|| {
-                PyValueError::new_err(format!("threads must be at least 1; got {threads}"))
-            })?;
-        let max = std::thread::available_parallelism().map_or(1, usize::from);
-        Self::cached(threads.min(max))
-    }
-
-    fn cached(threads: usize) -> PyResult<Self> {
         let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(&pool) = pools.get(&threads) {
             return Ok(Self(Some(pool)));

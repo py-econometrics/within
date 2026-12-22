@@ -25,12 +25,12 @@ _FORK_PROBE = textwrap.dedent(
     y = np.sin(levels * 0.1)
 
 
-    def solve():
-        return within.solve(categories, y, threads=threads)
+    def solve(threads):
+        return within.solve(categories, y, threads=threads).x.tobytes()
 
 
     def child():
-        sys.exit(solve().x.tobytes() != expected)
+        sys.exit(solve(threads) != expected)
 
 
     if unpickle_only:
@@ -38,17 +38,14 @@ _FORK_PROBE = textwrap.dedent(
         additive = within.PreconditionerConfig.Additive()
         solver = within.Solver(categories, preconditioner=additive, threads=1)
         pickle.loads(pickle.dumps(solver.preconditioner))
-        expected = within.solve(categories, y, threads=1).x.tobytes()
     else:
-        expected = solve().x.tobytes()
-    process = multiprocessing.get_context("fork").Process(target=child)
+        solve(threads)
+    expected = solve(1)
+    process = multiprocessing.get_context("fork").Process(target=child, daemon=True)
     process.start()
     process.join(20)
-    if process.is_alive():
-        process.kill()
-        process.join()
-        sys.exit("the forked child hung")
-    sys.exit(process.exitcode and f"the forked child exited {process.exitcode}")
+    if process.exitcode != 0:
+        sys.exit(f"the forked child's exit code: {process.exitcode} (None: it hung)")
     """
 )
 
@@ -61,14 +58,7 @@ _FORK_PROBE = textwrap.dedent(
 )
 def test_a_forked_child_solves_as_its_parent_did(threads, unpickle_only) -> None:
     probe = subprocess.run(
-        [
-            sys.executable,
-            "-W",
-            "ignore",
-            "-c",
-            _FORK_PROBE,
-            repr((threads, unpickle_only)),
-        ],
+        [sys.executable, "-c", _FORK_PROBE, repr((threads, unpickle_only))],
         capture_output=True,
         text=True,
         timeout=60,
