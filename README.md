@@ -141,7 +141,7 @@ The `preconditioner` argument accepts any of:
 
 | Form | Meaning |
 |---|---|
-| `None` (default) | Library default — Adaptive: diagonal, escalating to additive Schwarz on a stalled contraction. |
+| `None` (default) | Library default — Adaptive: diagonal, escalating to additive Schwarz on a stalled contraction or false convergence. |
 | `PreconditionerConfig.Off()` | Explicit identity — solve unpreconditioned. |
 | `PreconditionerConfig.Additive()` | Additive Schwarz shortcut, built up front. |
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |

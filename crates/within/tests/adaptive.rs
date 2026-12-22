@@ -1,7 +1,8 @@
 //! Behavior of the `Adaptive` (diagonal→Schwarz) preconditioner strategy (#260).
 
+use rand::{rngs::SmallRng, RngExt, SeedableRng};
 use rstest::rstest;
-use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness};
+use within::{Design, LsmrOptions, PreconditionerConfig, SolveResult, Solver, Staleness};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -289,4 +290,190 @@ fn concurrent_first_solves_all_finish_on_the_map(
             diagonal.iterations
         );
     }
+}
+
+/// Never fires, so only a refuted stop can climb.
+fn never_stalls() -> PreconditionerConfig {
+    adaptive(Staleness::try_new(usize::MAX, 0.7).expect("valid staleness"))
+}
+
+/// A small two-way panel with weights up to 16 decades apart, on which LSMR's audits refute some
+/// of the diagonal's stops at a tight `tol`. Which ones hangs on rounding, so tests draw many.
+struct WideWeights {
+    categories: Vec<Vec<u32>>,
+    design: Design<'static>,
+    weights: Vec<f64>,
+    ys: [Vec<f64>; 4],
+}
+
+impl WideWeights {
+    fn new(seed: u64) -> Self {
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let f: Vec<u32> = (0..40).map(|i| i % 5).collect();
+        let g: Vec<u32> = (0..40).map(|_| rng.random_range(0..2)).collect();
+        let decades = [(); 2].map(|()| 16.0 * rng.random::<f64>());
+        Self {
+            weights: g
+                .iter()
+                .map(|&g| 10f64.powf(-decades[g as usize]))
+                .collect(),
+            design: common::make_design(vec![f.clone(), g.clone()]).expect("design"),
+            categories: vec![f, g],
+            ys: [(); 4].map(|()| (0..40).map(|_| rng.random::<f64>() - 0.5).collect()),
+        }
+    }
+
+    fn solver(&self, precond: impl Into<within::PreconditionerInput>) -> Solver<'_> {
+        Solver::new(&self.design, Some(&self.weights), precond).expect("solver")
+    }
+
+    fn solve(
+        &self,
+        precond: impl Into<within::PreconditionerInput>,
+        maxiter: usize,
+    ) -> SolveResult {
+        self.solver(precond)
+            .solve(&self.ys[0], &tol_1e13(maxiter))
+            .expect("solve")
+    }
+}
+
+fn tol_1e13(maxiter: usize) -> LsmrOptions {
+    LsmrOptions {
+        tol: 1e-13,
+        maxiter,
+        ..Default::default()
+    }
+}
+
+/// `‖DᵀWr‖` at the demeaned response, in units of what rounding leaves of it: `ε·‖DᵀW|y|‖`. Two
+/// answers within a few units are equally good.
+fn gradient_ulps(
+    categories: &[Vec<u32>],
+    weights: Option<&[f64]>,
+    y: &[f64],
+    result: &SolveResult,
+) -> f64 {
+    let norm = |v: &[f64]| common::dtw_sq_norm(categories, weights, v).sqrt();
+    let magnitudes: Vec<f64> = y.iter().map(|y| y.abs()).collect();
+    norm(&result.demeaned) / (f64::EPSILON * norm(&magnitudes))
+}
+
+/// The ladder is the diagonal where that certifies, and a cold Schwarz solve after it where the
+/// diagonal's stop is refuted; `iterations` counts both, and uncertified it returns the better.
+#[test]
+fn a_refuted_diagonal_stop_starts_schwarz_cold() {
+    let maxiter = 1000;
+    let (mut rescued, mut improved) = (0, 0);
+    for seed in 0..600 {
+        let panel = WideWeights::new(seed);
+        let diagonal = panel.solve(&PreconditionerConfig::Diagonal, maxiter);
+        let solver = panel.solver(never_stalls());
+        let ladder = solver
+            .solve(&panel.ys[0], &tol_1e13(maxiter))
+            .expect("solve");
+
+        let refuted = !diagonal.converged && diagonal.iterations < maxiter;
+        assert_eq!(solver.has_escalated(), refuted, "seed {seed}");
+        if !refuted {
+            assert_eq!(ladder.iterations, diagonal.iterations, "seed {seed}");
+            assert_eq!(ladder.x, diagonal.x, "seed {seed}");
+            continue;
+        }
+        let schwarz = panel.solve(additive(), maxiter - diagonal.iterations);
+        assert_eq!(
+            ladder.iterations,
+            diagonal.iterations + schwarz.iterations,
+            "seed {seed}"
+        );
+        assert_eq!(ladder.converged, schwarz.converged, "seed {seed}");
+        if schwarz.converged {
+            rescued += 1;
+            assert_eq!(ladder.x, schwarz.x, "seed {seed}");
+            assert_eq!(ladder.residual, schwarz.residual, "seed {seed}");
+        } else {
+            let [taken, climbed, below] = [&ladder, &schwarz, &diagonal]
+                .map(|r| gradient_ulps(&panel.categories, Some(&panel.weights), &panel.ys[0], r));
+            assert!(
+                taken <= 2.0 * climbed.min(below) + 4.0,
+                "seed {seed}: {taken:e} of {climbed:e} and {below:e}"
+            );
+            improved += usize::from(ladder.x == schwarz.x && climbed + 4.0 < below);
+        }
+    }
+    assert!(
+        rescued > 0 && improved > 0,
+        "{rescued} rescued, {improved} improved"
+    );
+}
+
+/// The climb takes what the diagonal left of `maxiter`. With nothing left it builds no Schwarz; one
+/// iteration rarely matches a diagonal at rounding level, whose answer then stands.
+#[rstest]
+fn a_cut_off_climb_keeps_the_diagonals_answer(#[values(0, 1)] left: usize) {
+    // Below what rounding attains, so the audits refute almost every draw.
+    let unattainable = |maxiter| LsmrOptions {
+        tol: 3e-17,
+        maxiter,
+        ..Default::default()
+    };
+    let mut kept = 0;
+    for seed in 0..8 {
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let factor = |levels| (0..300).map(|_| rng.random_range(0..levels)).collect();
+        let categories: Vec<Vec<u32>> = [60, 40, 7].map(factor).to_vec();
+        let design = common::make_design(categories.clone()).expect("design");
+        let y = common::make_deterministic_y(&design);
+        let diagonal = Solver::new(&design, None, &PreconditionerConfig::Diagonal)
+            .expect("solver")
+            .solve(&y, &unattainable(1000))
+            .expect("solve");
+        if diagonal.converged || diagonal.iterations == 1000 {
+            continue;
+        }
+        let solver = Solver::new(&design, None, never_stalls()).expect("solver");
+        let maxiter = diagonal.iterations + left;
+        let ladder = solver.solve(&y, &unattainable(maxiter)).expect("solve");
+        assert_eq!(solver.has_escalated(), left > 0, "seed {seed}");
+        assert_eq!(ladder.iterations, maxiter, "seed {seed}");
+        assert!(!ladder.converged, "seed {seed}");
+        if ladder.x == diagonal.x {
+            kept += 1;
+            assert_eq!(ladder.residual, diagonal.residual, "seed {seed}");
+        } else {
+            let [climbed, below] =
+                [&ladder, &diagonal].map(|r| gradient_ulps(&categories, None, &y, r));
+            assert!(
+                left > 0 && climbed <= below + 4.0,
+                "seed {seed}: {climbed:e} vs {below:e}"
+            );
+        }
+    }
+    assert!(kept > 0, "no draw kept the diagonal's answer");
+}
+
+/// Each response of a batch climbs on its own refuted stop: it ends as it does solved alone.
+#[test]
+fn a_refuted_stop_in_a_batch_climbs_alone() {
+    let mut mixed = 0;
+    for seed in 0..150 {
+        let panel = WideWeights::new(seed);
+        let solver = panel.solver(never_stalls());
+        let ys = panel.ys.each_ref().map(Vec::as_slice);
+        let batch = solver.solve_batch(&ys, &tol_1e13(1000)).expect("batch");
+        let mut climbed = 0;
+        for (k, y) in ys.iter().enumerate() {
+            let alone = panel.solver(never_stalls());
+            let result = alone.solve(y, &tol_1e13(1000)).expect("solve");
+            climbed += usize::from(alone.has_escalated());
+            assert_eq!(batch.x(k), result.x, "seed {seed}, response {k}");
+            assert_eq!(
+                batch.iterations[k], result.iterations,
+                "seed {seed}, response {k}"
+            );
+        }
+        assert_eq!(solver.has_escalated(), climbed > 0, "seed {seed}");
+        mixed += usize::from(0 < climbed && climbed < ys.len());
+    }
+    assert!(mixed > 0, "no batch with some refuted stops drawn");
 }

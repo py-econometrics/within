@@ -152,7 +152,8 @@ pub enum PreconditionerConfig {
     Schwarz(Schwarz),
     /// Diagonal/Jacobi; a zero diagonal takes the pseudo-inverse, pinning that coordinate to 0.
     Diagonal,
-    /// Diagonal first; Schwarz is built at, and used from, the first `stall`.
+    /// Diagonal first; Schwarz is built at, and used from, the first `stall`, or the first run
+    /// to end in false convergence with iterations left.
     Adaptive {
         /// The contraction stall on the diagonal that hands the solve to Schwarz.
         stall: Staleness,

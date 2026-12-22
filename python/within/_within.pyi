@@ -38,10 +38,11 @@ class PreconditionerConfig:
         ) -> None: ...
 
     class Adaptive(PreconditionerConfig):
-        """Diagonal first, escalating to additive Schwarz on a stalled contraction.
+        """Diagonal first, escalating to additive Schwarz.
 
-        The factorization is built only at the moment of escalation, so a design
-        whose diagonal solve never stalls never pays to construct it. A build
+        A solve escalates on a stalled contraction (``stall``), or when the
+        diagonal ends in false convergence with iterations left. The factorization is built only
+        at that moment, so a design the diagonal solves never pays for it. A build
         error therefore surfaces from :meth:`Solver.solve`, not the constructor.
         """
 
@@ -299,7 +300,7 @@ def solve(
         preconditioner: Controls preconditioning. Accepted forms:
             ``None`` (the default) is ``PreconditionerConfig.Adaptive()``,
             which starts on the diagonal and escalates to additive Schwarz on
-            a stalled contraction; pass ``Adaptive(...)`` to tune it.
+            a stalled contraction or false convergence; pass ``Adaptive(...)`` to tune it.
             ``PreconditionerConfig.Off()`` disables it.
             ``PreconditionerConfig.Diagonal()`` uses diagonal/Jacobi scaling.
             ``PreconditionerConfig.Additive(...)`` overrides the local-solver

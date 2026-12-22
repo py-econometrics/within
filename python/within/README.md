@@ -99,7 +99,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 | `PreconditionerConfig.Diagonal()` | Diagonal/Jacobi preconditioner using `diag(D^T W D)^{-1}`. |
 | `Preconditioner` (built) | Reuse a previously-built preconditioner across solvers. |
 
-Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
+Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction or false convergence.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
 the configuration whose ladder it belongs to as `.config` and its original build duration in

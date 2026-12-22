@@ -70,9 +70,10 @@ normal-equation residual at iteration $k$ over the one at $k - 1$. A **stall** i
 ratios above 0.7 (the residual shrinking by less than 30% per iteration, 4 times running; both are
 configurable defaults of `Staleness`). On the
 first stall, Schwarz is built, once for the solver, and the stalled response **resumes from its
-current iterate** on it: nothing done on the diagonal is thrown away. The ladder is then
-**settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
-over both rungs.
+current iterate** on it: nothing done on the diagonal is thrown away. A response whose diagonal
+run ends in **false convergence** (chapter 5, 5.5) with iterations left climbs too, but starts
+Schwarz **cold**. The ladder is then **settled**: later responses on the same solver start on
+Schwarz. Reported iteration counts sum over both rungs.
 
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrResult, LsmrStopReason};
+use schwarz_precond::{LsmrResult, LsmrStopReason, Operator, SolveError};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -63,7 +63,7 @@ impl<'a> IntoDesign<'a> for Vec<Effect<'a>> {
 /// `None` resolves unambiguously because there is exactly one `From<Option<X>>`
 /// impl (with `X = &PreconditionerConfig`).
 pub enum PreconditionerInput {
-    /// Library default: diagonal, escalating to additive Schwarz on a stalled solve.
+    /// Library default: diagonal, escalating to additive Schwarz on a stall or a refuted stop.
     Default,
     /// Build from this config (`PreconditionerConfig::Off` ⇒ unpreconditioned).
     Config(PreconditionerConfig),
@@ -204,7 +204,7 @@ impl BatchSolveResult {
 /// Build once with [`Solver::new`], then call [`Solver::solve`] or
 /// [`Solver::solve_batch`] repeatedly with different RHS vectors. The expensive
 /// preconditioner factorization happens at construction time, except under
-/// [`PreconditionerConfig::Adaptive`], which defers it to the first stalled solve;
+/// [`PreconditionerConfig::Adaptive`], which defers it to the first solve that climbs;
 /// LSMR tuning ([`LsmrOptions`]) is supplied per call.
 ///
 /// Ownership: each observation column is borrowed or owned independently
@@ -228,7 +228,7 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Seconds one RHS spent being prepared, building rungs it was first to stall on, and in LSMR.
+/// Seconds one RHS spent being prepared, building rungs it was first to climb to, and in LSMR.
 #[derive(Clone, Copy, Default)]
 struct Seconds {
     /// Validation, gather and weighting recur per solve, so they count as setup.
@@ -250,8 +250,38 @@ struct RhsSolution {
     seconds: Seconds,
 }
 
+/// `‖Aᵀr‖ / ‖b‖` measured at `r = b − A x`; `∞` where it is not finite, so any other iterate beats it.
+/// `‖r‖` cannot rank two refuted iterates: rounding can take it below the optimum's.
+fn measured_gradient(
+    a: &SystemMatrix<'_>,
+    b: &[f64],
+    result: &LsmrResult,
+) -> Result<f64, SolveError> {
+    let mut r = vec![0.0; b.len()];
+    a.apply(&result.x, &mut r)?;
+    // The adjoint wants a vector near unit norm.
+    let scale = match result.residual_norm {
+        norm if norm > 0.0 && norm.is_finite() => norm,
+        _ => 1.0,
+    };
+    for (r, b) in r.iter_mut().zip(b) {
+        *r = (b - *r) / scale;
+    }
+    let mut gradient = vec![0.0; result.x.len()];
+    a.apply_adjoint(&r, &mut gradient)?;
+    // `hypot`: under tiny weights the squares would underflow.
+    let norm = |v: &[f64]| v.iter().fold(0.0, |norm: f64, v| norm.hypot(*v));
+    let measured = norm(&gradient) * (scale / norm(b));
+    Ok(if measured.is_finite() {
+        measured
+    } else {
+        f64::INFINITY
+    })
+}
+
 impl<'a> Solver<'a> {
-    /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
+    /// One RHS up the ladder from `rung`: a stall resumes it from its iterate on the rung above, a
+    /// refuted stop starts it cold there.
     fn climb<'s>(
         &'s self,
         mut rung: Current<'s>,
@@ -264,40 +294,70 @@ impl<'a> Solver<'a> {
             prepare: started.elapsed().as_secs_f64(),
             ..Seconds::default()
         };
-        // The whole ladder shares the caller's budget; each rung resumes from the last one's x.
+        // The whole ladder shares the caller's budget.
         let mut x: Option<Vec<f64>> = None;
+        let mut refuted: Option<LsmrResult> = None;
         let mut spent = 0;
         let a = SystemMatrix::new(&self.design);
-        loop {
+        let result = loop {
             let started = Instant::now();
             let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
             seconds.lsmr += started.elapsed().as_secs_f64();
             spent += result.iterations;
-            if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(&self.design, &rung)?;
-                seconds.build += built.as_secs_f64();
-                rung = above;
-                x = Some(result.x);
-                continue;
+            let stalled = result.stop_reason == LsmrStopReason::Escalated;
+            let is_refuted = result.stop_reason == LsmrStopReason::FalseConvergence
+                && rung.hands_off()
+                && spent < lsmr.maxiter;
+            if !stalled && !is_refuted {
+                break result;
             }
-            let converged = result.converged();
-            let LsmrResult {
-                x,
-                true_residual,
-                normal_eq_residual,
-                ..
-            } = result;
-            return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
-                converged,
-                iterations: spent,
-                // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
-                // `SolveResult::residual`.
-                residual: normal_eq_residual,
-                seconds,
-            });
-        }
+            let (above, built) = self.ladder.above(&self.design, &rung)?;
+            seconds.build += built.as_secs_f64();
+            // Schwarz found nothing to act on: a cold rerun would only repeat the refuted stop.
+            if is_refuted && above.is_on_rung_of(&rung) {
+                break result;
+            }
+            rung = above;
+            if stalled {
+                x = Some(result.x);
+            } else {
+                // LSMR's own restarts from a refuted iterate already failed: start over instead.
+                x = None;
+                refuted = Some(result);
+            }
+        };
+        // Neither certified: a rung cut off by `maxiter` may be worse than the one below it.
+        let result = match refuted {
+            Some(below) if !result.converged() => {
+                let started = Instant::now();
+                let improves = measured_gradient(&a, rhs.rhs(), &result)?
+                    <= measured_gradient(&a, rhs.rhs(), &below)?;
+                seconds.lsmr += started.elapsed().as_secs_f64();
+                if improves {
+                    result
+                } else {
+                    below
+                }
+            }
+            _ => result,
+        };
+        let converged = result.converged();
+        let LsmrResult {
+            x,
+            true_residual,
+            normal_eq_residual,
+            ..
+        } = result;
+        Ok(RhsSolution {
+            fit: rhs.fit(x, true_residual),
+            converged,
+            iterations: spent,
+            // Usually the recurrence's estimate, at no extra cost; a measured value on the
+            // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+            // `SolveResult::residual`.
+            residual: normal_eq_residual,
+            seconds,
+        })
     }
 
     /// Every RHS climbs on its own from the rung the call starts on; each rung is built once.

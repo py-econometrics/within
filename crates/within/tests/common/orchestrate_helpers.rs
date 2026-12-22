@@ -62,6 +62,21 @@ pub fn assert_converged(result: &SolveResult) {
     );
 }
 
+/// `‖DᵀW v‖² = Σ_f Σ_level (Σ_{i in level} w_i v_i)²` for a categorical `D`.
+pub fn dtw_sq_norm(categories: &[Vec<u32>], weights: Option<&[f64]>, v: &[f64]) -> f64 {
+    let mut acc = 0.0;
+    for levels in categories {
+        let n_levels = levels.iter().copied().max().map_or(0, |m| m as usize + 1);
+        let mut sums = vec![0.0f64; n_levels];
+        for (i, &level) in levels.iter().enumerate() {
+            let w = weights.map_or(1.0, |ws| ws[i]);
+            sums[level as usize] += w * v[i];
+        }
+        acc += sums.iter().map(|s| s * s).sum::<f64>();
+    }
+    acc
+}
+
 /// Independent optimality oracle for a purely categorical fixed-effects design:
 /// recomputes the relative normal-equation residual `‖DᵀW(y−Dx)‖ / ‖DᵀWy‖` from
 /// `result.demeaned` (`y − Dx`, produced by a matvec separate from the LSMR
@@ -75,23 +90,8 @@ pub fn assert_normal_equations_satisfied(
     result: &SolveResult,
     tol: f64,
 ) {
-    // ‖DᵀW v‖² = Σ_f Σ_level (Σ_{i in level} w_i v_i)²  for a categorical D.
-    let dtw_sq_norm = |v: &[f64]| -> f64 {
-        let mut acc = 0.0;
-        for levels in categories {
-            let n_levels = levels.iter().copied().max().map_or(0, |m| m as usize + 1);
-            let mut sums = vec![0.0f64; n_levels];
-            for (i, &level) in levels.iter().enumerate() {
-                let w = weights.map_or(1.0, |ws| ws[i]);
-                sums[level as usize] += w * v[i];
-            }
-            acc += sums.iter().map(|s| s * s).sum::<f64>();
-        }
-        acc
-    };
-
-    let numerator = dtw_sq_norm(&result.demeaned).sqrt();
-    let denominator = dtw_sq_norm(y).sqrt().max(1e-15);
+    let numerator = dtw_sq_norm(categories, weights, &result.demeaned).sqrt();
+    let denominator = dtw_sq_norm(categories, weights, y).sqrt().max(1e-15);
     let relative = numerator / denominator;
     assert!(
         relative < tol,

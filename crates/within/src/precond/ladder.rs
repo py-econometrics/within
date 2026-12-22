@@ -1,5 +1,5 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
-//! the first at construction and each later one on a stall of the rung below.
+//! the first at construction and each later one when a solve leaves the rung below.
 
 use std::time::{Duration, Instant};
 
@@ -29,7 +29,7 @@ pub(crate) struct Ladder {
     built: Vec<OnceCell<Built>>,
 }
 
-/// The rung a solve runs on, and the stall that hands it to the next.
+/// The rung a solve runs on, and, while there is a next one, the stall that hands it over.
 #[derive(Clone, Copy)]
 pub(crate) struct Current<'l> {
     top: Option<(usize, &'l Preconditioner)>,
@@ -58,6 +58,15 @@ impl Current<'_> {
         };
         mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)
     }
+
+    /// Whether a rung above can take this one's solve over.
+    pub(crate) fn hands_off(&self) -> bool {
+        self.stall.is_some()
+    }
+
+    pub(crate) fn is_on_rung_of(&self, other: &Self) -> bool {
+        self.top.map(|(at, _)| at) == other.top.map(|(at, _)| at)
+    }
 }
 
 /// Every rung's config checked, so a deferred rung never meets an invalid one.
@@ -66,7 +75,7 @@ fn validate(config: &PreconditionerConfig) -> Result<(), BuildError> {
 }
 
 impl Ladder {
-    /// Build the first rung now; the rest wait for a stall.
+    /// Build the first rung now; the rest wait for a solve to climb.
     pub(crate) fn new(
         design: &ReducedDesign<'_>,
         config: PreconditionerConfig,
@@ -193,15 +202,15 @@ impl Ladder {
         Ok(Current { top, stall })
     }
 
-    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, and
-    /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
+    /// The rung above `below`, built once by whichever solve climbs first, and this call's build
+    /// time. A solve climbs one rung at a time, whatever its siblings built.
     pub(crate) fn above<'l>(
         &'l self,
         design: &ReducedDesign<'_>,
-        stalled: &Current<'l>,
+        below: &Current<'l>,
     ) -> Result<(Current<'l>, Duration), BuildError> {
-        let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
-            return Ok((self.on(stalled.top)?, Duration::ZERO));
+        let Some((next, rung)) = self.next(below.top.map(|(at, _)| at)) else {
+            return Ok((self.on(below.top)?, Duration::ZERO));
         };
         let mut spent = Duration::ZERO;
         let built = self.built[next].get_or_try_init(|| {
@@ -214,7 +223,7 @@ impl Ladder {
         })?;
         let top = match built {
             Ok(RungBuild { map: Some(map), .. }) => Some((next, map)),
-            Ok(RungBuild { map: None, .. }) => stalled.top,
+            Ok(RungBuild { map: None, .. }) => below.top,
             Err(e) => return Err(e.clone()),
         };
         Ok((self.on(top)?, spent))
