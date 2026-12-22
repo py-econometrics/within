@@ -145,10 +145,14 @@ fn small_subdomain_solve(schur: SchurMode, dense_threshold: usize) -> Vec<f64> {
     let mut x: Vec<f64> = (0..domain.solver.n_local())
         .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
         .collect();
-    let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::ONE));
+    let mut buffer = MemBuffer::new(domain.solver.scratch::<1>(Threads::ONE));
     domain
         .solver
-        .solve_local((&mut x).into(), Threads::ONE, MemStack::new(&mut buffer))
+        .solve_local(
+            x.as_chunks_mut::<1>().0,
+            Threads::ONE,
+            MemStack::new(&mut buffer),
+        )
         .expect("local solve");
     x
 }

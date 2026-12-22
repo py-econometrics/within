@@ -91,16 +91,17 @@ impl LocalSolver for DenseCholeskyLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(K, self.n_local(), StackReq::EMPTY)
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         _threads: Threads,
-        _stack: &mut MemStack,
+        stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(_stack, |x, _stack| {
+        // A solve for one column, run on each.
+        PackMut::from(x).by_column(stack, |x, _| {
             let m = self.n_local;
 
             // Forward solve: L z = b, z overwriting b

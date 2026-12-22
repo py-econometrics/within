@@ -79,22 +79,20 @@ impl LocalSolver for UniformDiagLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        StackReq::EMPTY
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(_stack, |x, _stack| {
-            assert_eq!(x.len(), self.n_local);
-            for v in x.iter_mut() {
-                *v *= self.inv_diag;
-            }
-            Ok(())
-        })
+        assert_eq!(x.len(), self.n_local);
+        for v in x.as_flattened_mut() {
+            *v *= self.inv_diag;
+        }
+        Ok(())
     }
 }
 
@@ -137,20 +135,18 @@ impl LocalSolver for FailingLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        StackReq::EMPTY
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        _x: PackMut,
+        _x: &mut [[f64; K]],
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        _x.by_column(_stack, |_x, _stack| {
-            Err(LocalSolveError::BackendFailed {
-                context: "test.failing_local_solver",
-                message: format!("deliberate failure for n={}", self.n_local),
-            })
+        Err(LocalSolveError::BackendFailed {
+            context: "test.failing_local_solver",
+            message: format!("deliberate failure for n={}", self.n_local),
         })
     }
 }

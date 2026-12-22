@@ -130,19 +130,20 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
     /// Every budget `local_budget` hands a local solve.
     const LOCAL_BUDGETS: [Threads; 2] = [Threads::All, Threads::ONE];
 
-    /// The workspaces at each budget for blocks of `k` columns, built when first asked for.
-    fn workspaces_for(&self, k: usize) -> &[Workspaces; 2] {
-        self.workspaces[k - 1].get_or_init(|| {
-            Self::LOCAL_BUDGETS
-                .map(|t| Workspaces::new(self.subdomains.iter().map(|e| e.solver().scratch(k, t))))
+    /// The workspaces at each budget for `K` columns, built when first asked for.
+    fn workspaces_for<const K: usize>(&self) -> &[Workspaces; 2] {
+        self.workspaces[K - 1].get_or_init(|| {
+            Self::LOCAL_BUDGETS.map(|t| {
+                Workspaces::new(self.subdomains.iter().map(|e| e.solver().scratch::<K>(t)))
+            })
         })
     }
 
-    /// Each local solve's budget in this pool for blocks of `k` columns, with the workspaces
+    /// Each local solve's budget in this pool for `K` columns, with the workspaces
     /// sized for it: every thread, unless the subdomains alone already fill the pool.
-    fn local_budget(&self, k: usize) -> (Threads, &Workspaces) {
+    fn local_budget<const K: usize>(&self) -> (Threads, &Workspaces) {
         let [all, one] = Self::LOCAL_BUDGETS;
-        let [at_all, at_one] = self.workspaces_for(k);
+        let [at_all, at_one] = self.workspaces_for::<K>();
         let threads = all.tasks();
         if self.outer_capacity < threads as f64 * Self::OUTER_CAPACITY_TARGET {
             (all, at_all)
@@ -160,7 +161,7 @@ impl<S: LocalSolver> OperatorKernel for SchwarzPreconditioner<S> {
     /// The stacked local outputs, then every local solve's workspace at the budget this pool
     /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
     fn scratch_columns<const K: usize>(&self) -> StackReq {
-        let (_, workspaces) = self.local_budget(K);
+        let (_, workspaces) = self.local_budget::<K>();
         StackReq::new::<[f64; K]>(self.n_slots()).and(workspaces.scratch())
     }
 
@@ -172,8 +173,8 @@ impl<S: LocalSolver> OperatorKernel for SchwarzPreconditioner<S> {
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         let (mut outputs, stack) = stack.make_with(self.n_slots(), |_| [0.0; K]);
-        let (threads, budgeted) = self.local_budget(K);
-        let [_, at_one] = self.workspaces_for(K);
+        let (threads, budgeted) = self.local_budget::<K>();
+        let [_, at_one] = self.workspaces_for::<K>();
         let workspaces = if stack.can_hold(budgeted.scratch()) {
             budgeted
         } else {

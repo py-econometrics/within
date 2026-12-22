@@ -11,8 +11,8 @@ use std::ops::Range;
 use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
 use rayon::prelude::*;
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, Operator, PackMut, PartitionWeights,
-    SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights, SchwarzPreconditioner,
+    StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 use serde::{Deserialize, Serialize};
 
@@ -354,22 +354,22 @@ impl LocalSolver for BlockSolver {
         }
     }
 
-    fn scratch(&self, width: usize, threads: Threads) -> StackReq {
+    fn scratch<const K: usize>(&self, threads: Threads) -> StackReq {
         match self {
-            Self::Pair { inverse } => inverse.pack_scratch(width, budget(threads)),
-            Self::Levels(levels) => StackReq::new::<f64>(levels.widest() * width),
+            Self::Pair { inverse } => inverse.pack_scratch(K, budget(threads)),
+            Self::Levels(levels) => StackReq::new::<[f64; K]>(levels.widest()),
         }
     }
 
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        mut x: PackMut,
+        x: &mut [[f64; K]],
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         match self {
             Self::Pair { inverse } => {
-                (inverse.apply_with(&mut x, budget(threads), stack)).map_err(|e| {
+                (inverse.apply_with(x, budget(threads), stack)).map_err(|e| {
                     LocalSolveError::BackendFailed {
                         context: "BlockSolver::solve_local",
                         message: e.to_string(),
@@ -377,7 +377,7 @@ impl LocalSolver for BlockSolver {
                 })
             }
             Self::Levels(levels) => {
-                inflight::with_width!(x.width(), K => levels.solve_block(x.into_rows::<K>(), stack));
+                levels.solve_block(x, stack);
                 Ok(())
             }
         }
@@ -536,10 +536,14 @@ mod tests {
         // The workers' slopes are the only unknowns.
         assert_eq!(domain.core.global_indices(), (0..5).collect::<Vec<u32>>());
         let mut x = vec![1.0; 5];
-        let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::All));
+        let mut buffer = MemBuffer::new(domain.solver.scratch::<1>(Threads::All));
         domain
             .solver
-            .solve_local((&mut x).into(), Threads::All, MemStack::new(&mut buffer))
+            .solve_local(
+                x.as_chunks_mut::<1>().0,
+                Threads::All,
+                MemStack::new(&mut buffer),
+            )
             .expect("solve");
         assert_eq!(x[4], 0.0);
         assert!(
@@ -586,7 +590,7 @@ mod tests {
             block(&[2, 3], &singular);
         })
         .expect("two blocks");
-        let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::All));
+        let mut buffer = MemBuffer::new(domain.solver.scratch::<1>(Threads::All));
         // `x[j][i]`: entry `i` of the applied map's column `j`.
         let x: Vec<Vec<f64>> = (0..4)
             .map(|j| {
@@ -595,7 +599,7 @@ mod tests {
                 let stack = MemStack::new(&mut buffer);
                 domain
                     .solver
-                    .solve_local((&mut e).into(), Threads::All, stack)
+                    .solve_local(e.as_chunks_mut::<1>().0, Threads::All, stack)
                     .expect("solve");
                 e
             })

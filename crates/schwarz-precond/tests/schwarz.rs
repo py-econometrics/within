@@ -1,6 +1,5 @@
 mod common;
 
-use schwarz_precond::PackMut;
 use std::env;
 use std::process::Command;
 use std::thread;
@@ -44,25 +43,23 @@ impl LocalSolver for NestedRayonIdentitySolver {
         self.n
     }
 
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        StackReq::EMPTY
     }
 
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(_stack, |x, _stack| {
-            // Identity, forking per chunk so the apply runs nested Rayon work.
-            if threads == Threads::All {
-                x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
-                    std::hint::black_box(chunk);
-                });
-            }
-            Ok(())
-        })
+        // Identity, forking per chunk so the apply runs nested Rayon work.
+        if threads == Threads::All {
+            x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
+                std::hint::black_box(chunk);
+            });
+        }
+        Ok(())
     }
 
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -626,21 +623,19 @@ impl LocalSolver for WideAligned {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::new_aligned::<u8>(100, 256))
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        StackReq::new_aligned::<u8>(100, 256)
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         _: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(stack, |x, stack| {
-            let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
-            assert_eq!(workspace.as_ptr() as usize % 256, 0);
-            x[0] *= 0.5;
-            Ok(())
-        })
+        let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
+        assert_eq!(workspace.as_ptr() as usize % 256, 0);
+        x[0] = x[0].map(|x| x * 0.5);
+        Ok(())
     }
 }
 
@@ -665,26 +660,23 @@ impl LocalSolver for ByBudget {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, width: usize, threads: Threads) -> StackReq {
-        let inner = match threads {
+    fn scratch<const K: usize>(&self, threads: Threads) -> StackReq {
+        match threads {
             Threads::All => StackReq::new::<u8>(1 << 20),
             Threads::Count(_) => StackReq::new::<u8>(64),
-        };
-        PackMut::by_column_scratch(width, self.n_local(), inner)
+        }
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(stack, |x, stack| {
-            let wanted = Some(self.scratch(1, threads)).filter(|&req| stack.can_hold(req));
-            let req = wanted.unwrap_or(self.scratch(1, Threads::ONE));
-            let _ = stack.make_uninit::<u8>(req.size_bytes());
-            x[0] *= 0.5;
-            Ok(())
-        })
+        let wanted = Some(self.scratch::<K>(threads)).filter(|&req| stack.can_hold(req));
+        let req = wanted.unwrap_or(self.scratch::<K>(Threads::ONE));
+        let _ = stack.make_uninit::<u8>(req.size_bytes());
+        x[0] = x[0].map(|x| x * 0.5);
+        Ok(())
     }
     fn inner_parallelism_work_estimate(&self) -> usize {
         self.work

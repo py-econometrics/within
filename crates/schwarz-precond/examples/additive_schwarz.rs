@@ -63,21 +63,19 @@ impl LocalSolver for DiagLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, width: usize, _: Threads) -> StackReq {
-        PackMut::by_column_scratch(width, self.n_local(), StackReq::EMPTY)
+    fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
+        StackReq::EMPTY
     }
-    fn solve_local(
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        x.by_column(_stack, |x, _stack| {
-            for v in x.iter_mut() {
-                *v /= self.diag_val;
-            }
-            Ok(())
-        })
+        for v in x.as_flattened_mut() {
+            *v /= self.diag_val;
+        }
+        Ok(())
     }
 }
 

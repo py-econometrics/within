@@ -16,6 +16,7 @@ use dyn_stack::{MemStack, StackReq};
 
 use crate::domain::SubdomainCore;
 use crate::error::{BuildError, LocalSolveError};
+#[cfg(doc)]
 use crate::PackMut;
 use inflight::parallel::Threads;
 
@@ -24,20 +25,21 @@ pub trait LocalSolver: Send + Sync {
     /// Number of DOFs in the subdomain.
     fn n_local(&self) -> usize;
 
-    /// What `solve_local` can use from its stack for `width` columns at `threads`; at
-    /// `Threads::ONE`, all it needs. A solver that runs through [`PackMut::by_column`] includes
+    /// What [`solve_local`](Self::solve_local) can use from its stack for `K` columns at `threads`;
+    /// at `Threads::ONE`, all it needs. A solver that runs through [`PackMut::by_column`] includes
     /// its [`by_column_scratch`](PackMut::by_column_scratch).
-    fn scratch(&self, width: usize, threads: Threads) -> StackReq;
+    fn scratch<const K: usize>(&self, threads: Threads) -> StackReq;
 
-    /// Solves in place on [`PackMut`] spanning `n_local()` rows, rhs in, solution out; each
-    /// column's bits as it would solve alone. A solver for one column runs it on each through
-    /// [`PackMut::by_column`].
+    /// Solves `K` columns of `n_local()` rows in place, rhs in, solution out: row `i` of `x` holds
+    /// entry `i` of each. Each column gets the bits it would get alone; `K` is 1 to 8, as an
+    /// [`OperatorKernel`](crate::OperatorKernel)'s. A solver for one column runs it on each through
+    /// `PackMut::from(x)` and [`PackMut::by_column`].
     ///
-    /// `stack` holds at least `scratch(width, Threads::ONE)`, with stale contents; less than
-    /// `scratch(width, threads)` only runs fewer tasks at once.
-    fn solve_local(
+    /// `stack` holds at least `scratch::<K>(Threads::ONE)`, with stale contents; less than
+    /// `scratch::<K>(threads)` only runs fewer tasks at once.
+    fn solve_local<const K: usize>(
         &self,
-        x: PackMut,
+        x: &mut [[f64; K]],
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError>;
@@ -99,7 +101,7 @@ impl<S: LocalSolver> SubdomainEntry<S> {
             return Ok(());
         }
         self.core.restrict_weighted_block(r, out);
-        self.solver.solve_local(out.into(), threads, stack)?;
+        self.solver.solve_local(out, threads, stack)?;
         self.core.weight_block(out);
         Ok(())
     }
@@ -158,12 +160,12 @@ mod tests {
         fn n_local(&self) -> usize {
             self.n
         }
-        fn scratch(&self, _: usize, _: Threads) -> StackReq {
+        fn scratch<const K: usize>(&self, _: Threads) -> StackReq {
             StackReq::EMPTY
         }
-        fn solve_local(
+        fn solve_local<const K: usize>(
             &self,
-            _x: PackMut,
+            _x: &mut [[f64; K]],
             _threads: Threads,
             _stack: &mut MemStack,
         ) -> Result<(), LocalSolveError> {
