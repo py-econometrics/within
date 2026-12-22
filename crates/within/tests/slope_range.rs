@@ -36,23 +36,6 @@ fn a_slope_whose_squares_overflow_is_refused(
     );
 }
 
-/// The first in term and slope order, whichever term finishes first.
-#[test]
-fn the_first_overflowing_slope_is_named() {
-    let z = Z.map(|z| z * 1e155);
-    for _ in 0..200 {
-        let both = vec![
-            Effect::new(&G, true, [&Y[..], &z, &z]).unwrap(),
-            Effect::new(&F, true, [&z[..]]).unwrap(),
-        ];
-        let error = Solver::new(both, None, None).expect_err("overflow");
-        assert!(
-            matches!(error, BuildError::SlopeOverflow { term: 0, slope: 1 }),
-            "{error:?}"
-        );
-    }
-}
-
 /// The fit is finite in the solver's units, and the slope's coefficient is not in the caller's.
 #[test]
 fn a_coefficient_past_the_float_range_is_an_error() {

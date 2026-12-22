@@ -91,11 +91,10 @@ i = result.layout.index(0, 3, 1)
 print(result.x[i])
 ```
 
-The solver squares each slope's deviations from its level mean (without an intercept, its values),
-so rescale extreme slopes. Deviations around 1e154 and above raise `ValueError`; around 1e-162 and
-below, a slope can be dropped as if it were constant. Weights and level sizes shift both limits. On
-rows with zero weight, mark a missing slope value with 0, not with the largest float, which can make
-the solve fail.
+Rescale extreme slopes: the solver squares their deviations from the level mean (without an
+intercept, their values). Around 1e154 and above that raises `ValueError`; around 1e-162 and below, a
+slope can be dropped as if constant. On rows with zero weight, mark a missing slope value with 0, not
+with the largest float.
 
 ## Python API
 
