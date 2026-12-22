@@ -69,10 +69,11 @@ impl ThreadBudget {
         Ok(Self(Some(pool)))
     }
 
-    pub(crate) fn run<R: Send>(self, f: impl FnOnce() -> R + Send) -> R {
-        match self.0 {
+    /// Runs `f` on the pool, detached from the interpreter.
+    pub(crate) fn run<R: Send>(self, py: Python<'_>, f: impl FnOnce() -> R + Send) -> R {
+        py.detach(|| match self.0 {
             None => f(),
             Some(pool) => pool.install(f),
-        }
+        })
     }
 }

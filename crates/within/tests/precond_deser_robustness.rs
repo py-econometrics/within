@@ -32,3 +32,17 @@ const CRASH_NESTED_COVER: &[u8] = include_bytes!("fixtures/precond_deser_crash_n
 fn deserializing_untrusted_bytes_returns_error_not_panic(#[case] bytes: &[u8]) {
     assert!(postcard::from_bytes::<Preconditioner>(bytes).is_err());
 }
+
+/// A real map's bytes with only its trailing `n_dofs` rewritten past the `u32` index space.
+#[test]
+fn an_oversized_n_dofs_is_a_typed_error() {
+    let bytes = include_bytes!("fixtures/preconditioner_v26.postcard");
+    let valid: Preconditioner = postcard::from_bytes(bytes).expect("the fixture decodes");
+    // Postcard writes the map's `n_dofs` and then the build duration last.
+    let tail = |n: u64| postcard::to_stdvec(&(n, valid.build_duration())).expect("serialize tail");
+    let head = bytes
+        .strip_suffix(tail(valid.nrows() as u64).as_slice())
+        .expect("the fixture ends in n_dofs and the build duration");
+    let oversized = [head, &tail(1 << 61)].concat();
+    assert!(postcard::from_bytes::<Preconditioner>(&oversized).is_err());
+}

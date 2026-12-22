@@ -180,23 +180,26 @@ impl PyEffect {
     #[new]
     #[pyo3(signature = (levels, intercept, slopes=None))]
     fn new<'py>(
+        py: Python<'py>,
         levels: PyReadonlyArray1<'py, u32>,
         intercept: bool,
         slopes: Option<Vec<PyReadonlyArray1<'py, f64>>>,
     ) -> PyResult<Self> {
-        let levels = levels.as_array().to_vec();
-        let slopes: Vec<Vec<f64>> = slopes
-            .unwrap_or_default()
-            .iter()
-            .map(|s| s.as_array().to_vec())
-            .collect();
-        // Validate through the native constructor so the rules live in one place.
-        Effect::new(&levels, intercept, slopes.iter().map(Vec::as_slice)).map_err(value_err)?;
-        Ok(Self {
-            levels,
-            intercept,
-            slopes,
+        let level_view = levels.as_array();
+        let slopes = slopes.unwrap_or_default();
+        let slope_views: Vec<_> = slopes.iter().map(|s| s.as_array()).collect();
+        py.detach(|| -> Result<Self, BuildError> {
+            let levels = level_view.to_vec();
+            let slopes: Vec<Vec<f64>> = slope_views.iter().map(|s| s.to_vec()).collect();
+            // Validate through the native constructor so the rules live in one place.
+            Effect::new(&levels, intercept, slopes.iter().map(Vec::as_slice))?;
+            Ok(Self {
+                levels,
+                intercept,
+                slopes,
+            })
         })
+        .map_err(value_err)
     }
 }
 
@@ -248,17 +251,16 @@ fn extract_owned_design(
         DesignSource::Persistent(design) => Ok(design),
         DesignSource::Categories(categories) => {
             let categories = categories.as_array();
-            py.detach(move || {
-                budget.run(|| Design::from_categories(categories).map(Design::into_owned))
-            })
-            .map_err(value_err)
-        }
-        DesignSource::Effects(terms) => py
-            .detach(move || {
-                budget.run(|| {
-                    let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-                    Design::new(effects).map(Design::into_owned)
+            budget
+                .run(py, || {
+                    Design::from_categories(categories).map(Design::into_owned)
                 })
+                .map_err(value_err)
+        }
+        DesignSource::Effects(terms) => budget
+            .run(py, || {
+                let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
+                Design::new(effects).map(Design::into_owned)
             })
             .map_err(value_err),
     }
@@ -327,12 +329,10 @@ impl PySolver {
         let design = extract_owned_design(py, design, budget)?;
 
         // `BuildError` carries no Python types, so it maps to an exception once the GIL is back.
-        let solver = py
-            .detach(move || {
-                budget.run(|| -> Result<Solver<'static>, BuildError> {
-                    let w_cow = w_view.as_ref().map(coerce_to_slice);
-                    Solver::new(design, w_cow.as_deref(), precond)
-                })
+        let solver = budget
+            .run(py, move || -> Result<Solver<'static>, BuildError> {
+                let w_cow = w_view.as_ref().map(coerce_to_slice);
+                Solver::new(design, w_cow.as_deref(), precond)
             })
             .map_err(value_err)?;
 
@@ -355,10 +355,11 @@ impl PySolver {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d("y", y)?;
         let y_arr = y.as_array();
-        let y_cow = coerce_to_slice(&y_arr);
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_solve(py, budget, || self.solver.solve(&y_cow, &params))?;
+        let result = run_solve(py, budget, || {
+            self.solver.solve(&coerce_to_slice(&y_arr), &params)
+        })?;
         self.emit_deferred_warnings(py)?;
         Ok(result)
     }
@@ -385,12 +386,12 @@ impl PySolver {
             )));
         }
 
-        let columns = extract_columns(&y_arr);
-        let col_refs = column_refs(&columns);
-
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_batch(py, budget, || self.solver.solve_batch(&col_refs, &params))?;
+        let result = run_batch(py, budget, || {
+            let columns = extract_columns(&y_arr);
+            self.solver.solve_batch(&column_refs(&columns), &params)
+        })?;
         self.emit_deferred_warnings(py)?;
         Ok(result)
     }
