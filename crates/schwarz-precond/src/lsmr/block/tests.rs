@@ -758,6 +758,9 @@ fn an_operator_that_turns_to_nan() {
         fn ncols(&self) -> usize {
             self.0.cols
         }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), self.0.scratch(1))
+        }
         fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, s, |x, y, s| {
                 self.0.apply_with(x.into(), (&mut *y).into(), s)?;

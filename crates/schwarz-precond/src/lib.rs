@@ -13,7 +13,9 @@
 //! unpreconditioned:
 //!
 //! ```
-//! use schwarz_precond::{mlsmr, IdentityOp, Pack, PackMut, MemStack, MlsmrOptions, Operator, SolveError};
+//! use schwarz_precond::{
+//!     mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, Pack, PackMut, SolveError, StackReq,
+//! };
 //!
 //! struct Diag(Vec<f64>);
 //! impl Operator for Diag {
@@ -22,6 +24,9 @@
 //!     }
 //!     fn ncols(&self) -> usize {
 //!         self.0.len()
+//!     }
+//!     fn scratch(&self, width: usize) -> StackReq {
+//!         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
 //!     }
 //!     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
 //!         x.by_column(y, stack, |x, y, _| {

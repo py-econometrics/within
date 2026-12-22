@@ -252,6 +252,9 @@ impl Operator for IdentityOp {
     fn ncols(&self) -> usize {
         self.n
     }
+    fn scratch(&self, _: usize) -> crate::StackReq {
+        crate::StackReq::EMPTY
+    }
     fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
         y.into_flat().copy_from_slice(x.as_flat());
         Ok(())

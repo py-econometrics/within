@@ -125,6 +125,9 @@ fn test_mlsmr_underdetermined_system() {
         fn ncols(&self) -> usize {
             3
         }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+        }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = x[0];
@@ -164,6 +167,9 @@ fn test_mlsmr_rank_deficient_system() {
         }
         fn ncols(&self) -> usize {
             2
+        }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {

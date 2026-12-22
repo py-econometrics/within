@@ -20,13 +20,12 @@ pub trait Operator: Send + Sync {
     fn nrows(&self) -> usize;
     /// Number of columns in the operator.
     fn ncols(&self) -> usize;
-    /// What one apply of `width` columns, either side, takes from its stack. The default is what
-    /// [`Pack::by_column`] stages, for a kernel that takes nothing; an operator that applies
-    /// another on its stack must include the other's, or the inner apply panics on a stack too
-    /// small.
-    fn scratch(&self, width: usize) -> StackReq {
-        Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
-    }
+    /// What one apply of `width` columns, either side, takes from its stack.
+    ///
+    /// An operator that runs a kernel through [`Pack::by_column`] takes what
+    /// [`Pack::by_column_scratch`] states; one that applies another includes the other's at the
+    /// width it hands on, or the inner apply panics on a stack too small.
+    fn scratch(&self, width: usize) -> StackReq;
     /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
     /// aligned as it states, which [`MemBuffer::new`] gives.
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError>;

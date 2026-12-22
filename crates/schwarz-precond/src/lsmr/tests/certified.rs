@@ -22,6 +22,9 @@ impl Operator for Padded {
     fn ncols(&self) -> usize {
         self.0.len()
     }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+    }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             let (top, zero) = y.split_at_mut(self.0.len());

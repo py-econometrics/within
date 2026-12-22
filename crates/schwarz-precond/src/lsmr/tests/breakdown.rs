@@ -38,6 +38,9 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
         fn ncols(&self) -> usize {
             1
         }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+        }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = x[0];
@@ -194,6 +197,9 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
         fn ncols(&self) -> usize {
             2
         }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+        }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y[0] = -x[1] - 1e-10 * x[0];
@@ -270,6 +276,9 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
         fn ncols(&self) -> usize {
             2
         }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+        }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
                 y.copy_from_slice(x);
@@ -311,6 +320,9 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         }
         fn ncols(&self) -> usize {
             2
+        }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
         fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             x.by_column(y, stack, |x, y, _| {
@@ -466,6 +478,9 @@ fn an_overflow_after_the_start_is_an_error() {
         }
         fn ncols(&self) -> usize {
             2
+        }
+        fn scratch(&self, width: usize) -> crate::StackReq {
+            Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
         }
         fn apply_with(&self, _x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
             _x.by_column(y, stack, |_x, y, _| {

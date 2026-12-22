@@ -102,6 +102,9 @@ impl Operator for CountedColumn {
     fn ncols(&self) -> usize {
         1
     }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+    }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y.fill(self.s * x[0]);

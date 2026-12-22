@@ -38,6 +38,9 @@ impl Operator for OverdeterminedOp {
     fn ncols(&self) -> usize {
         3
     }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+    }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             y[0] = x[0];
@@ -73,6 +76,9 @@ impl Operator for ZeroSecondRow {
     }
     fn ncols(&self) -> usize {
         2
+    }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
@@ -121,6 +127,9 @@ impl Operator for DiagOp {
     }
     fn ncols(&self) -> usize {
         self.0.len()
+    }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
@@ -189,6 +198,9 @@ impl Operator for DenseOp {
     }
     fn ncols(&self) -> usize {
         self.cols
+    }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {

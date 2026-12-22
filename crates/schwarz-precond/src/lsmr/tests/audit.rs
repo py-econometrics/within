@@ -45,6 +45,9 @@ impl<A: Operator> Operator for Floored<'_, A> {
     fn ncols(&self) -> usize {
         self.inner.ncols()
     }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        self.inner.scratch(width)
+    }
     fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_with(x, y, s)
     }
@@ -168,6 +171,9 @@ impl Operator for FailingForward {
     }
     fn ncols(&self) -> usize {
         2
+    }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
     }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {

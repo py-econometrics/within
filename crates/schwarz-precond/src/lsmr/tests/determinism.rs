@@ -27,6 +27,9 @@ impl Operator for Wrapped {
     fn ncols(&self) -> usize {
         self.n
     }
+    fn scratch(&self, width: usize) -> crate::StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), crate::StackReq::EMPTY)
+    }
     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         x.by_column(y, stack, |x, y, _| {
             for (i, yi) in y.iter_mut().enumerate() {
