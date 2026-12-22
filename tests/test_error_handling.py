@@ -136,6 +136,14 @@ class TestEffectErrors:
         with pytest.raises(ValueError, match="slope 0"):
             Effect(levels, intercept=True, slopes=[np.array([1.0, 2.0])])
 
+    def test_slope_past_the_float_range_raises(self):
+        levels = np.zeros(4, dtype=np.uint32)
+        z, y = np.array([1.0, 2.0, 3.0, 5.0]), np.array([1.0, 3.0, 2.0, 5.0])
+        with pytest.raises(ValueError, match="slope 0 of term 0 is too large"):
+            solve([Effect(levels, True, [z * 1e155])], y)
+        with pytest.raises(RuntimeError, match="non-finite value at back-transform"):
+            solve([Effect(levels, True, [z * 1e-100])], y * 1e300)
+
     def test_slope_term_alongside_other_terms_solves(self):
         levels = np.array([0, 1, 0], dtype=np.uint32)
         slope = [np.array([1.0, 2.0, 3.0])]

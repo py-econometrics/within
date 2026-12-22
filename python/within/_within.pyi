@@ -246,7 +246,15 @@ class BatchSolveResult:
     def time_total(self) -> float: ...
 
 class Effect:
-    """One factor's effect: level codes, an optional intercept, and slope covariates."""
+    """One factor's effect: level codes, an optional intercept, and slope covariates.
+
+    The solver squares each slope's deviations from its level mean (without an
+    intercept, its values), so rescale extreme slopes. Deviations around 1e154 and
+    above raise ``ValueError`` when the solver is built; around 1e-162 and below, a
+    slope can be dropped as if it were constant. Weights and level sizes shift both
+    limits. On rows with zero weight, mark a missing value with 0, not with the
+    largest float.
+    """
 
     def __init__(
         self,

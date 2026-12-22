@@ -46,6 +46,15 @@ pub enum BuildError {
         /// The offending value.
         value: f64,
     },
+    /// A slope whose weighted sum of squares overflows in some level; it cannot be told apart from
+    /// one the data do not identify.
+    #[error("slope {slope} of term {term} is too large: its weighted sum of squares overflows; rescale it")]
+    SlopeOverflow {
+        /// Index of the term.
+        term: usize,
+        /// Index of the slope covariate within its effect.
+        slope: usize,
+    },
     /// Weight vector does not match the number of observations.
     #[error("weights has length {got}, expected {expected}")]
     WeightCountMismatch {

@@ -288,7 +288,7 @@ impl<'a> Solver<'a> {
                 ..
             } = result;
             return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
+                fit: rhs.fit(x, true_residual)?,
                 converged,
                 iterations: spent,
                 // Usually the recurrence's estimate, at no extra cost; a measured value on the

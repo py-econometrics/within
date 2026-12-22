@@ -67,11 +67,16 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
-        let slopes: Vec<OrthogonalSlopes> = slopes
+        let slopes: Vec<Result<OrthogonalSlopes, BuildError>> = slopes
             .into_par_iter()
             .enumerate()
-            .map(|(term, slopes)| slopes.orthogonalize(incidence.term(term), &weights))
+            .map(|(term, slopes)| {
+                (slopes.orthogonalize(incidence.term(term), &weights))
+                    .map_err(|slope| BuildError::SlopeOverflow { term, slope })
+            })
             .collect();
+        // In term order, so the error does not depend on the schedule.
+        let slopes = slopes.into_iter().collect::<Result<Vec<_>, _>>()?;
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
         let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
