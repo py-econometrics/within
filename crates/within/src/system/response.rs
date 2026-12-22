@@ -35,7 +35,14 @@ impl<'r> Response<'r> {
         }
         let y = design.incidence.order().permute_in(y);
         let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
-        design.dynamic().partial_out(&mut rhs);
+        // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
+        let e = design.incidence.term(design.eliminated());
+        let mut rows = e.levels().windows(2).zip(y.windows(2));
+        if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
+            rhs.fill(0.0);
+        } else {
+            design.dynamic().partial_out(&mut rhs);
+        }
         Ok(Response { design, y, rhs })
     }
 
