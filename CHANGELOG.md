@@ -14,6 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
+- Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
+- Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space returns an error instead of panicking (#717).
 - `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).

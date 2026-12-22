@@ -227,9 +227,7 @@ where
     E: IntoPyErr + Send,
     F: Send + FnOnce() -> Result<SolveResult, E>,
 {
-    let result = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let result = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
     Ok(into_py_result(py, result))
 }
 
@@ -243,9 +241,7 @@ where
     E: IntoPyErr + Send,
     F: Send + FnOnce() -> Result<BatchSolveResult, E>,
 {
-    let result = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let result = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
     into_py_batch_result(py, result)
 }
 
@@ -269,9 +265,7 @@ where
     E: IntoPyErr + Send,
     F: Send + FnOnce() -> Result<(SolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let (result, warnings) = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
     emit_build_warnings(py, &warnings)?;
     Ok(into_py_result(py, result))
 }
@@ -286,9 +280,7 @@ where
     E: IntoPyErr + Send,
     F: Send + FnOnce() -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
 {
-    let (result, warnings) = py
-        .detach(|| budget.run(solve))
-        .map_err(IntoPyErr::into_py_err)?;
+    let (result, warnings) = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
     emit_build_warnings(py, &warnings)?;
     into_py_batch_result(py, result)
 }
