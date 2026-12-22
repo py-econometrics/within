@@ -53,8 +53,9 @@ pub(crate) struct ReducedDesign<'a> {
     split: SplitDesign<'a>,
     /// `diag(S)` per unknown, 0 where `e` absorbs the column.
     diagonal: Vec<f64>,
-    /// `√max_j` of column `j`'s energy less its slack: `≤ ‖A_r e_j‖ ≤ ‖A_r‖₂` while the rounding
-    /// stays inside the slack, where a near-absorbed column's own `diag(S)` may not.
+    /// `√max_j` of column `j`'s energy less its summed slack (its rounding slacks over the levels
+    /// where its part survives): `≤ ‖A_r e_j‖ ≤ ‖A_r‖₂` while the rounding stays inside the
+    /// slack, where a near-absorbed column's own `diag(S)` may not.
     floor: f64,
     /// The columns where `diagonal` is 0.
     absorbed: Vec<usize>,
@@ -66,11 +67,16 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
-        let slopes: Vec<OrthogonalSlopes> = slopes
+        let slopes: Vec<Result<OrthogonalSlopes, BuildError>> = slopes
             .into_par_iter()
             .enumerate()
-            .map(|(term, slopes)| slopes.orthogonalize(incidence.term(term), &weights))
+            .map(|(term, slopes)| {
+                (slopes.orthogonalize(incidence.term(term), &weights))
+                    .map_err(|slope| BuildError::SlopeOverflow { term, slope })
+            })
             .collect();
+        // In term order, so the error does not depend on the schedule.
+        let slopes = slopes.into_iter().collect::<Result<Vec<_>, _>>()?;
         let e = incidence.sort_term();
         let unknowns = Unknowns::new(incidence.layout(), e);
         let eliminated_inverse = eliminated_inverse(&incidence, &slopes, &weights);
@@ -82,7 +88,8 @@ impl<'a> Design<'a> {
             eliminated_inverse,
         };
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
-        // level's part 0 within its `rounding_slack`; then each column's energy less its slack.
+        // level's part 0 within its `rounding_slack`; then each column's energy less its summed
+        // slack.
         let n = split.unknowns().len();
         let mut energies = vec![0.0; 2 * n];
         split.dynamic().column_energies(&mut energies);

@@ -32,12 +32,13 @@ pub(super) struct OrthogonalSlopes {
 impl Slopes<'_> {
     /// `X̃_t` and `R_t` by two weighted Cholesky QR passes over each level of `term`, in place.
     /// Unidentified directions become zero columns, so they solve to `0`.
-    /// Two passes (CholeskyQR2) leave an orthonormality error of eps, not eps·κ(G).
+    /// Two passes (CholeskyQR2) leave an orthonormality error of eps, not eps·κ(G). `Err` is a slope
+    /// whose squares overflow.
     pub(super) fn orthogonalize(
         self,
         term: TermIncidence<'_>,
         weights: &RowWeights,
-    ) -> OrthogonalSlopes {
+    ) -> Result<OrthogonalSlopes, usize> {
         let mut columns: Vec<Vec<f64>> = self
             .columns
             .into_iter()
@@ -49,14 +50,17 @@ impl Slopes<'_> {
         let (layout, v) = (term.layout(), columns.len());
         let n_levels = layout.n_levels();
         if v == 0 {
-            return OrthogonalSlopes {
+            return Ok(OrthogonalSlopes {
                 columns,
                 factor: Vec::new(),
                 shift: Vec::new(),
                 unidentified: DroppedSlopes::default(),
-            };
+            });
         }
         let moments = LevelMoments::build(term, &views(&columns), weights);
+        if let Some(slope) = moments.overflowed() {
+            return Err(slope);
+        }
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
         let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
@@ -74,12 +78,12 @@ impl Slopes<'_> {
         second.apply(term.levels(), &mut columns);
 
         let (factor, shift) = first.compose(&second);
-        OrthogonalSlopes {
+        Ok(OrthogonalSlopes {
             columns,
             factor,
             shift,
             unidentified,
-        }
+        })
     }
 }
 

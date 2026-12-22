@@ -295,7 +295,7 @@ impl SolutionState {
 }
 
 /// What an audit's measurements decide.
-pub(super) enum Audit {
+pub(super) enum Verdict {
     /// The measured `r`, or `r` and `Aᵀr`, meet the tolerance.
     Certified(LsmrStopReason),
     /// Neither leg holds; `backward_error` is the measured, unpreconditioned `‖Aᵀr‖ / (ν‖r‖)`.
@@ -334,19 +334,19 @@ impl Tolerances {
         &self,
         residual: f64,
         gradient: impl FnOnce() -> Result<(Magnitude, f64), SolveError>,
-    ) -> Result<Option<Audit>, SolveError> {
+    ) -> Result<Option<Verdict>, SolveError> {
         if !residual.is_finite() {
             return Ok(None);
         }
         if residual <= self.abs_tol {
-            return Ok(Some(Audit::Certified(LsmrStopReason::ResidualTolerance)));
+            return Ok(Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)));
         }
         let (normar, floor) = gradient()?;
         let backward_error = backward_error(normar, floor, residual);
         Ok(Some(if backward_error <= self.rel_tol {
-            Audit::Certified(LsmrStopReason::NormalEquationTolerance)
+            Verdict::Certified(LsmrStopReason::NormalEquationTolerance)
         } else {
-            Audit::Refuted { backward_error }
+            Verdict::Refuted { backward_error }
         }))
     }
 }
@@ -355,42 +355,48 @@ impl Tolerances {
 pub(super) struct ConvergenceState {
     /// `α_k`, the diagonal of `B_k`'s column that the next `β_{k+1}` completes.
     alpha: f64,
-    /// The largest column norm of `B_k` seen so far: a floor under `‖Â‖₂`, so the trigger cannot
-    /// read a backward error smaller than the stream's own. Never squared, which would leave the
-    /// double range from `‖Â‖ ≈ 1e±154`.
-    a_norm: f64,
+    /// The `‖Â‖` estimate: the largest column norm of `B_k` seen so far, a lower bound on `‖Â‖₂`,
+    /// so the trigger cannot read a backward error smaller than the stream's own. Not the norm
+    /// floor `ν`, which bounds `‖A‖₂` from below. Never squared, which would leave the double range
+    /// from `‖Â‖ ≈ 1e±154`.
+    metric_norm_estimate: f64,
 }
 
 impl ConvergenceState {
     pub(super) fn start(alpha1: f64) -> Self {
         Self {
             alpha: alpha1,
-            a_norm: alpha1,
+            metric_norm_estimate: alpha1,
         }
     }
 
     pub(super) fn observe(&mut self, s: BidiagStep) {
-        self.a_norm = self.a_norm.max(self.alpha.hypot(s.beta)).max(s.alpha);
+        self.metric_norm_estimate = self
+            .metric_norm_estimate
+            .max(self.alpha.hypot(s.beta))
+            .max(s.alpha);
         self.alpha = s.alpha;
     }
 
-    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the floor under `‖Â‖`.
+    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the `‖Â‖` estimate.
     pub(super) fn metric_backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
         // `β₁` cancels from the backward error, so the `u₁` form stays in range.
         let normar = Magnitude::from(r.normal_eq_qr.normar());
-        backward_error(normar, self.a_norm, r.unit_residual())
+        backward_error(normar, self.metric_norm_estimate, r.unit_residual())
     }
 
-    /// The floor under `‖Â‖₂` this pass has seen.
-    pub(super) fn a_norm(&self) -> f64 {
-        self.a_norm
+    /// The `‖Â‖` estimate this pass has reached, a lower bound on `‖Â‖₂`.
+    pub(super) fn metric_norm_estimate(&self) -> f64 {
+        self.metric_norm_estimate
     }
 }
 
-/// `‖Aᵀr‖ / (‖A‖‖r‖)`; an uninformative denominator refuses, since clamping it would certify.
-pub(super) fn backward_error(normar: Magnitude, a_norm: f64, residual: f64) -> f64 {
-    if !(a_norm > 0.0 && a_norm.is_finite() && residual > 0.0 && residual.is_finite()) {
+/// `‖Aᵀr‖ / (‖A‖‖r‖)` with `‖A‖` replaced by `norm_bound`, a lower bound on it: the norm floor `ν`
+/// for a measured backward error, the `‖Â‖` estimate for the metric one. Either can only overstate
+/// the backward error. An uninformative denominator refuses, since clamping it would certify.
+pub(super) fn backward_error(normar: Magnitude, norm_bound: f64, residual: f64) -> f64 {
+    if !(norm_bound > 0.0 && norm_bound.is_finite() && residual > 0.0 && residual.is_finite()) {
         return f64::INFINITY;
     }
-    (normar / Magnitude::product(a_norm, residual)).to_f64()
+    (normar / Magnitude::product(norm_bound, residual)).to_f64()
 }

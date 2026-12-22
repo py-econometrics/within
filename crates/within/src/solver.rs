@@ -134,12 +134,13 @@ pub struct SolveResult {
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
     /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
-    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r M^{-1/2}`
+    /// largest term partialled out (see the glossary's system matrix), with `Â = A_r (M⁻¹)^{1/2}`
     /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
-    /// every iteration; on some exits (a final refuted audit, a start with no gradient in the
-    /// metric) a measured value instead. It is not the certified quantity and bounds it in
-    /// neither direction; in a preconditioner's metric it can differ from the unpreconditioned
-    /// value by large factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
+    /// every iteration; after a final refuted audit, that quantity measured; at a start with no
+    /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
+    /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there). It is not the certified quantity and bounds it in neither
+    /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large
+    /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
     pub residual: f64,
     /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
@@ -172,8 +173,8 @@ pub struct BatchSolveResult {
     pub converged: Vec<bool>,
     /// Per-RHS iteration counts.
     pub iterations: Vec<usize>,
-    /// Per-RHS relative normal-equation residual estimate; see
-    /// [`SolveResult::residual`].
+    /// Per-RHS relative normal-equation residual, usually the recurrence's estimate; see
+    /// [`SolveResult::residual`] for the exits that report a measured value.
     pub residual: Vec<f64>,
     /// Per-RHS solve times in seconds.
     pub time_solve: Vec<f64>,
@@ -181,9 +182,9 @@ pub struct BatchSolveResult {
     pub time_setup: f64,
     /// Total wall-clock time for the entire batch (setup + all solves), in seconds.
     pub time_total: f64,
-    /// Number of coefficients per RHS (rows of the underlying design).
+    /// Number of coefficients per RHS (columns of the underlying design).
     pub n_dofs: usize,
-    /// Number of observations (columns of the underlying design).
+    /// Number of observations (rows of the underlying design).
     pub n_obs: usize,
 }
 
@@ -287,10 +288,12 @@ impl<'a> Solver<'a> {
                 ..
             } = result;
             return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual),
+                fit: rhs.fit(x, true_residual)?,
                 converged,
                 iterations: spent,
-                // Read from the LSMR recurrence at no extra cost; see `SolveResult::residual`.
+                // Usually the recurrence's estimate, at no extra cost; a measured value on the
+                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+                // `SolveResult::residual`.
                 residual: normal_eq_residual,
                 seconds,
             });
@@ -311,12 +314,14 @@ impl<'a> Solver<'a> {
     /// Construct a solver.
     ///
     /// `design` accepts raw categories (`ArrayView2<u32>`), a pre-built
-    /// [`Design`], or `&Design` to share one design across solvers (an O(1)
-    /// clone of its storage). `preconditioner` accepts:
+    /// [`Design`], or `&Design` to share one design across solvers (its levels
+    /// are shared; owned slope columns are copied). `preconditioner` accepts:
     /// - `None` — build the library default preconditioner
     /// - `&PreconditionerConfig` / `Some(&PreconditionerConfig)` — build from a
     ///   [`PreconditionerConfig`] variant
-    /// - [`Preconditioner`] or `&Preconditioner` — reuse a previously built one
+    /// - [`Preconditioner`] or `&Preconditioner` — reuse a previously built one; rebuild one that
+    ///   was built while whole levels had zero weight if they have weight now, as the solve can end
+    ///   with `converged = false`
     ///
     /// `weights` is `None` for an unweighted solve. Supplied weights are validated
     /// in caller observation order, then retained internally only as `√w` in the

@@ -253,6 +253,18 @@ fn test_mlsmr_rejects_invalid_inputs() {
     ));
 }
 
+/// `x = 1e200 / 1e-200` is not a double, though `A` and `b` are.
+#[test]
+fn a_solution_overflow_is_not_an_input_error() {
+    let err = lsmr(&DiagOp(vec![1e-200]), &[1e200], 1e-10, 10, None)
+        .err()
+        .expect("an infinite solution was accepted");
+    assert!(
+        matches!(&err, SolveError::NonFinite { message, .. } if message.contains("solution entry 0")),
+        "{err}"
+    );
+}
+
 #[test]
 fn test_mlsmr_rejects_bad_preconditioner_shape() {
     struct BadPrecond;
@@ -330,7 +342,13 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         None,
         MlsmrOptions::default(),
     );
-    assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
+    let Err(err) = result else {
+        panic!("an indefinite preconditioner solved");
+    };
+    assert_eq!(
+        err.to_string(),
+        "invalid solver input at mlsmr: preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)"
+    );
 }
 
 /// Reorthogonalization cancels the last Krylov direction to noise whose `⟨v, p̃⟩` rounds negative.

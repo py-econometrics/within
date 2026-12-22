@@ -20,7 +20,7 @@ use within::config::{
 use within::{MemBuffer, MemStack, Preconditioner, PreconditionerInput, Schwarz};
 
 use crate::budget::ThreadBudget;
-use crate::convert::{value_err, IntoPyErr};
+use crate::convert::{runtime_err, value_err, IntoPyErr};
 
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ApproxCholConfig")]
@@ -444,23 +444,21 @@ impl PyPreconditioner {
                 self.inner.ncols()
             )));
         }
-        let y = py
-            .detach(|| {
-                budget.run(|| {
-                    let mut y = vec![0.0; self.inner.nrows()];
-                    let Ok(mut kept) = self.stack.try_lock() else {
-                        return self.inner.apply(x_slice, &mut y).map(|()| y);
-                    };
-                    // Schwarz sizes its scratch for the pool it runs on.
-                    let req = self.inner.scratch();
-                    let buffer = kept.get_or_insert_with(|| MemBuffer::new(req));
-                    if !MemStack::new(buffer).can_hold(req) {
-                        *buffer = MemBuffer::new(req);
-                    }
-                    self.inner
-                        .apply_with(x_slice, &mut y, MemStack::new(buffer))
-                        .map(|()| y)
-                })
+        let y = budget
+            .run(py, || {
+                let mut y = vec![0.0; self.inner.nrows()];
+                let Ok(mut kept) = self.stack.try_lock() else {
+                    return self.inner.apply(x_slice, &mut y).map(|()| y);
+                };
+                // Schwarz sizes its scratch for the pool it runs on.
+                let req = self.inner.scratch();
+                let buffer = kept.get_or_insert_with(|| MemBuffer::new(req));
+                if !MemStack::new(buffer).can_hold(req) {
+                    *buffer = MemBuffer::new(req);
+                }
+                self.inner
+                    .apply_with(x_slice, &mut y, MemStack::new(buffer))
+                    .map(|()| y)
             })
             .map_err(IntoPyErr::into_py_err)?;
         Ok(numpy::PyArray1::from_vec(py, y))
@@ -496,8 +494,9 @@ impl PyPreconditioner {
         &self,
         py: Python<'py>,
     ) -> PyResult<(Bound<'py, PyAny>, (Bound<'py, pyo3::types::PyBytes>,))> {
-        let bytes = postcard::to_stdvec(&self.inner)
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+        let bytes = py
+            .detach(|| postcard::to_stdvec(&self.inner))
+            .map_err(runtime_err)?;
         let cls = py.get_type::<Self>();
         let py_bytes = pyo3::types::PyBytes::new(py, &bytes);
         Ok((cls.into_any(), (py_bytes,)))
@@ -505,13 +504,11 @@ impl PyPreconditioner {
 
     /// Construct from serialised bytes (used by pickle and for manual persistence).
     #[new]
-    fn new(data: &[u8]) -> PyResult<Self> {
-        let inner: Preconditioner = postcard::from_bytes(data).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
-                "failed to deserialize preconditioner: {}",
-                e
-            ))
-        })?;
+    fn new(py: Python<'_>, data: &[u8]) -> PyResult<Self> {
+        // Decoding sizes Schwarz's scratch for the pool it runs on.
+        let inner: Preconditioner = ThreadBudget::new(None)?
+            .run(py, || postcard::from_bytes(data))
+            .map_err(|e| value_err(format!("failed to deserialize preconditioner: {e}")))?;
         Ok(Self::from(inner))
     }
 

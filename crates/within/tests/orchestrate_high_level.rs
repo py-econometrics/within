@@ -11,7 +11,7 @@ fn test_high_level_solve() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
     let result = solve(categories.view(), &y, None, &params, &precond).expect("solve");
-    common::assert_converged_with_small_residual(&result, 1e-6);
+    common::assert_converged(&result);
     common::assert_solution_finite(&result);
     common::assert_normal_equations_satisfied(&common::test_categories(), None, &y, &result, 1e-6);
 }
@@ -26,7 +26,7 @@ fn test_high_level_solve_weighted() {
     let precond = PreconditionerConfig::default();
     let result =
         solve(categories.view(), &y, Some(&weights), &params, &precond).expect("solve weighted");
-    common::assert_converged_with_small_residual(&result, 1e-6);
+    common::assert_converged(&result);
     common::assert_solution_finite(&result);
     common::assert_normal_equations_satisfied(
         &common::test_categories(),

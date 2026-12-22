@@ -46,6 +46,15 @@ pub enum BuildError {
         /// The offending value.
         value: f64,
     },
+    /// A slope whose weighted sum of squares overflows in some level; it cannot be told apart from
+    /// one the data do not identify.
+    #[error("slope {slope} of term {term} is too large: its weighted sum of squares overflows; rescale it")]
+    SlopeOverflow {
+        /// Index of the term.
+        term: usize,
+        /// Index of the slope covariate within its effect.
+        slope: usize,
+    },
     /// Weight vector does not match the number of observations.
     #[error("weights has length {got}, expected {expected}")]
     WeightCountMismatch {
@@ -83,13 +92,14 @@ pub enum BuildError {
     /// Schwarz preconditioner structural validation failed.
     #[error("preconditioner build failed: {0}")]
     Preconditioner(#[source] schwarz_precond::BuildError),
-    /// A pre-built preconditioner's shape does not match the design's DOF count.
+    /// A pre-built preconditioner's shape does not match the design's kept unknowns.
     #[error(
         "prebuilt preconditioner shape ({actual_rows}x{actual_cols}) does not match \
-         design DOF count {expected}"
+         {expected} kept unknowns of the design"
     )]
     PreconditionerDimensionMismatch {
-        /// Expected number of rows and columns (design `n_dofs`).
+        /// Expected number of rows and columns: the unknowns left after the largest term is
+        /// eliminated, fewer than the design's `n_dofs`.
         expected: usize,
         /// Actual row count of the supplied preconditioner.
         actual_rows: usize,

@@ -6,7 +6,7 @@
 //! to [`within`]; every heavy call detaches from the interpreter via [`Python::detach`].
 //! Usage docs live in `python/within/` and the `within._within.pyi` stub.
 //!
-//! `gil_used = false`: no `&mut self`, no global state but the locked pool cache in [`budget`];
+//! `gil_used = false`: no `&mut self`, no global state but the thread pools in [`budget`];
 //! numpy inputs are read in place.
 //! Callers must not mutate an array from another thread while a call reads it.
 
@@ -27,6 +27,7 @@ use results::{PyBatchSolveResult, PyCoefficientLayout, PySolveResult, PyUnidenti
 
 #[pymodule(gil_used = false)]
 fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    budget::register_fork_hook(m)?;
     m.add_class::<PySolveResult>()?;
     m.add_class::<PyBatchSolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;

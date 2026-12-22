@@ -3,7 +3,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from within import Effect, PreconditionerConfig, Solver, solve, solve_batch
+from within import (
+    Effect,
+    LsmrOptions,
+    PreconditionerConfig,
+    Solver,
+    solve,
+    solve_batch,
+)
 from within._within import ApproxSchurConfig
 
 from conftest import as_solver_categories
@@ -108,6 +115,15 @@ class TestErrorHandling:
         """ApproxSchurConfig(split=0) should raise ValueError."""
         with pytest.raises(ValueError, match="^split must be >= 1$"):
             ApproxSchurConfig(split=0)
+
+    def test_solution_overflow_is_a_runtime_error(self):
+        """On a path graph x sums y along the path, so it overflows though y and its norm do not."""
+        path = np.repeat(np.arange(3000), 2)
+        cats = as_solver_categories([path[:-1], path[1:]])
+        y = np.where(np.arange(len(cats)) % 2 == 0, 1e305, -1e305)
+        options = LsmrOptions(maxiter=20_000)
+        with pytest.raises(RuntimeError, match="non-finite value at lsmr: solution"):
+            solve(cats, y, options=options)
 
 
 class TestEffectErrors:

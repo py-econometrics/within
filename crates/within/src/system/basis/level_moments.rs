@@ -277,6 +277,13 @@ impl LevelMoments {
         }
     }
 
+    /// The first slope whose sum of squares overflows in some level.
+    pub(super) fn overflowed(&self) -> Option<usize> {
+        let v = self.n_slopes;
+        let levels = || self.gram.chunks_exact(v * (v + 1) / 2);
+        (0..v).find(|&j| levels().any(|gram| !gram[tri_index(j, j)].is_finite()))
+    }
+
     /// The level's weighted slope means, tracked only with an intercept.
     pub(super) fn mean(&self, level: usize) -> Option<&[LevelMean]> {
         self.means

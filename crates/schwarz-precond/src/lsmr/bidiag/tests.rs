@@ -18,17 +18,29 @@ fn cold_stream<'a, A: Operator>(
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp>, BidiagStep), SolveError> {
     let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
-    staged.restart()
+    staged.start()
 }
 
-/// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ or underflowed to 0.
+/// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ with `‖v‖`.
 #[rstest]
 #[case::nan(&[1.0, f64::NAN], &[1.0, 1.0])]
 #[case::infinity(&[1.0, f64::INFINITY], &[1.0, 1.0])]
+#[case::overflowing_norm(&[-1e302, f64::MAX, f64::MAX], &[1.0, 0.0, 0.0])]
+fn alpha_from_vp_rejects_non_finite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
+    assert!(
+        matches!(
+            alpha_from_vp(v, p).map_err(SolveError::from),
+            Err(SolveError::NonFinite { .. })
+        ),
+        "{v:?}·{p:?} accepted"
+    );
+}
+
+/// A product bound underflowed to 0.
+#[rstest]
 #[case::indefinite(&[-1e100], &[1e100])]
-#[case::overflowing_bound(&[-1e302, f64::MAX, f64::MAX], &[1.0, 0.0, 0.0])]
 #[case::underflowing_bound(&[-2e300, 1e308], &[1e-316, 0.0])]
-fn alpha_from_vp_rejects_non_finite_and_indefinite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
+fn alpha_from_vp_rejects_indefinite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
     assert!(
         matches!(
             alpha_from_vp(v, p).map_err(SolveError::from),
@@ -90,7 +102,7 @@ fn a_negatively_rounded_pair_clamps_however_the_resum_rounds() {
 #[test]
 fn a_non_finite_operator_norm_is_an_error() {
     let result = lsmr(&DiagOp(vec![f64::NAN, 1.0]), &[1.0, 1.0], 1e-10, 50, None);
-    assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
+    assert!(matches!(result, Err(SolveError::NonFinite { .. })));
 }
 
 /// A finite adjoint keeps `init` clean, so the overflow reaches the `step` guard on β.
@@ -129,7 +141,7 @@ fn an_overflow_after_initialization_is_an_error() {
     assert!(first.alpha > 0.0);
     let err = bidiag.step().err().expect("an overflowing β was accepted");
     assert!(
-        matches!(&err, SolveError::InvalidInput { message, .. } if message.contains("β")),
+        matches!(&err, SolveError::NonFinite { message, .. } if message.contains("β")),
         "{err}"
     );
 }
@@ -208,7 +220,7 @@ fn a_measurement_leaves_the_stream_as_it_was(#[case] local_size: usize) {
         for k in 0..10 {
             if measure_at == Some(k) {
                 let mut staged = bidiag.stage(&x, &b).expect("residual");
-                staged.gradient().expect("gradient");
+                staged.unpreconditioned_gradient().expect("gradient");
                 bidiag = staged.resume();
             }
             let step = bidiag.step().expect("step");
@@ -231,7 +243,7 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let (bidiag, _) = cold_stream(&op, &identity, &b, 0).expect("init");
     let mut staged = bidiag.stage(&[0.0; 3], &b).expect("residual");
     let r = staged.norm();
-    let (measured, _) = staged.gradient().expect("gradient");
+    let (measured, _) = staged.unpreconditioned_gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
     let mut buf = crate::MemBuffer::new(op.scratch());
@@ -295,4 +307,41 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
     let image = image.expect("adjoint");
     assert_eq!(op.adjoint_applies.into_inner(), applies);
     assert_eq!(image.g_norm > 0.0, nonzero);
+}
+
+/// Scaled up, an image that overflows only overflows further: `A = f64::MAX·[1; 1]` and
+/// `rhs = (0.6, 0.6)` give a non-finite `Aᵀ rhs` in one apply.
+#[test]
+fn a_non_finite_image_below_unit_norm_takes_one_apply() {
+    let op = CountedColumn {
+        s: f64::MAX,
+        adjoint_applies: 0.into(),
+    };
+    let rhs = [0.6, 0.6];
+    let mut g = [0.0];
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let rhs_norm = crate::lsmr::vec_norm(&rhs);
+    let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert!(!image.norm().to_f64().is_finite());
+    assert_eq!(op.adjoint_applies.into_inner(), 1);
+}
+
+/// Scaled down, a finite subnormal image only loses digits: `A = 2⁻¹⁰⁷⁴·[1; 1]` and `rhs = (3, 0)`
+/// give `Aᵀ rhs = 3·2⁻¹⁰⁷⁴` exactly in one apply, where `Aᵀ(rhs/2)` rounds `1.5·2⁻¹⁰⁷⁴` to
+/// `2·2⁻¹⁰⁷⁴`, so the scaled apply returns `4·2⁻¹⁰⁷⁴`.
+#[test]
+fn a_finite_subnormal_image_is_kept_above_unit_norm() {
+    let op = CountedColumn {
+        s: f64::from_bits(1),
+        adjoint_applies: 0.into(),
+    };
+    let rhs = [3.0, 0.0];
+    let mut g = [0.0];
+    let mut buf = crate::MemBuffer::new(op.scratch());
+    let rhs_norm = crate::lsmr::vec_norm(&rhs);
+    let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
+    let image = image.expect("adjoint");
+    assert_eq!(image.norm().to_f64().to_bits(), 3);
+    assert_eq!(op.adjoint_applies.into_inner(), 1);
 }

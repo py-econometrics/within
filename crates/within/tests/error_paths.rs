@@ -210,3 +210,25 @@ fn test_invalid_local_solver_rejected(
     };
     assert_eq!(rejected.to_bits(), value.to_bits());
 }
+
+const SLOPE: [f64; 4] = [1.0, 2.0, 3.0, 5.0];
+
+#[test]
+fn a_slope_whose_squares_overflow_is_refused() {
+    let z = SLOPE.map(|z| z * 1e155);
+    let effects = vec![Effect::new(&[0; 4], true, [&SLOPE[..], &z]).unwrap()];
+    let error = Solver::new(effects, None, None).expect_err("overflow");
+    assert!(matches!(
+        error,
+        BuildError::SlopeOverflow { term: 0, slope: 1 }
+    ));
+}
+
+/// Finite in the solver's units, not in the caller's.
+#[test]
+fn a_coefficient_past_the_float_range_is_an_error() {
+    let z = SLOPE.map(|z| z * 1e-100);
+    let effects = vec![Effect::new(&[0; 4], true, [&z[..]]).unwrap()];
+    let error = solve(effects, &SLOPE.map(|y| y * 1e300), None, None, None).unwrap_err();
+    assert!(error.to_string().contains("back-transform"), "{error}");
+}

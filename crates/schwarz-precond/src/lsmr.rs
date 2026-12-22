@@ -15,7 +15,7 @@ use crate::{MemBuffer, MemStack, Operator, SolveError};
 use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, Staged, StagedStart};
 use magnitude::Magnitude;
 use recurrence::{
-    Audit, ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances,
+    ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances, Verdict,
 };
 use trigger::{Next, Trigger};
 
@@ -44,9 +44,15 @@ pub struct LsmrResult {
     pub x: Vec<f64>,
     /// Total number of iterations performed.
     pub iterations: usize,
-    /// `‖b − A x‖`: recomputed at a tolerance stop, the recurrence's estimate at any other.
+    /// `‖b − A x‖`: measured at an audited stop and at an `α₁ = 0` start, the recurrence's
+    /// estimate at any other.
     pub residual_norm: f64,
-    /// `‖Âᵀ(b − A x)‖ / ‖Âᵀb‖`, measured in `M`'s metric when preconditioned.
+    /// The relative normal-equation residual. Usually the recurrence's estimate of
+    /// `‖Âᵀ(b − A x)‖ / ‖Âᵀb‖`, in the `M⁻¹` metric when preconditioned; after a final refuted
+    /// audit, that metric quantity measured at `x`; at an `α₁ = 0` start, the measured,
+    /// unpreconditioned `‖Aᵀ(b − A x)‖ / ‖Aᵀb‖`. NaN where no relative value exists: a measured
+    /// `‖b − A x‖` that is not finite, or an `α₁ = 0` start with `Aᵀb` not normal. It bounds the
+    /// certified quantity in neither direction.
     pub normal_eq_residual: f64,
     /// Reason the solver stopped.
     pub stop_reason: LsmrStopReason,
@@ -74,7 +80,7 @@ impl LsmrResult {
 pub enum LsmrStopReason {
     /// The right-hand side was exactly zero.
     ZeroRhs,
-    /// The start's gradient vanished in the preconditioner's metric (`α₁ = 0`), and the measured
+    /// The start's gradient vanished in the `M⁻¹` metric (`α₁ = 0`), and the measured
     /// `‖r‖` or `‖Aᵀr‖ / (ν‖r‖)` certifies the start itself.
     InitialNormalEquationResidualZero,
     /// A measured `‖rₖ‖ ≤ tol·‖b‖`; for a zero `b`, `tol·‖b − A x₀‖`, as no backward error below
@@ -101,7 +107,9 @@ pub enum LsmrStopReason {
 pub struct Progress {
     /// 1-based index of the iteration just completed.
     pub iteration: usize,
-    /// [`LsmrResult::normal_eq_residual`] as of this iteration.
+    /// The recurrence's estimate of `‖Âᵀrₖ‖` relative to this pass's first `‖Âᵀr‖`, `α₁β₁`: a
+    /// restarted pass reports its drop from its own start, unlike
+    /// [`LsmrResult::normal_eq_residual`].
     pub normal_eq_residual: f64,
 }
 
@@ -308,7 +316,12 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     }
 
     // `b` is finite entrywise, but its norm sets the tolerance and an ∞ there certifies anything.
-    let b_norm = finite(vec_norm(b), "rhs norm")?;
+    let b_norm = vec_norm(b);
+    if !b_norm.is_finite() {
+        return Err(invalid_input(format!(
+            "rhs norm must be finite, got {b_norm}"
+        )));
+    }
     let local_size = local_size.unwrap_or(0);
 
     // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
@@ -342,10 +355,11 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
         _ => None,
     };
     let rhs_norm = staged.norm();
-    let (bidiag, step1) = staged.restart()?;
+    let (bidiag, step1) = staged.start()?;
     let reference = NormalEqReference::new(metric, step1);
     let solve_start = SolveStart {
         x0: start,
+        b_norm,
         reference,
     };
     let reference_norm = if b_norm > 0.0 { b_norm } else { rhs_norm };
@@ -436,6 +450,9 @@ impl NormalEqReference {
 /// Initial iterate and fixed references; warm streams measure `b − A x₀`, not `b`.
 struct SolveStart<'a> {
     x0: Option<&'a [f64]>,
+    /// `‖b‖`, measured once by [`mlsmr`] with [`vec_norm`]: the cold start's `β₁` and the reference
+    /// of an `α₁ = 0` start's hidden gradient.
+    b_norm: f64,
     reference: NormalEqReference,
 }
 
@@ -450,7 +467,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     escalation: Option<&dyn EscalationPolicy>,
 ) -> Result<LsmrResult, SolveError> {
     let n = bidiag.v().len();
-    let reference = start.reference;
+    let (reference, b_norm) = (start.reference, start.b_norm);
     let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
     let mut iterations = 0;
     let mut restarts = 0;
@@ -460,8 +477,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         // A metric reporting no gradient at all may be hiding one outside itself.
         if step1.alpha == 0.0 {
             let x = base.map_or_else(|| vec![0.0; n], Cow::into_owned);
-            let b_norm = vec_norm(b);
-            // No residual is staged here: `β₁` is the restart's measured `‖r‖` and the hidden
+            // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
             // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
             // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
             let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
@@ -470,12 +486,13 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
                     let normar = Magnitude::product(step1.beta, gradient_per_unit_residual);
                     let converged = matches!(
                         tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
-                        Some(Audit::Certified(_))
+                        Some(Verdict::Certified(_))
                     );
+                    // A zero `Aᵀb` (a warm start on `b = 0`) leaves no relative value.
                     let relative = if unpreconditioned_reference.is_normal() {
                         (normar / unpreconditioned_reference).to_f64()
                     } else {
-                        1.0
+                        f64::NAN
                     };
                     (converged, relative)
                 }
@@ -569,36 +586,38 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
         };
         let residual_norm = audited.staged.norm();
         let Some(verdict) = audited.verdict else {
+            // A non-finite `‖b − A x‖` leaves no relative value to report.
             return Ok(LsmrResult {
                 x: audited.x,
                 iterations,
                 residual_norm,
-                normal_eq_residual: residual_norm,
+                normal_eq_residual: f64::NAN,
                 stop_reason: LsmrStopReason::FalseConvergence,
                 true_residual: None,
             });
         };
         let (x, stop_reason, normal_eq_residual, true_residual) = match verdict {
-            Audit::Certified(stop_reason) => {
+            Verdict::Certified(stop_reason) => {
                 let residual = audited.staged.into_residual();
                 (audited.x, stop_reason, normal_eq_residual, Some(residual))
             }
-            Audit::Refuted { backward_error }
+            Verdict::Refuted { backward_error }
                 if restarts < MAX_RESTARTS && iterations < maxiter =>
             {
                 restarts += 1;
-                (bidiag, step1) = audited.staged.restart()?;
+                (bidiag, step1) = audited.staged.start()?;
                 base = Some(Cow::Owned(audited.x));
-                // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`:
+                // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                // (against the refuted pass's `‖Â‖` estimate):
                 // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
                 // recurrence drift cannot fake.
-                ratio = Some(step1.alpha / convergence.a_norm() / backward_error);
+                ratio = Some(step1.alpha / convergence.metric_norm_estimate() / backward_error);
                 continue;
             }
-            Audit::Refuted { .. } => {
+            Verdict::Refuted { .. } => {
                 // The estimate is the refuted claim; a first step from the staged residual
                 // measures `x`.
-                let (_, step) = audited.staged.restart()?;
+                let (_, step) = audited.staged.start()?;
                 let measured = reference.relative(Magnitude::product(step.alpha, step.beta));
                 (audited.x, LsmrStopReason::FalseConvergence, measured, None)
             }
@@ -629,7 +648,7 @@ enum PassEnd<B> {
 struct Audited<B> {
     x: Vec<f64>,
     staged: Staged<B>,
-    verdict: Option<Audit>,
+    verdict: Option<Verdict>,
 }
 
 /// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
@@ -641,7 +660,7 @@ fn audit<B: Bidiagonalization>(
 ) -> Result<Audited<B>, SolveError> {
     let mut staged = stream.stage(&x, b)?;
     let residual_norm = staged.norm();
-    let verdict = tolerances.certify(residual_norm, || staged.gradient())?;
+    let verdict = tolerances.certify(residual_norm, || staged.unpreconditioned_gradient())?;
     Ok(Audited { x, staged, verdict })
 }
 
@@ -656,9 +675,7 @@ fn with_base(mut correction: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
 /// Only an audit measures `x`, and a non-finite entry never recovers.
 fn finite_entries(x: &[f64]) -> Result<(), SolveError> {
     match x.iter().copied().enumerate().find(|(_, v)| !v.is_finite()) {
-        Some((index, value)) => Err(invalid_input(format!(
-            "non-finite solution entry {index} ({value})"
-        ))),
+        Some((index, value)) => Err(non_finite(format!("solution entry {index} ({value})"))),
         None => Ok(()),
     }
 }
@@ -691,13 +708,20 @@ fn validate_lsmr_inputs<A: Operator + ?Sized>(
 /// Every comparison against a non-finite value is false, so it reads as a breakdown downstream.
 fn finite(value: f64, what: &str) -> Result<f64, SolveError> {
     if !value.is_finite() {
-        return Err(invalid_input(format!("non-finite {what} ({value})")));
+        return Err(non_finite(format!("{what} ({value})")));
     }
     Ok(value)
 }
 
 fn invalid_input(message: String) -> SolveError {
     SolveError::InvalidInput {
+        context: "lsmr",
+        message,
+    }
+}
+
+fn non_finite(message: String) -> SolveError {
+    SolveError::NonFinite {
         context: "lsmr",
         message,
     }

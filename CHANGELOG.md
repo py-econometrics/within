@@ -13,14 +13,31 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
+- LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
 
 ### Fixed
 
+- A slope whose weighted sum of squares overflows is refused with `BuildError::SlopeOverflow` (Python `ValueError`); it was dropped, for a wrong fit reported as converged, or panicked under `Additive`. The README gives the range (#716, #721).
+- A solve whose coefficients overflow in the caller's units fails with `SolveError::NonFinite` (Python `RuntimeError`), not `converged=True` with a non-finite `x` (#721).
+- Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
+- Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
+- Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
+- Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space, or on 32-bit targets past the address space, returns an error instead of panicking (#717).
+- The docs say to rebuild a `Preconditioner` built while levels had zero weight once they have weight again (#714), and that `Adaptive` does not escalate on false convergence (#719).
+- The README says accuracy is relative to the largest response (#733).
+- The README says how to tell a `tol` below the rounding floor from a failed solve (#676).
+- The docs say an F-contiguous `Y` avoids `solve_batch`'s full copy, and the README examples pass one (#715).
+- The docs and the dimension-mismatch error say a preconditioner acts on the kept unknowns, not `n_dofs`; they also correct which collinear slope is dropped, when Schwarz is built, `local_size`'s memory and `time_setup` (#722).
 - `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
 - `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
+- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ ≥ 2` keeps its digits when it is subnormal: it is no longer measured again on `v` scaled down, which only rounded it. This is the audit's gradient `Aᵀr`, and `‖Aᵀb‖` for an `α₁ = 0` start's hidden gradient and a warm start's metric reference (#709).
+- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ < 1` takes one apply where it is not finite: measuring it again on `v` scaled up could only overflow further (#711).
+- `residual` is NaN where no relative value exists, not an absolute `‖r‖` or a placeholder 1: a stop whose measured residual is not finite, or a start with no gradient in the metric against `Aᵀb = 0`; its docs (`SolveResult`, `BatchSolveResult`, `LsmrResult`) name the exits that report a measured value, and at a start with no gradient in the metric that value is unpreconditioned (#710).
+- The stopping docs write the preconditioner's metric as the `M⁻¹` (semi-)inner product, which needs no `M` and holds for a singular `M⁻¹`; `SolveError::InvalidInput`'s docs cover the indefinite-preconditioner error, which a start or an iteration may raise mid-solve (#710).
 
 ## [0.5.0] - 2026-12-13
 

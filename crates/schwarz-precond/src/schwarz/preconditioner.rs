@@ -49,6 +49,16 @@ where
                 h.n_dofs
             )));
         }
+        // The last DOF's index must fit `u32`, and the prolongation's `n_dofs + 1` offsets the
+        // address space, which is the tighter bound on 32-bit targets.
+        if u32::try_from(h.n_dofs.saturating_sub(1)).is_err()
+            || h.n_dofs >= isize::MAX as usize / size_of::<usize>()
+        {
+            return Err(serde::de::Error::custom(format!(
+                "n_dofs ({}) exceeds the u32 index or the address space",
+                h.n_dofs
+            )));
+        }
         Ok(SchwarzPreconditioner::with_n_dofs(h.subdomains, h.n_dofs))
     }
 }
@@ -156,13 +166,13 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
     }
 }
 
-/// One past the largest DOF any subdomain covers.
+/// One past the largest DOF any subdomain covers; saturates at a 32-bit target's largest index.
 fn covered_span<S: LocalSolver>(entries: &[SubdomainEntry<S>]) -> usize {
     entries
         .iter()
         .flat_map(|e| e.global_indices().iter().copied())
         .max()
-        .map_or(0, |m| m as usize + 1)
+        .map_or(0, |m| (m as usize).saturating_add(1))
 }
 
 impl<S: LocalSolver> Clone for SchwarzPreconditioner<S> {
