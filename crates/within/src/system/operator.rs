@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
+use schwarz_precond::{MemStack, Operator, OperatorKernel, SolveError, StackReq};
 
 use super::blocks::{
     with_any_shape, with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows,
@@ -61,119 +61,59 @@ impl<const K: usize> ReducedKernel for Adjoint<'_, K> {
 }
 
 impl SystemMatrix<'_> {
-    /// `y = A_r x`, its rows at the fused shapes.
-    fn forward(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) {
-        debug_assert_eq!((x.len(), y.len()), (self.ncols(), self.nrows()));
-        let (x, y): (&[[f64; 1]], &mut [[f64; 1]]) = (x.as_chunks().0, y.as_chunks_mut().0);
-        with_split(&self.design.split, &self.kept, Forward { x, y, stack });
-    }
-
-    /// `x = A_rᵀ v`, its rows at the fused shapes.
-    fn adjoint(&self, v: &[f64], x: &mut [f64], stack: &mut MemStack) {
-        debug_assert_eq!((v.len(), x.len()), (self.nrows(), self.ncols()));
-        let (v, x): (&[[f64; 1]], &mut [[f64; 1]]) = (v.as_chunks().0, x.as_chunks_mut().0);
-        let absorbed = &self.design.absorbed;
-        with_split(
-            &self.design.split,
-            &self.kept,
-            Adjoint {
-                absorbed,
-                v,
-                x,
-                stack,
-            },
-        );
-    }
-
-    /// `y = A_r x` on `K` row-major columns, each as alone. The rows are read at any shape, so a
-    /// width costs one copy of the product, not one per fused shape.
-    fn forward_block<const K: usize>(
-        &self,
-        x: &[[f64; K]],
-        y: &mut [[f64; K]],
-        stack: &mut MemStack,
-    ) {
-        debug_assert_eq!((x.len(), y.len()), (self.ncols(), self.nrows()));
-        with_any_shape(&self.design.split, &self.kept, Forward { x, y, stack });
-    }
-
-    /// `x = A_rᵀ v` on `K` row-major columns, each as alone, read as
-    /// [`forward_block`](Self::forward_block) reads them.
-    fn adjoint_block<const K: usize>(
-        &self,
-        v: &[[f64; K]],
-        x: &mut [[f64; K]],
-        stack: &mut MemStack,
-    ) {
-        debug_assert_eq!((v.len(), x.len()), (self.nrows(), self.ncols()));
-        let absorbed = &self.design.absorbed;
-        with_any_shape(
-            &self.design.split,
-            &self.kept,
-            Adjoint {
-                absorbed,
-                v,
-                x,
-                stack,
-            },
-        );
+    /// Runs `product`, of `K` columns, over the rows. One column reads them at the fused shapes;
+    /// more read them at any shape, so that a width costs one copy of the product, not one per
+    /// fused shape.
+    fn run<const K: usize>(&self, product: impl ReducedKernel) {
+        if const { K == 1 } {
+            with_split(&self.design.split, &self.kept, product);
+        } else {
+            with_any_shape(&self.design.split, &self.kept, product);
+        }
     }
 }
 
 /// `A_rᵀA_r = S`.
-impl Operator for SystemMatrix<'_> {
-    fn nrows(&self) -> usize {
-        self.design.n_obs()
+impl OperatorKernel for SystemMatrix<'_> {
+    fn shape(&self) -> (usize, usize) {
+        (self.design.n_obs(), self.design.unknowns().len())
     }
 
-    fn ncols(&self) -> usize {
-        self.design.unknowns().len()
+    /// Each task's fit and the adjoint's leaf accumulators.
+    fn scratch_columns<const K: usize>(&self) -> StackReq {
+        self.design.split.dynamic().scratch::<K>(self.ncols())
+    }
+
+    fn apply_columns<const K: usize>(
+        &self,
+        x: &[[f64; K]],
+        y: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.run::<K>(Forward { x, y, stack });
+        Ok(())
+    }
+
+    fn apply_adjoint_columns<const K: usize>(
+        &self,
+        v: &[[f64; K]],
+        x: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        let absorbed = &self.design.absorbed;
+        self.run::<K>(Adjoint {
+            absorbed,
+            v,
+            x,
+            stack,
+        });
+        Ok(())
     }
 
     /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
     /// `‖A_r‖₂` while the rounding stays inside the slack (pinned near `e`'s span by the operator
     /// tests), and within 1.07× of it on the bench designs.
-    fn norm_floor(&self) -> Result<f64, schwarz_precond::SolveError> {
-        Ok(self.design.floor)
-    }
-
-    /// Each task's fit and the adjoint's leaf accumulators: one column through the fused
-    /// product, more through the per-segment reader.
-    fn scratch(&self, width: usize) -> StackReq {
-        let rows = self.design.split.dynamic();
-        match width {
-            1 => rows.scratch(self.ncols()),
-            k => inflight::with_width!(k, K => rows.block_scratch::<K>(self.ncols())),
-        }
-    }
-
-    fn apply_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        match x.width() {
-            1 => self.forward(x.as_flat(), y.into_flat(), stack),
-            k => {
-                inflight::with_width!(k, K => self.forward_block::<K>(x.as_rows(), y.into_rows(), stack))
-            }
-        }
-        Ok(())
-    }
-
-    fn apply_adjoint_with(
-        &self,
-        v: Pack,
-        x: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), schwarz_precond::SolveError> {
-        match v.width() {
-            1 => self.adjoint(v.as_flat(), x.into_flat(), stack),
-            k => {
-                inflight::with_width!(k, K => self.adjoint_block::<K>(v.as_rows(), x.into_rows(), stack))
-            }
-        }
-        Ok(())
+    fn known_norm_floor(&self) -> Option<f64> {
+        Some(self.design.floor)
     }
 }

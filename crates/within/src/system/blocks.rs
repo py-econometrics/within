@@ -411,12 +411,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// What [`map_projected`](Self::map_projected) and [`sum_projected`](Self::sum_projected)
     /// take from a stack for a sum of length `n`.
-    pub(super) fn scratch(&self, n: usize) -> StackReq {
-        self.segments.scratch(n, self.width())
-    }
-
-    /// [`scratch`](Self::scratch) for a block apply of `K` columns.
-    pub(super) fn block_scratch<const K: usize>(&self, n: usize) -> StackReq {
+    pub(super) fn scratch<const K: usize>(&self, n: usize) -> StackReq {
         self.segments.block_scratch::<K>(n, self.width())
     }
 
