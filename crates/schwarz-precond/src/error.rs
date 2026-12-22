@@ -6,8 +6,8 @@
 //!   solve begins. Covers partition-weight validation, subdomain DOF
 //!   contracts, and preconditioner-wide index checks.
 //! - **Solve** ([`SolveError`]) — runtime failures during a solve, including
-//!   operator/preconditioner application (e.g. a local solver diverges) and
-//!   iterative-solver input validation.
+//!   operator/preconditioner application (e.g. a local solver diverges),
+//!   iterative-solver input validation, and a computed value that is not finite.
 //!
 //! [`crate::error::LocalSolveError`] is the narrow trait contract returned by
 //! [`crate::LocalSolver::solve_local`]. The Schwarz apply lifts it into
@@ -73,6 +73,15 @@ pub enum SolveError {
         /// Context string identifying the validation site.
         context: &'static str,
         /// Validation failure details.
+        message: String,
+    },
+    /// Valid input led to a value that is not finite: the solve overflowed, or an operator or
+    /// preconditioner returned a non-finite image.
+    #[error("non-finite value at {context}: {message}")]
+    NonFinite {
+        /// Context string identifying where the value was found.
+        context: &'static str,
+        /// The offending quantity and its value.
         message: String,
     },
 }

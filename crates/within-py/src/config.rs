@@ -20,7 +20,7 @@ use within::config::{
 use within::{MemBuffer, MemStack, Preconditioner, PreconditionerInput, Schwarz};
 
 use crate::budget::ThreadBudget;
-use crate::convert::{value_err, IntoPyErr};
+use crate::convert::{runtime_err, value_err, IntoPyErr};
 
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ApproxCholConfig")]
@@ -496,7 +496,7 @@ impl PyPreconditioner {
     ) -> PyResult<(Bound<'py, PyAny>, (Bound<'py, pyo3::types::PyBytes>,))> {
         let bytes = py
             .detach(|| postcard::to_stdvec(&self.inner))
-            .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+            .map_err(runtime_err)?;
         let cls = py.get_type::<Self>();
         let py_bytes = pyo3::types::PyBytes::new(py, &bytes);
         Ok((cls.into_any(), (py_bytes,)))

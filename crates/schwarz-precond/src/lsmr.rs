@@ -316,7 +316,12 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     }
 
     // `b` is finite entrywise, but its norm sets the tolerance and an ∞ there certifies anything.
-    let b_norm = finite(vec_norm(b), "rhs norm")?;
+    let b_norm = vec_norm(b);
+    if !b_norm.is_finite() {
+        return Err(invalid_input(format!(
+            "rhs norm must be finite, got {b_norm}"
+        )));
+    }
     let local_size = local_size.unwrap_or(0);
 
     // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
@@ -670,9 +675,7 @@ fn with_base(mut correction: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
 /// Only an audit measures `x`, and a non-finite entry never recovers.
 fn finite_entries(x: &[f64]) -> Result<(), SolveError> {
     match x.iter().copied().enumerate().find(|(_, v)| !v.is_finite()) {
-        Some((index, value)) => Err(invalid_input(format!(
-            "non-finite solution entry {index} ({value})"
-        ))),
+        Some((index, value)) => Err(non_finite(format!("solution entry {index} ({value})"))),
         None => Ok(()),
     }
 }
@@ -705,13 +708,20 @@ fn validate_lsmr_inputs<A: Operator + ?Sized>(
 /// Every comparison against a non-finite value is false, so it reads as a breakdown downstream.
 fn finite(value: f64, what: &str) -> Result<f64, SolveError> {
     if !value.is_finite() {
-        return Err(invalid_input(format!("non-finite {what} ({value})")));
+        return Err(non_finite(format!("{what} ({value})")));
     }
     Ok(value)
 }
 
 fn invalid_input(message: String) -> SolveError {
     SolveError::InvalidInput {
+        context: "lsmr",
+        message,
+    }
+}
+
+fn non_finite(message: String) -> SolveError {
+    SolveError::NonFinite {
         context: "lsmr",
         message,
     }
