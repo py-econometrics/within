@@ -42,7 +42,7 @@ impl Operator for DiagonalPreconditioner {
             return Err(schwarz_precond::SolveError::InvalidInput {
                 context: "DiagonalPreconditioner::apply",
                 message: format!(
-                    "x.len()={}, y.len()={}, expected n_dofs={}",
+                    "x.len()={}, y.len()={}, expected {} kept unknowns",
                     x.len(),
                     y.len(),
                     n
@@ -67,6 +67,9 @@ impl Operator for DiagonalPreconditioner {
 }
 
 /// A built map `M⁻¹` and the configuration whose ladder it is a rung of; cloning is O(1).
+///
+/// It acts on the kept unknowns, those left after the largest term is eliminated: `nrows` and
+/// `ncols` count them, and there are fewer than the design's `n_dofs`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(try_from = "PreconditionerWire")]
 pub struct Preconditioner {

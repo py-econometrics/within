@@ -182,9 +182,9 @@ pub struct BatchSolveResult {
     pub time_setup: f64,
     /// Total wall-clock time for the entire batch (setup + all solves), in seconds.
     pub time_total: f64,
-    /// Number of coefficients per RHS (rows of the underlying design).
+    /// Number of coefficients per RHS (columns of the underlying design).
     pub n_dofs: usize,
-    /// Number of observations (columns of the underlying design).
+    /// Number of observations (rows of the underlying design).
     pub n_obs: usize,
 }
 
@@ -374,8 +374,8 @@ impl<'a> Solver<'a> {
     /// Construct a solver.
     ///
     /// `design` accepts raw categories (`ArrayView2<u32>`), a pre-built
-    /// [`Design`], or `&Design` to share one design across solvers (an O(1)
-    /// clone of its storage). `preconditioner` accepts:
+    /// [`Design`], or `&Design` to share one design across solvers (its levels
+    /// are shared; owned slope columns are copied). `preconditioner` accepts:
     /// - `None` — build the library default preconditioner
     /// - `&PreconditionerConfig` / `Some(&PreconditionerConfig)` — build from a
     ///   [`PreconditionerConfig`] variant

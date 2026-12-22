@@ -10,13 +10,17 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
+- LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
 
 ### Fixed
 
 - An `Adaptive` solve that ends in false convergence on the diagonal starts Schwarz cold while iterations are left; if neither certifies, it returns the one with the smaller measured normal-equation residual (#719).
+- Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
 - Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
 - Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space returns an error instead of panicking (#717).
+- The docs say an F-contiguous `Y` avoids `solve_batch`'s full copy, and the README examples pass one (#715).
+- The docs and the dimension-mismatch error say a preconditioner acts on the kept unknowns, not `n_dofs`; they also correct which collinear slope is dropped, when Schwarz is built, `local_size`'s memory and `time_setup` (#722).
 - `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
 - `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
 - `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).

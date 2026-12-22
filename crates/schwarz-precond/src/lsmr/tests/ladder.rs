@@ -68,7 +68,7 @@ fn test_mlsmr_warm_rejects_overflowing_warm_start_residual() {
             Some(&x0),
             MlsmrOptions::default()
         ),
-        Err(SolveError::InvalidInput { .. })
+        Err(SolveError::NonFinite { .. })
     ));
 }
 

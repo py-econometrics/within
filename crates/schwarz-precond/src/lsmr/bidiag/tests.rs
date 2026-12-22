@@ -21,14 +21,26 @@ fn cold_stream<'a, A: Operator>(
     staged.start()
 }
 
-/// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ or underflowed to 0.
+/// A NaN `vp` clamped to α = 0 via `f64::max`; a product bound overflowed to ∞ with `‖v‖`.
 #[rstest]
 #[case::nan(&[1.0, f64::NAN], &[1.0, 1.0])]
 #[case::infinity(&[1.0, f64::INFINITY], &[1.0, 1.0])]
+#[case::overflowing_norm(&[-1e302, f64::MAX, f64::MAX], &[1.0, 0.0, 0.0])]
+fn alpha_from_vp_rejects_non_finite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
+    assert!(
+        matches!(
+            alpha_from_vp(v, p).map_err(SolveError::from),
+            Err(SolveError::NonFinite { .. })
+        ),
+        "{v:?}·{p:?} accepted"
+    );
+}
+
+/// A product bound underflowed to 0.
+#[rstest]
 #[case::indefinite(&[-1e100], &[1e100])]
-#[case::overflowing_bound(&[-1e302, f64::MAX, f64::MAX], &[1.0, 0.0, 0.0])]
 #[case::underflowing_bound(&[-2e300, 1e308], &[1e-316, 0.0])]
-fn alpha_from_vp_rejects_non_finite_and_indefinite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
+fn alpha_from_vp_rejects_indefinite_pairs(#[case] v: &[f64], #[case] p: &[f64]) {
     assert!(
         matches!(
             alpha_from_vp(v, p).map_err(SolveError::from),
@@ -90,7 +102,7 @@ fn a_negatively_rounded_pair_clamps_however_the_resum_rounds() {
 #[test]
 fn a_non_finite_operator_norm_is_an_error() {
     let result = lsmr(&DiagOp(vec![f64::NAN, 1.0]), &[1.0, 1.0], 1e-10, 50, None);
-    assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
+    assert!(matches!(result, Err(SolveError::NonFinite { .. })));
 }
 
 /// A finite adjoint keeps `init` clean, so the overflow reaches the `step` guard on β.
@@ -129,7 +141,7 @@ fn an_overflow_after_initialization_is_an_error() {
     assert!(first.alpha > 0.0);
     let err = bidiag.step().err().expect("an overflowing β was accepted");
     assert!(
-        matches!(&err, SolveError::InvalidInput { message, .. } if message.contains("β")),
+        matches!(&err, SolveError::NonFinite { message, .. } if message.contains("β")),
         "{err}"
     );
 }
