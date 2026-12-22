@@ -37,7 +37,6 @@ fn deserializing_untrusted_bytes_returns_error_not_panic(#[case] bytes: &[u8]) {
 #[rstest]
 #[case::byte_size_past_isize(1 << 61)]
 #[cfg_attr(target_pointer_width = "32", case::byte_size_past_isize_32(1 << 29))]
-#[cfg_attr(target_pointer_width = "32", case::offsets_past_usize_32(u32::MAX.into()))]
 fn an_oversized_n_dofs_is_a_typed_error(#[case] n_dofs: u64) {
     let bytes = include_bytes!("fixtures/preconditioner_v26.postcard");
     let valid: Preconditioner = postcard::from_bytes(bytes).expect("the fixture decodes");

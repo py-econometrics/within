@@ -32,7 +32,6 @@ where
 {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::Deserialize;
-        use std::alloc::Layout;
 
         #[derive(Deserialize)]
         #[serde(bound(deserialize = "S: serde::de::DeserializeOwned"))]
@@ -53,7 +52,7 @@ where
         // The last DOF's index must fit `u32`, and the prolongation's `n_dofs + 1` offsets the
         // address space, which is the tighter bound on 32-bit targets.
         if u32::try_from(h.n_dofs.saturating_sub(1)).is_err()
-            || Layout::array::<usize>(h.n_dofs.saturating_add(1)).is_err()
+            || h.n_dofs >= isize::MAX as usize / size_of::<usize>()
         {
             return Err(serde::de::Error::custom(format!(
                 "n_dofs ({}) exceeds the u32 index or the address space",
