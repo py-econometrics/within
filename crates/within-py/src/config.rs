@@ -506,12 +506,10 @@ impl PyPreconditioner {
     /// Construct from serialised bytes (used by pickle and for manual persistence).
     #[new]
     fn new(data: &[u8]) -> PyResult<Self> {
-        let inner: Preconditioner = postcard::from_bytes(data).map_err(|e| {
-            pyo3::exceptions::PyValueError::new_err(format!(
-                "failed to deserialize preconditioner: {}",
-                e
-            ))
-        })?;
+        // Decoding sizes Schwarz's scratch for the pool it runs on.
+        let inner: Preconditioner = ThreadBudget::new(None)?
+            .run(|| postcard::from_bytes(data))
+            .map_err(|e| value_err(format!("failed to deserialize preconditioner: {e}")))?;
         Ok(Self::from(inner))
     }
 
