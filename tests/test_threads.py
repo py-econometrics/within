@@ -112,10 +112,7 @@ _DEFERRED_BUILD_PROBE = textwrap.dedent(
     cats = np.asfortranarray(np.column_stack([a, b]).astype(np.uint32))
     adaptive = PreconditionerConfig.Adaptive(stall=Staleness(window=2, threshold=0.0))
     solver = Solver(cats, preconditioner=adaptive, threads=2)
-    try:
-        solver.solve(rng.normal(size=len(a)), threads=2)
-    except Exception as e:
-        print(type(e).__name__, e)
+    solver.solve(rng.normal(size=len(a)), threads=2)
     """
 )
 
@@ -124,13 +121,11 @@ _DEFERRED_BUILD_PROBE = textwrap.dedent(
     sys.platform != "darwin", reason="thread stacks sized to macOS's address space"
 )
 def test_a_deferred_build_without_threads_is_a_runtime_error() -> None:
-    """Stacks of 30 TiB: the call's two threads fit, the deferred build's two more do not."""
+    """Stacks of 30 TiB: the call's pool fits, the deferred build's threads do not."""
     out = subprocess.run(
         [sys.executable, "-c", _DEFERRED_BUILD_PROBE],
         env={**os.environ, "RUST_MIN_STACK": str(30 << 40)},
         capture_output=True,
         text=True,
     )
-    assert out.stdout.startswith("RuntimeError thread pool build failed"), (
-        out.stdout + out.stderr
-    )
+    assert "RuntimeError: thread pool build failed" in out.stderr, out.stderr

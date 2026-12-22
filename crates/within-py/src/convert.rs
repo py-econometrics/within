@@ -21,7 +21,7 @@ pub(crate) fn value_err(e: impl std::fmt::Display) -> PyErr {
 }
 
 /// Wrap a display-able error as a `PyRuntimeError`.
-fn runtime_err(e: impl std::fmt::Display) -> PyErr {
+pub(crate) fn runtime_err(e: impl std::fmt::Display) -> PyErr {
     PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string())
 }
 

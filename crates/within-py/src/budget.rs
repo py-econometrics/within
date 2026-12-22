@@ -4,10 +4,12 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::IntoPyDict;
 use rayon::ThreadPool;
+
+use crate::convert::runtime_err;
 
 /// One pool per thread count, built on a call's first use and kept for the process. Count 0 is
 /// Rayon's default.
@@ -63,7 +65,7 @@ impl ThreadBudget {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .build()
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            .map_err(runtime_err)?;
         let pool: &'static ThreadPool = Box::leak(Box::new(pool));
         pools.insert(threads, pool);
         Ok(Self(Some(pool)))
