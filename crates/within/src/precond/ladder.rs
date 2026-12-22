@@ -211,12 +211,15 @@ impl Ladder {
         Ok(Current { top, stall })
     }
 
-    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, and
-    /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
+    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, in a
+    /// [`Step::Escalation`] of that solve's `scope`, and this call's build time. A solve climbs
+    /// one rung at a time, whatever its siblings built; one that finds the rung built, or waits
+    /// for a sibling's build, opens no scope.
     pub(crate) fn above<'l>(
         &'l self,
         design: &ReducedDesign<'_>,
         stalled: &Current<'l>,
+        iteration: usize,
         scope: &Scope<'_, Step>,
     ) -> Result<(Current<'l>, Duration), BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
@@ -225,9 +228,19 @@ impl Ladder {
         let mut spent = Duration::ZERO;
         let built = self.built[next].get_or_try_init(|| {
             let started = Instant::now();
-            // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(design, next, rung, scope))
-                .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
+            let mut pool = None;
+            let built = scope.within(Step::Escalation { iteration }, |escalation| {
+                // A worker stealing a solve that waits on this build is the #371 deadlock.
+                inflight::parallel::isolated(|| self.build(design, next, rung, escalation))
+                    .unwrap_or_else(|e| {
+                        let e = BuildError::ThreadPool(e.to_string());
+                        pool = Some(e.clone());
+                        Err(e)
+                    })
+            });
+            if let Some(e) = pool {
+                return Err(e);
+            }
             // An interrupted build settles nothing: a later solve builds it again.
             if let Err(e) = &built {
                 if e.interruption().is_some() {

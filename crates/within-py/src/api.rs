@@ -53,14 +53,13 @@ fn build_and_solve<'a, R: Timed>(
     solve: impl FnOnce(&Solver<'a>, Control<'_, Step>) -> Result<R, WithinError>,
 ) -> Result<(R, Vec<BuildWarning>), WithinError> {
     let t_start = Instant::now();
-    let run = inflight::try_run(control, Step::Call, |call| {
+    inflight::try_run(control, Step::Call, |call| {
         let solver = call.nest(|control| Solver::new_with(design, weights, precond, control))?;
         let time_setup = t_start.elapsed().as_secs_f64();
         let mut result = call.nest(|control| solve(&solver, control))?;
         result.timed(time_setup, t_start.elapsed().as_secs_f64());
-        Ok::<_, WithinError>((result, solver.warnings().to_vec()))
-    });
-    Ok(run?.into_result()?)
+        Ok((result, solver.warnings().to_vec()))
+    })
 }
 
 #[pyfunction]

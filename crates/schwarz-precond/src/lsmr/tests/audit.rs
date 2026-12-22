@@ -155,9 +155,7 @@ fn run_heard(
             scope,
         )
     })
-    .expect("scripted run")
-    .completed()
-    .expect("never interrupted");
+    .expect("scripted run");
     (r, audited.into_inner())
 }
 

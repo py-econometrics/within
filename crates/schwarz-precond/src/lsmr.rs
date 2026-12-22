@@ -320,7 +320,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 }
 
 /// As [`mlsmr`], under `control`: what may interrupt the run, checked before each iteration, and
-/// what hears it, an [`Lsmr`](crate::Lsmr) scope with its iterations, audits, hand-off and stop.
+/// what hears it, an [`Lsmr`](crate::Lsmr) scope with its convergence, audits, hand-off and stop.
 ///
 /// # Errors
 /// [`mlsmr`]'s, or [`SolveError::Interrupted`].
@@ -344,7 +344,7 @@ pub fn mlsmr_with<A: Operator + ?Sized, M: Operator + ?Sized>(
         maxiter,
         warm: start.is_some(),
     };
-    let run = inflight::try_run(control, root, |scope| {
+    inflight::try_run(control, root, |scope| {
         let result = mlsmr_in(
             operator,
             b,
@@ -362,9 +362,8 @@ pub fn mlsmr_with<A: Operator + ?Sized, M: Operator + ?Sized>(
             measured: result.true_residual.is_some(),
             normal_eq: result.normal_eq_residual,
         });
-        Ok::<_, SolveError>(result)
-    })?;
-    run.into_result().map_err(SolveError::Interrupted)
+        Ok(result)
+    })
 }
 
 #[allow(clippy::too_many_arguments, reason = "mlsmr's arguments and its scope")]
@@ -625,12 +624,6 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
 
                 // The tolerance test catches breakdown when the residual recurrences collapse.
                 let estimate = convergence.metric_backward_error_estimate(&recurrence);
-                scope.trace(|| LsmrEvent::Iteration {
-                    iteration: iterations,
-                    residual: recurrence.residual_estimate(),
-                    normal_eq: reference.relative(recurrence.normal_eq_residual_estimate()),
-                    backward_error: estimate,
-                });
                 read = trigger.calibrated(estimate);
                 target.estimate(read);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {

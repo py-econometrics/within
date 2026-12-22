@@ -1,4 +1,5 @@
-//! What an LSMR run reports to inflight: its scope, its iterations, audits, hand-off and stop.
+//! What an LSMR run reports to inflight: its scope, its audits, hand-off and stop. Its estimate
+//! is the scope's convergence, not an event.
 
 use std::fmt;
 
@@ -23,17 +24,6 @@ pub struct Lsmr {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LsmrEvent {
-    /// An iteration's estimates, free from the recurrence: at [`Level::Trace`].
-    Iteration {
-        /// 1-based.
-        iteration: usize,
-        /// `‖r‖`, the recurrence's estimate.
-        residual: f64,
-        /// The relative normal-equation residual in the metric, the recurrence's estimate.
-        normal_eq: f64,
-        /// The metric backward error, estimated.
-        backward_error: f64,
-    },
     /// An audit measured `‖r‖`, and whether it certified the stop: at [`Level::Debug`]. One that does
     /// not may restart the run or only move the next audit's trigger.
     Audit {
@@ -91,15 +81,6 @@ impl fmt::Display for Lsmr {
 impl fmt::Display for LsmrEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Iteration {
-                iteration,
-                residual,
-                normal_eq,
-                backward_error,
-            } => write!(
-                f,
-                "iteration {iteration}: ‖r‖ ≈ {residual:.3e}, normal-eq residual (metric, estimate) {normal_eq:.3e}, backward error (estimate) {backward_error:.3e}"
-            ),
             Self::Audit {
                 iteration,
                 residual,

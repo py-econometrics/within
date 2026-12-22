@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use inflight::{Level, Reports, Within};
+use inflight::{Level, Nests, Reports};
 use schwarz_precond::{Lsmr, LsmrEvent, LsmrStopReason};
 
 use crate::design::{ChannelPair, CoefficientAddress};
@@ -192,30 +192,32 @@ impl Reports for Step {
     fn level(&self) -> Level {
         match self {
             Self::Call | Self::Setup | Self::Escalation { .. } | Self::Solve { .. } => Level::Info,
-            Self::Rung { .. } | Self::Domain { .. } => Level::Debug,
-            Self::Column { .. } | Self::Lsmr(_) | Self::Build(_) => Level::Trace,
+            // The long build of the two: a diagonal takes no time worth a line.
+            Self::Rung { kind: "schwarz" } => Level::Info,
+            Self::Rung { .. } | Self::Domain { .. } | Self::Column { .. } => Level::Debug,
+            Self::Lsmr(_) | Self::Build(_) => Level::Trace,
         }
     }
 }
 
-impl Within<Lsmr> for Step {
+impl Nests<Lsmr> for Step {
     fn scope(inner: &Lsmr) -> Self {
         Self::Lsmr(*inner)
     }
-    fn event(inner: &LsmrEvent) -> Option<Note> {
-        Some(Note::Lsmr(*inner))
+    fn event(inner: &LsmrEvent) -> Note {
+        Note::Lsmr(*inner)
     }
     fn event_level(_: Level) -> Level {
         Level::Trace
     }
 }
 
-impl Within<approx_chol::Build> for Step {
+impl Nests<approx_chol::Build> for Step {
     fn scope(inner: &approx_chol::Build) -> Self {
         Self::Build(*inner)
     }
-    fn event(inner: &approx_chol::BuildEvent) -> Option<Note> {
-        Some(Note::Build(*inner))
+    fn event(inner: &approx_chol::BuildEvent) -> Note {
+        Note::Build(*inner)
     }
     fn event_level(_: Level) -> Level {
         Level::Trace
@@ -367,10 +369,7 @@ impl fmt::Display for Note {
 pub(crate) fn unheard<R, E: inflight::Interrupting>(
     body: impl FnOnce(&inflight::Scope<'_, Step>) -> Result<R, E>,
 ) -> Result<R, E> {
-    let outcome = inflight::try_run(inflight::Control::default(), Step::Setup, body)?;
-    Ok(outcome
-        .completed()
-        .expect("a default control never interrupts"))
+    inflight::try_run(inflight::Control::default(), Step::Setup, body)
 }
 
 #[cfg(test)]
