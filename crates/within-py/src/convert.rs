@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use numpy::{PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
-use within::{SolveError, WithinError};
+use within::{BuildError, SolveError, WithinError};
 
 /// Convert a numpy array view to a contiguous slice, copying only if non-contiguous.
 pub(crate) fn coerce_to_slice<'a>(arr: &'a numpy::ndarray::ArrayView1<'_, f64>) -> Cow<'a, [f64]> {
@@ -20,6 +20,11 @@ pub(crate) fn value_err(e: impl std::fmt::Display) -> PyErr {
     PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string())
 }
 
+/// Wrap a display-able error as a `PyRuntimeError`.
+fn runtime_err(e: impl std::fmt::Display) -> PyErr {
+    PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string())
+}
+
 /// Input-validation failures become `ValueError`, runtime failures `RuntimeError`.
 pub(crate) trait IntoPyErr {
     fn into_py_err(self) -> PyErr;
@@ -29,7 +34,7 @@ impl IntoPyErr for SolveError {
     fn into_py_err(self) -> PyErr {
         match self {
             SolveError::InvalidInput { .. } => value_err(self),
-            _ => PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(self.to_string()),
+            _ => runtime_err(self),
         }
     }
 }
@@ -38,6 +43,7 @@ impl IntoPyErr for WithinError {
     fn into_py_err(self) -> PyErr {
         match self {
             WithinError::Solve(e) => e.into_py_err(),
+            WithinError::Build(BuildError::ThreadPool(_)) => runtime_err(self),
             _ => value_err(self),
         }
     }

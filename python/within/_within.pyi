@@ -318,7 +318,8 @@ def solve(
         ValueError: If dimensions or values are inconsistent.
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
-            diverges).
+            diverges, a computed value overflows, or a thread pool cannot be
+            created).
 
     Example::
 
@@ -366,7 +367,8 @@ def solve_batch(
         ValueError: If dimensions or values are inconsistent.
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
-            diverges).
+            diverges, a computed value overflows, or a thread pool cannot be
+            created).
     """
     ...
 
