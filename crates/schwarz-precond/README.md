@@ -53,14 +53,14 @@ struct DiagSolver(usize, f64);
 
 impl LocalSolver for DiagSolver {
     fn n_local(&self) -> usize { self.0 }
-    fn scratch(&self, _threads: Threads) -> StackReq { StackReq::EMPTY }
+    fn scratch(&self, _: usize, _: Threads) -> StackReq { StackReq::EMPTY }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::LocalSolveError> {
-        for v in x.iter_mut() { *v /= self.1; }
+        for v in x.into_flat() { *v /= self.1; }
         Ok(())
     }
 }

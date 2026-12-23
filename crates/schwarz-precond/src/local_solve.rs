@@ -16,6 +16,7 @@ use dyn_stack::{MemStack, StackReq};
 
 use crate::domain::SubdomainCore;
 use crate::error::{BuildError, LocalSolveError};
+use crate::{Pack, PackMut};
 use inflight::parallel::Threads;
 
 /// The `Aᵢ⁻¹` operator: solves the restricted system `Aᵢ = Rᵢ A Rᵢᵀ`, exactly or approximately.
@@ -23,15 +24,19 @@ pub trait LocalSolver: Send + Sync {
     /// Number of DOFs in the subdomain.
     fn n_local(&self) -> usize;
 
-    /// What `solve_local` can use from its stack at `threads`; at `Threads::ONE`, all it needs.
-    fn scratch(&self, threads: Threads) -> StackReq;
+    /// What `solve_local` can use from its stack for `width` columns at `threads`; at
+    /// `Threads::ONE`, all it needs: the same in every pool, and within what any `threads` asks.
+    fn scratch(&self, width: usize, threads: Threads) -> StackReq;
 
-    /// Solves in place: `x` spans `n_local()`, rhs in, solution out; bits depend on `x` alone.
+    /// Solves in place: `x` has `n_local()` rows, rhs in, solution out, in any number of columns,
+    /// each with the bits it gets alone, whatever `threads` and `stack`; [`PackMut::by_column`] runs
+    /// code for one column on each.
     ///
-    /// `stack` holds at least `scratch(Threads::ONE)`, with stale contents; less than `scratch(threads)` only runs fewer tasks at once.
+    /// `stack` holds at least `scratch(width, Threads::ONE)`, with stale contents; less than
+    /// `scratch(width, threads)` only runs fewer tasks at once.
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError>;
@@ -80,19 +85,22 @@ impl<S: LocalSolver> SubdomainEntry<S> {
         &self.solver
     }
 
-    /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out`; `stack` holds at least the solver's scratch.
-    pub(crate) fn apply_weighted_local(
+    /// Writes `D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r` locally to `out`, for `r`'s columns `first..first + K`; `stack`
+    /// holds at least the solver's scratch.
+    pub(crate) fn apply_weighted_local<const K: usize>(
         &self,
-        r: &[f64],
-        out: &mut [f64],
+        r: Pack,
+        first: usize,
+        out: &mut [[f64; K]],
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         if self.core.is_empty() {
             return Ok(());
         }
-        self.core.restrict_weighted(r, out);
-        self.solver.solve_local(out, threads, stack)?;
+        self.core.restrict_weighted(r, first, out);
+        self.solver
+            .solve_local((&mut *out).into(), threads, stack)?;
         self.core.weight(out);
         Ok(())
     }
@@ -151,12 +159,12 @@ mod tests {
         fn n_local(&self) -> usize {
             self.n
         }
-        fn scratch(&self, _threads: Threads) -> StackReq {
+        fn scratch(&self, _: usize, _: Threads) -> StackReq {
             StackReq::EMPTY
         }
         fn solve_local(
             &self,
-            _x: &mut [f64],
+            _x: PackMut,
             _threads: Threads,
             _stack: &mut MemStack,
         ) -> Result<(), LocalSolveError> {
@@ -189,10 +197,10 @@ mod tests {
         #[case] weighted: Vec<f64>,
     ) {
         let mut local = vec![0.0; restricted.len()];
-        core.restrict_weighted(&global, &mut local);
+        core.restrict_weighted::<1>(global[..].into(), 0, local.as_chunks_mut().0);
         assert_eq!(local, restricted);
 
-        core.weight(&mut local);
+        core.weight::<1>(local.as_chunks_mut().0);
         assert_eq!(local, weighted);
     }
 
@@ -202,13 +210,19 @@ mod tests {
         let solver = IdentityLocalSolver { n: 2 };
         let entry = SubdomainEntry::try_new(core, solver).expect("valid entry");
 
-        let r = vec![10.0, 20.0, 30.0, 40.0];
-        let mut out = vec![0.0; 2];
+        let r = [10.0, 20.0, 30.0, 40.0];
+        let mut out = [[0.0]; 2];
         entry
-            .apply_weighted_local(&r, &mut out, Threads::All, MemStack::new(&mut []))
+            .apply_weighted_local(
+                r[..].into(),
+                0,
+                &mut out,
+                Threads::All,
+                MemStack::new(&mut []),
+            )
             .expect("identity local solver should not fail");
 
         // Restricts DOFs [1, 2] → [20, 30] and solves with the identity.
-        assert_eq!(out, vec![20.0, 30.0]);
+        assert_eq!(out, [[20.0], [30.0]]);
     }
 }

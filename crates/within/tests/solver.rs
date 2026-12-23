@@ -58,12 +58,21 @@ fn test_solver_matches_oneshot(
 #[rstest]
 fn a_preconditioner_applies_to_several_columns(
     #[values(PreconditionerConfig::Diagonal, common::additive())] precond: PreconditionerConfig,
+    // One pack, and two.
+    #[values(3, 15)] width: usize,
 ) {
-    let (categories, _) = categories_and_y();
-    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
+    // Three factors, so subdomains overlap and carry weights; a slope, so one holds level blocks.
+    let [a, b, c] = [9, 3, 2].map(|m| (0..60).map(|i| (i + i / m) % m).collect::<Vec<u32>>());
+    let slope: Vec<f64> = (0..60).map(|i| f64::from(i * 7 % 11) - 4.5).collect();
+    let effects = vec![
+        Effect::new(&a, true, []).expect("effect"),
+        Effect::new(&b, true, [&slope[..]]).expect("slope effect"),
+        Effect::new(&c, true, []).expect("effect"),
+    ];
+    let solver = Solver::new(effects, None, &precond).expect("solver build");
     let map: &dyn Operator = solver.preconditioner().expect("a map");
     let (scratch, n) = (|width| map.scratch(width), map.nrows());
-    assert_columns_alone(3, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
+    assert_columns_alone(width, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
 }
 
 /// A caller's buffer, kept across applies, gives the bits of an apply on its own stack.

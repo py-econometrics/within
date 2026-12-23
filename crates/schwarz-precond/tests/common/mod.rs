@@ -75,17 +75,17 @@ impl LocalSolver for UniformDiagLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        assert_eq!(x.len(), self.n_local);
-        for v in x.iter_mut() {
+        assert_eq!(x.rows(), self.n_local);
+        for v in x.into_flat() {
             *v *= self.inv_diag;
         }
         Ok(())
@@ -131,12 +131,12 @@ impl LocalSolver for FailingLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        _x: &mut [f64],
+        _x: PackMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {

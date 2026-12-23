@@ -10,7 +10,8 @@ use rayon::prelude::*;
 use rstest::{fixture, rstest};
 use schwarz_precond::{
     mlsmr, IdentityOp, LocalSolveError, LocalSolver, MemBuffer, MemStack, MlsmrOptions, Operator,
-    PartitionWeights, SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    PackMut, PartitionWeights, SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry,
+    Threads,
 };
 
 use common::{make_schwarz_entries, FailingLocalSolver, TridiagOperator, UniformDiagLocalSolver};
@@ -43,18 +44,19 @@ impl LocalSolver for NestedRayonIdentitySolver {
         self.n
     }
 
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::EMPTY
     }
 
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         // Identity, forking per chunk so the apply runs nested Rayon work.
         if threads == Threads::All {
+            let x = x.into_flat();
             x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
                 std::hint::black_box(chunk);
             });
@@ -623,18 +625,18 @@ impl LocalSolver for WideAligned {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, _: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::new_aligned::<u8>(100, 256)
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
         assert_eq!(workspace.as_ptr() as usize % 256, 0);
-        x[0] *= 0.5;
+        x.into_flat().iter_mut().for_each(|x| *x *= 0.5);
         Ok(())
     }
 }
@@ -660,7 +662,7 @@ impl LocalSolver for ByBudget {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, threads: Threads) -> StackReq {
         match threads {
             Threads::All => StackReq::new::<u8>(1 << 20),
             Threads::Count(_) => StackReq::new::<u8>(64),
@@ -668,14 +670,14 @@ impl LocalSolver for ByBudget {
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        let wanted = Some(self.scratch(threads)).filter(|&req| stack.can_hold(req));
-        let req = wanted.unwrap_or(self.scratch(Threads::ONE));
+        let wanted = Some(self.scratch(x.width(), threads)).filter(|&req| stack.can_hold(req));
+        let req = wanted.unwrap_or(self.scratch(x.width(), Threads::ONE));
         let _ = stack.make_uninit::<u8>(req.size_bytes());
-        x[0] *= 0.5;
+        x.into_flat().iter_mut().for_each(|x| *x *= 0.5);
         Ok(())
     }
     fn inner_parallelism_work_estimate(&self) -> usize {
