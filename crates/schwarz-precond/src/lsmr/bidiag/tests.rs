@@ -117,8 +117,7 @@ fn an_overflow_after_initialization_is_an_error() {
             2
         }
         fn apply_with(&self, _x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let y = y.into_flat();
-            y.fill(f64::MAX);
+            y.into_flat().fill(f64::MAX);
             Ok(())
         }
         fn apply_adjoint_with(

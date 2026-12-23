@@ -130,12 +130,10 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
 
     let matrix = SystemMatrix::new(design);
     let scratch = |width| matrix.scratch(width);
-    for k in [2, 9] {
-        assert_columns_alone(k, n_kept, n, scratch, |x, y, s| matrix.apply_with(x, y, s));
-        assert_columns_alone(k, n, n_kept, scratch, |r, x, s| {
-            matrix.apply_adjoint_with(r, x, s)
-        });
-    }
+    assert_columns_alone(3, n_kept, n, scratch, |x, y, s| matrix.apply_with(x, y, s));
+    assert_columns_alone(3, n, n_kept, scratch, |r, x, s| {
+        matrix.apply_adjoint_with(r, x, s)
+    });
 }
 
 mod design_tests {

@@ -27,36 +27,14 @@ fn test_mlsmr_mid_stream_beta_zero_breakdown() {
 /// `‖b‖`. Guards the early-exit branch in `mlsmr` / `lsmr_from_bidiag`.
 #[test]
 fn test_mlsmr_step1_alpha_zero_early_exit() {
-    /// `A = [[1.0], [0.0]]` — column vector e_1.
-    /// `Ax = [x, 0]`, `Aᵀy = [y_0]`, so `Aᵀb = 0` whenever `b_0 = 0`.
-    struct ColE1;
-    impl Operator for ColE1 {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            1
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            y[0] = x[0];
-            y[1] = 0.0;
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            u: Pack,
-            x: PackMut,
-            _: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            let (u, x) = one_column(u, x);
-            x[0] = u[0];
-            Ok(())
-        }
-    }
-
+    // `A = e₁`, so `Aᵀb = 0` whenever `b_0 = 0`.
+    let op = DenseOp {
+        rows: 2,
+        cols: 1,
+        data: vec![1.0, 0.0],
+    };
     let b = vec![0.0, 1.0];
-    let result = lsmr(&ColE1, &b, 1e-12, 100, None).expect("lsmr alpha=0 early exit");
+    let result = lsmr(&op, &b, 1e-12, 100, None).expect("lsmr alpha=0 early exit");
     assert!(result.converged());
     assert_eq!(result.iterations, 0);
     assert_eq!(result.x, vec![0.0; 1]);
@@ -270,34 +248,11 @@ fn a_solution_overflow_is_not_an_input_error() {
 
 #[test]
 fn test_mlsmr_rejects_bad_preconditioner_shape() {
-    struct BadPrecond;
-    impl Operator for BadPrecond {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            y.copy_from_slice(x);
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: Pack,
-            y: PackMut,
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
     let b = vec![1.0, 2.0, 3.0, 3.0];
     let result = mlsmr(
         &OverdeterminedOp,
         &b,
-        &BadPrecond,
+        &IdentityOp { n: 2 },
         1e-10,
         100,
         None,
@@ -311,37 +266,12 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
 /// negligible negative direction, never a real loss of semidefiniteness.
 #[test]
 fn test_mlsmr_rejects_indefinite_preconditioner() {
-    struct NegIdentity;
-    impl Operator for NegIdentity {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            for (yi, &xi) in y.iter_mut().zip(x) {
-                *yi = -xi;
-            }
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: Pack,
-            y: PackMut,
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
     let result = mlsmr(
         &op,
         &b,
-        &NegIdentity,
+        &DiagOp(vec![-1.0; 2]),
         1e-10,
         100,
         None,

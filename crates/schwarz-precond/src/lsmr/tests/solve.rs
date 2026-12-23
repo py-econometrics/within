@@ -4,7 +4,7 @@ use rstest::rstest;
 
 use super::super::*;
 use crate::lsmr::fixtures::*;
-use crate::{Operator, SolveError};
+use crate::Operator;
 
 #[test]
 fn vec_norm_is_overflow_safe_and_propagates_nan() {
@@ -116,36 +116,13 @@ fn test_mlsmr_inconsistent_system() {
 
 #[test]
 fn test_mlsmr_underdetermined_system() {
-    struct UnderOp;
-    impl Operator for UnderOp {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            3
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            y[0] = x[0];
-            y[1] = x[1];
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            u: Pack,
-            x: PackMut,
-            _: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            let (u, x) = one_column(u, x);
-            x[0] = u[0];
-            x[1] = u[1];
-            x[2] = 0.0;
-            Ok(())
-        }
-    }
-
+    let op = DenseOp {
+        rows: 2,
+        cols: 3,
+        data: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+    };
     let b = vec![1.0, 2.0];
-    let result = lsmr(&UnderOp, &b, 1e-12, 100, None).expect("underdetermined solve");
+    let result = lsmr(&op, &b, 1e-12, 100, None).expect("underdetermined solve");
     assert!(result.converged());
     assert!((result.x[0] - 1.0).abs() < 1e-10);
     assert!((result.x[1] - 2.0).abs() < 1e-10);
@@ -154,40 +131,16 @@ fn test_mlsmr_underdetermined_system() {
 
 #[test]
 fn test_mlsmr_rank_deficient_system() {
-    struct RankDeficientOp;
-    impl Operator for RankDeficientOp {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            let s = x[0] + x[1];
-            y[0] = s;
-            y[1] = 2.0 * s;
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            u: Pack,
-            x: PackMut,
-            _: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            let (u, x) = one_column(u, x);
-            let s = u[0] + 2.0 * u[1];
-            x[0] = s;
-            x[1] = s;
-            Ok(())
-        }
-    }
-
+    let op = DenseOp {
+        rows: 2,
+        cols: 2,
+        data: vec![1.0, 1.0, 2.0, 2.0],
+    };
     let b = vec![3.0, 6.0];
-    let result = lsmr(&RankDeficientOp, &b, 1e-12, 100, None).expect("rank-deficient solve");
+    let result = lsmr(&op, &b, 1e-12, 100, None).expect("rank-deficient solve");
     assert!(result.converged());
     assert!(((result.x[0] + result.x[1]) - 3.0).abs() < 1e-10);
-    assert!(normal_equation_residual(&RankDeficientOp, &result.x, &b) < 1e-10);
+    assert!(normal_equation_residual(&op, &result.x, &b) < 1e-10);
 }
 
 /// A preconditioner with a null direction cannot certify the direction it removed.

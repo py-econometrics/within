@@ -254,6 +254,7 @@ impl Operator for IdentityOp {
         self.n
     }
     fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        assert_eq!(x.width(), y.width(), "one width on both sides");
         y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }

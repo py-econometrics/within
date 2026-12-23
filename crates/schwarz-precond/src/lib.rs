@@ -50,8 +50,11 @@
 /// A linear operator with its adjoint; both applies are fallible for one uniform `?` path.
 ///
 /// An apply takes any number of columns, interleaved in a [`Pack`], and gives each the bits it gets
-/// alone; [`Pack::by_column`] runs code for one column on each. Its working memory comes from the
-/// `stack` its caller lends; the thread limit is the rayon pool it runs in.
+/// alone; [`Pack::by_column`] runs code for one column on each. `x` has [`ncols`](Self::ncols) rows
+/// ([`nrows`](Self::nrows) for the adjoint) and `y` the other side's, both of one width: two
+/// widths panic. An apply that succeeds has written every entry of `y`, which comes in holding
+/// anything. Its working memory comes from the `stack` its caller lends; the thread limit is the
+/// rayon pool it runs in.
 pub trait Operator: Send + Sync {
     /// Number of rows in the operator.
     fn nrows(&self) -> usize;
@@ -63,7 +66,7 @@ pub trait Operator: Send + Sync {
     fn scratch(&self, width: usize) -> StackReq {
         Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
-    /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of their width,
+    /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
     /// aligned as it states, which [`MemBuffer::new`] gives.
     fn apply_with(
         &self,

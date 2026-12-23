@@ -101,10 +101,9 @@ impl Operator for SystemMatrix<'_> {
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         debug_assert_eq!((v.rows(), x.rows()), (self.nrows(), self.ncols()));
-        let absorbed = &self.design.absorbed;
         v.by_column(x, stack, |v, x, stack| {
             let adjoint = Adjoint {
-                absorbed,
+                absorbed: &self.design.absorbed,
                 v,
                 x,
                 stack,

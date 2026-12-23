@@ -253,7 +253,7 @@ impl Operator for Preconditioner {
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        Operator::apply_with(self, x, y, stack)
+        self.map.operator().apply_adjoint_with(x, y, stack)
     }
 }
 

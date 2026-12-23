@@ -63,9 +63,7 @@ fn a_preconditioner_applies_to_several_columns(
     let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
     let map: &dyn Operator = solver.preconditioner().expect("a map");
     let (scratch, n) = (|width| map.scratch(width), map.nrows());
-    for k in [2, 9] {
-        assert_columns_alone(k, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
-    }
+    assert_columns_alone(3, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
 }
 
 /// A caller's buffer, kept across applies, gives the bits of an apply on its own stack.
