@@ -26,6 +26,7 @@ pub trait LocalSolver: Send + Sync {
 
     /// What `solve_local` can use from its stack for `width` columns at `threads`; at
     /// `Threads::ONE`, all it needs: the same in every pool, and within what any `threads` asks.
+    /// Every apply asks, so it must be cheap: what takes a walk is summed at build.
     fn scratch(&self, width: usize, threads: Threads) -> StackReq;
 
     /// Solves in place: `x` has `n_local()` rows, rhs in, solution out, in any number of columns,

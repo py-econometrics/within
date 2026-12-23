@@ -41,7 +41,8 @@ impl Prolongation {
         debug_assert_eq!(global.rows() + 1, self.offsets.len());
         const CHUNK: usize = 4096;
         let width = global.width();
-        Threads::All.for_each_chunk(global.into_flat(), CHUNK * width, |at, chunk| {
+        let grain = CHUNK.saturating_mul(width);
+        Threads::All.for_each_chunk(global.into_flat(), grain, |at, chunk| {
             for (g, row) in (at / width..).zip(chunk.chunks_exact_mut(width)) {
                 let mut sum = [0.0; K];
                 for &s in &self.slots[self.offsets[g]..self.offsets[g + 1]] {
@@ -98,8 +99,9 @@ mod tests {
         wide_range_local: Vec<[f64; 1]>,
     ) {
         assert_pool_independent(|| {
-            let mut global = vec![0.0; DOFS as usize];
-            scattered_prolongation.apply(&wide_range_local, (&mut global).into(), 0);
+            // Into the middle one of three columns.
+            let mut global = vec![0.0; 3 * DOFS as usize];
+            scattered_prolongation.apply(&wide_range_local, PackMut::new(&mut global, 3), 1);
             global.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         });
     }
