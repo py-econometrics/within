@@ -1,5 +1,7 @@
+use inflight::pack::assert_columns_alone;
 use ndarray::array;
 use rstest::rstest;
+use schwarz_precond::Operator;
 use within::{
     solve, ApproxCholConfig, ApproxSchurConfig, Effect, LocalSolverConfig, LsmrOptions, MemBuffer,
     MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure, SchurMode,
@@ -50,6 +52,18 @@ fn test_solver_matches_oneshot(
     for (a, b) in result.x.iter().zip(oneshot.x.iter()) {
         assert!((a - b).abs() < 1e-12, "x mismatch: {} vs {}", a, b);
     }
+}
+
+/// A preconditioner applied to several columns at once gives each the bits it gets alone.
+#[rstest]
+fn a_preconditioner_applies_to_several_columns(
+    #[values(PreconditionerConfig::Diagonal, common::additive())] precond: PreconditionerConfig,
+) {
+    let (categories, _) = categories_and_y();
+    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
+    let map: &dyn Operator = solver.preconditioner().expect("a map");
+    let (scratch, n) = (|width| map.scratch(width), map.nrows());
+    assert_columns_alone(3, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
 }
 
 /// A caller's buffer, kept across applies, gives the bits of an apply on its own stack.

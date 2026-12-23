@@ -5,8 +5,8 @@
 use rstest::rstest;
 
 use super::super::{mlsmr, splitmix64_unit, vec_norm, LsmrStopReason, MlsmrOptions};
-use crate::lsmr::fixtures::{normal_equation_residual, residual, DiagOp};
-use crate::{MemStack, Operator, SolveError};
+use crate::lsmr::fixtures::{normal_equation_residual, one_column, residual, DiagOp};
+use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 /// `[diag(d); 0]`: the zero rows make any `b` with entries there inconsistent.
 struct Padded(Vec<f64>);
@@ -20,7 +20,8 @@ impl Operator for Padded {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         let (top, zero) = y.split_at_mut(self.0.len());
         for ((y, d), x) in top.iter_mut().zip(&self.0).zip(x) {
             *y = d * x;
@@ -28,12 +29,8 @@ impl Operator for Padded {
         zero.fill(0.0);
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         for ((x, d), u) in x.iter_mut().zip(&self.0).zip(u) {
             *x = d * u;
         }

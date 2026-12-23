@@ -696,7 +696,7 @@ fn the_stack_holds_each_local_solve_at_the_budget_this_pool_gives_it(
         .collect();
     let schwarz = SchwarzPreconditioner::new(entries);
     in_pool(4, || {
-        assert_eq!(schwarz.scratch().size_bytes() >= 1 << 20, every_thread);
+        assert_eq!(schwarz.scratch(1).size_bytes() >= 1 << 20, every_thread);
         let mut z = vec![0.0; n_subdomains as usize];
         schwarz.apply(&vec![2.0; z.len()], &mut z).expect("apply");
         assert!(z.iter().all(|&v| v == 1.0));
@@ -711,11 +711,15 @@ fn a_stack_sized_in_one_pool_serves_an_apply_in_another() {
         ByBudget { work: 1 },
     )];
     let schwarz = SchwarzPreconditioner::new(entries);
-    let req = in_pool(1, || schwarz.scratch());
+    let req = in_pool(1, || schwarz.scratch(1));
     let mut buffer = MemBuffer::new(req);
     let mut z = vec![0.0; 1];
     in_pool(4, || {
-        schwarz.apply_with(&[2.0], &mut z, MemStack::new(&mut buffer))
+        schwarz.apply_with(
+            (&[2.0][..]).into(),
+            (&mut z).into(),
+            MemStack::new(&mut buffer),
+        )
     })
     .expect("apply");
     assert_eq!(z, [1.0]);

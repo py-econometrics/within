@@ -3,6 +3,12 @@
 use super::*;
 use crate::{Operator, SolveError};
 
+/// The slices of a pack of one column, all these test operators take.
+pub(crate) fn one_column<'a>(x: Pack<'a>, y: PackMut<'a>) -> (&'a [f64], &'a mut [f64]) {
+    assert_eq!((x.width(), y.width()), (1, 1));
+    (x.as_flat(), y.into_flat())
+}
+
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
 pub(crate) fn lsmr<O: Operator + ?Sized>(
     op: &O,
@@ -37,51 +43,19 @@ impl Operator for OverdeterminedOp {
     fn ncols(&self) -> usize {
         3
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         y[0] = x[0];
         y[1] = x[1];
         y[2] = x[2];
         y[3] = x[0] + x[1];
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         x[0] = u[0] + u[3];
         x[1] = u[1] + u[3];
         x[2] = u[2];
-        Ok(())
-    }
-}
-
-/// Degenerate 2×2 operator `A = [[1, 0], [0, 0]]` — zero second row and zero
-/// second column. Shared by the zero-row/column and mid-stream `beta == 0`
-/// breakdown tests.
-pub(crate) struct ZeroSecondRow;
-
-impl Operator for ZeroSecondRow {
-    fn nrows(&self) -> usize {
-        2
-    }
-    fn ncols(&self) -> usize {
-        2
-    }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y[0] = x[0];
-        y[1] = 0.0;
-        Ok(())
-    }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        x[0] = u[0];
-        x[1] = 0.0;
         Ok(())
     }
 }
@@ -113,7 +87,8 @@ impl Operator for DiagOp {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
             *yi = di * xi;
         }
@@ -121,8 +96,8 @@ impl Operator for DiagOp {
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -179,18 +154,15 @@ impl Operator for DenseOp {
     fn ncols(&self) -> usize {
         self.cols
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
             *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
         }
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         for (j, xj) in x.iter_mut().enumerate() {
             let mut s = 0.0;
             for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {

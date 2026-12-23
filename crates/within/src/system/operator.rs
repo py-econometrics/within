@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use schwarz_precond::{MemStack, Operator, StackReq};
+use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 
 use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
 use super::term::TermRow;
@@ -69,8 +69,9 @@ impl Operator for SystemMatrix<'_> {
     }
 
     /// Each task's fit, and the adjoint's leaf accumulators.
-    fn scratch(&self) -> StackReq {
-        self.design.split.dynamic().scratch(self.ncols())
+    fn scratch(&self, width: usize) -> StackReq {
+        let one = self.design.split.dynamic().scratch(self.ncols());
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), one)
     }
 
     /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
@@ -82,32 +83,33 @@ impl Operator for SystemMatrix<'_> {
 
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        debug_assert_eq!((x.len(), y.len()), (self.ncols(), self.nrows()));
-        with_split(&self.design.split, &self.kept, Forward { x, y, stack });
-        Ok(())
+        debug_assert_eq!((x.rows(), y.rows()), (self.ncols(), self.nrows()));
+        x.by_column(y, stack, |x, y, stack| {
+            with_split(&self.design.split, &self.kept, Forward { x, y, stack });
+            Ok(())
+        })
     }
 
     fn apply_adjoint_with(
         &self,
-        v: &[f64],
-        x: &mut [f64],
+        v: Pack,
+        x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        debug_assert_eq!((v.len(), x.len()), (self.nrows(), self.ncols()));
-        with_split(
-            &self.design.split,
-            &self.kept,
-            Adjoint {
+        debug_assert_eq!((v.rows(), x.rows()), (self.nrows(), self.ncols()));
+        v.by_column(x, stack, |v, x, stack| {
+            let adjoint = Adjoint {
                 absorbed: &self.design.absorbed,
                 v,
                 x,
                 stack,
-            },
-        );
-        Ok(())
+            };
+            with_split(&self.design.split, &self.kept, adjoint);
+            Ok(())
+        })
     }
 }

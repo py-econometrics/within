@@ -3,7 +3,7 @@
 use rstest::rstest;
 
 use super::super::*;
-use crate::lsmr::fixtures::{lsmr, DiagOp};
+use crate::lsmr::fixtures::{lsmr, one_column, DiagOp};
 use crate::{Operator, SolveError};
 use inflight::parallel::testing::assert_pool_independent;
 
@@ -26,19 +26,16 @@ impl Operator for Wrapped {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         for (i, yi) in y.iter_mut().enumerate() {
             let (a, b) = self.cols(i);
             *yi = x[a] + 0.5 * x[b];
         }
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         x.fill(0.0);
         for (i, &ui) in u.iter().enumerate() {
             let (a, b) = self.cols(i);

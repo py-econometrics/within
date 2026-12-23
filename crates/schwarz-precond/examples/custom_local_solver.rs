@@ -6,8 +6,8 @@
 use faer::{MatRef, Side};
 
 use schwarz_precond::{
-    mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
-    SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut,
+    SchwarzPreconditioner, SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 // ---------------------------------------------------------------------------
 // Tridiagonal operator
@@ -24,22 +24,24 @@ impl Operator for TridiagOperator {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.n {
-            y[i] = 3.0 * x[i];
-            if i > 0 {
-                y[i] -= x[i - 1];
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.n {
+                y[i] = 3.0 * x[i];
+                if i > 0 {
+                    y[i] -= x[i - 1];
+                }
+                if i + 1 < self.n {
+                    y[i] -= x[i + 1];
+                }
             }
-            if i + 1 < self.n {
-                y[i] -= x[i + 1];
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)

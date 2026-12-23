@@ -13,7 +13,7 @@
 //! unpreconditioned:
 //!
 //! ```
-//! use schwarz_precond::{mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, SolveError};
+//! use schwarz_precond::{mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, Pack, PackMut, SolveError};
 //!
 //! struct Diag(Vec<f64>);
 //! impl Operator for Diag {
@@ -23,13 +23,15 @@
 //!     fn ncols(&self) -> usize {
 //!         self.0.len()
 //!     }
-//!     fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-//!         for i in 0..self.0.len() {
-//!             y[i] = self.0[i] * x[i];
-//!         }
-//!         Ok(())
+//!     fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+//!         x.by_column(y, stack, |x, y, _| {
+//!             for i in 0..self.0.len() {
+//!                 y[i] = self.0[i] * x[i];
+//!             }
+//!             Ok(())
+//!         })
 //!     }
-//!     fn apply_adjoint_with(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
+//!     fn apply_adjoint_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
 //!         self.apply_with(x, y, stack)
 //!     }
 //! }
@@ -47,41 +49,48 @@
 
 /// A linear operator with its adjoint; both applies are fallible for one uniform `?` path.
 ///
-/// An apply's working memory comes from the `stack` its caller lends; the thread limit is the
+/// An apply takes any number of columns, interleaved in a [`Pack`], and gives each the bits it gets
+/// alone; [`Pack::by_column`] runs code for one column on each. `x` has [`ncols`](Self::ncols) rows
+/// ([`nrows`](Self::nrows) for the adjoint) and `y` the other side's, both of one width: two
+/// widths panic. An apply that succeeds has written every entry of `y`, which comes in holding
+/// anything. Its working memory comes from the `stack` its caller lends; the thread limit is the
 /// rayon pool it runs in.
 pub trait Operator: Send + Sync {
     /// Number of rows in the operator.
     fn nrows(&self) -> usize;
     /// Number of columns in the operator.
     fn ncols(&self) -> usize;
-    /// What one apply, of either side, takes from its stack; nothing unless stated. An operator
-    /// that applies another on its stack must include the other's: the default leaves it out, and
-    /// the inner apply then panics on a stack too small.
-    fn scratch(&self) -> StackReq {
-        StackReq::EMPTY
+    /// What one apply of `width` columns, of either side, takes from its stack; unless stated, only
+    /// what [`Pack::by_column`] does. An operator that applies another on its stack must include
+    /// the other's: the default leaves it out, and the inner apply then panics on a stack too small.
+    fn scratch(&self, width: usize) -> StackReq {
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), StackReq::EMPTY)
     }
-    /// Computes `y = A x`; `stack` holds at least [`scratch`](Self::scratch), aligned as it
-    /// states, which [`MemBuffer::new`] gives.
+    /// Computes `Y = A X`; `stack` holds at least [`scratch`](Self::scratch) of `x`'s width,
+    /// aligned as it states, which [`MemBuffer::new`] gives.
     fn apply_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
-    /// Computes `y = Aᵀ x`; symmetric operators should delegate to `apply_with`.
+    /// Computes `Y = Aᵀ X`; symmetric operators should delegate to `apply_with`.
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
-    /// [`apply_with`](Self::apply_with) on a stack allocated for this call.
+    /// [`apply_with`](Self::apply_with) on one column, with a stack allocated for this call.
     fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
-        self.apply_with(x, y, MemStack::new(&mut MemBuffer::new(self.scratch())))
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_with(x.into(), y.into(), MemStack::new(&mut buffer))
     }
-    /// [`apply_adjoint_with`](Self::apply_adjoint_with) on a stack allocated for this call.
+    /// [`apply_adjoint_with`](Self::apply_adjoint_with) on one column, with a stack allocated for
+    /// this call.
     fn apply_adjoint(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
-        self.apply_adjoint_with(x, y, MemStack::new(&mut MemBuffer::new(self.scratch())))
+        let mut buffer = MemBuffer::new(self.scratch(1));
+        self.apply_adjoint_with(x.into(), y.into(), MemStack::new(&mut buffer))
     }
     /// A floor `ν ≤ ‖A‖₂`, which [`mlsmr`] certifies a stop against.
     ///
@@ -111,6 +120,10 @@ mod schwarz;
 pub use domain::{PartitionWeights, SubdomainCore};
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
 pub use error::{BuildError, LocalSolveError, SolveError};
+/// Interleaved columns an [`Operator`] applies to.
+pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
+/// Interleaved columns an [`Operator`] writes.
+pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
 pub use inflight::parallel::Threads;
 pub use local_solve::{LocalSolver, SubdomainEntry};
 pub use lsmr::{

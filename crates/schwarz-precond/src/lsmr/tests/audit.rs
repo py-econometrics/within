@@ -10,7 +10,7 @@ use super::super::{
 };
 use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
 use crate::lsmr::IdentityOp;
-use crate::{MemStack, Operator, SolveError};
+use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 /// Takes `step` every iteration and answers each audit from `audits`, `(‖r‖, ‖Aᵀr‖)` against
 /// `‖A‖₂ ≥ 1`, logging the iteration it came at. Step `(0, 0)` zeroes `φ̄`, so the
@@ -393,15 +393,10 @@ impl<A: Operator> Operator for Floored<'_, A> {
     fn ncols(&self) -> usize {
         self.inner.ncols()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], s: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_with(x, y, s)
     }
-    fn apply_adjoint_with(
-        &self,
-        x: &[f64],
-        y: &mut [f64],
-        s: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, s: &mut MemStack) -> Result<(), SolveError> {
         self.inner.apply_adjoint_with(x, y, s)
     }
     fn norm_floor(&self) -> Result<f64, SolveError> {

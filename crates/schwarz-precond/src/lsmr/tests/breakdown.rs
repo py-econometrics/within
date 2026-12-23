@@ -4,10 +4,11 @@ use rstest::rstest;
 
 use super::super::*;
 use crate::lsmr::fixtures::*;
-use crate::{Operator, SolveError};
+use crate::SolveError;
 
+/// On `A = diag(1, 0)`, whose second row and column are zero.
 fn zero_second_row_solve(b: &[f64]) -> LsmrResult {
-    lsmr(&ZeroSecondRow, b, 1e-12, 100, None).expect("zero-second-row solve")
+    lsmr(&DiagOp(vec![1.0, 0.0]), b, 1e-12, 100, None).expect("zero-second-row solve")
 }
 
 /// b lies in A's range, so `A v₁ − α₁ u₁` collapses and β₂ = 0; the residual estimate is then
@@ -27,34 +28,14 @@ fn test_mlsmr_mid_stream_beta_zero_breakdown() {
 /// `‖b‖`. Guards the early-exit branch in `mlsmr` / `lsmr_from_bidiag`.
 #[test]
 fn test_mlsmr_step1_alpha_zero_early_exit() {
-    /// `A = [[1.0], [0.0]]` — column vector e_1.
-    /// `Ax = [x, 0]`, `Aᵀy = [y_0]`, so `Aᵀb = 0` whenever `b_0 = 0`.
-    struct ColE1;
-    impl Operator for ColE1 {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            1
-        }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y[0] = x[0];
-            y[1] = 0.0;
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            u: &[f64],
-            x: &mut [f64],
-            _: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            x[0] = u[0];
-            Ok(())
-        }
-    }
-
+    // `A = e₁`, so `Aᵀb = 0` whenever `b_0 = 0`.
+    let op = DenseOp {
+        rows: 2,
+        cols: 1,
+        data: vec![1.0, 0.0],
+    };
     let b = vec![0.0, 1.0];
-    let result = lsmr(&ColE1, &b, 1e-12, 100, None).expect("lsmr alpha=0 early exit");
+    let result = lsmr(&op, &b, 1e-12, 100, None).expect("lsmr alpha=0 early exit");
     assert!(result.converged());
     assert_eq!(result.iterations, 0);
     assert_eq!(result.x, vec![0.0; 1]);
@@ -150,7 +131,7 @@ fn a_zero_initial_gradient_nothing_contradicts_certifies(
 /// the convergence check fires. On an *inconsistent* breakdown (nonzero
 /// residual) it fires as NormalEquationTolerance.
 ///
-/// `ZeroSecondRow` with `b = [5, 3]` reaches `alpha_2 = 0` while leaving a
+/// `A = diag(1, 0)` with `b = [5, 3]` reaches `alpha_2 = 0` while leaving a
 /// residual of 3, exercising exactly this path.
 #[test]
 fn test_mid_stream_breakdown_reports_convergence() {
@@ -181,35 +162,17 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
     // M⁻¹ maps p̃ to (perp(p̃) − 1e-10·p̃): the perpendicular part cancels in
     // ⟨v, p̃⟩, leaving vp ≈ −1e-10·‖p̃‖² — negative, but ~8 orders inside the
     // √ε·‖v‖‖p̃‖ floor, so it must clamp rather than raise.
-    struct NearBreakdownPrecond;
-    impl Operator for NearBreakdownPrecond {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y[0] = -x[1] - 1e-10 * x[0];
-            y[1] = x[0] - 1e-10 * x[1];
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: &[f64],
-            y: &mut [f64],
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
+    let near_breakdown = DenseOp {
+        rows: 2,
+        cols: 2,
+        data: vec![-1e-10, -1.0, 1.0, -1e-10],
+    };
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
     let result = mlsmr(
         &op,
         &b,
-        &NearBreakdownPrecond,
+        &near_breakdown,
         1e-10,
         100,
         None,
@@ -267,33 +230,11 @@ fn a_solution_overflow_is_not_an_input_error() {
 
 #[test]
 fn test_mlsmr_rejects_bad_preconditioner_shape() {
-    struct BadPrecond;
-    impl Operator for BadPrecond {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            y.copy_from_slice(x);
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: &[f64],
-            y: &mut [f64],
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
     let b = vec![1.0, 2.0, 3.0, 3.0];
     let result = mlsmr(
         &OverdeterminedOp,
         &b,
-        &BadPrecond,
+        &IdentityOp { n: 2 },
         1e-10,
         100,
         None,
@@ -307,36 +248,12 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
 /// negligible negative direction, never a real loss of semidefiniteness.
 #[test]
 fn test_mlsmr_rejects_indefinite_preconditioner() {
-    struct NegIdentity;
-    impl Operator for NegIdentity {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-            for (yi, &xi) in y.iter_mut().zip(x) {
-                *yi = -xi;
-            }
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: &[f64],
-            y: &mut [f64],
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
     let result = mlsmr(
         &op,
         &b,
-        &NegIdentity,
+        &DiagOp(vec![-1.0; 2]),
         1e-10,
         100,
         None,
