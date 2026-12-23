@@ -327,13 +327,12 @@ impl LevelInverses {
         for (slots, block) in self.blocks() {
             let k = slots.len();
             let x = &mut x[slots];
-            let (mut y, _) = stack.make_with(k, |_| [0.0; K]);
-            for (y, row) in y.iter_mut().zip(block.chunks_exact(k)) {
+            let (y, _) = stack.collect(block.chunks_exact(k).map(|row| {
                 // From -0.0, the additive identity, as a sum of floats starts.
-                *y = (row.iter().zip(&*x)).fold([-0.0; K], |sum, (a, x)| {
+                (row.iter().zip(&*x)).fold([-0.0; K], |sum, (a, x)| {
                     std::array::from_fn(|c| sum[c] + a * x[c])
-                });
-            }
+                })
+            }));
             x.copy_from_slice(&y);
         }
     }
@@ -549,17 +548,16 @@ mod tests {
             block(&[2, 3], &singular);
         })
         .expect("two blocks");
-        let mut buffer = MemBuffer::new(domain.solver.scratch(4, Threads::All));
-        // The map applied to the identity's four columns at once.
-        let mut pack: [[f64; 4]; 4] = from_fn(|i| from_fn(|j| f64::from(i == j)));
+        let mut buffer = MemBuffer::new(domain.solver.scratch(12, Threads::All));
+        // The map applied to the identity three times over: `x[i][j]` is its entry `(i, j % 4)`.
+        let mut x: [[f64; 12]; 4] = from_fn(|i| from_fn(|j| f64::from(i == j % 4)));
         let stack = MemStack::new(&mut buffer);
         (domain.solver)
-            .solve_local((&mut pack[..]).into(), Threads::All, stack)
+            .solve_local((&mut x[..]).into(), Threads::All, stack)
             .expect("solve");
-        // `x[j][i]`: entry `i` of the applied map's column `j`.
-        let x: [[f64; 4]; 4] = from_fn(|j| pack.map(|row| row[j]));
+        assert!(x.iter().all(|x| x[..4] == x[4..8] && x[..4] == x[8..]));
         let product = |s: &[f64; 4], at: usize| -> [f64; 4] {
-            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + b][at + d]).sum();
+            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + d][at + b]).sum();
             [sx(0, 0), sx(0, 1), sx(1, 0), sx(1, 1)]
         };
         let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() < 1e-12);
@@ -572,10 +570,10 @@ mod tests {
         });
         assert!(close(sxs, singular), "S X S = S: {sxs:?}");
         assert_eq!(
-            x[2..].iter().filter(|col| col[2..] == [0.0, 0.0]).count(),
+            x[2..].iter().filter(|row| row[2..4] == [0.0, 0.0]).count(),
             1
         );
-        assert!((0..2).all(|j| x[j][2..] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
+        assert!((0..2).all(|j| x[j][2..4] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
     }
 
     #[test]

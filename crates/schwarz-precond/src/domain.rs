@@ -110,8 +110,8 @@ impl SubdomainCore {
     ) {
         let (flat, width) = (global.as_flat(), global.width());
         let row = |g: u32| {
-            let columns = flat[g as usize * width + first..].first_chunk::<K>();
-            *columns.expect("`K` columns from `first`")
+            let at = g as usize * width + first;
+            *flat[at..at + K].first_chunk::<K>().expect("`K` columns")
         };
         match &self.partition_weights {
             PartitionWeights::Uniform => {

@@ -26,7 +26,7 @@ pub trait LocalSolver: Send + Sync {
 
     /// What `solve_local` can use from its stack for `width` columns at `threads`; at
     /// `Threads::ONE`, all it needs: the same in every pool, and within what any `threads` asks.
-    /// Every apply asks, so it must be cheap: what takes a walk is summed at build.
+    /// Every apply asks, so keep it cheap: sum at build what takes a walk.
     fn scratch(&self, width: usize, threads: Threads) -> StackReq;
 
     /// Solves in place: `x` has `n_local()` rows, rhs in, solution out, in any number of columns,
@@ -213,14 +213,9 @@ mod tests {
 
         let r = [10.0, 20.0, 30.0, 40.0];
         let mut out = [[0.0]; 2];
+        let stack = MemStack::new(&mut []);
         entry
-            .apply_weighted_local(
-                r[..].into(),
-                0,
-                &mut out,
-                Threads::All,
-                MemStack::new(&mut []),
-            )
+            .apply_weighted_local(r[..].into(), 0, &mut out, Threads::All, stack)
             .expect("identity local solver should not fail");
 
         // Restricts DOFs [1, 2] → [20, 30] and solves with the identity.

@@ -1,6 +1,6 @@
 //! The prolongation `Rᵀ = [R₁ᵀ … Rₖᵀ]` of the stacked restriction, summing in a fixed order.
 
-use inflight::parallel::Threads;
+use inflight::parallel::{Chunks, Threads};
 
 use crate::PackMut;
 
@@ -41,9 +41,9 @@ impl Prolongation {
         debug_assert_eq!(global.rows() + 1, self.offsets.len());
         const CHUNK: usize = 4096;
         let width = global.width();
-        let grain = CHUNK.saturating_mul(width);
-        Threads::All.for_each_chunk(global.into_flat(), grain, |at, chunk| {
-            for (g, row) in (at / width..).zip(chunk.chunks_exact_mut(width)) {
+        let rows = Chunks::equal(global.into_flat(), self.n_dofs());
+        Threads::All.for_each_chunk(rows, CHUNK, |at, rows| {
+            for (g, row) in (at..).zip(rows.into_values().chunks_exact_mut(width)) {
                 let mut sum = [0.0; K];
                 for &s in &self.slots[self.offsets[g]..self.offsets[g + 1]] {
                     let row = sum.iter_mut().zip(&local[s as usize]);
@@ -66,11 +66,7 @@ mod tests {
         let big = 2f64.powi(53);
         let p = Prolongation::new([1u32, 0, 1, 1].into_iter(), 3);
         let mut out = [f64::NAN; 3];
-        p.apply(
-            &[1.0, 3.0, big, -big].map(|x| [x]),
-            (&mut out[..]).into(),
-            0,
-        );
+        p.apply(&[[1.0], [3.0], [big], [-big]], (&mut out[..]).into(), 0);
         // `1 + 2⁵³` rounds to `2⁵³`; summed in reverse, DOF 1 would be 1.
         assert_eq!(out, [3.0, 0.0, 0.0]);
     }
