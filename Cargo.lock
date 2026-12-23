@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "schwarz-precond"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "dyn-stack",
  "faer",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "within"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "approx-chol",
  "criterion",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "within-py"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "numpy",
  "postcard",
