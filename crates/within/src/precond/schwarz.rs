@@ -9,16 +9,17 @@
 use std::ops::Range;
 
 use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
+use inflight::pack::{by_packs, pack_scratch, with_width, Packing};
 use rayon::prelude::*;
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, Operator, PartitionWeights, SchwarzPreconditioner,
-    StackReq, SubdomainCore, SubdomainEntry, Threads,
+    LocalSolveError, LocalSolver, MemStack, Operator, PackMut, PartitionWeights,
+    SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::GramBasisWorkspace;
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 use pairs::{factor_config, form, pair_blocks, FormedPair};
@@ -240,6 +241,9 @@ enum BlockSolver {
 struct LevelInverses {
     offsets: Vec<u32>,
     inverses: Vec<f64>,
+    /// The widest block.
+    #[serde(skip)]
+    widest: usize,
 }
 
 #[derive(Deserialize)]
@@ -276,6 +280,7 @@ impl Default for LevelInverses {
         Self {
             offsets: vec![0],
             inverses: Vec::new(),
+            widest: 0,
         }
     }
 }
@@ -298,6 +303,7 @@ impl LevelInverses {
             return Err("a level block is k × k values, k at least 1");
         }
         self.offsets.push(end);
+        self.widest = self.widest.max(k);
         Ok(())
     }
 
@@ -316,33 +322,24 @@ impl LevelInverses {
         *self.offsets.last().expect("offsets start at 0") as usize
     }
 
-    fn widest(&self) -> usize {
-        self.blocks()
-            .map(|(slots, _)| slots.len())
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// `x ← blockdiag(inverses) x`, a block at a time through `stack`.
-    fn solve(&self, x: &mut [f64], stack: &mut MemStack) {
+    /// `x ← blockdiag(inverses) x` on `K` columns, a block at a time through `stack`.
+    fn solve<const K: usize>(&self, x: &mut [[f64; K]], stack: &mut MemStack) {
         for (slots, block) in self.blocks() {
             let k = slots.len();
             let x = &mut x[slots];
-            let (mut y, _) = stack.make_with(k, |_| 0.0);
-            for (y, row) in y.iter_mut().zip(block.chunks_exact(k)) {
-                *y = dot(row, x);
-            }
+            let (y, _) = stack.collect(block.chunks_exact(k).map(|row| {
+                // From -0.0, the additive identity, as a sum of floats starts.
+                (row.iter().zip(&*x)).fold([-0.0; K], |sum, (a, x)| {
+                    std::array::from_fn(|c| sum[c] + a * x[c])
+                })
+            }));
             x.copy_from_slice(&y);
         }
     }
 }
 
-fn budget(threads: Threads) -> approx_chol::Threads {
-    match threads {
-        Threads::All => approx_chol::Threads::All,
-        Threads::Count(n) => approx_chol::Threads::Count(n),
-    }
-}
+/// How the level blocks split more columns than they solve at once.
+const PACKING: Packing = Packing::exact();
 
 impl LocalSolver for BlockSolver {
     fn n_local(&self) -> usize {
@@ -352,30 +349,34 @@ impl LocalSolver for BlockSolver {
         }
     }
 
-    fn scratch(&self, threads: Threads) -> StackReq {
+    fn scratch(&self, width: usize, threads: Threads) -> StackReq {
         match self {
-            Self::Pair { inverse } => inverse.scratch(1, budget(threads)),
-            Self::Levels(levels) => StackReq::new::<f64>(levels.widest()),
+            Self::Pair { inverse } => inverse.pack_scratch(width, threads),
+            Self::Levels(levels) => {
+                pack_scratch::<f64>(levels.n_local(), width, PACKING, |width| {
+                    StackReq::new::<f64>(levels.widest * width)
+                })
+            }
         }
     }
 
     fn solve_local(
         &self,
-        x: &mut [f64],
+        mut x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         match self {
-            Self::Pair { inverse } => inverse.apply_with(x, budget(threads), stack).map_err(|e| {
+            Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(|e| {
                 LocalSolveError::BackendFailed {
                     context: "BlockSolver::solve_local",
                     message: e.to_string(),
                 }
             }),
-            Self::Levels(levels) => {
-                levels.solve(x, stack);
+            Self::Levels(levels) => by_packs(&mut x, PACKING, stack, |x, stack| {
+                with_width!(x.width(), K => levels.solve::<K>(x.into_rows(), stack));
                 Ok(())
-            }
+            }),
         }
     }
 
@@ -496,10 +497,10 @@ mod tests {
         // The workers' slopes are the only unknowns.
         assert_eq!(domain.core.global_indices(), (0..5).collect::<Vec<u32>>());
         let mut x = vec![1.0; 5];
-        let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
+        let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::All));
         domain
             .solver
-            .solve_local(&mut x, Threads::All, MemStack::new(&mut buffer))
+            .solve_local((&mut x).into(), Threads::All, MemStack::new(&mut buffer))
             .expect("solve");
         assert_eq!(x[4], 0.0);
         assert!(
@@ -531,7 +532,7 @@ mod tests {
         }
         let levels = postcard::from_bytes::<LevelInverses>(&bytes(vec![0, 1, 3], vec![0.0; 5]))
             .expect("a 1×1 and a 2×2 block decode");
-        assert_eq!((levels.n_local(), levels.widest()), (3, 2));
+        assert_eq!((levels.n_local(), levels.widest), (3, 2));
     }
 
     /// The level solve applies each block's inverse where it has full rank (how-it-works 6.4's F1
@@ -540,28 +541,23 @@ mod tests {
     #[test]
     fn level_solve_inverts_each_block() {
         use schwarz_precond::MemBuffer;
+        use std::array::from_fn;
         let (full, singular) = ([1.0, -0.426, -0.426, 0.455], [1.0, 1.0, 1.0, 1.0]);
         let domain = level_domain(|block| {
             block(&[0, 1], &full);
             block(&[2, 3], &singular);
         })
         .expect("two blocks");
-        let mut buffer = MemBuffer::new(domain.solver.scratch(Threads::All));
-        // `x[j][i]`: entry `i` of the applied map's column `j`.
-        let x: Vec<Vec<f64>> = (0..4)
-            .map(|j| {
-                let mut e = vec![0.0; 4];
-                e[j] = 1.0;
-                let stack = MemStack::new(&mut buffer);
-                domain
-                    .solver
-                    .solve_local(&mut e, Threads::All, stack)
-                    .expect("solve");
-                e
-            })
-            .collect();
+        let mut buffer = MemBuffer::new(domain.solver.scratch(12, Threads::All));
+        // The map applied to the identity three times over: `x[i][j]` is its entry `(i, j % 4)`.
+        let mut x: [[f64; 12]; 4] = from_fn(|i| from_fn(|j| f64::from(i == j % 4)));
+        let stack = MemStack::new(&mut buffer);
+        (domain.solver)
+            .solve_local((&mut x[..]).into(), Threads::All, stack)
+            .expect("solve");
+        assert!(x.iter().all(|x| x[..4] == x[4..8] && x[..4] == x[8..]));
         let product = |s: &[f64; 4], at: usize| -> [f64; 4] {
-            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + b][at + d]).sum();
+            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + d][at + b]).sum();
             [sx(0, 0), sx(0, 1), sx(1, 0), sx(1, 1)]
         };
         let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() < 1e-12);
@@ -574,10 +570,10 @@ mod tests {
         });
         assert!(close(sxs, singular), "S X S = S: {sxs:?}");
         assert_eq!(
-            x[2..].iter().filter(|col| col[2..] == [0.0, 0.0]).count(),
+            x[2..].iter().filter(|row| row[2..4] == [0.0, 0.0]).count(),
             1
         );
-        assert!((0..2).all(|j| x[j][2..] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
+        assert!((0..2).all(|j| x[j][2..4] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
     }
 
     #[test]

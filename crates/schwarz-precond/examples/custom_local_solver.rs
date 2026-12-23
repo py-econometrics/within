@@ -87,35 +87,36 @@ impl LocalSolver for DenseCholeskyLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
-        StackReq::EMPTY
+    fn scratch(&self, width: usize, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(width, self.n_local, StackReq::EMPTY)
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
-        _stack: &mut MemStack,
+        stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         let m = self.n_local;
-
-        // Forward solve: L z = b, z overwriting b
-        for i in 0..m {
-            let mut s = x[i];
-            for (j, &zj) in x[..i].iter().enumerate() {
-                s -= self.l_row_major[i * m + j] * zj;
+        x.by_column(stack, |x, _| {
+            // Forward solve: L z = b, z overwriting b
+            for i in 0..m {
+                let mut s = x[i];
+                for (j, &zj) in x[..i].iter().enumerate() {
+                    s -= self.l_row_major[i * m + j] * zj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
 
-        // Backward solve: L^T x = z
-        for i in (0..m).rev() {
-            let mut s = x[i];
-            for (j, &xj) in x.iter().enumerate().skip(i + 1) {
-                s -= self.l_row_major[j * m + i] * xj;
+            // Backward solve: L^T x = z
+            for i in (0..m).rev() {
+                let mut s = x[i];
+                for (j, &xj) in x.iter().enumerate().skip(i + 1) {
+                    s -= self.l_row_major[j * m + i] * xj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 

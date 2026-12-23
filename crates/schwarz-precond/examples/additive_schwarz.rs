@@ -59,16 +59,16 @@ impl LocalSolver for DiagLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::EMPTY
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        for v in x.iter_mut() {
+        for v in x.into_flat() {
             *v /= self.diag_val;
         }
         Ok(())

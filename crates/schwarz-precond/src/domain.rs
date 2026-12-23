@@ -6,6 +6,7 @@
 //! - [`PartitionWeights`] — per-DOF weights, uniform constant or explicit vector.
 
 use crate::error::BuildError;
+use crate::Pack;
 
 /// PoU weights for a subdomain; the common uniform-1.0 case avoids allocating.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -99,13 +100,23 @@ impl SubdomainCore {
         self.partition_weights = PartitionWeights::Uniform;
     }
 
-    /// Weighted gather: `local[i] = w[i] * global[idx[i]]`
+    /// Weighted gather of `global`'s columns `first..first + K`: `local[i] = w[i] * global[idx[i]]`
     #[inline]
-    pub(crate) fn restrict_weighted(&self, global: &[f64], local: &mut [f64]) {
+    pub(crate) fn restrict_weighted<const K: usize>(
+        &self,
+        global: Pack,
+        first: usize,
+        local: &mut [[f64; K]],
+    ) {
+        let (flat, width) = (global.as_flat(), global.width());
+        let row = |g: u32| {
+            let at = g as usize * width + first;
+            *flat[at..at + K].first_chunk::<K>().expect("`K` columns")
+        };
         match &self.partition_weights {
             PartitionWeights::Uniform => {
                 for (dst, &gi) in local.iter_mut().zip(self.global_indices.iter()) {
-                    *dst = global[gi as usize];
+                    *dst = row(gi);
                 }
             }
             PartitionWeights::NonUniform(w) => {
@@ -114,7 +125,7 @@ impl SubdomainCore {
                     .zip(self.global_indices.iter())
                     .zip(w.iter())
                 {
-                    *dst = global[gi as usize] * wi;
+                    *dst = row(gi).map(|g| g * wi);
                 }
             }
         }
@@ -122,10 +133,10 @@ impl SubdomainCore {
 
     /// Weighting in local coordinates: `local[i] *= w[i]`
     #[inline]
-    pub(crate) fn weight(&self, local: &mut [f64]) {
+    pub(crate) fn weight<const K: usize>(&self, local: &mut [[f64; K]]) {
         if let PartitionWeights::NonUniform(w) = &self.partition_weights {
             for (li, &wi) in local.iter_mut().zip(w) {
-                *li *= wi;
+                *li = li.map(|l| l * wi);
             }
         }
     }
@@ -210,16 +221,16 @@ mod tests {
     #[test]
     fn uniform_and_explicit_weighted_operations_keep_their_values() {
         let mut core = SubdomainCore::uniform(vec![0, 2, 4]);
-        let global = [1.0, 2.0, 3.0, 4.0, 5.0];
-        let mut local = [0.0; 3];
-        core.restrict_weighted(&global, &mut local);
+        let global = Pack::from(&[1.0, 2.0, 3.0, 4.0, 5.0][..]);
+        let mut local = [[0.0]; 3];
+        core.restrict_weighted(global, 0, &mut local);
         core.weight(&mut local);
-        assert_eq!(local, [1.0, 3.0, 5.0]);
+        assert_eq!(local, [[1.0], [3.0], [5.0]]);
         core.set_partition_weights(PartitionWeights::NonUniform(vec![0.5, 1.0, 2.0]))
             .expect("matching explicit weights");
-        core.restrict_weighted(&global, &mut local);
+        core.restrict_weighted(global, 0, &mut local);
         core.weight(&mut local);
-        assert_eq!(local, [0.25, 3.0, 20.0]);
+        assert_eq!(local, [[0.25], [3.0], [20.0]]);
     }
 
     #[cfg(feature = "serde")]
