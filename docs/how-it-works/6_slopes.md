@@ -188,7 +188,7 @@ original: $G_{qr}x = v$ exactly when $(\Lambda G_{qr} \Lambda)\,\tilde x = \Lamb
 $x = \Lambda \tilde x$.
 
 approx-chol computes one per component, iteratively, and **certifies** it when dominance holds
-within a relative tolerance (`tolerance`, default $10^{-9}$, within `max_iterations`, default 2048).
+within a relative tolerance (`tolerance`, default $3 \cdot 10^{-5}$, within `max_iterations`, default 256).
 A component whose scaling is not certified in that budget is **unscalable**: its diagonal is
 lifted just enough to make it dominant (a **clamp**), which changes the local operator and costs
 iterations, never correctness, and the build records a warning (`on_failure = Warn`, the default)
