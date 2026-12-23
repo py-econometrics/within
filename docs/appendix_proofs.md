@@ -275,7 +275,7 @@ The sampled variant replaces each clique by a clique tree whose expected Laplaci
 and a tree's Laplacian is a Laplacian too, so every sample stays in the class (Gao, Kyng and
 Spielman, 2023). Chapter 6 extends part 1 to blocks that are only scaled to dominance.
 
-**Relied on by.** approx-chol 0.9.0, `src/factor/schur.rs` and `src/factor/block_elimination.rs`
+**Relied on by.** approx-chol 0.11.0, `src/factor/schur.rs` and `src/factor/block_elimination.rs`
 (the eliminated side's stars), `src/factor/cholesky/approximate.rs` (the elimination of what is left).
 
 ---
@@ -406,7 +406,7 @@ The new surplus is therefore at least $a_{ii} - \sum_{j \ne i} |a_{ij}| \ge 0$. 
 **floating**: switched, it is a Laplacian with null vector 1. Any positive surplus, or any
 frustration, makes it nonsingular (approx-chol's glossary, *Singularity and gauges*).
 
-**Relied on by.** approx-chol 0.9.0: `src/sgdd/scaling.rs` (the scaling and its certificate),
+**Relied on by.** approx-chol 0.11.0: `src/sgdd/scaling.rs` (the scaling and its certificate),
 `src/sgdd/reduction.rs` (switching), `src/factor/sdd.rs` (the cover); `within`'s
 `crates/within/src/config.rs` (`ScalingConfig`), `precond/schwarz/pairs.rs` (`factor_config`, which
 names the cover route) and `precond/schwarz.rs` (the warning on a clamp).

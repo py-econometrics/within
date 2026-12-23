@@ -213,7 +213,7 @@ by size.
 | Dense GTH Cholesky | approx-chol `src/factor/cholesky/dense.rs` |
 | Floating components: projection and gauge | approx-chol `src/factor.rs` |
 
-`within` builds against approx-chol 0.9.0 (`Cargo.lock`).
+`within` builds against approx-chol 0.11.0 (`Cargo.lock`).
 
 ## References
 
