@@ -4,10 +4,11 @@ use rstest::rstest;
 
 use super::super::*;
 use crate::lsmr::fixtures::*;
-use crate::{Operator, SolveError};
+use crate::SolveError;
 
+/// On `A = diag(1, 0)`, whose second row and column are zero.
 fn zero_second_row_solve(b: &[f64]) -> LsmrResult {
-    lsmr(&ZeroSecondRow, b, 1e-12, 100, None).expect("zero-second-row solve")
+    lsmr(&DiagOp(vec![1.0, 0.0]), b, 1e-12, 100, None).expect("zero-second-row solve")
 }
 
 /// b lies in A's range, so `A v₁ − α₁ u₁` collapses and β₂ = 0; the residual estimate is then
@@ -130,7 +131,7 @@ fn a_zero_initial_gradient_nothing_contradicts_certifies(
 /// the convergence check fires. On an *inconsistent* breakdown (nonzero
 /// residual) it fires as NormalEquationTolerance.
 ///
-/// `ZeroSecondRow` with `b = [5, 3]` reaches `alpha_2 = 0` while leaving a
+/// `A = diag(1, 0)` with `b = [5, 3]` reaches `alpha_2 = 0` while leaving a
 /// residual of 3, exercising exactly this path.
 #[test]
 fn test_mid_stream_breakdown_reports_convergence() {
@@ -161,36 +162,17 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
     // M⁻¹ maps p̃ to (perp(p̃) − 1e-10·p̃): the perpendicular part cancels in
     // ⟨v, p̃⟩, leaving vp ≈ −1e-10·‖p̃‖² — negative, but ~8 orders inside the
     // √ε·‖v‖‖p̃‖ floor, so it must clamp rather than raise.
-    struct NearBreakdownPrecond;
-    impl Operator for NearBreakdownPrecond {
-        fn nrows(&self) -> usize {
-            2
-        }
-        fn ncols(&self) -> usize {
-            2
-        }
-        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-            let (x, y) = one_column(x, y);
-            y[0] = -x[1] - 1e-10 * x[0];
-            y[1] = x[0] - 1e-10 * x[1];
-            Ok(())
-        }
-        fn apply_adjoint_with(
-            &self,
-            x: Pack,
-            y: PackMut,
-            stack: &mut MemStack,
-        ) -> Result<(), SolveError> {
-            self.apply_with(x, y, stack)
-        }
-    }
-
+    let near_breakdown = DenseOp {
+        rows: 2,
+        cols: 2,
+        data: vec![-1e-10, -1.0, 1.0, -1e-10],
+    };
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
     let result = mlsmr(
         &op,
         &b,
-        &NearBreakdownPrecond,
+        &near_breakdown,
         1e-10,
         100,
         None,

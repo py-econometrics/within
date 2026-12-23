@@ -268,12 +268,13 @@ fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
 
 #[test]
 fn test_mlsmr_zero_column_and_zero_row() {
+    let op = DiagOp(vec![1.0, 0.0]);
     let b = vec![2.0, 3.0];
-    let result = lsmr(&ZeroSecondRow, &b, 1e-12, 100, None).expect("degenerate solve");
+    let result = lsmr(&op, &b, 1e-12, 100, None).expect("degenerate solve");
     assert!(result.converged());
     assert!((result.x[0] - 2.0).abs() < 1e-10);
     assert!(result.x[1].abs() < 1e-10);
-    assert!(normal_equation_residual(&ZeroSecondRow, &result.x, &b) < 1e-10);
+    assert!(normal_equation_residual(&op, &result.x, &b) < 1e-10);
 }
 
 #[test]

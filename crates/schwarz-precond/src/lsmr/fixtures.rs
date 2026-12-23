@@ -60,32 +60,6 @@ impl Operator for OverdeterminedOp {
     }
 }
 
-/// Degenerate 2×2 operator `A = [[1, 0], [0, 0]]` — zero second row and zero
-/// second column. Shared by the zero-row/column and mid-stream `beta == 0`
-/// breakdown tests.
-pub(crate) struct ZeroSecondRow;
-
-impl Operator for ZeroSecondRow {
-    fn nrows(&self) -> usize {
-        2
-    }
-    fn ncols(&self) -> usize {
-        2
-    }
-    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-        let (x, y) = one_column(x, y);
-        y[0] = x[0];
-        y[1] = 0.0;
-        Ok(())
-    }
-    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-        let (u, x) = one_column(u, x);
-        x[0] = u[0];
-        x[1] = 0.0;
-        Ok(())
-    }
-}
-
 /// `b − A x`.
 pub(crate) fn residual<O: Operator + ?Sized>(op: &O, x: &[f64], b: &[f64]) -> Vec<f64> {
     let mut ax = vec![0.0; op.nrows()];
