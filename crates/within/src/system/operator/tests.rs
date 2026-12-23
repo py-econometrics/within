@@ -60,6 +60,7 @@ fn dense_reduced(design: &crate::system::ReducedDesign<'_>) -> (Vec<Vec<f64>>, V
 /// `A_r x`, `A_rᵀ r` and `diag(S)` against [`dense_reduced`]; the adjoint is 0 on absorbed columns.
 fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     use crate::system::SystemMatrix;
+    use inflight::pack::assert_columns_alone;
     use schwarz_precond::Operator;
     let (columns, own) = dense_reduced(design);
     let energies: Vec<f64> = columns
@@ -126,6 +127,15 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         })
         .collect();
     close(&got, &expect);
+
+    let matrix = SystemMatrix::new(design);
+    let scratch = |width| matrix.scratch(width);
+    for k in [2, 9] {
+        assert_columns_alone(k, n_kept, n, scratch, |x, y, s| matrix.apply_with(x, y, s));
+        assert_columns_alone(k, n, n_kept, scratch, |r, x, s| {
+            matrix.apply_adjoint_with(r, x, s)
+        });
+    }
 }
 
 mod design_tests {

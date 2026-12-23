@@ -37,17 +37,19 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
         fn ncols(&self) -> usize {
             1
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             y[0] = x[0];
             y[1] = 0.0;
             Ok(())
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
+            u: Pack,
+            x: PackMut,
             _: &mut MemStack,
         ) -> Result<(), SolveError> {
+            let (u, x) = one_column(u, x);
             x[0] = u[0];
             Ok(())
         }
@@ -189,15 +191,16 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             y[0] = -x[1] - 1e-10 * x[0];
             y[1] = x[0] - 1e-10 * x[1];
             Ok(())
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Pack,
+            y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)
@@ -275,14 +278,15 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             y.copy_from_slice(x);
             Ok(())
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Pack,
+            y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)
@@ -315,7 +319,8 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             for (yi, &xi) in y.iter_mut().zip(x) {
                 *yi = -xi;
             }
@@ -323,8 +328,8 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Pack,
+            y: PackMut,
             stack: &mut MemStack,
         ) -> Result<(), SolveError> {
             self.apply_with(x, y, stack)

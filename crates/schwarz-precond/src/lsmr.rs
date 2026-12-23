@@ -11,7 +11,7 @@ mod trigger;
 
 use std::borrow::Cow;
 
-use crate::{MemBuffer, MemStack, Operator, SolveError};
+use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
 use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, Staged, StagedStart};
 use magnitude::Magnitude;
 use recurrence::{
@@ -253,14 +253,14 @@ impl Operator for IdentityOp {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y.copy_from_slice(x);
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -383,7 +383,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
     // Not all ones: a projected operator such as `(I − P_e) A` annihilates exactly that structure.
     let mut x: Vec<f64> = (0..op.ncols() as u64).map(splitmix64_unit).collect();
     let mut y = vec![0.0; op.nrows()];
-    let mut buffer = MemBuffer::new(op.scratch());
+    let mut buffer = MemBuffer::new(op.scratch(1));
     let mut floor = 0.0f64;
     let mut x_norm = par_norm(&x);
     for _ in 0..POWER_STEPS {
@@ -392,13 +392,13 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
             break;
         }
         normalize(&mut x, x_norm);
-        op.apply_with(&x, &mut y, MemStack::new(&mut buffer))?;
+        op.apply_with((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
         let y_norm = par_norm(&y);
         if !y_norm.is_normal() {
             break;
         }
         normalize(&mut y, y_norm);
-        op.apply_adjoint_with(&y, &mut x, MemStack::new(&mut buffer))?;
+        op.apply_adjoint_with((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
         x_norm = par_norm(&x);
         floor = floor.max(y_norm);
         if x_norm.is_finite() {

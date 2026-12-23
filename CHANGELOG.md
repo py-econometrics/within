@@ -11,6 +11,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
 - **BREAKING:** `schwarz-precond`'s `Threads` is inflight 0.9's.
+- **BREAKING (Rust, `schwarz-precond`):** `Operator::apply_with` and `apply_adjoint_with` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes their number (#660). An operator with code for one column runs it on each through `Pack::by_column`; `apply` and `apply_adjoint` still take one column as slices.
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 - LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).

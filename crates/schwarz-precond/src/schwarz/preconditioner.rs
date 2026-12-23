@@ -7,7 +7,7 @@ use dyn_stack::{MemStack, StackReq};
 use crate::error::SolveError;
 use crate::local_solve::{LocalSolver, SubdomainEntry};
 use crate::prolongation::Prolongation;
-use crate::Operator;
+use crate::{Operator, Pack, PackMut};
 use inflight::parallel::{Pieces, Threads, Workspaces};
 
 /// Persists `n_dofs`, which entries alone cannot recover when some columns are uncovered.
@@ -199,15 +199,36 @@ impl<S: LocalSolver> Operator for SchwarzPreconditioner<S> {
 
     /// The stacked local outputs, then every local solve's workspace at the budget this pool
     /// gives it; a stack sized in any pool serves, a smaller one runs fewer tasks at once.
-    fn scratch(&self) -> StackReq {
+    fn scratch(&self, width: usize) -> StackReq {
         let (_, workspaces) = self.local_budget();
-        StackReq::new::<f64>(self.n_slots()).and(workspaces.scratch())
+        let one = StackReq::new::<f64>(self.n_slots()).and(workspaces.scratch());
+        Pack::by_column_scratch(width, self.ncols(), self.nrows(), one)
     }
 
+    fn apply_with(&self, r: Pack, z: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.check_len("r", r.rows())?;
+        self.check_len("z", z.rows())?;
+        r.by_column(z, stack, |r, z, stack| self.apply_column(r, z, stack))
+    }
+
+    fn apply_adjoint_with(
+        &self,
+        r: Pack,
+        z: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.apply_with(r, z, stack)
+    }
+}
+
+impl<S: LocalSolver> SchwarzPreconditioner<S> {
     /// `z = M⁻¹ r`: each subdomain writes only its own outputs and workspace.
-    fn apply_with(&self, r: &[f64], z: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
-        self.check_len("r", r.len())?;
-        self.check_len("z", z.len())?;
+    fn apply_column(
+        &self,
+        r: &[f64],
+        z: &mut [f64],
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
         let (mut outputs, stack) = stack.make_with(self.n_slots(), |_| 0.0);
         let (threads, budgeted) = self.local_budget();
         let [_, at_one] = &self.workspaces;
@@ -231,14 +252,5 @@ impl<S: LocalSolver> Operator for SchwarzPreconditioner<S> {
         })?;
         self.prolongation.apply(&outputs, z);
         Ok(())
-    }
-
-    fn apply_adjoint_with(
-        &self,
-        r: &[f64],
-        z: &mut [f64],
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(r, z, stack)
     }
 }

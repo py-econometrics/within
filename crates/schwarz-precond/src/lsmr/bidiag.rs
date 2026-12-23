@@ -205,7 +205,7 @@ fn residual_into<A: Operator + ?Sized>(
     u: &mut [f64],
     stack: &mut MemStack,
 ) -> Result<f64, SolveError> {
-    operator.apply_with(x, u, stack)?;
+    operator.apply_with(x.into(), (&mut *u).into(), stack)?;
     Ok(axpy_with_norm(u, rhs, -1.0))
 }
 
@@ -339,7 +339,7 @@ fn adjoint_image<A: Operator + ?Sized>(
     // Scaling first flushes the entries far below `‖rhs‖`, which `Aᵀ` may amplify back into range.
     let k = exponent(rhs_norm);
     if rhs_norm.is_normal() {
-        operator.apply_adjoint_with(rhs, g, stack)?;
+        operator.apply_adjoint_with(rhs.into(), (&mut *g).into(), stack)?;
         let g_norm = par_norm(g);
         // Scaled down, a finite image only loses digits: only an overflow needs it. Scaled up, a
         // non-finite image only overflows further, while a zero or subnormal one may be an
@@ -358,7 +358,7 @@ fn adjoint_image<A: Operator + ?Sized>(
     unit.iter_mut()
         .zip(rhs)
         .for_each(|(u, &r)| *u = ldexp(r, -k));
-    operator.apply_adjoint_with(unit, g, stack)?;
+    operator.apply_adjoint_with((&*unit).into(), (&mut *g).into(), stack)?;
     Ok(AdjointImage {
         k,
         g_norm: par_norm(g),
@@ -464,8 +464,11 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
     fn step(&mut self) -> Result<BidiagStep, SolveError> {
         let scale = -(self.alpha * self.u_norm_inv);
         let bufs = &mut self.bufs;
-        self.operator
-            .apply_with(&bufs.v, &mut bufs.av, MemStack::new(&mut bufs.stack))?;
+        self.operator.apply_with(
+            (&bufs.v).into(),
+            (&mut bufs.av).into(),
+            MemStack::new(&mut bufs.stack),
+        )?;
         let beta = finite(axpy_with_norm(&mut self.bufs.u, &self.bufs.av, scale), "β")?;
         if beta == 0.0 {
             // Lucky breakdown: zero `v` and its paired `p̃` so the update contributes nothing.
@@ -534,13 +537,13 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         normalize(&mut self.bufs.u, beta);
         let bufs = &mut self.bufs;
         self.operator.apply_adjoint_with(
-            &bufs.u,
-            &mut bufs.p_tilde,
+            (&bufs.u).into(),
+            (&mut bufs.p_tilde).into(),
             MemStack::new(&mut bufs.stack),
         )?;
         self.preconditioner.apply_with(
-            &bufs.p_tilde,
-            &mut bufs.v,
+            (&bufs.p_tilde).into(),
+            (&mut bufs.v).into(),
             MemStack::new(&mut bufs.stack),
         )?;
         let alpha = alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde)?;
@@ -695,9 +698,11 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
             1.0
         };
         normalize(g, scale);
-        stream
-            .preconditioner
-            .apply_with(g, mv, MemStack::new(&mut bufs.stack))?;
+        stream.preconditioner.apply_with(
+            (&*g).into(),
+            (&mut *mv).into(),
+            MemStack::new(&mut bufs.stack),
+        )?;
         let alpha = alpha_from_vp(mv, g)?;
         Ok(Magnitude::product(ldexp(1.0, image.k), scale) * Magnitude::from(alpha))
     }
@@ -713,7 +718,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
                 m,
                 n,
                 local_size,
-                operator.scratch().or(preconditioner.scratch()),
+                operator.scratch(1).or(preconditioner.scratch(1)),
             ),
             alpha: 0.0,
             u_norm_inv: 1.0,
@@ -724,8 +729,11 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
     /// Scaling by `β / α_k` cancels the stored `α_k`; requires `α_k > 0`.
     fn update_p_tilde(&mut self, beta: f64) -> Result<(), SolveError> {
         let bufs = &mut self.bufs;
-        self.operator
-            .apply_adjoint_with(&bufs.u, &mut bufs.atu, MemStack::new(&mut bufs.stack))?;
+        self.operator.apply_adjoint_with(
+            (&bufs.u).into(),
+            (&mut bufs.atu).into(),
+            MemStack::new(&mut bufs.stack),
+        )?;
         debug_assert!(
             self.alpha > 0.0,
             "self.alpha must be > 0; lsmr_from_bidiag's loop guard prevents step() after alpha=0",
@@ -750,8 +758,8 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
     fn reorthonormalize_v(&mut self) -> Result<f64, SolveError> {
         let bufs = &mut self.bufs;
         self.preconditioner.apply_with(
-            &bufs.p_tilde,
-            &mut bufs.v,
+            (&bufs.p_tilde).into(),
+            (&mut bufs.v).into(),
             MemStack::new(&mut bufs.stack),
         )?;
 
@@ -764,8 +772,8 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
             Err(AlphaError::NegativeMetric) if self.bufs.local_reorth.is_some() => {
                 let bufs = &mut self.bufs;
                 self.preconditioner.apply_with(
-                    &bufs.p_tilde,
-                    &mut bufs.v,
+                    (&bufs.p_tilde).into(),
+                    (&mut bufs.v).into(),
                     MemStack::new(&mut bufs.stack),
                 )?;
                 alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde)?

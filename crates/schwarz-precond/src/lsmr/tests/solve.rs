@@ -124,17 +124,19 @@ fn test_mlsmr_underdetermined_system() {
         fn ncols(&self) -> usize {
             3
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             y[0] = x[0];
             y[1] = x[1];
             Ok(())
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
+            u: Pack,
+            x: PackMut,
             _: &mut MemStack,
         ) -> Result<(), SolveError> {
+            let (u, x) = one_column(u, x);
             x[0] = u[0];
             x[1] = u[1];
             x[2] = 0.0;
@@ -160,7 +162,8 @@ fn test_mlsmr_rank_deficient_system() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+        fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             let s = x[0] + x[1];
             y[0] = s;
             y[1] = 2.0 * s;
@@ -168,10 +171,11 @@ fn test_mlsmr_rank_deficient_system() {
         }
         fn apply_adjoint_with(
             &self,
-            u: &[f64],
-            x: &mut [f64],
+            u: Pack,
+            x: PackMut,
             _: &mut MemStack,
         ) -> Result<(), SolveError> {
+            let (u, x) = one_column(u, x);
             let s = u[0] + 2.0 * u[1];
             x[0] = s;
             x[1] = s;

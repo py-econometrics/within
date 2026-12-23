@@ -6,9 +6,9 @@ use super::{
     adjoint_image, alpha_from_vp, dot, par_dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
     StagedStart,
 };
-use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp};
+use crate::lsmr::fixtures::{lsmr, one_column, DenseOp, DiagOp};
 use crate::lsmr::IdentityOp;
-use crate::{MemStack, Operator, SolveError};
+use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 /// The unpreconditioned stream from `b`, and its first step.
 fn cold_stream<'a, A: Operator>(
@@ -116,21 +116,18 @@ fn an_overflow_after_initialization_is_an_error() {
         fn ncols(&self) -> usize {
             2
         }
-        fn apply_with(
-            &self,
-            _x: &[f64],
-            y: &mut [f64],
-            _: &mut MemStack,
-        ) -> Result<(), SolveError> {
+        fn apply_with(&self, _x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+            let y = y.into_flat();
             y.fill(f64::MAX);
             Ok(())
         }
         fn apply_adjoint_with(
             &self,
-            x: &[f64],
-            y: &mut [f64],
+            x: Pack,
+            y: PackMut,
             _: &mut MemStack,
         ) -> Result<(), SolveError> {
+            let (x, y) = one_column(x, y);
             y.copy_from_slice(x);
             Ok(())
         }
@@ -246,7 +243,7 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let (measured, _) = staged.unpreconditioned_gradient().expect("gradient");
 
     let (mut unit, mut g) = (vec![0.0; 3], vec![0.0; 3]);
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let image = adjoint_image(&op, &b, r, Some(&mut unit), &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
     assert!(image.k != 0, "the fixture reaches the scaled apply");
@@ -268,16 +265,13 @@ impl Operator for CountedColumn {
     fn ncols(&self) -> usize {
         1
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         y.fill(self.s * x[0]);
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         self.adjoint_applies
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         x[0] = self.s * u[0] + self.s * u[1];
@@ -301,7 +295,7 @@ fn a_zero_image_is_applied_again_only_where_scaling_recovers_it(
         adjoint_applies: 0.into(),
     };
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
@@ -319,7 +313,7 @@ fn a_non_finite_image_below_unit_norm_takes_one_apply() {
     };
     let rhs = [0.6, 0.6];
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
@@ -338,7 +332,7 @@ fn a_finite_subnormal_image_is_kept_above_unit_norm() {
     };
     let rhs = [3.0, 0.0];
     let mut g = [0.0];
-    let mut buf = crate::MemBuffer::new(op.scratch());
+    let mut buf = crate::MemBuffer::new(op.scratch(1));
     let rhs_norm = crate::lsmr::vec_norm(&rhs);
     let image = adjoint_image(&op, &rhs, rhs_norm, None, &mut g, MemStack::new(&mut buf));
     let image = image.expect("adjoint");
