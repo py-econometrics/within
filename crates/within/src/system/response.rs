@@ -41,7 +41,7 @@ impl<'r> Response<'r> {
         if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
             rhs.fill(0.0);
         } else {
-            design.dynamic().partial_out(&mut rhs);
+            design.partial_out(&mut rhs);
         }
         Ok(Response { design, y, rhs })
     }
@@ -116,15 +116,14 @@ impl SplitDesign<'_> {
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
 fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    let rows = design.dynamic();
-    rows.partial_out(&mut rows.residual(y, x))
+    design.partial_out(&mut design.dynamic().residual(y, x))
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.
 fn demean(design: &SplitDesign<'_>, y: &[f64], x: &[f64], x_e: &[f64]) -> Vec<f64> {
     let (kept, e) = (DynamicKept::new(design), design.term(design.eliminated()));
     let (width, segments) = (e.width(), design.incidence.segments());
-    let mut buffer = MemBuffer::new(segments.scratch(0, 0));
+    let mut buffer = MemBuffer::new(segments.scratch(0, 0, 1));
     let mut demeaned = vec![0.0; y.len()];
     let level = |level: usize, start: usize, segment: &mut [f64], _: &mut [f64]| {
         let fit = &x_e[level * width..(level + 1) * width];

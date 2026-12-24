@@ -3,8 +3,9 @@
 use std::mem;
 use std::ops::Range;
 
+use inflight::pack::{with_width, DEFAULT_MAX_WIDTH};
 use inflight::parallel::{Accumulators, Blocks, Chunks, Pieces, Split, Threads};
-use schwarz_precond::{MemStack, StackReq};
+use schwarz_precond::{MemStack, PackMut, StackReq};
 
 use super::RowIndex;
 use crate::PAR_THRESHOLD;
@@ -34,26 +35,185 @@ pub(crate) struct LevelSegments {
     runs: Cuts,
 }
 
+/// `K` columns of row-major blocks [`width`](Self::width) columns wide, from
+/// [`first`](Self::first).
+pub(crate) trait Columns<const K: usize>: Copy {
+    fn width(self) -> usize;
+    fn first(self) -> usize;
+
+    /// These columns of row `i` of `block`.
+    #[inline(always)]
+    fn row(self, block: &[f64], i: usize) -> &[f64; K] {
+        let at = i * self.width() + self.first();
+        block[at..at + K].first_chunk().unwrap()
+    }
+
+    /// These columns of row `i` of `block`, written.
+    #[inline(always)]
+    fn row_mut(self, block: &mut [f64], i: usize) -> &mut [f64; K] {
+        let at = i * self.width() + self.first();
+        block[at..at + K].first_chunk_mut().unwrap()
+    }
+
+    /// These columns of each row of `block`.
+    #[inline(always)]
+    fn rows(self, block: &[f64]) -> impl Iterator<Item = &[f64; K]> {
+        let rows = block.chunks_exact(self.width());
+        rows.map(move |row| row[self.first()..].first_chunk().unwrap())
+    }
+
+    /// These columns of each row of `block`, written.
+    #[inline(always)]
+    fn rows_mut(self, block: &mut [f64]) -> impl Iterator<Item = &mut [f64; K]> {
+        let rows = block.chunks_exact_mut(self.width());
+        rows.map(move |row| row[self.first()..].first_chunk_mut().unwrap())
+    }
+
+    /// Where a block holds `rows`.
+    #[inline(always)]
+    fn values(self, rows: &Range<usize>) -> Range<usize> {
+        rows.start * self.width()..rows.end * self.width()
+    }
+
+    /// The `c`th of these columns.
+    #[inline(always)]
+    fn column(self, c: usize) -> Group<1> {
+        Group {
+            width: self.width(),
+            first: self.first() + c,
+        }
+    }
+}
+
+/// All `K` columns of blocks that wide: a type, so its stride folds wherever it is passed.
+#[derive(Clone, Copy)]
+pub(crate) struct Whole<const K: usize>;
+
+impl<const K: usize> Columns<K> for Whole<K> {
+    #[inline(always)]
+    fn width(self) -> usize {
+        K
+    }
+
+    #[inline(always)]
+    fn first(self) -> usize {
+        0
+    }
+
+    // The block as its rows: one bounds check each, not the two of a range.
+
+    #[inline(always)]
+    fn row(self, block: &[f64], i: usize) -> &[f64; K] {
+        &block.as_chunks().0[i]
+    }
+
+    #[inline(always)]
+    fn row_mut(self, block: &mut [f64], i: usize) -> &mut [f64; K] {
+        &mut block.as_chunks_mut().0[i]
+    }
+
+    #[inline(always)]
+    fn rows(self, block: &[f64]) -> impl Iterator<Item = &[f64; K]> {
+        block.as_chunks().0.iter()
+    }
+
+    #[inline(always)]
+    fn rows_mut(self, block: &mut [f64]) -> impl Iterator<Item = &mut [f64; K]> {
+        block.as_chunks_mut().0.iter_mut()
+    }
+}
+
+/// Columns `first..first + K` of blocks `width` wide.
+#[derive(Clone, Copy)]
+pub(crate) struct Group<const K: usize> {
+    width: usize,
+    first: usize,
+}
+
+impl<const K: usize> Columns<K> for Group<K> {
+    #[inline(always)]
+    fn width(self) -> usize {
+        self.width
+    }
+
+    #[inline(always)]
+    fn first(self) -> usize {
+        self.first
+    }
+}
+
+/// Runs `$body` with `$at` as [`Columns`] of a kernel's width: the block whole where it is one, else
+/// group by group over `$columns`.
+macro_rules! for_columns {
+    ($SEVERAL:ident, $columns:expr, $at:ident => $body:expr) => {
+        match $columns {
+            1 => {
+                let $at = Whole::<1>;
+                $body
+            }
+            width @ ..=DEFAULT_MAX_WIDTH if const { $SEVERAL } => with_width!(width, K => {
+                let $at = Whole::<K>;
+                $body
+            }),
+            width if const { $SEVERAL } => {
+                for first in (0..width).step_by(DEFAULT_MAX_WIDTH) {
+                    with_width!(DEFAULT_MAX_WIDTH.min(width - first), K => {
+                        let $at = Group::<K> { width, first };
+                        $body
+                    })
+                }
+            }
+            width => unreachable!("{width} columns of a pass on one"),
+        }
+    };
+}
+
 /// A map that fits each level from its segment's moments: [`moments`](Self::moments) over runs of a
 /// level's rows add up to the level's, [`fit`](Self::fit) turns them into its fit, and
-/// [`apply`](Self::apply) runs on runs of its rows with it.
+/// [`apply`](Self::apply) runs on runs of its rows with it. Each is on columns `at` of its blocks,
+/// and gives a column the bits it has alone.
 pub(crate) trait FittedMap: Sync {
-    /// `m`, the moments of the rows from `start` of level `level`, `segment` their values.
-    fn moments(&self, level: usize, start: usize, segment: &mut [f64], m: &mut [f64]);
+    /// `m`, the moments of a level's rows from `start`, `segment` their values.
+    fn moments<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        segment: &mut [f64],
+        m: &mut [f64],
+    );
     /// Level `level`'s moments `m` into its fit; `segment` is all its rows, from `start`.
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]);
-    /// The rows from `start` of level `level`, `segment` their values, with its `fit`.
-    fn apply(&self, level: usize, start: usize, segment: &mut [f64], fit: &[f64]);
+    fn fit<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        level: usize,
+        start: usize,
+        segment: &[f64],
+        m: &mut [f64],
+    );
+    /// A level's rows from `start`, `segment` their values, with its `fit`.
+    fn apply<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        segment: &mut [f64],
+        fit: &[f64],
+    );
 }
 
 /// A sum that fits each level from its moments, as [`FittedMap`]: `apply` adds into `acc`.
 pub(crate) trait FittedSum: Sync {
-    /// `m`, the moments of rows `rows` of level `level`.
-    fn moments(&self, level: usize, rows: Range<usize>, m: &mut [f64]);
+    /// `m`, the moments of rows `rows` of a level.
+    fn moments<const K: usize>(&self, at: impl Columns<K>, rows: Range<usize>, m: &mut [f64]);
     /// Level `level`'s moments `m` into its fit.
-    fn fit(&self, level: usize, m: &mut [f64]);
-    /// Rows `rows` of level `level` into `acc`, with its `fit`.
-    fn apply(&self, level: usize, rows: Range<usize>, fit: &[f64], acc: &mut [f64]);
+    fn fit<const K: usize>(&self, at: impl Columns<K>, level: usize, m: &mut [f64]);
+    /// Rows `rows` of a level into `acc`, with its `fit`.
+    fn apply<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        rows: Range<usize>,
+        fit: &[f64],
+        acc: &mut [f64],
+    );
 }
 
 /// Runs of positions: run `k` from position `rows[k]`, in level `levels[k]`, to the next run's
@@ -286,31 +446,37 @@ impl LevelSegments {
         }
     }
 
-    /// `pass` on each level's segment of `v`, its moments `len` values; each level's fit into
-    /// `fits`, level-major, if given. A long level's rows run in pieces at once, its moments
-    /// before its fit before its applies.
-    pub(crate) fn map_fitted(
+    /// `pass` on each level's segment of `v`, its moments `len` rows; each level's fit into `fits`,
+    /// level-major, if given. A long level's rows run in pieces at once, its moments before its fit
+    /// before its applies.
+    pub(crate) fn map_fitted<const SEVERAL: bool>(
         &self,
-        v: &mut [f64],
+        v: PackMut,
         len: usize,
         stack: &mut MemStack,
         pass: &impl FittedMap,
         mut fits: Option<&mut [f64]>,
     ) {
+        let (columns, v) = (v.width(), v.into_flat());
+        let len = len * columns;
         let (mut scratch, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
         if self.runs.len() > self.tasks.len() {
             let parts = (
-                Pieces::new(&mut *v, &self.runs.rows),
+                Pieces::new(Chunks::equal(&mut *v, self.n_rows()), &self.runs.rows),
                 Chunks::equal(&mut scratch, self.n_runs()),
             );
             Threads::All.for_each_item(parts, |run, (segment, m)| {
                 let (level, row) = (self.runs.levels[run], self.runs.rows[run]);
                 if self.long(level) {
-                    pass.moments(level, row, segment, m);
+                    let segment = segment.into_values();
+                    for_columns!(SEVERAL, columns, at => pass.moments(at, row, segment, m));
                 }
             });
             self.join_pieces(&mut scratch, len, |level, m| {
-                pass.fit(level, self.offsets[level], &v[self.rows(level)], m);
+                let rows = self.rows(level);
+                for_columns!(SEVERAL, columns, at => {
+                    pass.fit(at, level, rows.start, &v[at.values(&rows)], m)
+                });
                 if let Some(fits) = fits.as_deref_mut() {
                     fits[level * len..(level + 1) * len].copy_from_slice(m);
                 }
@@ -319,38 +485,46 @@ impl LevelSegments {
         // A short level fits into its own slot of `fits` if given, else into its run's scratch.
         let outs = fits.unwrap_or_default();
         let parts = (
-            Pieces::new(v, &self.runs.rows),
+            Pieces::new(Chunks::equal(v, self.n_rows()), &self.runs.rows),
             Chunks::equal(&mut scratch, self.n_runs()),
             Pieces::new(Chunks::equal(outs, self.n_levels()), &self.runs.levels),
         );
-        Threads::All.for_each_item(parts, |run, (mut rows, m, outs)| {
-            let (level, row) = (self.runs.levels[run], self.runs.rows[run]);
-            if self.long(level) {
-                return pass.apply(level, row, rows, m);
-            }
-            let mut outs = outs.into_values().chunks_exact_mut(len);
-            for level in level..self.runs.levels[run + 1] {
-                let at = self.rows(level);
-                let (segment, tail) = mem::take(&mut rows).split_at_mut(at.len());
-                let m = outs.next().unwrap_or(&mut *m);
-                pass.moments(level, at.start, segment, m);
-                pass.fit(level, at.start, segment, m);
-                pass.apply(level, at.start, segment, m);
-                rows = tail;
-            }
+        Threads::All.for_each_item(parts, |run, (rows, m, outs)| {
+            let (first, row) = (self.runs.levels[run], self.runs.rows[run]);
+            let (rows, outs) = (rows.into_values(), outs.into_values());
+            for_columns!(SEVERAL, columns, at => {
+                if self.long(first) {
+                    pass.apply(at, row, rows, m);
+                } else {
+                    let (mut rows, mut outs) = (&mut *rows, outs.chunks_exact_mut(len));
+                    for level in first..self.runs.levels[run + 1] {
+                        let (start, n) = (self.offsets[level], self.rows(level).len());
+                        let (segment, tail) = mem::take(&mut rows).split_at_mut(n * columns);
+                        let m = outs.next().unwrap_or(&mut *m);
+                        pass.moments(at, start, segment, m);
+                        pass.fit(at, level, start, segment, m);
+                        pass.apply(at, start, segment, m);
+                        rows = tail;
+                    }
+                }
+            });
         });
     }
 
     /// `out = Σ_l` `pass` on each level, its applies into their leaf's zeroed `acc`; long levels
     /// as in [`map_fitted`](Self::map_fitted), the leaves added up as in [`sum`](Self::sum).
-    pub(crate) fn sum_fitted(
+    pub(crate) fn sum_fitted<const SEVERAL: bool>(
         &self,
-        out: &mut [f64],
+        out: PackMut,
         len: usize,
         stack: &mut MemStack,
         pass: &impl FittedSum,
     ) {
-        let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
+        // The leaves of one column, so each column's sum is its own at any count.
+        let (columns, per_leaf) = (out.width(), self.per_leaf(out.rows()));
+        let out = out.into_flat();
+        let n = out.len();
+        let len = len * columns;
         let n_leaves = self.n_runs().div_ceil(per_leaf);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
         let (mut fits, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
@@ -359,10 +533,12 @@ impl LevelSegments {
             Threads::All.for_each_item(moments, |run, m| {
                 let level = self.runs.levels[run];
                 if self.long(level) {
-                    pass.moments(level, self.run_rows(run), m);
+                    for_columns!(SEVERAL, columns, at => pass.moments(at, self.run_rows(run), m));
                 }
             });
-            self.join_pieces(&mut fits, len, |level, m| pass.fit(level, m));
+            self.join_pieces(&mut fits, len, |level, m| {
+                for_columns!(SEVERAL, columns, at => pass.fit(at, level, m));
+            });
         }
         let leaves = (
             Blocks::new(Chunks::equal(&mut fits, self.n_runs()), per_leaf),
@@ -374,17 +550,20 @@ impl LevelSegments {
                 first.fill(0.0);
                 let runs = start..start + fits.n_items();
                 for (run, m) in runs.zip(fits.into_values().chunks_exact_mut(len)) {
-                    let level = self.runs.levels[run];
-                    if self.long(level) {
-                        pass.apply(level, self.run_rows(run), m, first);
-                        continue;
-                    }
-                    for level in level..self.runs.levels[run + 1] {
-                        let at = self.rows(level);
-                        pass.moments(level, at.clone(), m);
-                        pass.fit(level, m);
-                        pass.apply(level, at, m, first);
-                    }
+                    let levels = self.runs.levels[run]..self.runs.levels[run + 1];
+                    let long = self.long(levels.start);
+                    for_columns!(SEVERAL, columns, at => {
+                        if long {
+                            pass.apply(at, self.run_rows(run), m, first);
+                        } else {
+                            for level in levels.clone() {
+                                let rows = self.rows(level);
+                                pass.moments(at, rows.clone(), m);
+                                pass.fit(at, level, m);
+                                pass.apply(at, rows, m, first);
+                            }
+                        }
+                    });
                 }
                 first
             },
@@ -435,12 +614,12 @@ impl LevelSegments {
     }
 
     /// What a fitted pass or [`map`](Self::map) takes from a stack for a sum of length `n` and
-    /// `len` values of scratch per run.
-    pub(crate) fn scratch(&self, n: usize, len: usize) -> StackReq {
+    /// `len` values of scratch per run, each on `columns` columns.
+    pub(crate) fn scratch(&self, n: usize, len: usize, columns: usize) -> StackReq {
         // A fitted sum's leaf accumulators, then any pass's scratch: a fitted pass's per run,
         // `map`'s per task, at most one per run.
         let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
-        StackReq::new::<f64>(rest).and(StackReq::new::<f64>(self.n_runs() * len))
+        StackReq::new::<f64>((rest + self.n_runs() * len).saturating_mul(columns))
     }
 
     /// [`sum`](Self::sum)'s leaves for a sum of length `n`.

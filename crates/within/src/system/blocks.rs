@@ -6,11 +6,11 @@
 use std::ops::Range;
 
 use rayon::prelude::*;
-use schwarz_precond::{MemBuffer, MemStack, StackReq};
+use schwarz_precond::{MemBuffer, MemStack, Pack, PackMut, StackReq};
 
-use super::term::{Row, Rows, TermBlock, TermRow};
+use super::term::{axpy, Row, Rows, TermBlock, TermRow};
 use super::SplitDesign;
-use crate::design::{FittedMap, FittedSum, LevelSegments};
+use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, Whole};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
 pub(super) trait KeptTerms: Sync {
@@ -182,20 +182,23 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.kept.slots(i, |j, d| f(j, s * d));
     }
 
-    /// `(A_k x)_i`.
+    /// `(A_k x)_i` in columns `at`.
     #[inline(always)]
-    fn dot(&self, i: usize, x: &[f64]) -> f64 {
-        // Fold from -0.0, the additive identity, so it folds away.
-        let mut acc = -0.0;
-        self.kept.slots(i, |j, d| acc += x[j] * d);
-        self.scale(i) * acc
+    fn dot<const K: usize>(&self, at: impl Columns<K>, i: usize, x: &[f64]) -> [f64; K] {
+        // Fold from -0.0, the additive identity, so it folds away; `const`, or each row calls
+        // `memset_pattern16`.
+        let mut acc = const { [-0.0; K] };
+        self.kept.slots(i, |j, d| axpy(&mut acc, d, at.row(x, j)));
+        let s = self.scale(i);
+        acc.map(|a| s * a)
     }
 
-    /// `acc += value · A_k[i, :]ᵀ`.
+    /// `acc += value · A_k[i, :]ᵀ` in columns `at`.
     #[inline(always)]
-    fn add(&self, i: usize, value: f64, acc: &mut [f64]) {
-        let value = self.scale(i) * value;
-        self.kept.slots(i, |j, d| acc[j] += value * d);
+    fn add<const K: usize>(&self, at: impl Columns<K>, i: usize, value: [f64; K], acc: &mut [f64]) {
+        let s = self.scale(i);
+        let value = value.map(|v| s * v);
+        (self.kept).slots(i, |j, d| axpy(at.row_mut(acc, j), d, &value));
     }
 
     /// `e`'s column count.
@@ -230,97 +233,100 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         a
     }
 
-    /// `m = A_eᵀ (scale · v)` over the rows of `v` from row `start`.
-    #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: f64, m: &mut [f64]) {
-        let weight = |i: usize| self.scale(i) * scale;
-        self.eliminated.moments(start, v, weight, m);
-    }
-
     /// `fit = G_l⁻¹ fit`, unrescued as in [`sum_projected`](Self::sum_projected): an overflowed
-    /// moment stays non-finite, which only [`join`](Self::join)'s refold from the segment repairs.
+    /// moment stays non-finite, which only [`refold`](Self::refold) from the segment repairs.
     #[inline(always)]
-    pub(super) fn solve(&self, level: usize, fit: &mut [f64]) {
-        for (f, &g) in fit.iter_mut().zip(self.inverse(level)) {
-            *f *= g;
+    fn solve<const K: usize>(&self, at: impl Columns<K>, level: usize, fit: &mut [f64]) {
+        for (c, &g) in self.inverse(level).iter().enumerate() {
+            at.row_mut(fit, c).iter_mut().for_each(|f| *f *= g);
         }
     }
 
-    /// `fit = G_l⁻¹ m`, `m = A_{e,l}ᵀ v` in `fit`, refolded from `v`, level `level`'s segment
-    /// from row `start`, if a moment overflowed.
+    /// `v_i − A_e[i, :] · fit` in columns `at` of `fit`.
     #[inline(always)]
-    fn join(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
-        self.solve(level, fit);
-        if fit.iter().any(|f| !f.is_finite()) {
-            self.refold(level, start, v, fit);
-        }
+    fn remove<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        i: usize,
+        v_i: &[f64; K],
+        fit: &[f64],
+    ) -> [f64; K] {
+        let mut f = [0.0; K];
+        (self.eliminated).row(i, |c, r| axpy(&mut f, r, at.row(fit, c)));
+        let s = self.scale(i);
+        std::array::from_fn(|c| v_i[c] - s * f[c])
     }
 
-    /// `v_i − A_e[i, :] · fit`.
-    #[inline(always)]
-    pub(super) fn remove(&self, i: usize, v_i: f64, fit: &[f64]) -> f64 {
-        let mut f = 0.0;
-        self.eliminated.row(i, |c, r| f += r * fit[c]);
-        v_i - self.scale(i) * f
-    }
-
-    /// `segment ← segment − A_e fit` over the rows of `segment` from row `start`.
-    #[inline(always)]
-    fn remove_fit(&self, start: usize, segment: &mut [f64], fit: &[f64]) {
-        for (k, v) in segment.iter_mut().enumerate() {
-            *v = self.remove(start + k, *v, fit);
-        }
-    }
-
-    /// `fit` from `v` scaled to a unit peak, so its moments stay finite.
+    /// Column `at` of `fit` from `v` scaled to a unit peak, so its moments stay finite.
     #[cold]
-    fn refold(&self, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
-        let peak = v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    fn refold(&self, at: Group<1>, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
+        let peak = at.rows(v).fold(0.0f64, |m, [x]| m.max(x.abs()));
         // A segment with no finite value has no scale; its fit stays non-finite.
         if peak == 0.0 || !peak.is_finite() {
             return;
         }
         let exponent = (peak.log2().floor() as i32).clamp(-1022, 1022);
-        self.moments(start, v, 2f64.powi(-exponent), fit);
-        self.solve(level, fit);
+        let scale = 2f64.powi(-exponent);
+        (self.eliminated).moments(at, start, v, |i| self.scale(i) * scale, fit);
+        self.solve(at, level, fit);
         let unscale = 2f64.powi(exponent);
-        fit.iter_mut().for_each(|f| *f *= unscale);
+        (0..self.width()).for_each(|c| at.row_mut(fit, c)[0] *= unscale);
     }
 
     /// What [`map_projected`](Self::map_projected) and [`sum_projected`](Self::sum_projected)
-    /// take from a stack for a sum of length `n`.
-    pub(super) fn scratch(&self, n: usize) -> StackReq {
-        self.segments.scratch(n, self.width())
+    /// take from a stack for a sum of length `n` in each of `columns` columns.
+    pub(super) fn scratch(&self, n: usize, columns: usize) -> StackReq {
+        self.segments.scratch(n, self.width(), columns)
     }
 
-    /// `y = (I − P_e) A_k x`, rescued.
-    pub(super) fn map_projected(&self, y: &mut [f64], stack: &mut MemStack, x: &[f64])
-    where
+    /// `y = (I − P_e) A_k x`, rescued, each column as it is alone.
+    pub(super) fn map_projected<const SEVERAL: bool>(
+        &self,
+        y: PackMut,
+        stack: &mut MemStack,
+        x: Pack,
+    ) where
         T: Copy,
     {
-        let pass = ProjectMap { rows: self, x };
-        self.segments
-            .map_fitted(y, self.width(), stack, &pass, None);
+        let pass = ProjectMap {
+            rows: self,
+            x: Some(x.as_flat()),
+        };
+        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, &pass, None);
     }
 
-    /// `out = A_kᵀ (I − P_e) v`, unrescued.
-    pub(super) fn sum_projected(&self, out: &mut [f64], stack: &mut MemStack, v: &[f64])
-    where
+    /// `out = A_kᵀ (I − P_e) v`, unrescued, each column as it is alone.
+    pub(super) fn sum_projected<const SEVERAL: bool>(
+        &self,
+        out: PackMut,
+        stack: &mut MemStack,
+        v: Pack,
+    ) where
         T: Copy,
     {
-        let pass = ProjectSum { rows: self, v };
-        self.segments.sum_fitted(out, self.width(), stack, &pass);
+        let pass = ProjectSum {
+            rows: self,
+            v: v.as_flat(),
+        };
+        (self.segments).sum_fitted::<SEVERAL>(out, self.width(), stack, &pass);
     }
 
     /// `v ← (I − P_e) v` twice, rescued, the second pass removing what the first left in
     /// rounding. Returns `G_ee⁻¹ A_eᵀ v`, both passes' fits summed, level-major.
-    pub(super) fn partial_out(&self, v: &mut [f64]) -> Vec<f64> {
+    fn partial_out(&self, v: &mut [f64]) -> Vec<f64>
+    where
+        T: Copy,
+    {
         let width = self.width();
-        let mut buffer = MemBuffer::new(self.segments.scratch(0, width));
+        let mut buffer = MemBuffer::new(self.segments.scratch(0, width, 1));
         let mut fits = [vec![0.0; self.inverse.len()], vec![0.0; self.inverse.len()]];
+        let pass = ProjectMap {
+            rows: self,
+            x: None,
+        };
         for fits in &mut fits {
-            let (pass, stack) = (PartialOut { rows: self }, MemStack::new(&mut buffer));
-            (self.segments).map_fitted(v, width, stack, &pass, Some(fits));
+            let (v, stack) = (PackMut::new(v, 1), MemStack::new(&mut buffer));
+            (self.segments).map_fitted::<false>(v, width, stack, &pass, Some(fits));
         }
         let [mut first, second] = fits;
         for (f, s) in first.iter_mut().zip(&second) {
@@ -332,7 +338,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `W^{1/2} y − A_k x`.
     pub(super) fn residual(&self, y: &[f64], x: &[f64]) -> Vec<f64> {
         (y.par_iter().enumerate())
-            .map(|(i, &y_i)| self.scale(i) * y_i - self.dot(i, x))
+            .map(|(i, &y_i)| self.scale(i) * y_i - self.dot(Whole::<1>, i, x)[0])
             .collect()
     }
 
@@ -537,53 +543,65 @@ impl LevelTerm {
     }
 }
 
-/// [`SplitRows::map_projected`]'s pass.
+/// [`SplitRows::map_projected`]'s pass, and with no `x` [`SplitRows::partial_out`]'s, `v ← (I − P_e) v`.
 struct ProjectMap<'a, 's, T, R, W> {
     rows: &'a SplitRows<'s, T, R, W>,
-    x: &'a [f64],
+    x: Option<&'a [f64]>,
 }
 
 impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, '_, T, R, W> {
     #[inline]
-    fn moments(&self, _: usize, start: usize, segment: &mut [f64], m: &mut [f64]) {
+    fn moments<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        segment: &mut [f64],
+        m: &mut [f64],
+    ) {
         // Copied: read through `self`, each row reloads `rows` after a store to `segment`.
         let rows = *self.rows;
-        for (k, y) in segment.iter_mut().enumerate() {
-            *y = rows.dot(start + k, self.x);
+        if let Some(x) = self.x {
+            for (k, y) in at.rows_mut(segment).enumerate() {
+                *y = rows.dot(at, start + k, x);
+            }
         }
-        rows.moments(start, segment, 1.0, m);
+        (rows.eliminated).moments(at, start, segment, |i| rows.scale(i), m);
     }
 
     #[inline]
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]) {
-        self.rows.join(level, start, segment, m);
+    fn fit<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        level: usize,
+        start: usize,
+        segment: &[f64],
+        m: &mut [f64],
+    ) {
+        let rows = self.rows;
+        rows.solve(at, level, m);
+        let finite = |c| at.row(m, c).iter().fold(true, |ok, f| ok & f.is_finite());
+        if (0..rows.width()).all(finite) {
+            return;
+        }
+        // A column whose moments overflowed is refolded by itself.
+        for at in (0..K).map(|c| at.column(c)) {
+            if (0..rows.width()).any(|c| !at.row(m, c)[0].is_finite()) {
+                rows.refold(at, level, start, segment, m);
+            }
+        }
     }
 
     #[inline]
-    fn apply(&self, _: usize, start: usize, segment: &mut [f64], fit: &[f64]) {
-        self.rows.remove_fit(start, segment, fit);
-    }
-}
-
-/// [`SplitRows::partial_out`]'s pass: `v ← (I − P_e) v`, rescued.
-struct PartialOut<'a, 's, T, R, W> {
-    rows: &'a SplitRows<'s, T, R, W>,
-}
-
-impl<T: KeptTerms, R: TermRow, W: RowScale> FittedMap for PartialOut<'_, '_, T, R, W> {
-    #[inline]
-    fn moments(&self, _: usize, start: usize, segment: &mut [f64], m: &mut [f64]) {
-        self.rows.moments(start, segment, 1.0, m);
-    }
-
-    #[inline]
-    fn fit(&self, level: usize, start: usize, segment: &[f64], m: &mut [f64]) {
-        self.rows.join(level, start, segment, m);
-    }
-
-    #[inline]
-    fn apply(&self, _: usize, start: usize, segment: &mut [f64], fit: &[f64]) {
-        self.rows.remove_fit(start, segment, fit);
+    fn apply<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        segment: &mut [f64],
+        fit: &[f64],
+    ) {
+        for (k, v) in at.rows_mut(segment).enumerate() {
+            *v = self.rows.remove(at, start + k, v, fit);
+        }
     }
 }
 
@@ -595,23 +613,47 @@ struct ProjectSum<'a, 's, T, R, W> {
 
 impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedSum for ProjectSum<'_, '_, T, R, W> {
     #[inline]
-    fn moments(&self, _: usize, rows: Range<usize>, m: &mut [f64]) {
-        self.rows.moments(rows.start, &self.v[rows], 1.0, m);
+    fn moments<const K: usize>(&self, at: impl Columns<K>, rows: Range<usize>, m: &mut [f64]) {
+        let (split, v) = (self.rows, &self.v[at.values(&rows)]);
+        (split.eliminated).moments(at, rows.start, v, |i| split.scale(i), m);
     }
 
     #[inline]
-    fn fit(&self, level: usize, m: &mut [f64]) {
-        self.rows.solve(level, m);
+    fn fit<const K: usize>(&self, at: impl Columns<K>, level: usize, m: &mut [f64]) {
+        self.rows.solve(at, level, m);
     }
 
     #[inline]
-    fn apply(&self, _: usize, rows: Range<usize>, fit: &[f64], acc: &mut [f64]) {
+    fn apply<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        rows: Range<usize>,
+        fit: &[f64],
+        acc: &mut [f64],
+    ) {
         // Copied: read through `self`, each row reloads `split` after a store to `acc`.
         let split = *self.rows;
-        for (i, &v_i) in rows.clone().zip(&self.v[rows]) {
-            split.add(i, split.remove(i, v_i, fit), acc);
+        let v = &self.v[at.values(&rows)];
+        for (i, v_i) in rows.zip(at.rows(v)) {
+            split.add(at, i, split.remove(at, i, v_i, fit), acc);
         }
     }
+}
+
+/// `$body` with `$row` `e`'s rows at their shape.
+macro_rules! at_eliminated {
+    ($design:expr, $row:ident => $body:expr) => {
+        match $design.term($design.eliminated()).rows() {
+            Rows::I0($row) => $body,
+            Rows::I1($row) => $body,
+            Rows::I2($row) => $body,
+            Rows::I3($row) => $body,
+            Rows::S1($row) => $body,
+            Rows::S2($row) => $body,
+            Rows::S3($row) => $body,
+            Rows::Dynamic($row) => $body,
+        }
+    };
 }
 
 impl<'s> SplitDesign<'s> {
@@ -648,6 +690,12 @@ impl<'s> SplitDesign<'s> {
         (terms, pair_base)
     }
 
+    /// [`SplitRows::partial_out`] at `e`'s shape.
+    pub(super) fn partial_out(&self, v: &mut [f64]) -> Vec<f64> {
+        let kept = DynamicKept::new(self);
+        at_eliminated!(self, row => self.split(&kept, row, self.weights.sqrt()).partial_out(v))
+    }
+
     /// `A` split around `e` at any shape.
     pub(super) fn dynamic(&'s self) -> SplitRows<'s, DynamicKept<'s>, TermBlock<'s>> {
         self.split(
@@ -658,47 +706,44 @@ impl<'s> SplitDesign<'s> {
     }
 }
 
-/// A product over `A`'s rows split around `e`.
+/// A product over `A`'s rows split around `e`, compiled for several columns if `SEVERAL`.
 pub(super) trait ReducedKernel {
-    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>);
+    fn run<const SEVERAL: bool, T: KeptTerms + Copy, R: TermRow, W: RowScale>(
+        self,
+        rows: &SplitRows<'_, T, R, W>,
+    );
 }
 
-/// Runs `kernel` on `A` split around `e` at fixed widths where fused: `e` at every [`Rows`] shape,
-/// `A_k` at `kept`'s, and `W^{1/2}` as [`Unweighted`] where `W = I`.
+/// Runs `kernel`, of `columns` columns, on `A` split around `e` at fixed widths where fused: `e` at
+/// every [`Rows`] shape, `A_k` at `kept`'s, and `W^{1/2}` as [`Unweighted`] where `W = I`.
 pub(super) fn with_split(
     design: &SplitDesign<'_>,
     kept: &KeptSide<'_>,
+    columns: usize,
     kernel: impl ReducedKernel,
 ) {
-    match design.term(design.eliminated()).rows() {
-        Rows::I0(row) => with_kept(design, kept, kernel, row),
-        Rows::I1(row) => with_kept(design, kept, kernel, row),
-        Rows::I2(row) => with_kept(design, kept, kernel, row),
-        Rows::I3(row) => with_kept(design, kept, kernel, row),
-        Rows::S1(row) => with_kept(design, kept, kernel, row),
-        Rows::S2(row) => with_kept(design, kept, kernel, row),
-        Rows::S3(row) => with_kept(design, kept, kernel, row),
-        Rows::Dynamic(block) => with_kept(design, kept, kernel, block),
-    }
+    at_eliminated!(design, row => with_kept(design, kept, columns, kernel, row));
 }
 
-/// `A_k`'s rows at the shape they run at, classified once per solve: one or two kept terms at
-/// fixed widths, each an intercept with at most two slopes, else [`DynamicKept`].
-pub(super) enum KeptSide<'p> {
-    One(FusedKept<'p>),
-    Pair(FusedKept<'p>, FusedKept<'p>),
-    Dynamic(DynamicKept<'p>),
+/// `A_k`'s rows at the shapes they run at, classified once per solve.
+pub(super) struct KeptSide<'p> {
+    /// The kept terms at fixed widths, if each is an intercept with at most two slopes: one or two
+    /// run fused.
+    fused: Vec<FusedKept<'p>>,
+    /// Every kept term, a fused pair's narrower first.
+    all: DynamicKept<'p>,
 }
 
 impl<'p> KeptSide<'p> {
     pub(super) fn new(design: &'p SplitDesign<'_>) -> Self {
-        let mut kept =
-            (design.unknowns().blocks()).map(|(t, at)| FusedKept::of(design.term(t), at.start));
-        match (kept.next(), kept.next(), kept.next()) {
-            (Some(Some(a)), None, None) => Self::One(a),
-            (Some(Some(a)), Some(Some(b)), None) => Self::Pair(a, b),
-            _ => Self::Dynamic(DynamicKept::new(design)),
+        let terms = design.unknowns().blocks();
+        let fused = terms.map(|(t, at)| FusedKept::of(design.term(t), at.start));
+        let fused: Vec<_> = fused.collect::<Option<_>>().unwrap_or_default();
+        let mut all = DynamicKept::new(design);
+        if let (1..=2, DynamicKept::Mixed(terms)) = (fused.len(), &mut all) {
+            terms.sort_by_key(|term| term.row.width());
         }
+        Self { fused, all }
     }
 }
 
@@ -722,41 +767,44 @@ impl<'p> FusedKept<'p> {
     }
 }
 
-/// Runs `kernel` with `eliminated` and `A_k` at `kept`'s shape.
+/// Runs `kernel` with `eliminated` and `A_k` at `kept`'s shape. Several columns fuse intercepts
+/// alone, else read the list: fused at every width, the shapes with slopes would triple the build.
 #[inline(always)]
 fn with_kept<R: TermRow>(
     design: &SplitDesign<'_>,
     kept: &KeptSide<'_>,
+    columns: usize,
     kernel: impl ReducedKernel,
     eliminated: R,
 ) {
     use FusedKept::{OneSlope, Plain, TwoSlopes};
     macro_rules! run {
-        ($kept:expr) => {
+        ($several:literal, $kept:expr) => {
             match design.weights.sqrt() {
-                None => kernel.run(&design.split($kept, eliminated, Unweighted)),
-                Some(sqrt) => kernel.run(&design.split($kept, eliminated, sqrt)),
+                None => {
+                    kernel.run::<$several, _, _, _>(&design.split($kept, eliminated, Unweighted))
+                }
+                Some(sqrt) => {
+                    kernel.run::<$several, _, _, _>(&design.split($kept, eliminated, sqrt))
+                }
             }
         };
     }
-    match kept {
-        KeptSide::One(a) => match *a {
-            Plain(a) => run!(a),
-            OneSlope(a) => run!(a),
-            TwoSlopes(a) => run!(a),
-        },
-        KeptSide::Pair(a, b) => match (*a, *b) {
-            (Plain(a), Plain(b)) => run!((a, b)),
-            (OneSlope(a), OneSlope(b)) => run!((a, b)),
-            (TwoSlopes(a), TwoSlopes(b)) => run!((a, b)),
-            // Narrower first, whichever comes first in `x`.
-            (Plain(a), OneSlope(b)) | (OneSlope(b), Plain(a)) => run!((a, b)),
-            (Plain(a), TwoSlopes(b)) | (TwoSlopes(b), Plain(a)) => run!((a, b)),
-            (OneSlope(a), TwoSlopes(b)) | (TwoSlopes(b), OneSlope(a)) => run!((a, b)),
-        },
-        KeptSide::Dynamic(dynamic) => match dynamic {
-            DynamicKept::Plain(terms) => run!(&terms[..]),
-            DynamicKept::Mixed(terms) => run!(&terms[..]),
+    let one = columns == 1;
+    match kept.fused[..] {
+        [Plain(a)] => run!(true, a),
+        [Plain(a), Plain(b)] => run!(true, (a, b)),
+        [OneSlope(a)] if one => run!(false, a),
+        [TwoSlopes(a)] if one => run!(false, a),
+        [OneSlope(a), OneSlope(b)] if one => run!(false, (a, b)),
+        [TwoSlopes(a), TwoSlopes(b)] if one => run!(false, (a, b)),
+        // Narrower first, whichever comes first in `x`.
+        [Plain(a), OneSlope(b)] | [OneSlope(b), Plain(a)] if one => run!(false, (a, b)),
+        [Plain(a), TwoSlopes(b)] | [TwoSlopes(b), Plain(a)] if one => run!(false, (a, b)),
+        [OneSlope(a), TwoSlopes(b)] | [TwoSlopes(b), OneSlope(a)] if one => run!(false, (a, b)),
+        _ => match &kept.all {
+            DynamicKept::Plain(terms) => run!(true, &terms[..]),
+            DynamicKept::Mixed(terms) => run!(true, &terms[..]),
         },
     }
 }

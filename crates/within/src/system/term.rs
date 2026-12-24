@@ -1,7 +1,7 @@
 //! One term's column block `D̃_t = E_t • X̃_t` of the orthogonal design, and the operations every
 //! kernel reads it through.
 
-use crate::design::{Column, TermIncidence, TermLayout};
+use crate::design::{Column, Columns, TermIncidence, TermLayout};
 
 /// Term `t`'s block `D̃_t`: row `i` holds `r(i) = [1?, u_1(i), …, u_v(i)]` in the columns of
 /// level `level(i)`.
@@ -22,6 +22,14 @@ pub(crate) struct ChannelBlock<'p> {
     pub(crate) loading: Option<&'p [f64]>,
 }
 
+/// `y += a · x`.
+#[inline(always)]
+pub(crate) fn axpy<const K: usize>(y: &mut [f64; K], a: f64, x: &[f64; K]) {
+    for (y, x) in y.iter_mut().zip(x) {
+        *y += a * x;
+    }
+}
+
 /// A row `r(i)` of a term's block: its value in each of the term's columns.
 pub(crate) trait TermRow: Sync + Copy {
     /// The term's column count.
@@ -30,14 +38,22 @@ pub(crate) trait TermRow: Sync + Copy {
     /// `f(c, r_c(i))` for each column `c`, in order.
     fn row(&self, i: usize, f: impl FnMut(usize, f64));
 
-    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`.
+    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`, in columns `at`.
     #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: impl Fn(usize) -> f64, fit: &mut [f64]) {
-        fit.fill(0.0);
-        for (k, &vk) in v.iter().enumerate() {
+    fn moments<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        v: &[f64],
+        scale: impl Fn(usize) -> f64,
+        fit: &mut [f64],
+    ) {
+        (0..self.width()).for_each(|c| *at.row_mut(fit, c) = [0.0; K]);
+        for (k, v) in at.rows(v).enumerate() {
             let i = start + k;
-            let sv = scale(i) * vk;
-            self.row(i, |c, r| fit[c] += r * sv);
+            let s = scale(i);
+            let sv = v.map(|v| s * v);
+            self.row(i, |c, r| axpy(at.row_mut(fit, c), r, &sv));
         }
     }
 }
@@ -69,14 +85,22 @@ impl<const I: bool, const S: usize> TermRow for Row<'_, I, S> {
 
     /// The moments in registers: on the heap they cost 12%.
     #[inline(always)]
-    fn moments(&self, start: usize, v: &[f64], scale: impl Fn(usize) -> f64, fit: &mut [f64]) {
-        let mut sums = [0.0; FUSED_WIDTH];
-        for (k, &vk) in v.iter().enumerate() {
+    fn moments<const K: usize>(
+        &self,
+        at: impl Columns<K>,
+        start: usize,
+        v: &[f64],
+        scale: impl Fn(usize) -> f64,
+        fit: &mut [f64],
+    ) {
+        let mut sums = [[0.0; K]; FUSED_WIDTH];
+        for (k, v) in at.rows(v).enumerate() {
             let i = start + k;
-            let sv = scale(i) * vk;
-            self.row(i, |c, r| sums[c] += r * sv);
+            let s = scale(i);
+            let sv = v.map(|v| s * v);
+            self.row(i, |c, r| axpy(&mut sums[c], r, &sv));
         }
-        fit.copy_from_slice(&sums[..self.width()]);
+        (0..self.width()).for_each(|c| *at.row_mut(fit, c) = sums[c]);
     }
 }
 

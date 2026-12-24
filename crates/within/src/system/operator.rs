@@ -13,7 +13,7 @@ use super::ReducedDesign;
 /// `A_r = (I − P_e) A_k`: the system matrix LSMR iterates on.
 pub(crate) struct SystemMatrix<'p> {
     design: &'p ReducedDesign<'p>,
-    /// `A_k` at the shape it runs at.
+    /// `A_k` at the shapes it runs at.
     kept: KeptSide<'p>,
 }
 
@@ -26,15 +26,18 @@ impl<'p> SystemMatrix<'p> {
 
 /// `y = A_r x`: per level, its segment of `A_k x` with `P_l` removed.
 struct Forward<'a> {
-    x: &'a [f64],
-    y: &'a mut [f64],
+    x: Pack<'a>,
+    y: PackMut<'a>,
     stack: &'a mut MemStack,
 }
 
 impl ReducedKernel for Forward<'_> {
     #[inline(always)]
-    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
-        rows.map_projected(self.y, self.stack, self.x);
+    fn run<const SEVERAL: bool, T: KeptTerms + Copy, R: TermRow, W: RowScale>(
+        self,
+        rows: &SplitRows<'_, T, R, W>,
+    ) {
+        rows.map_projected::<SEVERAL>(self.y, self.stack, self.x);
     }
 }
 
@@ -43,17 +46,21 @@ impl ReducedKernel for Forward<'_> {
 struct Adjoint<'a> {
     /// The columns `e` absorbs: `x_j = 0` there, so LSMR stays off rounding.
     absorbed: &'a [usize],
-    v: &'a [f64],
-    x: &'a mut [f64],
+    v: Pack<'a>,
+    x: PackMut<'a>,
     stack: &'a mut MemStack,
 }
 
 impl ReducedKernel for Adjoint<'_> {
     #[inline(always)]
-    fn run<T: KeptTerms + Copy, R: TermRow, W: RowScale>(self, rows: &SplitRows<'_, T, R, W>) {
-        rows.sum_projected(self.x, self.stack, self.v);
+    fn run<const SEVERAL: bool, T: KeptTerms + Copy, R: TermRow, W: RowScale>(
+        mut self,
+        rows: &SplitRows<'_, T, R, W>,
+    ) {
+        rows.sum_projected::<SEVERAL>(self.x.rb_mut(), self.stack, self.v);
+        let (columns, x) = (self.x.width(), self.x.into_flat());
         for &j in self.absorbed {
-            self.x[j] = 0.0;
+            x[j * columns..(j + 1) * columns].fill(0.0);
         }
     }
 }
@@ -68,10 +75,9 @@ impl Operator for SystemMatrix<'_> {
         self.design.unknowns().len()
     }
 
-    /// Each task's fit, and the adjoint's leaf accumulators.
+    /// Each task's fit, and the adjoint's leaf accumulators, for every column at once.
     fn scratch(&self, width: usize) -> StackReq {
-        let one = self.design.split.dynamic().scratch(self.ncols());
-        Pack::by_column_scratch(width, self.ncols(), self.nrows(), one)
+        self.design.split.dynamic().scratch(self.ncols(), width)
     }
 
     /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
@@ -87,11 +93,11 @@ impl Operator for SystemMatrix<'_> {
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        debug_assert_eq!((x.rows(), y.rows()), (self.ncols(), self.nrows()));
-        x.by_column(y, stack, |x, y, stack| {
-            with_split(&self.design.split, &self.kept, Forward { x, y, stack });
-            Ok(())
-        })
+        assert_eq!((x.rows(), y.rows()), (self.ncols(), self.nrows()));
+        assert_eq!(x.width(), y.width(), "one width on both sides");
+        let forward = Forward { x, y, stack };
+        with_split(&self.design.split, &self.kept, x.width(), forward);
+        Ok(())
     }
 
     fn apply_adjoint_with(
@@ -100,16 +106,15 @@ impl Operator for SystemMatrix<'_> {
         x: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
-        debug_assert_eq!((v.rows(), x.rows()), (self.nrows(), self.ncols()));
-        v.by_column(x, stack, |v, x, stack| {
-            let adjoint = Adjoint {
-                absorbed: &self.design.absorbed,
-                v,
-                x,
-                stack,
-            };
-            with_split(&self.design.split, &self.kept, adjoint);
-            Ok(())
-        })
+        assert_eq!((v.rows(), x.rows()), (self.nrows(), self.ncols()));
+        assert_eq!(v.width(), x.width(), "one width on both sides");
+        let adjoint = Adjoint {
+            absorbed: &self.design.absorbed,
+            v,
+            x,
+            stack,
+        };
+        with_split(&self.design.split, &self.kept, v.width(), adjoint);
+        Ok(())
     }
 }
