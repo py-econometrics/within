@@ -25,7 +25,7 @@ fn test_mlsmr_mid_stream_beta_zero_breakdown() {
 
 /// `Aᵀb = 0` with `b ≠ 0` triggers the `step1.alpha == 0` early-exit:
 /// the solver immediately returns `x = 0` and reports the trivial residual
-/// `‖b‖`. Guards the early-exit branch in `mlsmr` / `lsmr_from_bidiag`.
+/// `‖b‖`. Guards the early exit, `Column::without_gradient`.
 #[test]
 fn test_mlsmr_step1_alpha_zero_early_exit() {
     // `A = e₁`, so `Aᵀb = 0` whenever `b_0 = 0`.
