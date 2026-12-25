@@ -160,8 +160,8 @@ impl PyEffect {
 
 /// A native, categorical, or effect-based design supplied at the Python boundary.
 enum DesignSource<'py> {
-    /// A cheap native clone of an existing persistent Python [`PyDesign`].
-    Persistent(Design<'static>),
+    /// An existing design, referenced because a native clone copies its slopes.
+    Persistent(Py<PyDesign>),
     /// An `(n_obs, n_factors)` categories matrix, borrowed from numpy.
     Categories(PyReadonlyArray2<'py, u32>),
     /// Python-owned effect terms, retained so their native buffers can be borrowed off-GIL.
@@ -178,7 +178,7 @@ enum DesignInput<'a> {
 impl DesignSource<'_> {
     fn input(&self) -> DesignInput<'_> {
         match self {
-            Self::Persistent(design) => DesignInput::Persistent(design),
+            Self::Persistent(design) => DesignInput::Persistent(design.get().as_design()),
             Self::Categories(categories) => DesignInput::Categories(categories.as_array()),
             Self::Effects(terms) => DesignInput::Effects(terms),
         }
@@ -208,7 +208,7 @@ impl<'a> IntoDesign<'a> for DesignInput<'a> {
 
 fn extract_design<'py>(py: Python<'_>, design: &Bound<'py, PyAny>) -> PyResult<DesignSource<'py>> {
     if let Ok(design) = design.cast::<PyDesign>() {
-        return Ok(DesignSource::Persistent(design.get().as_design().clone()));
+        return Ok(DesignSource::Persistent(design.clone().unbind()));
     }
     if design.cast::<PyUntypedArray>().is_ok() {
         let categories = readonly_u32_2d("design", design)?;
@@ -230,8 +230,8 @@ fn extract_owned_design(
 ) -> PyResult<Design<'static>> {
     let source = extract_design(py, design)?;
     if let DesignSource::Persistent(design) = source {
-        // Shares its storage, which `into_owned` would copy.
-        return Ok(design);
+        // Shares its levels, which `into_owned` would copy.
+        return Ok(design.get().as_design().clone());
     }
     let design = source.input();
     budget
