@@ -436,7 +436,8 @@ impl ModifiedGolubKahanBuffers {
         }
     }
 
-    /// Hands the window the normalized `v` and `p̃ / α`.
+    /// Hands the window the normalized `v` and `p̃ / α`. At `α = 0` it gets them unscaled, but the pass
+    /// ends there and the next one starts with an empty window.
     fn keep(&mut self, alpha: f64) {
         let (v, p) = (self.v.as_chunks::<1>().0, self.p_tilde.as_chunks::<1>().0);
         self.window.push(v, p);

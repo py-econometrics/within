@@ -194,21 +194,21 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     );
 }
 
-/// Against the last two blocks, oldest first, with `C = P̃ⱼᵀv` for `v` and `p̃` alike. Integers, so
+/// Against the last three blocks, oldest first, with `C = P̃ⱼᵀv` for `v` and `p̃` alike. Integers, so
 /// exact; no two of the blocks are alike or orthogonal, so any other order or operand shows.
 #[test]
 fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
     let block = |seed: usize| -> Vec<[f64; 2]> {
-        let entry = |i: usize| ((i * 5 + seed * 3) % 7) as f64 - 3.0;
+        let entry = |i: usize| ((i * 5 + seed * 3) % 11) as f64 - 5.0;
         (0..6).map(|i| [entry(2 * i), entry(2 * i + 1)]).collect()
     };
-    let held: Vec<_> = (0..3).map(|j| (block(2 * j), block(2 * j + 1))).collect();
+    let held: Vec<_> = (0..4).map(|j| (block(2 * j), block(2 * j + 1))).collect();
     let mut window = Window {
         blocks: Default::default(),
-        cap: 2,
+        cap: 3,
     };
     held.iter().for_each(|(v, p)| window.push(v, p));
-    let (mut v, mut p) = (block(6), block(9));
+    let (mut v, mut p) = (block(8), block(9));
     let mut expected = (v.clone(), p.clone());
     for (vj, pj) in &held[1..] {
         let c = |i: usize, j: usize| -> f64 {

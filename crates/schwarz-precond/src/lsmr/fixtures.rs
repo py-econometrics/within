@@ -130,7 +130,7 @@ pub(crate) struct DenseOp {
 impl DenseOp {
     /// Vandermonde-like matrix `A[i,j] = (i / (rows-1))^j`.
     ///
-    /// `rows = 30`, `cols = 12` gives `cond(A) ≈ 1e10` — well past where
+    /// `rows = 30`, `cols = 12` gives `cond(A) ≈ 1e8` — well past where
     /// the `v` short-recurrence drifts in floating point and convergence
     /// stalls without reorthogonalization.
     pub(crate) fn vandermonde(rows: usize, cols: usize) -> Self {

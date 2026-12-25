@@ -72,7 +72,11 @@ fn check_rounding<const K: usize>() {
 #[test]
 fn no_bit_of_a_sum_depends_on_threads_or_tiles() {
     check_rounding::<1>();
+    check_rounding::<2>();
     check_rounding::<3>();
     check_rounding::<4>();
+    check_rounding::<5>();
+    check_rounding::<6>();
+    check_rounding::<7>();
     check_rounding::<8>();
 }
