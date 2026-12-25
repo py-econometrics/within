@@ -352,17 +352,24 @@ impl LevelSegments {
         leaf_rows.div_ceil(TASK_ROWS)
     }
 
-    /// `f(level, rows, out)` for each level, `out` its value of `outs`; tasks run concurrently.
-    fn for_each_level<T: Send>(
+    /// `v` as one item per level, its rows, for [`for_each_level`](Self::for_each_level).
+    pub(crate) fn by_level<'a>(&'a self, v: &'a mut [f64]) -> Pieces<'a, &'a mut [f64]> {
+        Pieces::new(v, &self.offsets)
+    }
+
+    /// `f(level, rows, part)` for each level, `part` its item of `parts`; tasks run concurrently.
+    pub(crate) fn for_each_level<P: Split>(
         &self,
-        outs: &mut [T],
-        f: impl Fn(usize, Range<usize>, &mut T) + Sync,
+        parts: P,
+        f: impl Fn(usize, Range<usize>, P::Item) + Sync,
     ) {
-        let outs = Pieces::new(Chunks::equal(outs, self.n_levels()), &self.tasks.levels);
         let levels = Pieces::new(0..self.n_levels(), &self.tasks.levels);
-        Threads::All.for_each_item((levels, outs), |_, (levels, outs)| {
-            for (level, out) in levels.zip(outs.into_values()) {
-                f(level, self.rows(level), out);
+        let parts = Pieces::new(parts, &self.tasks.levels);
+        Threads::All.for_each_item((levels, parts), |_, (levels, mut parts)| {
+            for level in levels {
+                let (part, rest) = parts.split_at(1);
+                f(level, self.rows(level), part.into_item());
+                parts = rest;
             }
         });
     }

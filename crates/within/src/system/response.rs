@@ -4,8 +4,6 @@
 
 use std::borrow::Cow;
 
-use rayon::prelude::*;
-
 use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::SplitDesign;
@@ -121,14 +119,18 @@ fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.
 fn demean(design: &SplitDesign<'_>, y: &[f64], x: &[f64], x_e: &[f64]) -> Vec<f64> {
-    let e = design.term(design.eliminated());
-    let width = e.width();
-    let rows = design.split(DynamicKept::new(design), e, Unweighted);
-    (y.par_iter().zip(e.levels()).enumerate())
-        .map(|(i, (&y_i, &level))| {
-            let fit = &x_e[level as usize * width..][..width];
-            let [kept] = rows.dot(Whole::<1>, i, x);
-            rows.remove(Whole::<1>, i, &[y_i - kept], fit)[0]
-        })
-        .collect()
+    let (e, segments) = (
+        design.term(design.eliminated()),
+        design.incidence.segments(),
+    );
+    let split = design.split(DynamicKept::new(design), e, Unweighted);
+    let (width, mut demeaned) = (e.width(), vec![0.0; y.len()]);
+    segments.for_each_level(segments.by_level(&mut demeaned), |level, rows, segment| {
+        let fit = &x_e[level * width..][..width];
+        for ((i, out), &y_i) in rows.clone().zip(segment).zip(&y[rows]) {
+            let [kept] = split.dot(Whole::<1>, i, x);
+            [*out] = split.remove(Whole::<1>, i, &[y_i - kept], fit);
+        }
+    });
+    demeaned
 }
