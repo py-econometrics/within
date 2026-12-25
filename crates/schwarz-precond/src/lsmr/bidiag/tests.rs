@@ -160,7 +160,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     let n_iters = 10;
 
     // Run the bidiagonalization directly so we can capture v_k after each
-    // step. Mirrors the body of `lsmr_from_bidiag` minus the recurrence.
+    // step. Mirrors the body of `Column::pass` minus the recurrence.
     let collect_vs = |window_size: usize| -> Vec<Vec<f64>> {
         let identity = IdentityOp { n: op.cols };
         let (mut bidiag, _) = cold_stream(&op, &identity, &b, window_size).expect("init");

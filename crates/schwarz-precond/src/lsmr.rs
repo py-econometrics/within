@@ -358,10 +358,17 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     };
     let rhs_norm = staged.norm();
     let (bidiag, step1) = staged.start()?;
-    let reference = NormalEqReference::new(metric, step1);
     let reference_norm = if b_norm > 0.0 { b_norm } else { rhs_norm };
-    let tolerances = Tolerances::new(reference_norm, tol);
-    let column = Column::new(b, b_norm, start, reference, tolerances);
+    let column = Column {
+        b,
+        b_norm,
+        reference: NormalEqReference::new(metric, step1),
+        tolerances: Tolerances::new(reference_norm, tol),
+        x: start.map(Cow::Borrowed),
+        iterations: 0,
+        restarts: 0,
+        ratio: None,
+    };
     lsmr_from_bidiag(bidiag, step1, column, maxiter, escalation)
 }
 
@@ -447,8 +454,7 @@ fn lsmr_from_bidiag<B: Bidiagonalization>(
     escalation: Option<&dyn EscalationPolicy>,
 ) -> Result<LsmrResult, SolveError> {
     while step1.alpha != 0.0 {
-        let pass = column.pass(bidiag, step1, maxiter, escalation)?;
-        (bidiag, step1) = match column.finish(pass, maxiter)? {
+        (bidiag, step1) = match column.pass(bidiag, step1, maxiter, escalation)? {
             ControlFlow::Break(result) => return Ok(result),
             ControlFlow::Continue(restarted) => restarted,
         };
@@ -472,34 +478,15 @@ struct Column<'a> {
     ratio: Option<f64>,
 }
 
-impl<'a> Column<'a> {
-    fn new(
-        b: &'a [f64],
-        b_norm: f64,
-        x0: Option<&'a [f64]>,
-        reference: NormalEqReference,
-        tolerances: Tolerances,
-    ) -> Self {
-        Self {
-            b,
-            b_norm,
-            reference,
-            tolerances,
-            x: x0.map(Cow::Borrowed),
-            iterations: 0,
-            restarts: 0,
-            ratio: None,
-        }
-    }
-
-    /// One pass from `step1`, whose `α₁` is not zero.
+impl Column<'_> {
+    /// One pass from `step1`, whose `α₁` is not zero: the column's result, or where its next starts.
     fn pass<B: Bidiagonalization>(
         &mut self,
         mut bidiag: B,
         step1: BidiagStep,
         maxiter: usize,
         escalation: Option<&dyn EscalationPolicy>,
-    ) -> Result<Pass<B>, SolveError> {
+    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep)>, SolveError> {
         // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
         let mut escalation = escalation.map(EscalationPolicy::handler);
         let mut convergence = ConvergenceState::start(step1.alpha);
@@ -508,8 +495,8 @@ impl<'a> Column<'a> {
         let mut prev_rot = RotationStep::initial();
         let mut trigger = Trigger::new(&self.tolerances, self.ratio);
         let mut x_now = Vec::new();
-        let end = 'pass: {
-            let mut stop = LsmrStopReason::MaxIterations;
+        let audited = 'audited: {
+            let mut stop_reason = LsmrStopReason::MaxIterations;
             while self.iterations < maxiter {
                 self.iterations += 1;
                 let step = bidiag.step()?;
@@ -521,11 +508,10 @@ impl<'a> Column<'a> {
                 let estimate = convergence.metric_backward_error_estimate(&recurrence);
                 match trigger.ask(recurrence.residual_estimate(), estimate) {
                     Next::Continue => {}
-                    // No calibration audit is left: this one measures `x` after the pass.
                     Next::ExitAudit => {
                         let x = self.iterate(solution.into_correction());
                         finite_entries(&x)?;
-                        break 'pass PassEnd::Audited(self.audit(bidiag, x)?);
+                        break 'audited self.audit(bidiag, x)?;
                     }
                     Next::Audit(asked) => {
                         let mut correction = std::mem::take(&mut x_now);
@@ -533,8 +519,10 @@ impl<'a> Column<'a> {
                         correction.extend_from_slice(solution.correction());
                         let audited = self.audit(bidiag, self.iterate(correction))?;
                         if trigger.ends_pass(asked, audited.verdict.as_ref()) {
+                            // The audit holds its `x`; a restart's applies need no more.
+                            drop(solution);
                             finite_entries(&audited.x)?;
-                            break 'pass PassEnd::Audited(audited);
+                            break 'audited audited;
                         }
                         (bidiag, x_now) = (audited.staged.resume(), audited.x);
                     }
@@ -546,7 +534,7 @@ impl<'a> Column<'a> {
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && self.iterations < maxiter {
-                        stop = LsmrStopReason::Escalated;
+                        stop_reason = LsmrStopReason::Escalated;
                         break;
                     }
                 }
@@ -554,42 +542,39 @@ impl<'a> Column<'a> {
             }
             let x = self.iterate(solution.into_correction());
             finite_entries(&x)?;
-            PassEnd::Stop(stop, x)
+            return Ok(ControlFlow::Break(LsmrResult {
+                x,
+                iterations: self.iterations,
+                residual_norm: recurrence.residual_estimate(),
+                normal_eq_residual: (self.reference)
+                    .relative(recurrence.normal_eq_residual_estimate()),
+                stop_reason,
+                true_residual: None,
+            }));
         };
-        Ok(Pass {
-            end,
-            residual_norm: recurrence.residual_estimate(),
-            normal_eq_residual: (self.reference).relative(recurrence.normal_eq_residual_estimate()),
-            metric_norm: convergence.metric_norm_estimate(),
-        })
+        let estimate = (self.reference).relative(recurrence.normal_eq_residual_estimate());
+        self.finish(
+            audited,
+            estimate,
+            convergence.metric_norm_estimate(),
+            maxiter,
+        )
     }
 
-    /// The column's result, or where its next pass starts.
+    /// What the audit that ended a pass makes of the column, given the pass's last `estimate` of
+    /// the relative normal-equation residual and its `‖Â‖` estimate.
     fn finish<B: Bidiagonalization>(
         &mut self,
-        pass: Pass<B>,
+        Audited { x, staged, verdict }: Audited<B>,
+        estimate: f64,
+        metric_norm: f64,
         maxiter: usize,
     ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep)>, SolveError> {
-        let Audited { x, staged, verdict } = match pass.end {
-            PassEnd::Audited(audited) => audited,
-            PassEnd::Stop(stop_reason, x) => {
-                return Ok(ControlFlow::Break(LsmrResult {
-                    x,
-                    iterations: self.iterations,
-                    residual_norm: pass.residual_norm,
-                    normal_eq_residual: pass.normal_eq_residual,
-                    stop_reason,
-                    true_residual: None,
-                }));
-            }
-        };
         let residual_norm = staged.norm();
         let (stop_reason, normal_eq_residual, true_residual) = match verdict {
             // A non-finite `‖b − A x‖` leaves no relative value to report.
             None => (LsmrStopReason::FalseConvergence, f64::NAN, None),
-            Some(Verdict::Certified(stop)) => {
-                (stop, pass.normal_eq_residual, Some(staged.into_residual()))
-            }
+            Some(Verdict::Certified(stop)) => (stop, estimate, Some(staged.into_residual())),
             Some(Verdict::Refuted { backward_error }) => {
                 let (stream, step1) = staged.start()?;
                 if self.restarts < MAX_RESTARTS && self.iterations < maxiter {
@@ -599,7 +584,7 @@ impl<'a> Column<'a> {
                     // (against the refuted pass's `‖Â‖` estimate):
                     // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
                     // recurrence drift cannot fake.
-                    self.ratio = Some(step1.alpha / pass.metric_norm / backward_error);
+                    self.ratio = Some(step1.alpha / metric_norm / backward_error);
                     return Ok(ControlFlow::Continue((stream, step1)));
                 }
                 // The estimate is the refuted claim; the first step from the staged residual
@@ -658,16 +643,15 @@ impl<'a> Column<'a> {
         })
     }
 
-    /// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
+    /// One `A` apply measures `r`; `Aᵀr` and the norm floor are measured if `r` alone falls short.
     fn audit<B: Bidiagonalization>(
         &self,
         stream: B,
         x: Vec<f64>,
     ) -> Result<Audited<B>, SolveError> {
         let mut staged = stream.stage(&x, self.b)?;
-        let residual_norm = staged.norm();
         let verdict =
-            (self.tolerances).certify(residual_norm, || staged.unpreconditioned_gradient())?;
+            (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
         Ok(Audited { x, staged, verdict })
     }
 
@@ -678,22 +662,6 @@ impl<'a> Column<'a> {
         }
         correction
     }
-}
-
-/// A pass after its last step: how it ended, and the recurrence's estimates there.
-struct Pass<B> {
-    end: PassEnd<B>,
-    residual_norm: f64,
-    normal_eq_residual: f64,
-    metric_norm: f64,
-}
-
-/// How a pass ends.
-enum PassEnd<B> {
-    /// Iterations or escalation stop the run at this `x`, unmeasured.
-    Stop(LsmrStopReason, Vec<f64>),
-    /// An audit decided; its residual is staged.
-    Audited(Audited<B>),
 }
 
 /// An audit's measurement of one `x`: `x`, the staged `b − A x`, and its verdict where `‖b − A x‖`

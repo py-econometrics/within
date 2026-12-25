@@ -99,13 +99,16 @@ fn run_script(
         alpha: 1.0,
         beta: 1.0,
     };
-    let column = Column::new(
-        &[1.0, 1.0],
-        std::f64::consts::SQRT_2,
-        None,
-        NormalEqReference::new(None, step1),
-        Tolerances::new(1.0, tol),
-    );
+    let column = Column {
+        b: &[1.0, 1.0],
+        b_norm: std::f64::consts::SQRT_2,
+        reference: NormalEqReference::new(None, step1),
+        tolerances: Tolerances::new(1.0, tol),
+        x: None,
+        iterations: 0,
+        restarts: 0,
+        ratio: None,
+    };
     let r = lsmr_from_bidiag(stream, step1, column, maxiter, escalation).expect("scripted run");
     (r, audited.into_inner())
 }
