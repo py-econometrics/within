@@ -22,12 +22,28 @@ pub(crate) struct ChannelBlock<'p> {
     pub(crate) loading: Option<&'p [f64]>,
 }
 
+// One column's arithmetic is written out: unoptimised, as the tests are built, an iterator or
+// `array::map` makes several calls per row.
+
 /// `y += a · x`.
 #[inline(always)]
 pub(crate) fn axpy<const K: usize>(y: &mut [f64; K], a: f64, x: &[f64; K]) {
+    if K == 1 {
+        y[0] += a * x[0];
+        return;
+    }
     for (y, x) in y.iter_mut().zip(x) {
         *y += a * x;
     }
+}
+
+/// `a · x`.
+#[inline(always)]
+pub(crate) fn scaled<const K: usize>(a: f64, x: &[f64; K]) -> [f64; K] {
+    if K == 1 {
+        return [a * x[0]; K];
+    }
+    x.map(|x| a * x)
 }
 
 /// A row `r(i)` of a term's block: its value in each of the term's columns.
@@ -51,8 +67,7 @@ pub(crate) trait TermRow: Sync + Copy {
         (0..self.width()).for_each(|c| *at.row_mut(fit, c) = [0.0; K]);
         for (k, v) in at.rows(v).enumerate() {
             let i = start + k;
-            let s = scale(i);
-            let sv = v.map(|v| s * v);
+            let sv = scaled(scale(i), v);
             self.row(i, |c, r| axpy(at.row_mut(fit, c), r, &sv));
         }
     }
@@ -96,8 +111,7 @@ impl<const I: bool, const S: usize> TermRow for Row<'_, I, S> {
         let mut sums = [[0.0; K]; FUSED_WIDTH];
         for (k, v) in at.rows(v).enumerate() {
             let i = start + k;
-            let s = scale(i);
-            let sv = v.map(|v| s * v);
+            let sv = scaled(scale(i), v);
             self.row(i, |c, r| axpy(&mut sums[c], r, &sv));
         }
         (0..self.width()).for_each(|c| *at.row_mut(fit, c) = sums[c]);

@@ -2,6 +2,7 @@
 
 use std::mem;
 use std::ops::Range;
+use std::slice;
 
 use inflight::pack::{with_width, DEFAULT_MAX_WIDTH};
 use inflight::parallel::{Accumulators, Blocks, Chunks, Pieces, Split, Threads};
@@ -100,15 +101,22 @@ impl<const K: usize> Columns<K> for Whole<K> {
         0
     }
 
-    // The block as its rows: one bounds check each, not the two of a range.
+    // The block as its rows: one bounds check each, not the two of a range. One column indexes its
+    // values: unoptimised, `as_chunks` makes several calls per row.
 
     #[inline(always)]
     fn row(self, block: &[f64], i: usize) -> &[f64; K] {
+        if K == 1 {
+            return slice::from_ref(&block[i]).first_chunk().unwrap();
+        }
         &block.as_chunks().0[i]
     }
 
     #[inline(always)]
     fn row_mut(self, block: &mut [f64], i: usize) -> &mut [f64; K] {
+        if K == 1 {
+            return slice::from_mut(&mut block[i]).first_chunk_mut().unwrap();
+        }
         &mut block.as_chunks_mut().0[i]
     }
 
