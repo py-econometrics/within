@@ -114,6 +114,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     SystemMatrix::new(design)
         .apply_adjoint(&r, &mut got)
         .unwrap();
+    assert!(design.absorbed.iter().all(|&j| got[j] == 0.0));
     let expect: Vec<f64> = columns
         .iter()
         .zip(&design.diagonal)
@@ -130,10 +131,13 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
 
     let matrix = SystemMatrix::new(design);
     let scratch = |width| matrix.scratch(width);
-    assert_columns_alone(3, n_kept, n, scratch, |x, y, s| matrix.apply_with(x, y, s));
-    assert_columns_alone(3, n, n_kept, scratch, |r, x, s| {
-        matrix.apply_adjoint_with(r, x, s)
-    });
+    // Within a kernel's width, at it, and past it with one column left over.
+    for k in [3, 8, 17] {
+        assert_columns_alone(k, n_kept, n, scratch, |x, y, s| matrix.apply_with(x, y, s));
+        assert_columns_alone(k, n, n_kept, scratch, |r, x, s| {
+            matrix.apply_adjoint_with(r, x, s)
+        });
+    }
 }
 
 mod design_tests {
@@ -183,7 +187,8 @@ mod slope_design_tests {
     use crate::design::{Design, Effect};
     use crate::system::ReducedDesign;
     use crate::system::SystemMatrix;
-    use schwarz_precond::Operator;
+    use inflight::pack::assert_columns_alone;
+    use schwarz_precond::{MemBuffer, MemStack, Operator, Pack, PackMut};
 
     /// Every kept shape `with_split` fuses, and the dynamic ones, each with a fused and a dynamic
     /// eliminated term, weighted and not.
@@ -535,6 +540,64 @@ mod slope_design_tests {
                 .unwrap();
             dtr.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         });
+    }
+
+    /// Long enough that a leaf's rows follow the sum's length: one column's, at any count.
+    #[test]
+    fn adjoint_over_many_leaves_gives_each_column_alone() {
+        let n: u32 = 1_200_000;
+        let e: Vec<u32> = (0..n).map(|i| i / 10).collect();
+        let f: Vec<u32> = (0..n).map(|i| i % 20_000).collect();
+        let design = Design::from_levels_for_test(vec![e, f])
+            .reduce(None)
+            .unwrap();
+        let matrix = SystemMatrix::new(&design);
+        let apply = |r: Pack, x: PackMut, s: &mut MemStack| matrix.apply_adjoint_with(r, x, s);
+        assert_columns_alone(3, n as usize, 20_000, |k| matrix.scratch(k), apply);
+    }
+
+    /// One column's moments overflow, on short levels and on one run in pieces: it alone is
+    /// refolded, to the bits it has alone.
+    #[test]
+    fn a_column_that_overflows_is_rescued_among_others() {
+        let n = 70_064;
+        let e: Vec<u32> = (0..n as u32).map(|i| (i / 8).min(8)).collect();
+        let f: Vec<u32> = (0..n as u32).map(|i| i % 5).collect();
+        let design = Design::from_levels_for_test(vec![e, f])
+            .reduce(None)
+            .unwrap();
+        let matrix = SystemMatrix::new(&design);
+        for k in [3, 12] {
+            let column = |c: usize| -> Vec<f64> {
+                let scale = if c == k - 2 { f64::MAX / 2.0 } else { 1.0 };
+                (0..5)
+                    .map(|j| scale * (1.0 + noise(10 * c + j)) / 2.0)
+                    .collect()
+            };
+            let x: Vec<f64> = (0..5 * k).map(|at| column(at % k)[at / k]).collect();
+            let mut y = vec![0.0; n * k];
+            let mut buffer = MemBuffer::new(matrix.scratch(k));
+            let stack = MemStack::new(&mut buffer);
+            matrix
+                .apply_with(Pack::new(&x, k), PackMut::new(&mut y, k), stack)
+                .unwrap();
+            for c in 0..k {
+                let mut alone = vec![0.0; n];
+                matrix.apply(&column(c), &mut alone).unwrap();
+                let among: Vec<f64> = y.iter().skip(c).step_by(k).copied().collect();
+                assert!(alone.iter().all(|v| v.is_finite()));
+                // Rescued to the right fit: nothing of a level's mean is left.
+                let peak = alone.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                for level in alone[..64].chunks(8) {
+                    assert!(level.iter().map(|v| v / peak).sum::<f64>().abs() < 1e-12);
+                }
+                let same = among
+                    .iter()
+                    .zip(&alone)
+                    .all(|(a, b)| a.to_bits() == b.to_bits());
+                assert!(same, "column {c} of {k}");
+            }
+        }
     }
 
     /// ⟨A_r x, r⟩ = ⟨x, A_rᵀ r⟩, weighted, over many leaves.

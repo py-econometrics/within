@@ -1,15 +1,13 @@
 //! The change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in;
-//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response over `e`'s
-//! segments: `b` and `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
+//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
+//! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
 use std::borrow::Cow;
 
-use schwarz_precond::{MemBuffer, MemStack};
-
-use super::blocks::{DynamicKept, KeptTerms};
+use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::SplitDesign;
-use crate::design::Channel;
+use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
 
 /// One response in the internal observation order of `design`, with its reduced image `b`.
@@ -41,7 +39,7 @@ impl<'r> Response<'r> {
         if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
             rhs.fill(0.0);
         } else {
-            design.dynamic().partial_out(&mut rhs);
+            design.partial_out(&mut rhs);
         }
         Ok(Response { design, y, rhs })
     }
@@ -116,27 +114,23 @@ impl SplitDesign<'_> {
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
 fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    let rows = design.dynamic();
-    rows.partial_out(&mut rows.residual(y, x))
+    design.partial_out(&mut design.dynamic().residual(y, x))
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.
 fn demean(design: &SplitDesign<'_>, y: &[f64], x: &[f64], x_e: &[f64]) -> Vec<f64> {
-    let (kept, e) = (DynamicKept::new(design), design.term(design.eliminated()));
-    let (width, segments) = (e.width(), design.incidence.segments());
-    let mut buffer = MemBuffer::new(segments.scratch(0, 0));
-    let mut demeaned = vec![0.0; y.len()];
-    let level = |level: usize, start: usize, segment: &mut [f64], _: &mut [f64]| {
-        let fit = &x_e[level * width..(level + 1) * width];
-        for (k, out) in segment.iter_mut().enumerate() {
-            let i = start + k;
-            // Fold from -0.0, the additive identity, so it folds away.
-            let (mut kept_i, mut e_i) = (-0.0, 0.0);
-            kept.slots(i, |j, d| kept_i += x[j] * d);
-            e.row(i, |c, d| e_i += d * fit[c]);
-            *out = y[i] - kept_i - e_i;
+    let (e, segments) = (
+        design.term(design.eliminated()),
+        design.incidence.segments(),
+    );
+    let split = design.split(DynamicKept::new(design), e, Unweighted);
+    let (width, mut demeaned) = (e.width(), vec![0.0; y.len()]);
+    segments.for_each_level(segments.by_level(&mut demeaned), |level, rows, segment| {
+        let fit = &x_e[level * width..][..width];
+        for ((i, out), &y_i) in rows.clone().zip(segment).zip(&y[rows]) {
+            let [kept] = split.dot(Whole::<1>, i, x);
+            [*out] = split.remove(Whole::<1>, i, &[y_i - kept], fit);
         }
-    };
-    segments.map(&mut demeaned, 0, MemStack::new(&mut buffer), &level);
+    });
     demeaned
 }
