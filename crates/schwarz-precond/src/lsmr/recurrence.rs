@@ -15,9 +15,9 @@ use crate::SolveError;
 /// The QR of the lower bidiagonal matrix (`ρ`, `θ`, `φ̄`), the QR of its factor's transpose (`ρ̄`,
 /// `θ̄`, `ζ`, `ζ̄`), and `F`, which reads `‖r‖`. The first step's factors of the step before are empty.
 pub(super) struct Recurrence<const K: usize> {
-    /// The columns' `‖b‖`. All else is for columns of norm 1: `ζ̄₁ = α₁β₁` leaves the double range
+    /// The columns' `‖b‖`, mantissa and exponent. All else is for columns of norm 1: `ζ̄₁ = α₁β₁` leaves the double range
     /// while `α₁` and `β₁` do not.
-    rhs_norm: [f64; K],
+    rhs_norm: [(f64, i32); K],
     /// `α_k` after the earlier rotations.
     abar: Mat<K>,
     /// Column `j`'s norm is LSQR's `‖r_j‖`.
@@ -28,8 +28,8 @@ pub(super) struct Recurrence<const K: usize> {
     rho: (Mat<K>, i32),
     rhobar: (Mat<K>, i32),
     gbar: Rotation<K>,
-    /// Column `j` of `F ζ̄` has the norm of `r_j` less LSQR's. Held times `2^low`, for the lowest
-    /// exponent of a pivot of `start`'s QR so far.
+    /// Column `j` of `F ζ̄` has the norm of the vector `r_j` less LSQR's. Held times `2^low`, `low`
+    /// at most the exponent of `α₁` and of any pivot of `start`'s QR so far.
     f: Mat<K>,
     low: i32,
 }
@@ -51,10 +51,10 @@ impl<const K: usize> Recurrence<K> {
     /// From `α₁` and the coefficients `β₁` of `b` in `u₁`, none of whose columns is zero.
     pub(super) fn start(alpha: &Mat<K>, beta: &Mat<K>) -> Self {
         let none = Mat::zeros(0, 0);
-        let rhs_norm = std::array::from_fn(|j| beta.col_norm(j));
+        let rhs_norm = beta.norms();
         let phibar = Mat::new(beta.r, K, |i, j| beta.a[i][j] / rhs_norm[j]);
         Self {
-            rhs_norm,
+            rhs_norm: rhs_norm.map(|b| (ldexp(b, -exponent(b)), exponent(b))),
             abar: *alpha,
             phibar,
             zetabar: alpha.t().mul(&phibar),
@@ -66,8 +66,9 @@ impl<const K: usize> Recurrence<K> {
         }
     }
 
-    /// The step of `β_{k+1}` and `α_{k+1}`; `None` where a solve meets a zero or non-finite pivot.
-    pub(super) fn step(&mut self, beta: &Mat<K>, alpha: &Mat<K>) -> Option<Step<K>> {
+    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the zero or non-finite pivot a
+    /// solve met.
+    pub(super) fn step(&mut self, beta: &Mat<K>, alpha: &Mat<K>) -> Result<Step<K>, f64> {
         let (before, s, next) = (self.rho.0.c, self.abar.c, alpha.c);
         let zeros = Mat::zeros;
 
@@ -78,15 +79,16 @@ impl<const K: usize> Recurrence<K> {
 
         // Second QR: the transpose of the first's factor.
         let (thetabar, start) = self.gbar.turn(zeros(before, s).over(&rho.t()));
-        let (gbar, rhobar) = start.over(&theta.t()).qr();
+        let (g, r) = start.over(&zeros(0, s)).qr();
+        let (gbar, rhobar) = r.over(&theta.t()).qr_after(g);
         let (zeta, zetabar) = gbar.turn(self.zetabar.over(&zeros(next, K)));
 
-        // LSMR's residual is LSQR's plus a `g` with `R_kᵀ g` the first `k` blocks of `Âᵀr_k`. So `‖g‖ =
-        // ‖F ζ̄‖`, `F = T Ḡ₂₁ᵀ`, with `T` the `R` of `[F; start⁻¹]` for the `F` of the step before.
-        let (g, r) = start.over(&zeros(0, s)).qr();
+        // LSMR's residual is LSQR's plus an orthogonal `d` with `R_kᵀ d` the first `k` blocks of
+        // `Âᵀr_k`, which are `Ḡ₂₁ᵀ ζ̄` turned back through the earlier second QRs. So `‖d‖ = ‖F ζ̄‖`,
+        // `F = T Ḡ₂₁ᵀ`, with `T` the `R` of `[F; start⁻¹]` for the `F` of the step before.
         let low = (0..s).fold(self.low, |low, i| low.min(exponent(r.a[i][i].abs())));
-        let unit = Mat::new(s, s, |i, j| if i == j { ldexp(1.0, low) } else { 0.0 });
-        let inverse = r.solve(&g.turn(unit.over(&zeros(0, s))).0)?;
+        let identity = Mat::new(s, s, |i, j| if i == j { ldexp(1.0, low) } else { 0.0 });
+        let inverse = r.solve(&g.turn(identity.over(&zeros(0, s))).0)?;
         let tail = self.f.scaled(low - self.low).over(&inverse).qr().1.t();
         let f = gbar.turn(tail.over(&zeros(next, s))).1.t();
         let (gradient, k) = zetabar.unit();
@@ -95,27 +97,23 @@ impl<const K: usize> Recurrence<K> {
         // Each factor's scale is taken out first: these products of four may leave the range on the way
         // to a coefficient inside it.
         let t = rho.solve(&theta)?;
-        let (rho, rhobar, thetabar, zeta) =
-            (rho.unit(), rhobar.unit(), thetabar.unit(), zeta.unit());
-        let solve = |rho: &(Mat<K>, i32), rhobar: &(Mat<K>, i32), m: &Mat<K>, k: i32| {
-            Some((rho.0.solve(&rhobar.0.solve(m)?)?, k - rho.1 - rhobar.1))
+        let [rho, rhobar, thetabar, zeta] = [rho, rhobar, thetabar, zeta].map(|m| m.unit());
+        let solve = |rho: &(Mat<K>, i32), rhobar: &(Mat<K>, i32), (m, k): (Mat<K>, i32)| {
+            Ok::<_, f64>((rho.0.solve(&rhobar.0.solve(&m)?)?, k - rho.1 - rhobar.1))
         };
-        let (shrink, k) = solve(
-            &self.rho,
-            &self.rhobar,
-            &thetabar.0.mul(&rho.0),
-            thetabar.1 + rho.1,
-        )?;
-        let (z, l) = solve(&rho, &rhobar, &zeta.0, zeta.1)?;
-        let b = self
-            .rhs_norm
-            .map(|b| (ldexp(b, -exponent(b)), l + exponent(b)));
+        let product = (thetabar.0.mul(&rho.0), thetabar.1 + rho.1);
+        let (shrink, k) = solve(&self.rho, &self.rhobar, product)?;
+        let (z, l) = solve(&rho, &rhobar, zeta)?;
+        let in_units_of_b = |i: usize, j: usize| {
+            let (m, e) = self.rhs_norm[j];
+            ldexp(z.a[i][j] * m, l + e)
+        };
         let step = Step {
-            s: Mat::new(before, s, |i, j| ldexp(shrink.a[i][j], k)),
-            z: Mat::new(s, K, |i, j| ldexp(z.a[i][j] * b[j].0, b[j].1)),
+            s: shrink.scaled(k),
+            z: Mat::new(s, K, in_units_of_b),
             t,
-            residual: std::array::from_fn(|j| gap.col_norm(j).hypot(phibar.col_norm(j))),
-            normar: std::array::from_fn(|j| zetabar.col_norm(j)),
+            residual: gap.over(&phibar).norms(),
+            normar: zetabar.norms(),
         };
         *self = Self {
             abar,
@@ -128,7 +126,7 @@ impl<const K: usize> Recurrence<K> {
             low,
             ..*self
         };
-        Some(step)
+        Ok(step)
     }
 }
 

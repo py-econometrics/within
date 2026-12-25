@@ -52,7 +52,7 @@ fn check<const K: usize>(widths: [[usize; 2]; 5]) {
             let ax = |i: usize| a[i].iter().zip(&x).map(|(a, x)| a * x).sum::<f64>();
             let r: Vec<f64> = (0..m).map(|i| b(i) - ax(i)).collect();
             let g = transposed(&r);
-            let b_norm = beta.col_norm(j);
+            let b_norm = beta.norms()[j];
             assert!((step.residual[j] * b_norm - norm(&r)).abs() < 1e-12 * b_norm);
             assert!((step.normar[j] * b_norm - norm(&g)).abs() < 1e-11 * b_norm);
             // `AᵀA` times the gradient vanishes on the space.
@@ -75,16 +75,17 @@ fn a_block_takes_the_steps_of_lsmr() {
     check::<8>([[8, 8]; 5]);
 }
 
-/// Turning a stack gives its `R` again, whatever the scale of a pair.
+/// `(a, b)` turns into `(r, 0)` and `(1, 2)` with it, whatever the scale of the pair.
 #[rstest]
-#[case::subnormal_pair(f64::from_bits(1), f64::from_bits(1))]
-#[case::underflowing_sine(-2f64.powi(500), 2f64.powi(-600))]
-#[case::overflowing_squares(f64::MAX / 2.0, 1e300)]
-fn a_rotation_is_one_at_any_scale(#[case] a: f64, #[case] b: f64) {
+#[case::subnormal_pair(f64::from_bits(1), f64::from_bits(1), [3.0, 1.0].map(|x| x / 2f64.sqrt()))]
+#[case::underflowing_sine(-2f64.powi(500), 2f64.powi(-600), [-1.0, -2.0])]
+#[case::overflowing_squares(1e308, 1e300, [1.0 + 2e-8, 2.0 - 1e-8])]
+fn a_rotation_is_one_at_any_scale(#[case] a: f64, #[case] b: f64, #[case] want: [f64; 2]) {
     let stack = Mat::<2>::new(2, 2, |i, j| [[a, 1.0], [b, 2.0]][i][j]).over(&Mat::zeros(0, 2));
     let (g, r) = stack.qr();
-    assert_eq!(g.turn(stack).0.a[0][1], r.a[0][1]);
-    assert!((r.col_norm(1) - 5f64.sqrt()).abs() < 1e-15);
+    let turned = g.turn(stack).0;
+    assert_eq!([turned.a[0][1], turned.a[1][1]], [r.a[0][1], r.a[1][1]]);
+    assert!((r.a[0][1] - want[0]).abs() < 1e-15 && (r.a[1][1] - want[1]).abs() < 1e-15);
 }
 
 /// The factors of the residual leave the range, the residual does not.

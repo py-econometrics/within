@@ -133,6 +133,7 @@ fn an_operator_at_the_top_of_the_range_solves_to_its_backward_error() {
 #[rstest]
 #[case::adjoint_product(&[1e300, 0.0, 1e50, 1e300])]
 #[case::next_step_coefficient(&[1.0, 0.0, 1e-50, 1e300])]
+#[case::pivot(&[1.5e308, 0.0, 1.5e308, 0.0])]
 fn an_operator_past_the_unnormalized_headroom_fails_loudly(#[case] data: &[f64]) {
     let a = DenseOp {
         rows: 2,
@@ -148,7 +149,21 @@ fn an_operator_past_the_unnormalized_headroom_fails_loudly(#[case] data: &[f64])
         None,
         MlsmrOptions::default(),
     );
-    assert!(r.is_err(), "{:?}", r.map(|r| r.x));
+    assert!(
+        matches!(r, Err(SolveError::NonFinite { .. })),
+        "{:?}",
+        r.map(|r| r.x)
+    );
+}
+
+/// The second `ᾱ` and `β` are both 0, so the recurrence stops at a zero pivot.
+#[test]
+fn a_pivot_that_underflows_leaves_the_last_x_to_measure() {
+    let eps = f64::from_bits(1);
+    let (rows, cols, data) = (2, 2, vec![eps, 0.0, 0.75, 0.46875]);
+    let r = lsmr(&DenseOp { rows, cols, data }, &[1.0, 0.0], 0.0, 2, None).expect("solve");
+    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!((r.x, r.iterations), (vec![2.0 * eps, 0.0], 2));
 }
 
 /// Past Krylov exhaustion `h̄` grows by `~1/ε` a step; once it overflows, `x += t_x·h̄` is `0·∞`.
@@ -311,17 +326,13 @@ fn a_graded_diagonal_solves_to_its_last_digits(
     #[case] b: &[f64],
     #[case] iterations: usize,
 ) {
-    let r = lsmr(&DiagOp(d.to_vec()), b, 1e-14, 100, None).expect("graded solve");
+    let a = DiagOp(d.to_vec());
+    let r = lsmr(&a, b, 1e-14, 100, None).expect("graded solve");
 
     assert!(r.converged(), "{:?}", r.stop_reason);
     assert!(r.iterations <= iterations, "{} iterations", r.iterations);
-    let miss = |(x, (d, b)): (&f64, (&f64, &f64))| (d * x - b).abs();
-    let worst =
-        r.x.iter()
-            .zip(d.iter().zip(b))
-            .map(miss)
-            .fold(0.0, f64::max);
-    assert!(worst <= 1e-14 * vec_norm(b), "{:?}", r.x);
+    let (miss, bound) = (residual(&a, &r.x, b), 1e-14 * vec_norm(b));
+    assert!(miss.iter().all(|r| r.abs() <= bound), "{:?}", r.x);
 }
 
 /// `2^-1050`.
@@ -335,6 +346,11 @@ const TINY: f64 = f64::from_bits(1 << 24);
     &[TINY * 1e100 * 0.6, TINY * 1e100 * -0.2]
 )]
 #[case::both_ends(&[1e-200, 1e200], [1e300, 0.0], &[1e-300])]
+#[case::a_pivot_of_max(
+    &[1.545765283994036e308, 9.177746422351936e307],
+    [1.0, 0.0],
+    &[4.783132696708156e-309]
+)]
 fn no_product_on_the_way_to_x_leaves_the_range(
     #[case] data: &[f64],
     #[case] b: [f64; 2],

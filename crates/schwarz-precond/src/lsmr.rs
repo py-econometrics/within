@@ -506,14 +506,18 @@ impl Column<'_> {
                 let step = bidiag.step()?;
                 convergence.observe(step);
                 let next = match recurrence.step(&entry(step.beta), &entry(step.alpha)) {
-                    Some(step) => {
+                    Ok(step) => {
                         solution.update(bidiag.v().as_chunks().0, &step);
                         ([residual], [normar]) = (step.residual, step.normar);
                         // The tolerance test catches breakdown when the estimates collapse.
                         let estimate = convergence.metric_backward_error_estimate(normar, residual);
                         trigger.ask(step1.beta * residual, estimate)
                     }
-                    None => Next::ExitAudit,
+                    // An underflowed pivot leaves the `x` so far to measure.
+                    Err(pivot) => {
+                        finite(pivot, "a pivot of the recurrence")?;
+                        Next::ExitAudit
+                    }
                 };
                 match next {
                     Next::Continue => {}

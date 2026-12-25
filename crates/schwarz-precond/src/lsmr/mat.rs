@@ -76,24 +76,19 @@ impl<const K: usize> Mat<K> {
         Stack { r, c, a }
     }
 
-    /// The norm of column `j`; squares that leave the range are avoided.
-    pub(super) fn col_norm(&self, j: usize) -> f64 {
-        let column = self.a.iter().map(|row| row[j]);
-        let sq: f64 = column.clone().map(|a| a * a).sum();
-        match sq.is_normal() {
-            true => sq.sqrt(),
-            false => column.fold(0.0, f64::hypot),
-        }
+    /// The norm of each column.
+    pub(super) fn norms(&self) -> [f64; K] {
+        norms(&self.a)
     }
 
-    /// `R⁻¹ b` for `self`'s upper triangle `R`; `None` at a zero or non-finite pivot.
-    pub(super) fn solve(&self, b: &Self) -> Option<Self> {
+    /// `R⁻¹ b` for `self`'s upper triangle `R`, or its first zero or non-finite pivot.
+    pub(super) fn solve(&self, b: &Self) -> Result<Self, f64> {
         debug_assert_eq!((self.r, self.c), (b.r, b.r));
         let mut x = *b;
         for i in (0..self.r).rev() {
             let pivot = self.a[i][i];
             if pivot == 0.0 || !pivot.is_finite() {
-                return None;
+                return Err(pivot);
             }
             for l in i + 1..self.r {
                 let known = x.a[l];
@@ -101,17 +96,29 @@ impl<const K: usize> Mat<K> {
             }
             x.a[i].iter_mut().for_each(|x| *x /= pivot);
         }
-        Some(x)
+        Ok(x)
     }
 }
 
 impl<const K: usize> Stack<K> {
+    /// The norm of each column.
+    pub(super) fn norms(&self) -> [f64; K] {
+        norms(self.a.as_flattened())
+    }
+
     /// `G` with `G·self = [R; 0]`, and `R`.
     #[inline(always)]
-    pub(super) fn qr(mut self) -> (Rotation<K>, Mat<K>) {
+    pub(super) fn qr(self) -> (Rotation<K>, Mat<K>) {
+        let (r, c) = (self.r, self.c);
+        let cs = [[[[1.0, 0.0]; K]; K]; 2];
+        self.qr_after(Rotation { r, c, cs })
+    }
+
+    /// As [`Stack::qr`] of the stack whose first rows `first` has turned into the `R` they hold here.
+    #[inline(always)]
+    pub(super) fn qr_after(mut self, first: Rotation<K>) -> (Rotation<K>, Mat<K>) {
         debug_assert!(self.r >= self.c);
-        let Self { r, c, .. } = self;
-        let mut cs = [[[[1.0, 0.0]; K]; K]; 2];
+        let (Self { r, c, .. }, mut cs) = (self, first.cs);
         let m = self.a.as_flattened_mut();
         for j in 0..c {
             let mut top = m[j];
@@ -158,6 +165,16 @@ impl<const K: usize> Rotation<K> {
     }
 }
 
+/// The norm of each column of `rows`; squares that leave the range are avoided.
+fn norms<const K: usize>(rows: &[[f64; K]]) -> [f64; K] {
+    let add = |sq: [f64; K], row: &[f64; K]| std::array::from_fn(|j| sq[j] + row[j] * row[j]);
+    let sq = rows.iter().fold([0.0; K], add);
+    std::array::from_fn(|j| match sq[j].is_normal() {
+        true => sq[j].sqrt(),
+        false => rows.iter().fold(0.0, |norm, row| row[j].hypot(norm)),
+    })
+}
+
 /// `(c, s)` that turns `(a, b)` into `(r, 0)`, and `r`. A pair whose squares leave the range is first
 /// brought near 1: over a rounded subnormal `r` it makes no rotation.
 fn givens(a: f64, b: f64) -> ([f64; 2], f64) {
@@ -168,7 +185,7 @@ fn givens(a: f64, b: f64) -> ([f64; 2], f64) {
     }
     let k = exponent(a.abs().max(b.abs()));
     let (a, b) = (ldexp(a, -k), ldexp(b, -k));
-    let (cs, r) = turn(a, b, (a * a + b * b).sqrt());
+    let (cs, r) = turn(a, b, a.hypot(b));
     (cs, ldexp(r, k))
 }
 
