@@ -5,8 +5,8 @@ use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
-    lsmr_from_bidiag, mlsmr, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason,
-    MlsmrOptions, NormalEqReference, SolveStart,
+    lsmr_from_bidiag, mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult,
+    LsmrStopReason, MlsmrOptions, NormalEqReference,
 };
 use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
 use crate::lsmr::IdentityOp;
@@ -99,20 +99,14 @@ fn run_script(
         alpha: 1.0,
         beta: 1.0,
     };
-    let r = lsmr_from_bidiag(
-        stream,
-        step1,
+    let column = Column::new(
         &[1.0, 1.0],
-        SolveStart {
-            x0: None,
-            b_norm: std::f64::consts::SQRT_2,
-            reference: NormalEqReference::new(None, step1),
-        },
+        std::f64::consts::SQRT_2,
+        None,
+        NormalEqReference::new(None, step1),
         Tolerances::new(1.0, tol),
-        maxiter,
-        escalation,
-    )
-    .expect("scripted run");
+    );
+    let r = lsmr_from_bidiag(stream, step1, column, maxiter, escalation).expect("scripted run");
     (r, audited.into_inner())
 }
 
