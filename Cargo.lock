@@ -25,9 +25,9 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "approx-chol"
-version = "0.11.0"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92dd597b18a335a7730184a22d454666ddd2e1783403e13b05961c9f099ae62f"
+checksum = "9af469cb374d78015ef2317701279bf0c0d33bc4f5b36b0fc7495ba1044eee86"
 dependencies = [
  "dyn-stack",
  "inflight",
@@ -698,9 +698,9 @@ dependencies = [
 
 [[package]]
 name = "inflight"
-version = "0.9.0"
+version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8213c9ec55c1ab3a4cdbb0d34b6479d9953427bb8479ba83b809fbe2ce8092e6"
+checksum = "0a01c8c006fdd0c48eb31eb42b69fbb32db976e02a7686da724e26c8a713bb28"
 dependencies = [
  "dyn-stack",
  "rayon",

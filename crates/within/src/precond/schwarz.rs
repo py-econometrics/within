@@ -158,7 +158,9 @@ fn domain(formed: FormedPair) -> Option<LocalDomain> {
     // The factor's components are disjoint blocks, so one subdomain per pair solves each alone.
     Some(LocalDomain {
         core: SubdomainCore::uniform((0..inverse.n()).map(global).collect()),
-        solver: BlockSolver::Pair { inverse },
+        solver: BlockSolver::Pair {
+            inverse: Box::new(inverse),
+        },
     })
 }
 
@@ -229,7 +231,7 @@ fn compute_partition_weights(domains: &mut [LocalDomain], n_dofs: usize) {
 /// One pair's factor, its local order the factored matrix's numbering; or the level blocks.
 #[derive(Clone, Serialize, Deserialize)]
 enum BlockSolver {
-    Pair { inverse: ApproxInverse },
+    Pair { inverse: Box<ApproxInverse> },
     Levels(LevelInverses),
 }
 
