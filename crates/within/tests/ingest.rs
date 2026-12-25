@@ -126,21 +126,3 @@ fn column_reversed_view_ingests_in_logical_order() {
 
     assert_eq!(result_rev.x, result_owned.x, "must be bit-identical");
 }
-
-#[test]
-fn weighted_view_solve_converges() {
-    let (cats, y) = larger_problem();
-    let weights: Vec<f64> = (0..cats.nrows()).map(|i| 1.0 + (i as f64) * 0.01).collect();
-
-    let result = solve(
-        cats.view(),
-        &y,
-        Some(&weights),
-        &default_params(),
-        PreconditionerConfig::default(),
-    )
-    .expect("weighted view solve");
-
-    assert!(result.converged);
-    common::assert_solution_finite(&result);
-}

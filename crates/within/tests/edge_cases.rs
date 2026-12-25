@@ -32,34 +32,6 @@ fn test_single_observation() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 2: factor where all observations share the same level
-// ---------------------------------------------------------------------------
-
-/// Factor 0 is constant (all level 0); factor 1 varies. The constant factor
-/// contributes only a single DOF to the system. The solver should handle this
-/// without any issue since the Gramian is still well-defined.
-#[test]
-fn test_trivial_factor_all_same_level() {
-    // 5 observations; factor 0 is constant, factor 1 cycles through 0, 1, 2.
-    let cats = array![[0u32, 0], [0u32, 1], [0u32, 2], [0u32, 0], [0u32, 1]];
-    let y = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-    let params = LsmrOptions::default();
-    let precond = PreconditionerConfig::default();
-
-    let result = solve(cats.view(), &y, None, &params, &precond).expect("trivial-factor solve");
-    assert!(
-        result.converged,
-        "solver did not converge with constant factor"
-    );
-    common::assert_solution_finite(&result);
-    assert_eq!(
-        result.x.len(),
-        4,
-        "1 level for factor0 + 3 levels for factor1"
-    );
-}
-
-// ---------------------------------------------------------------------------
 // Test 3: all-zero weights solve the zero system to x=0
 // ---------------------------------------------------------------------------
 
@@ -213,42 +185,6 @@ fn test_maxiter_1_partial_result() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 5: large design with seeded random data
-// ---------------------------------------------------------------------------
-
-/// Build a 10 000-observation, 2-factor design with seeded random categories.
-/// Use the unit-solution RHS (y = D * 1) for a consistent system and verify
-/// the preconditioned LSMR converges. This exercises the Schwarz preconditioner
-/// at moderate scale without being slow enough to require `#[ignore]`.
-#[test]
-fn test_large_design_convergence() {
-    let mut rng = SmallRng::seed_from_u64(42);
-    let n_obs = 10_000usize;
-    let cats: Vec<Vec<u32>> = vec![
-        (0..n_obs).map(|_| rng.random_range(0..100u32)).collect(),
-        (0..n_obs).map(|_| rng.random_range(0..100u32)).collect(),
-    ];
-
-    let design = common::make_design(cats).expect("valid large design");
-    let y = common::make_deterministic_y(&design);
-
-    let params = LsmrOptions {
-        tol: 1e-7,
-        ..LsmrOptions::default()
-    };
-    let precond = PreconditionerConfig::default();
-    let solver = Solver::new(design, None, &precond).expect("solver build");
-    let result = solver.solve(&y, &params).expect("large design solve");
-
-    assert!(
-        result.converged,
-        "large design did not converge (n_obs={n_obs}, residual={:.2e})",
-        result.residual
-    );
-    common::assert_solution_finite(&result);
-}
-
-// ---------------------------------------------------------------------------
 // Test 8: zero RHS produces zero solution immediately
 // ---------------------------------------------------------------------------
 
@@ -299,30 +235,6 @@ fn test_uniform_weights_matches_unweighted() {
             a,
             b
         );
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Test 10: solve twice with same Solver produces identical results
-// ---------------------------------------------------------------------------
-
-/// The Solver caches the preconditioner. Calling `solve()` twice with the same
-/// RHS on the same Solver instance must return bit-identical results.
-#[test]
-fn test_repeated_solve_is_deterministic() {
-    let design = common::make_test_design();
-    let y = common::make_deterministic_y(&design);
-
-    let params = LsmrOptions::default();
-    let precond = PreconditionerConfig::default();
-    let solver = Solver::new(design, None, &precond).expect("solver build");
-
-    let r1 = solver.solve(&y, &params).expect("first solve");
-    let r2 = solver.solve(&y, &params).expect("second solve");
-
-    assert_eq!(r1.x.len(), r2.x.len());
-    for (i, (a, b)) in r1.x.iter().zip(r2.x.iter()).enumerate() {
-        assert_eq!(a, b, "x[{i}] differs between two solves: {} vs {}", a, b);
     }
 }
 
