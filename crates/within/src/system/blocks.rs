@@ -8,7 +8,7 @@ use std::ops::Range;
 use rayon::prelude::*;
 use schwarz_precond::{MemBuffer, MemStack, Pack, PackMut, StackReq};
 
-use super::term::{axpy, Row, Rows, TermBlock, TermRow};
+use super::term::{axpy, scaled, Row, Rows, TermBlock, TermRow};
 use super::SplitDesign;
 use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, Whole};
 
@@ -189,15 +189,13 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         // `memset_pattern16`.
         let mut acc = const { [-0.0; K] };
         self.kept.slots(i, |j, d| axpy(&mut acc, d, at.row(x, j)));
-        let s = self.scale(i);
-        acc.map(|a| s * a)
+        scaled(self.scale(i), &acc)
     }
 
     /// `acc += value · A_k[i, :]ᵀ` in columns `at`.
     #[inline(always)]
     fn add<const K: usize>(&self, at: impl Columns<K>, i: usize, value: [f64; K], acc: &mut [f64]) {
-        let s = self.scale(i);
-        let value = value.map(|v| s * v);
+        let value = scaled(self.scale(i), &value);
         (self.kept).slots(i, |j, d| axpy(at.row_mut(acc, j), d, &value));
     }
 
@@ -238,7 +236,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     #[inline(always)]
     fn solve<const K: usize>(&self, at: impl Columns<K>, level: usize, fit: &mut [f64]) {
         for (c, &g) in self.inverse(level).iter().enumerate() {
-            at.row_mut(fit, c).iter_mut().for_each(|f| *f *= g);
+            let f = at.row_mut(fit, c);
+            *f = scaled(g, f);
         }
     }
 
@@ -254,6 +253,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         let mut f = [0.0; K];
         (self.eliminated).row(i, |c, r| axpy(&mut f, r, at.row(fit, c)));
         let s = self.scale(i);
+        // Not written out for one column: optimised, unweighted slopes then lose 11% a product.
         std::array::from_fn(|c| v_i[c] - s * f[c])
     }
 
