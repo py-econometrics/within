@@ -108,16 +108,13 @@ pub trait Operator: Send + Sync {
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-/// Domain decomposition primitives: subdomain cores and partition weights.
-pub mod domain;
 /// Typed errors for build and runtime failures.
 pub mod error;
 mod local_solve;
 mod lsmr;
-mod prolongation;
+mod overlap;
 mod schwarz;
 
-pub use domain::{PartitionWeights, SubdomainCore};
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
 pub use error::{BuildError, LocalSolveError, SolveError};
 /// Interleaved columns an [`Operator`] applies to.
@@ -125,7 +122,7 @@ pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
 /// Interleaved columns an [`Operator`] writes.
 pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
 pub use inflight::parallel::Threads;
-pub use local_solve::{LocalSolver, SubdomainEntry};
+pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, Staleness, StalenessError,

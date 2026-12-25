@@ -187,8 +187,8 @@ their diagonals $\Omega_i$ on each subdomain, and local solves $B_i$.
    $v^\top X_i^\top B_i X_i v = (X_i v)^\top B_i (X_i v) \ge 0$. A sum of symmetric PSD
    matrices is symmetric PSD. ∎
 
-**Relied on by.** `crates/within/src/precond/schwarz.rs` (`compute_partition_weights`) and the
-apply in `crates/schwarz-precond/src/schwarz/preconditioner.rs` and `local_solve.rs`.
+**Relied on by.** The weights in `crates/schwarz-precond/src/overlap.rs` and the apply in
+`crates/schwarz-precond/src/schwarz/preconditioner.rs`.
 
 ---
 

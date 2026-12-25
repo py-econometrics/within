@@ -3,8 +3,8 @@
 //! Errors are partitioned by lifecycle phase:
 //!
 //! - **Build** ([`BuildError`]) — caught during construction, before any
-//!   solve begins. Covers partition-weight validation, subdomain DOF
-//!   contracts, and preconditioner-wide index checks.
+//!   solve begins. Covers subdomain DOF contracts and preconditioner-wide
+//!   index checks.
 //! - **Solve** ([`SolveError`]) — runtime failures during a solve, including
 //!   operator/preconditioner application (e.g. a local solver diverges),
 //!   iterative-solver input validation, and a computed value that is not finite.
@@ -20,18 +20,24 @@ use thiserror::Error;
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum BuildError {
-    /// Partition-of-unity weight vector length does not match index count.
-    #[error("partition weight count ({weight_count}) does not match index count ({index_count})")]
-    PartitionWeightLengthMismatch {
-        /// Number of global indices in the subdomain core.
-        index_count: usize,
-        /// Number of partition weights in the subdomain core.
-        weight_count: usize,
+    /// A subdomain's DOF is not below the DOF count.
+    #[error("subdomain DOF {dof} is not below n_dofs ({n_dofs})")]
+    DofOutOfRange {
+        /// The offending DOF.
+        dof: u32,
+        /// Global DOF count.
+        n_dofs: usize,
+    },
+    /// The DOF count exceeds the `u32` index or the address space.
+    #[error("n_dofs ({n_dofs}) exceeds the u32 index or the address space")]
+    TooManyDofs {
+        /// Global DOF count.
+        n_dofs: usize,
     },
     /// Local solver `n_local` does not match the subdomain index count.
     #[error("index count ({index_count}) does not match solver n_local ({solver_n_local})")]
     LocalDofCountMismatch {
-        /// Number of global indices in the subdomain core.
+        /// Number of DOFs the subdomain lists.
         index_count: usize,
         /// Local DOF count reported by the solver implementation.
         solver_n_local: usize,
@@ -59,7 +65,7 @@ pub enum SolveError {
     /// A local subdomain solve failed during a preconditioner apply.
     #[error("subdomain {subdomain} local solve failed: {source}")]
     LocalSolveFailed {
-        /// Index of the failing subdomain entry in the preconditioner.
+        /// Index of the failing subdomain in the preconditioner.
         subdomain: usize,
         /// Local solver error.
         #[source]

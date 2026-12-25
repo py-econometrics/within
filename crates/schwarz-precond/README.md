@@ -24,7 +24,7 @@ cargo add schwarz-precond
 ```rust
 use schwarz_precond::{
     mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, SchwarzPreconditioner,
-    SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    SolveError, StackReq, Subdomain, Threads,
 };
 
 // --- Tridiagonal SPD operator: A = tridiag(-1, 3, -1) ---
@@ -70,18 +70,17 @@ fn main() {
     let a = TridiagOp(n);
     let b = vec![1.0; n];
 
-    // Build non-overlapping 2-DOF subdomains with uniform PoU weights
-    let entries: Vec<_> = (0..n)
+    // Non-overlapping 2-DOF subdomains; a DOF in `c` of them would get the weight 1/√c
+    let subdomains: Vec<_> = (0..n)
         .step_by(2)
         .map(|i| {
-            let idx: Vec<u32> = (i..n.min(i + 2)).map(|j| j as u32).collect();
-            let sz = idx.len();
-            SubdomainEntry::try_new(SubdomainCore::uniform(idx), DiagSolver(sz, 3.0))
-                .expect("valid subdomain entry")
+            let dofs: Vec<u32> = (i..n.min(i + 2)).map(|j| j as u32).collect();
+            let solver = DiagSolver(dofs.len(), 3.0);
+            Subdomain { dofs, solver }
         })
         .collect();
 
-    let precond = SchwarzPreconditioner::new(entries);
+    let precond = SchwarzPreconditioner::new(subdomains, n).expect("valid subdomains");
     let result = mlsmr(&a, &b, &precond, 1e-10, 500, None, MlsmrOptions::default())
         .expect("lsmr should converge");
 

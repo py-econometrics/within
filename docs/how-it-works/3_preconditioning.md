@@ -250,8 +250,8 @@ of rows, quickly. That is chapter 4.
 | $\mathrm{diag}(S)$ | `crates/within/src/system.rs` |
 | The level blocks (`LevelBlocks`) | `crates/within/src/system/level_blocks.rs` |
 | The pair blocks (`PairBlock`: kept or complement) | `crates/within/src/precond/schwarz/pairs.rs` |
-| Subdomains, partition-of-unity weights | `crates/within/src/precond/schwarz.rs` |
-| Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, `local_solve.rs`, on the primitives of `domain.rs` and `prolongation.rs` |
+| Subdomains | `crates/within/src/precond/schwarz.rs` |
+| Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, on the weights and sums of `overlap.rs` |
 
 ## References
 
