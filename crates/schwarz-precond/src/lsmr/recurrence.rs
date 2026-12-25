@@ -1,286 +1,174 @@
-//! LSMR scalar/vector recurrence consuming the bidiagonalization stream.
-//!
-//! Given `(α, β)` pairs from a [`super::bidiag::Bidiagonalization`], this
-//! module builds the three Givens rotation chains (P̂_k, P̄_k, Q̃_k)
-//! that yield Algorithm 2.8 of Fong & Saunders, advances the `(x, h, h̄)`
-//! solution recurrence, and tracks the dual stopping criterion.
+//! LSMR's recurrences on `K` columns (Fong & Saunders 2011, each scalar a matrix), fed by the
+//! `(α, β)` of a [`super::bidiag::Bidiagonalization`], the vectors `(x, h, h̄)` they advance, and the
+//! stopping criterion.
+
+#[cfg(test)]
+mod tests;
 
 use super::bidiag::BidiagStep;
-use super::kernels::each;
-use super::magnitude::Magnitude;
+use super::kernels::{each, row_mul};
+use super::magnitude::{exponent, ldexp, Magnitude};
+use super::mat::{Mat, Rotation};
 use super::LsmrStopReason;
 use crate::SolveError;
 
-/// Givens rotation built from `(a, b)` so applying it yields `(r, 0)`, `r = hypot(a, b)`.
-#[derive(Clone, Copy)]
-struct Givens {
-    c: f64,
-    s: f64,
-    r: f64,
+/// The QR of the lower bidiagonal matrix (`ρ`, `θ`, `φ̄`), the QR of its factor's transpose (`ρ̄`,
+/// `θ̄`, `ζ`, `ζ̄`), and `F`, which reads `‖r‖`. The first step's factors of the step before are empty.
+pub(super) struct Recurrence<const K: usize> {
+    /// The columns' `‖b‖`, mantissa and exponent. All else is for columns of norm 1: `ζ̄₁ = α₁β₁` leaves the double range
+    /// while `α₁` and `β₁` do not.
+    rhs_norm: [(f64, i32); K],
+    /// `α_k` after the earlier rotations.
+    abar: Mat<K>,
+    /// Column `j`'s norm is LSQR's `‖r_j‖`.
+    phibar: Mat<K>,
+    /// Column `j`'s norm is `‖Âᵀr_j‖`.
+    zetabar: Mat<K>,
+    /// As [`Mat::unit`] gives them.
+    rho: (Mat<K>, i32),
+    rhobar: (Mat<K>, i32),
+    gbar: Rotation<K>,
+    /// Column `j` of `F ζ̄` has the norm of the vector `r_j` less LSQR's. Held times `2^low`, `low`
+    /// at most the exponent of `α₁` and of any pivot of `start`'s QR so far.
+    f: Mat<K>,
+    low: i32,
 }
 
-impl Givens {
-    /// Construct the rotation that zeros `b` against `a`.
-    fn new(a: f64, b: f64) -> Self {
-        let r = f64::hypot(a, b);
-        let (c, s) = if r > 0.0 { (a / r, b / r) } else { (1.0, 0.0) };
-        Self { c, s, r }
-    }
+/// What a step hands [`SolutionState::update`], and each column's estimates after it.
+pub(super) struct Step<const K: usize> {
+    /// `h̄ ← h − h̄·s`.
+    s: Mat<K>,
+    /// `x ← x + h̄·z`, in the units of `b`.
+    z: Mat<K>,
+    /// `h ← v_{k+1} − h·t`.
+    t: Mat<K>,
+    /// `‖r_j‖` and `‖Âᵀr_j‖` for a `b_j` of norm 1.
+    pub(super) residual: [f64; K],
+    pub(super) normar: [f64; K],
 }
 
-/// Natural outputs of one rotation step, feeding straight into the `(x, h, h̄)` recurrence.
-#[derive(Clone, Copy)]
-pub(super) struct RotationStep {
-    /// `ρ_k`, output of P̂_k.
-    rho: f64,
-    /// `ρ̄_k`, output of P̄_k.
-    rho_bar: f64,
-    /// `θ_{k+1}`, off-diagonal carried forward by P̂_k.
-    theta_new: f64,
-    /// `θ̄_k`, off-diagonal carried forward by P̄_k.
-    theta_bar: f64,
-    /// `ζ_k`, transformed-RHS scalar after P̄_k.
-    zeta: f64,
-}
-
-impl RotationStep {
-    /// The rotation before the first iteration; `theta_bar = 0` vanishes the `t_hbar` ratio,
-    /// matching `h̄₀ = 0`.
-    pub(super) fn initial() -> Self {
+impl<const K: usize> Recurrence<K> {
+    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`, none of whose columns is zero.
+    pub(super) fn start(alpha: &Mat<K>, beta: &Mat<K>) -> Self {
+        let none = Mat::zeros(0, 0);
+        let rhs_norm = beta.norms();
+        let phibar = Mat::new(beta.r, K, |i, j| beta.a[i][j] / rhs_norm[j]);
         Self {
-            rho: 1.0,
-            rho_bar: 1.0,
-            theta_new: 0.0,
-            theta_bar: 0.0,
-            zeta: 0.0,
-        }
-    }
-}
-
-/// LSMR scalar state: the three rotation sequences of Fong & Saunders, run on `u₁ = b / β₁`.
-pub(super) struct LsmrRecurrenceState {
-    /// `β₁`; on `b` itself `ζ̄₁ = α₁β₁` leaves the double range while `α₁` and `β₁` do not.
-    rhs_norm: f64,
-    bidiag_qr: BidiagQr,
-    normal_eq_qr: NormalEqQr,
-    residual: ResidualChain,
-}
-
-impl LsmrRecurrenceState {
-    pub(super) fn init(s1: BidiagStep) -> Self {
-        Self {
-            rhs_norm: s1.beta,
-            bidiag_qr: BidiagQr {
-                alpha_bar: s1.alpha,
-                beta_dd: 1.0,
-            },
-            normal_eq_qr: NormalEqQr {
-                c_bar: 1.0,
-                s_bar: 0.0,
-                zeta_bar: s1.alpha,
-                zeta0: s1.alpha,
-            },
-            residual: ResidualChain {
-                beta_d: 0.0,
-                rho_d: 1.0,
-                tau_tilde: 0.0,
-                theta_tilde: 0.0,
-                zeta: 0.0,
-            },
+            rhs_norm: rhs_norm.map(|b| (ldexp(b, -exponent(b)), exponent(b))),
+            abar: *alpha,
+            phibar,
+            zetabar: alpha.t().mul(&phibar),
+            rho: none.unit(),
+            rhobar: none.unit(),
+            gbar: Mat::zeros(alpha.c, 0).over(&none).qr().0,
+            f: Mat::zeros(0, alpha.c),
+            low: alpha.unit().1,
         }
     }
 
-    /// Advance all three rotation sequences by one bidiagonal step.
-    pub(super) fn step(&mut self, s: BidiagStep) -> RotationStep {
-        let qr = self.bidiag_qr.advance(s);
-        let rot = self.normal_eq_qr.advance(qr);
-        self.residual.advance(qr.beta_hat, rot);
-        rot
-    }
+    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the zero or non-finite pivot a
+    /// solve met.
+    pub(super) fn step(&mut self, beta: &Mat<K>, alpha: &Mat<K>) -> Result<Step<K>, f64> {
+        let (before, s, next) = (self.rho.0.c, self.abar.c, alpha.c);
+        let zeros = Mat::zeros;
 
-    /// Running estimate of LSMR's own `‖r_k‖`.
-    pub(super) fn residual_estimate(&self) -> f64 {
-        self.rhs_norm * self.unit_residual()
-    }
+        // First QR: the lower bidiagonal matrix.
+        let (g, rho) = self.abar.over(beta).qr();
+        let (theta, abar) = g.turn(zeros(self.abar.r, next).over(alpha));
+        let phibar = g.turn(self.phibar.over(&zeros(beta.r, K))).1;
 
-    /// `‖r_k‖` for `u₁`, where `‖r_k‖ ≤ 1`.
-    fn unit_residual(&self) -> f64 {
-        self.residual.normr(self.bidiag_qr.beta_dd)
-    }
+        // Second QR: the transpose of the first's factor.
+        let (thetabar, start) = self.gbar.turn(zeros(before, s).over(&rho.t()));
+        let (g, r) = start.over(&zeros(0, s)).qr();
+        let (gbar, rhobar) = r.over(&theta.t()).qr_after(g);
+        let (zeta, zetabar) = gbar.turn(self.zetabar.over(&zeros(next, K)));
 
-    /// Running estimate of `‖Âᵀ r_k‖` for `b`, a product that may leave the double range.
-    pub(super) fn normal_eq_residual_estimate(&self) -> Magnitude {
-        Magnitude::product(self.rhs_norm, self.normal_eq_qr.normar())
-    }
+        // LSMR's residual is LSQR's plus an orthogonal `d` with `R_kᵀ d` the first `k` blocks of
+        // `Âᵀr_k`, which are `Ḡ₂₁ᵀ ζ̄` turned back through the earlier second QRs. So `‖d‖ = ‖F ζ̄‖`,
+        // `F = T Ḡ₂₁ᵀ`, with `T` the `R` of `[F; start⁻¹]` for the `F` of the step before.
+        let low = (0..s).fold(self.low, |low, i| low.min(exponent(r.a[i][i].abs())));
+        let identity = Mat::new(s, s, |i, j| if i == j { ldexp(1.0, low) } else { 0.0 });
+        let inverse = r.solve(&g.turn(identity.over(&zeros(0, s))).0)?;
+        let tail = self.f.scaled(low - self.low).over(&inverse).qr().1.t();
+        let f = gbar.turn(tail.over(&zeros(next, s))).1.t();
+        let (gradient, k) = zetabar.unit();
+        let gap = f.mul(&gradient).scaled(k - low);
 
-    pub(super) fn relative_normal_eq_residual(&self) -> f64 {
-        self.normal_eq_qr.normar() / self.normal_eq_qr.zeta0
-    }
-}
-
-/// `P̂_k`: QR of the lower-bidiagonal `B_k` into `R_k`, carrying `ᾱ_k` and the rotated RHS `β̈_k`.
-struct BidiagQr {
-    alpha_bar: f64,
-    /// `β̈_k`: LSQR's `φ̄_k`, the part of `β₁e₁` that `R_k` leaves unexplained.
-    beta_dd: f64,
-}
-
-/// One `P̂_k`: the `R_k` column `(ρ_k, θ_{k+1})` and the rotated RHS entry `β̂_k`.
-#[derive(Clone, Copy)]
-struct BidiagQrStep {
-    rho: f64,
-    theta_new: f64,
-    beta_hat: f64,
-}
-
-impl BidiagQr {
-    fn advance(&mut self, s: BidiagStep) -> BidiagQrStep {
-        let p_hat = Givens::new(self.alpha_bar, s.beta);
-        // Fong & Saunders' sign for `ᾱ`; LSQR's `−c α` would flip `β̂` on every other step.
-        self.alpha_bar = p_hat.c * s.alpha;
-        let beta_hat = p_hat.c * self.beta_dd;
-        self.beta_dd *= -p_hat.s;
-        BidiagQrStep {
-            rho: p_hat.r,
-            theta_new: p_hat.s * s.alpha,
-            beta_hat,
-        }
-    }
-}
-
-/// `P̄_k`: QR of `R_kᵀ`, carrying `(c̄, s̄)` and the rotated RHS `ζ̄_k`, `|ζ̄_k| ≈ ‖Aᵀr_k‖`.
-struct NormalEqQr {
-    c_bar: f64,
-    s_bar: f64,
-    zeta_bar: f64,
-    /// `|ζ̄₀| = α₁ = ‖Âᵀu₁‖`, positive since a zero `α₁` never reaches the recurrence.
-    zeta0: f64,
-}
-
-impl NormalEqQr {
-    fn advance(&mut self, qr: BidiagQrStep) -> RotationStep {
-        let BidiagQrStep { rho, theta_new, .. } = qr;
-        // `theta_bar` MUST be read before `s̄` is committed, or s̄_k mixes into θ̄_k.
-        let theta_bar = self.s_bar * rho;
-        let p_bar = Givens::new(self.c_bar * rho, theta_new);
-        let zeta = p_bar.c * self.zeta_bar;
-        // The minus comes from `[[c̄, s̄], [−s̄, c̄]]` acting on `(ζ̄, 0)`.
-        self.zeta_bar *= -p_bar.s;
-        self.c_bar = p_bar.c;
-        self.s_bar = p_bar.s;
-        RotationStep {
+        // Each factor's scale is taken out first: these products of four may leave the range on the way
+        // to a coefficient inside it.
+        let t = rho.solve(&theta)?;
+        let [rho, rhobar, thetabar, zeta] = [rho, rhobar, thetabar, zeta].map(|m| m.unit());
+        let solve = |rho: &(Mat<K>, i32), rhobar: &(Mat<K>, i32), (m, k): (Mat<K>, i32)| {
+            Ok::<_, f64>((rho.0.solve(&rhobar.0.solve(&m)?)?, k - rho.1 - rhobar.1))
+        };
+        let product = (thetabar.0.mul(&rho.0), thetabar.1 + rho.1);
+        let (shrink, k) = solve(&self.rho, &self.rhobar, product)?;
+        let (z, l) = solve(&rho, &rhobar, zeta)?;
+        let in_units_of_b = |i: usize, j: usize| {
+            let (m, e) = self.rhs_norm[j];
+            ldexp(z.a[i][j] * m, l + e)
+        };
+        let step = Step {
+            s: shrink.scaled(k),
+            z: Mat::new(s, K, in_units_of_b),
+            t,
+            residual: gap.over(&phibar).norms(),
+            normar: zetabar.norms(),
+        };
+        *self = Self {
+            abar,
+            phibar,
+            zetabar,
             rho,
-            rho_bar: p_bar.r,
-            theta_new,
-            theta_bar,
-            zeta,
-        }
-    }
-
-    /// `|ζ̄ₖ|` — running estimate of `‖Aᵀ r_k‖` for `u₁` (Fong & Saunders).
-    fn normar(&self) -> f64 {
-        self.zeta_bar.abs()
-    }
-}
-
-/// Fong & Saunders' third rotation chain `Q̃` (§3.4, as in SciPy's `lsmr`), tracking `‖r_k‖`.
-struct ResidualChain {
-    beta_d: f64,
-    rho_d: f64,
-    tau_tilde: f64,
-    theta_tilde: f64,
-    zeta: f64,
-}
-
-impl ResidualChain {
-    /// `Q̃` triangularizes the second column of `R̄ₖ`; `τ̃` solves the new triangle forward.
-    fn advance(&mut self, beta_hat: f64, rot: RotationStep) {
-        let RotationStep {
-            rho_bar,
-            theta_bar,
-            zeta,
-            ..
-        } = rot;
-
-        let theta_tilde_prev = self.theta_tilde;
-        let q_tilde = Givens::new(self.rho_d, theta_bar);
-        self.theta_tilde = q_tilde.s * rho_bar;
-        self.rho_d = q_tilde.c * rho_bar;
-        self.beta_d = -q_tilde.s * self.beta_d + q_tilde.c * beta_hat;
-
-        self.tau_tilde = ratio(self.zeta - theta_tilde_prev * self.tau_tilde, q_tilde.r);
-        self.zeta = zeta;
-    }
-
-    /// `‖r_k‖ = ‖(β̈ₖ, β̇ₖ − τ̇ₖ)‖`.
-    fn normr(&self, beta_dd: f64) -> f64 {
-        let tau_d = ratio(self.zeta - self.theta_tilde * self.tau_tilde, self.rho_d);
-        f64::hypot(self.beta_d - tau_d, beta_dd)
-    }
-}
-
-/// `a / b`, reading an exactly vanished denominator as an empty chain rather than a NaN one.
-fn ratio(a: f64, b: f64) -> f64 {
-    if b == 0.0 {
-        0.0
-    } else {
-        a / b
+            rhobar,
+            gbar,
+            f,
+            low,
+            ..*self
+        };
+        Ok(step)
     }
 }
 
 /// Vectors carried by the recurrence; `(h, h̄)` let `x` be built without the full `V_k` basis.
-pub(super) struct SolutionState {
-    /// `β₁`, restoring to `x` the scale the recurrence divided out of `b`.
-    rhs_norm: f64,
-    x: Vec<f64>,
-    h: Vec<f64>,
-    h_bar: Vec<f64>,
+pub(super) struct SolutionState<const K: usize> {
+    x: Vec<[f64; K]>,
+    h: Vec<[f64; K]>,
+    h_bar: Vec<[f64; K]>,
 }
 
-impl SolutionState {
-    /// Initialize from the first normalized basis vector: `h₁ = v₁`, `x = 0`, `h̄₀ = 0`.
-    pub(super) fn init(v1: &[f64], rhs_norm: f64) -> Self {
+impl<const K: usize> SolutionState<K> {
+    /// Initialize from the first normalized basis vectors: `h₁ = v₁`, `x = 0`, `h̄₀ = 0`.
+    pub(super) fn init(v1: &[[f64; K]]) -> Self {
         Self {
-            rhs_norm,
-            x: vec![0.0; v1.len()],
+            x: vec![[0.0; K]; v1.len()],
             h: v1.to_vec(),
-            h_bar: vec![0.0; v1.len()],
+            h_bar: vec![[0.0; K]; v1.len()],
         }
     }
 
-    /// One `(x, h, h̄)` step; `v` must be normalized `v_{k+1}` and `prev` carries `(ρ, ρ̄)_{k-1}`.
-    pub(super) fn update(&mut self, v: &[f64], curr: RotationStep, prev: RotationStep) {
-        // `ρρ̄` scales with `‖A‖²`, and `ζ/(ρρ̄)` can underflow where `β₁ζ/(ρρ̄)` does not.
-        let t_x = if curr.rho == 0.0 || curr.rho_bar == 0.0 {
-            0.0
-        } else {
-            let unsigned = Magnitude::product(self.rhs_norm, curr.zeta.abs())
-                / Magnitude::product(curr.rho, curr.rho_bar);
-            curr.zeta.signum() * unsigned.to_f64()
-        };
-        let t_hbar = ratio(curr.theta_bar, prev.rho) * ratio(curr.rho, prev.rho_bar);
-        let t_h = ratio(curr.theta_new, curr.rho);
-
+    /// One `(x, h, h̄)` step to `v = v_{k+1}`.
+    pub(super) fn update(&mut self, v: &[[f64; K]], Step { s, z, t, .. }: &Step<K>) {
         debug_assert_eq!(v.len(), self.x.len());
         let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
-        each::<1, _>(all, |(h_bar, h, x, v)| {
-            for (((hbi, hi), xi), vi) in h_bar.iter_mut().zip(h).zip(x).zip(v) {
-                let h_old = *hi;
-                let hb = h_old - t_hbar * *hbi;
-                *hbi = hb;
-                *xi += t_x * hb;
-                *hi = *vi - t_h * h_old;
+        each::<K, _>(all, |(h_bar, h, x, v)| {
+            for (((h_bar, h), x), v) in h_bar.iter_mut().zip(h).zip(x).zip(v) {
+                let (d, e) = (row_mul(h_bar, &s.a), row_mul(h, &t.a));
+                *h_bar = std::array::from_fn(|j| h[j] - d[j]);
+                let d = row_mul(h_bar, &z.a);
+                *x = std::array::from_fn(|j| x[j] + d[j]);
+                *h = std::array::from_fn(|j| v[j] - e[j]);
             }
         });
     }
 
     /// The correction so far, the pass going on.
     pub(super) fn correction(&self) -> &[f64] {
-        &self.x
+        self.x.as_flattened()
     }
 
     pub(super) fn into_correction(self) -> Vec<f64> {
-        self.x
+        self.x.into_flattened()
     }
 }
 
@@ -368,11 +256,10 @@ impl ConvergenceState {
         self.alpha = s.alpha;
     }
 
-    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the `‖Â‖` estimate.
-    pub(super) fn metric_backward_error_estimate(&self, r: &LsmrRecurrenceState) -> f64 {
-        // `β₁` cancels from the backward error, so the `u₁` form stays in range.
-        let normar = Magnitude::from(r.normal_eq_qr.normar());
-        backward_error(normar, self.metric_norm_estimate, r.unit_residual())
+    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the `‖Â‖` estimate;
+    /// `‖b‖` cancels from it.
+    pub(super) fn metric_backward_error_estimate(&self, normar: f64, residual: f64) -> f64 {
+        backward_error(Magnitude::from(normar), self.metric_norm_estimate, residual)
     }
 
     /// The `‖Â‖` estimate this pass has reached, a lower bound on `‖Â‖₂`.

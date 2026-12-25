@@ -32,7 +32,8 @@ pub(super) enum Next {
     Continue,
     /// Measure the pass's `x` now and hand the audit to [`Trigger::ends_pass`].
     Audit(Asked),
-    /// End the pass for an exit audit: a leg met with no calibration audit left.
+    /// End the pass for an exit audit: a leg met with no calibration audit left, or, from the pass
+    /// itself, a recurrence that cannot go on.
     ExitAudit,
 }
 

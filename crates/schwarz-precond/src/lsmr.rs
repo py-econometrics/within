@@ -5,6 +5,7 @@ mod bidiag;
 mod fixtures;
 mod kernels;
 mod magnitude;
+mod mat;
 mod recurrence;
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,8 @@ use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
 use bidiag::{BidiagStep, Bidiagonalization, Staged, StagedStart};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
-use recurrence::{
-    ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances, Verdict,
-};
+use mat::Mat;
+use recurrence::{ConvergenceState, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
 
 /// Euclidean norm of a vector.
@@ -492,9 +492,11 @@ impl Column<'_> {
         // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
         let mut escalation = escalation.map(EscalationPolicy::handler);
         let mut convergence = ConvergenceState::start(step1.alpha);
-        let mut recurrence = LsmrRecurrenceState::init(step1);
-        let mut solution = SolutionState::init(bidiag.v(), step1.beta);
-        let mut prev_rot = RotationStep::initial();
+        let entry = |x: f64| Mat::<1>::new(1, 1, |_, _| x);
+        let mut recurrence = Recurrence::start(&entry(step1.alpha), &entry(step1.beta));
+        let mut solution = SolutionState::init(bidiag.v().as_chunks::<1>().0);
+        // The recurrence's `‖r‖` and `‖Âᵀr‖` for `b / β₁`.
+        let (mut residual, mut normar) = (1.0, step1.alpha);
         let mut trigger = Trigger::new(&self.tolerances, self.ratio);
         let mut x_now = Vec::new();
         let audited = 'audited: {
@@ -503,12 +505,21 @@ impl Column<'_> {
                 self.iterations += 1;
                 let step = bidiag.step()?;
                 convergence.observe(step);
-                let curr_rot = recurrence.step(step);
-                solution.update(bidiag.v(), curr_rot, prev_rot);
-
-                // The tolerance test catches breakdown when the residual recurrences collapse.
-                let estimate = convergence.metric_backward_error_estimate(&recurrence);
-                match trigger.ask(recurrence.residual_estimate(), estimate) {
+                let next = match recurrence.step(&entry(step.beta), &entry(step.alpha)) {
+                    Ok(step) => {
+                        solution.update(bidiag.v().as_chunks().0, &step);
+                        ([residual], [normar]) = (step.residual, step.normar);
+                        // The tolerance test catches breakdown when the estimates collapse.
+                        let estimate = convergence.metric_backward_error_estimate(normar, residual);
+                        trigger.ask(step1.beta * residual, estimate)
+                    }
+                    // An underflowed pivot leaves the `x` so far to measure.
+                    Err(pivot) => {
+                        finite(pivot, "a pivot of the recurrence")?;
+                        Next::ExitAudit
+                    }
+                };
+                match next {
                     Next::Continue => {}
                     Next::ExitAudit => {
                         let x = self.iterate(solution.into_correction());
@@ -532,7 +543,7 @@ impl Column<'_> {
                 if let Some(rule) = escalation.as_deref_mut() {
                     let progress = Progress {
                         iteration: self.iterations,
-                        normal_eq_residual: recurrence.relative_normal_eq_residual(),
+                        normal_eq_residual: normar / step1.alpha,
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && self.iterations < maxiter {
@@ -540,21 +551,20 @@ impl Column<'_> {
                         break;
                     }
                 }
-                prev_rot = curr_rot;
             }
             let x = self.iterate(solution.into_correction());
             finite_entries(&x)?;
             return Ok(ControlFlow::Break(LsmrResult {
                 x,
                 iterations: self.iterations,
-                residual_norm: recurrence.residual_estimate(),
+                residual_norm: step1.beta * residual,
                 normal_eq_residual: (self.reference)
-                    .relative(recurrence.normal_eq_residual_estimate()),
+                    .relative(Magnitude::product(step1.beta, normar)),
                 stop_reason,
                 true_residual: None,
             }));
         };
-        let estimate = (self.reference).relative(recurrence.normal_eq_residual_estimate());
+        let estimate = (self.reference).relative(Magnitude::product(step1.beta, normar));
         self.finish(
             audited,
             estimate,
