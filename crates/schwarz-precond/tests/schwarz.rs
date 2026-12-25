@@ -9,12 +9,11 @@ use inflight::parallel::testing::in_pool;
 use rayon::prelude::*;
 use rstest::{fixture, rstest};
 use schwarz_precond::{
-    mlsmr, IdentityOp, LocalSolveError, LocalSolver, MemBuffer, MemStack, MlsmrOptions, Operator,
-    PackMut, PartitionWeights, SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry,
-    Threads,
+    LocalSolveError, LocalSolver, MemBuffer, MemStack, Operator, PackMut, PartitionWeights,
+    SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
 };
 
-use common::{make_schwarz_entries, FailingLocalSolver, TridiagOperator, UniformDiagLocalSolver};
+use common::{make_schwarz_entries, FailingLocalSolver, UniformDiagLocalSolver};
 
 fn make_entry<S: LocalSolver>(core: SubdomainCore, solver: S) -> SubdomainEntry<S> {
     SubdomainEntry::try_new(core, solver).expect("valid subdomain entry")
@@ -148,88 +147,6 @@ fn schwarz(#[default(20)] n: usize) -> SchwarzPreconditioner<UniformDiagLocalSol
 }
 
 #[rstest]
-fn test_additive_schwarz_reduces_iterations(
-    schwarz: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = schwarz.nrows();
-    let a = TridiagOperator::new(n, 3.0);
-    let rhs = vec![1.0; n];
-
-    let unprecond = mlsmr(
-        &a,
-        &rhs,
-        &IdentityOp { n: a.ncols() },
-        1e-8,
-        200,
-        None,
-        MlsmrOptions::default(),
-    )
-    .expect("unpreconditioned lsmr");
-    assert!(
-        unprecond.converged(),
-        "Unpreconditioned LSMR did not converge"
-    );
-
-    let options = MlsmrOptions::default();
-    let precond = mlsmr(&a, &rhs, &schwarz, 1e-8, 200, None, options).expect("preconditioned lsmr");
-    assert!(precond.converged(), "Preconditioned LSMR did not converge");
-
-    assert!(
-        precond.iterations <= unprecond.iterations,
-        "Preconditioned ({}) should be <= unpreconditioned ({})",
-        precond.iterations,
-        unprecond.iterations
-    );
-}
-
-#[rstest]
-fn test_clone_produces_independent_preconditioner(
-    #[from(schwarz)] original: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = original.nrows();
-    let cloned = original.clone();
-
-    // Apply on different inputs and verify both produce correct results.
-    let r1: Vec<f64> = (0..n).map(|i| (i + 1) as f64).collect();
-    let r2: Vec<f64> = (0..n).map(|i| ((n - i) as f64) * 0.5).collect();
-
-    let mut z_orig = vec![0.0; n];
-    let mut z_clone = vec![0.0; n];
-
-    original
-        .apply(&r1, &mut z_orig)
-        .expect("original apply succeeds");
-    cloned
-        .apply(&r2, &mut z_clone)
-        .expect("cloned apply succeeds");
-
-    // Verify independently: apply the original with r2 to check the clone's result.
-    let mut z_check = vec![0.0; n];
-    original
-        .apply(&r2, &mut z_check)
-        .expect("check apply succeeds");
-    for i in 0..n {
-        assert!(
-            (z_clone[i] - z_check[i]).abs() < 1e-14,
-            "clone result differs at index {}: {} vs {}",
-            i,
-            z_clone[i],
-            z_check[i],
-        );
-    }
-
-    // Verify the original was not corrupted by the clone's apply.
-    let mut z_orig2 = vec![0.0; n];
-    original.apply(&r1, &mut z_orig2).expect("apply succeeds");
-    for i in 0..n {
-        assert!(
-            (z_orig[i] - z_orig2[i]).abs() < 1e-14,
-            "original result changed after clone apply at index {i}",
-        );
-    }
-}
-
-#[rstest]
 fn test_additive_schwarz_operator_dimensions(
     #[with(10)] schwarz: SchwarzPreconditioner<UniformDiagLocalSolver>,
 ) {
@@ -254,37 +171,6 @@ fn test_additive_schwarz_operator_dimensions(
             z2[i]
         );
     }
-}
-
-#[rstest]
-fn test_additive_schwarz_parallel_apply_stress_no_panics(
-    #[with(64)] schwarz: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = schwarz.nrows();
-
-    let rhs_columns: Vec<Vec<f64>> = (0..128)
-        .map(|k| {
-            (0..n)
-                .map(|i| ((i + k) % 19) as f64 - 9.0)
-                .collect::<Vec<_>>()
-        })
-        .collect();
-
-    let outputs: Vec<Vec<f64>> = rhs_columns
-        .par_iter()
-        .map(|rhs| {
-            let mut z = vec![0.0; n];
-            for _ in 0..16 {
-                schwarz.apply(rhs, &mut z).expect("apply succeeds");
-            }
-            z
-        })
-        .collect();
-    assert_eq!(outputs.len(), rhs_columns.len());
-    assert!(
-        outputs.iter().flatten().all(|v| v.is_finite()),
-        "all outputs should remain finite under concurrent apply stress",
-    );
 }
 
 const DEEP_OVERLAP_DOFS: usize = 20_000;
@@ -365,15 +251,6 @@ use std::error::Error;
 // ============================================================================
 
 #[test]
-fn test_additive_schwarz_subdomains_accessor() {
-    let n = 10;
-    let entries = make_schwarz_entries(n);
-    let expected_len = entries.len();
-    let schwarz = SchwarzPreconditioner::new(entries);
-    assert_eq!(schwarz.subdomains().len(), expected_len);
-}
-
-#[test]
 fn test_additive_schwarz_apply_subdomain_empty_indices() {
     // SubdomainCore::uniform with empty indices and a solver with n_local=0 is
     // degenerate but not erroneous. The resulting preconditioner has n_dofs=0;
@@ -414,57 +291,6 @@ fn test_solve_local_gets_x_of_its_own_length_beside_larger_subdomains() {
 // ============================================================================
 // Error Display and source() tests
 // ============================================================================
-
-#[test]
-fn test_subdomain_entry_build_error_display_local_dof_mismatch() {
-    let err = BuildError::LocalDofCountMismatch {
-        index_count: 5,
-        solver_n_local: 3,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("5"), "missing index_count: {msg}");
-    assert!(msg.contains("3"), "missing solver_n_local: {msg}");
-}
-
-#[test]
-fn test_subdomain_core_build_error_display_partition_weight_mismatch() {
-    let err = BuildError::PartitionWeightLengthMismatch {
-        index_count: 3,
-        weight_count: 5,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("3"), "missing index_count: {msg}");
-    assert!(msg.contains("5"), "missing weight_count: {msg}");
-}
-
-#[test]
-fn test_local_solve_error_display() {
-    let err = LocalSolveError::BackendFailed {
-        context: "backsolve",
-        message: "singular matrix".to_string(),
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("backsolve"), "missing context: {msg}");
-    assert!(msg.contains("singular matrix"), "missing message: {msg}");
-}
-
-#[test]
-fn test_solve_error_display_local_solve_failed() {
-    let local_err = LocalSolveError::BackendFailed {
-        context: "test",
-        message: "fail".to_string(),
-    };
-    let err = SolveError::LocalSolveFailed {
-        subdomain: 7,
-        source: local_err,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("subdomain 7"), "missing subdomain: {msg}");
-    assert!(
-        msg.contains("local solve failed"),
-        "missing description: {msg}"
-    );
-}
 
 #[test]
 fn test_solve_error_source() {

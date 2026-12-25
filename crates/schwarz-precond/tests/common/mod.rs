@@ -1,56 +1,9 @@
 //! Shared test fixtures for schwarz-precond integration tests.
 
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, Operator, Pack, PackMut, SolveError, StackReq,
-    SubdomainCore, SubdomainEntry, Threads,
+    LocalSolveError, LocalSolver, MemStack, PackMut, StackReq, SubdomainCore, SubdomainEntry,
+    Threads,
 };
-
-// ---------------------------------------------------------------------------
-// Operators
-// ---------------------------------------------------------------------------
-
-/// Tridiagonal SPD operator: diag=`diag_val`, off-diag=-1.
-pub struct TridiagOperator {
-    pub n: usize,
-    pub diag_val: f64,
-}
-
-impl TridiagOperator {
-    pub fn new(n: usize, diag_val: f64) -> Self {
-        Self { n, diag_val }
-    }
-}
-
-impl Operator for TridiagOperator {
-    fn nrows(&self) -> usize {
-        self.n
-    }
-    fn ncols(&self) -> usize {
-        self.n
-    }
-    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
-        x.by_column(y, stack, |x, y, _| {
-            for i in 0..self.n {
-                y[i] = self.diag_val * x[i];
-                if i > 0 {
-                    y[i] -= x[i - 1];
-                }
-                if i + 1 < self.n {
-                    y[i] -= x[i + 1];
-                }
-            }
-            Ok(())
-        })
-    }
-    fn apply_adjoint_with(
-        &self,
-        x: Pack,
-        y: PackMut,
-        stack: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        self.apply_with(x, y, stack)
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Local solvers
