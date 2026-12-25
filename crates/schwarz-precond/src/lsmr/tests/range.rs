@@ -299,3 +299,50 @@ fn a_rounded_subnormal_rhs_norm_does_not_overstate_the_operator() {
     assert!(!r.converged(), "{:?}", r.stop_reason);
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
 }
+
+/// Small cosines keep their digits on graded columns, and no product of two `‖A‖` is formed: a lost
+/// digit costs iterations, an overflow the solve.
+#[rstest]
+#[case::graded(&[1.0, 1e-2, 1e-4, 1e-6, 1e-8], &[1.0, -0.3, 0.7, 0.2, -0.9], 20)]
+#[case::near_the_top(&[1e297, 1e307], &[1.0, 1e-22], 2)]
+#[case::smallest_rhs(&[1.0, 2.0], &[5e-324, 0.0], 1)]
+fn a_graded_diagonal_solves_to_its_last_digits(
+    #[case] d: &[f64],
+    #[case] b: &[f64],
+    #[case] iterations: usize,
+) {
+    let r = lsmr(&DiagOp(d.to_vec()), b, 1e-14, 100, None).expect("graded solve");
+
+    assert!(r.converged(), "{:?}", r.stop_reason);
+    assert!(r.iterations <= iterations, "{} iterations", r.iterations);
+    let miss = |(x, (d, b)): (&f64, (&f64, &f64))| (d * x - b).abs();
+    let worst =
+        r.x.iter()
+            .zip(d.iter().zip(b))
+            .map(miss)
+            .fold(0.0, f64::max);
+    assert!(worst <= 1e-14 * vec_norm(b), "{:?}", r.x);
+}
+
+/// `2^-1050`.
+const TINY: f64 = f64::from_bits(1 << 24);
+
+/// `x` and the factors it comes from fit the range, products of those factors do not.
+#[rstest]
+#[case::tiny_operator_and_rhs(
+    &[2e-100, 1e-100, 1e-100, 3e-100],
+    [TINY, 0.0],
+    &[TINY * 1e100 * 0.6, TINY * 1e100 * -0.2]
+)]
+#[case::both_ends(&[1e-200, 1e200], [1e300, 0.0], &[1e-300])]
+fn no_product_on_the_way_to_x_leaves_the_range(
+    #[case] data: &[f64],
+    #[case] b: [f64; 2],
+    #[case] want: &[f64],
+) {
+    let (rows, cols, data) = (2, want.len(), data.to_vec());
+    let r = lsmr(&DenseOp { rows, cols, data }, &b, 1e-14, 10, None).expect("extreme solve");
+
+    let close = |(x, want): (&f64, &f64)| (x / want - 1.0).abs() < 1e-12;
+    assert!(r.x.iter().zip(want).all(close), "{:?}", r.x);
+}
