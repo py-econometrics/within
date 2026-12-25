@@ -3,6 +3,7 @@
 mod bidiag;
 #[cfg(test)]
 mod fixtures;
+mod kernels;
 mod magnitude;
 mod recurrence;
 #[cfg(test)]
@@ -13,7 +14,8 @@ use std::borrow::Cow;
 use std::ops::ControlFlow;
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
-use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, Staged, StagedStart};
+use bidiag::{BidiagStep, Bidiagonalization, Staged, StagedStart};
+use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{
     ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances, Verdict,
@@ -382,7 +384,7 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
     let mut y = vec![0.0; op.nrows()];
     let mut buffer = MemBuffer::new(op.scratch(1));
     let mut floor = 0.0f64;
-    let mut x_norm = par_norm(&x);
+    let mut x_norm = norm(&x);
     for _ in 0..POWER_STEPS {
         // Unit vectors on both sides keep `AᵀA x` from overflowing where `‖A‖₂ > 1e154`.
         if !x_norm.is_normal() {
@@ -390,13 +392,13 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
         }
         normalize(&mut x, x_norm);
         op.apply_with((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
-        let y_norm = par_norm(&y);
+        let y_norm = norm(&y);
         if !y_norm.is_normal() {
             break;
         }
         normalize(&mut y, y_norm);
         op.apply_adjoint_with((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
-        x_norm = par_norm(&x);
+        x_norm = norm(&x);
         floor = floor.max(y_norm);
         if x_norm.is_finite() {
             floor = floor.max(x_norm);
@@ -658,7 +660,8 @@ impl Column<'_> {
     /// The pass's `x`: its `correction` to the `x` it started from.
     fn iterate(&self, mut correction: Vec<f64>) -> Vec<f64> {
         if let Some(base) = &self.x {
-            axpby(&mut correction, base, 1.0, 1.0);
+            let (x, base) = (correction.as_chunks_mut::<1>().0, base.as_chunks().0);
+            zip_rows(x, base, |[x], [base]| [base + x]);
         }
         correction
     }

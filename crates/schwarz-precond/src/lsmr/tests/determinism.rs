@@ -63,7 +63,7 @@ fn fingerprint(r: &LsmrResult) -> (Vec<u64>, usize, u64, u64, LsmrStopReason) {
     )
 }
 
-/// `n` past `LSMR_SUM_PAR_THRESHOLD`, so column-length reductions also run across threads.
+/// `n` past `SUM_PAR_ENTRIES`, so column-length reductions also run across threads.
 fn wrapped() -> Wrapped {
     Wrapped {
         m: 300_000,

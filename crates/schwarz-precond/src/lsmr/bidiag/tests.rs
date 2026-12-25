@@ -3,10 +3,10 @@
 use rstest::rstest;
 
 use super::{
-    adjoint_image, alpha_from_vp, dot, par_dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
-    StagedStart,
+    adjoint_image, alpha_from_vp, dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
+    StagedStart, Window,
 };
-use crate::lsmr::fixtures::{lsmr, one_column, DenseOp, DiagOp};
+use crate::lsmr::fixtures::{lsmr, one_column, vandermonde_ls, DenseOp, DiagOp};
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -92,7 +92,7 @@ fn a_negatively_rounded_pair_clamps_however_the_resum_rounds() {
         let mut p: Vec<f64> = (0..20_000).map(|_| draw()).collect();
         let c = dot(&v, &p) / dot(&v, &v);
         p.iter_mut().zip(&v).for_each(|(pi, vi)| *pi -= c * vi);
-        if par_dot(&v, &p) < 0.0 {
+        if dot(&v, &p) < 0.0 {
             assert_eq!(alpha_from_vp(&v, &p).expect("within √ε"), 0.0);
         }
     }
@@ -142,20 +142,13 @@ fn an_overflow_after_initialization_is_an_error() {
     );
 }
 
-/// Window smaller than the iteration count: the ring must wrap correctly.
+/// Window smaller than the iteration count: the window must drop its oldest block.
 /// We re-run the bidiagonalization manually with the same window and
 /// verify the last `local_size` `v` vectors are mutually orthogonal to
 /// tighter tolerance than they would be without reorthogonalization.
 #[test]
 fn local_reorth_keeps_the_window_vectors_orthogonal() {
-    let op = DenseOp::vandermonde(30, 12);
-    let b: Vec<f64> = (0..op.rows)
-        .map(|i| {
-            let x = i as f64 / (op.rows - 1) as f64;
-            (1.0 + x).ln()
-        })
-        .collect();
-
+    let (op, b) = vandermonde_ls();
     let local_size = 3;
     let n_iters = 10;
 
@@ -199,6 +192,37 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
         drift_yes < 1e-10,
         "last {local_size} v's not mutually orthogonal: {drift_yes:e}"
     );
+}
+
+/// Against the last three blocks, oldest first, with `C = P̃ⱼᵀv` for `v` and `p̃` alike. Integers, so
+/// exact; no two of the blocks are alike or orthogonal, so any other order or operand shows.
+#[test]
+fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
+    let block = |seed: usize| -> Vec<[f64; 2]> {
+        let entry = |i: usize| ((i * 5 + seed * 3) % 11) as f64 - 5.0;
+        (0..6).map(|i| [entry(2 * i), entry(2 * i + 1)]).collect()
+    };
+    let held: Vec<_> = (0..4).map(|j| (block(2 * j), block(2 * j + 1))).collect();
+    let mut window = Window {
+        blocks: Default::default(),
+        cap: 3,
+    };
+    held.iter().for_each(|(v, p)| window.push(v, p));
+    let (mut v, mut p) = (block(8), block(9));
+    let mut expected = (v.clone(), p.clone());
+    for (vj, pj) in &held[1..] {
+        let c = |i: usize, j: usize| -> f64 {
+            pj.iter().zip(&expected.0).map(|(p, v)| p[i] * v[j]).sum()
+        };
+        let c = [[c(0, 0), c(0, 1)], [c(1, 0), c(1, 1)]];
+        for (x, y) in [(&mut expected.0, vj), (&mut expected.1, pj)] {
+            for (x, y) in x.iter_mut().zip(y) {
+                *x = [0, 1].map(|j| x[j] - y[0] * c[0][j] - y[1] * c[1][j]);
+            }
+        }
+    }
+    window.reorthogonalize(&mut v, &mut p);
+    assert_eq!((v, p), expected);
 }
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.
