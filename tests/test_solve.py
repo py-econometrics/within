@@ -160,6 +160,34 @@ class TestSolveDefaults:
         # `residual` is an estimate, not the certified quantity: accuracy is the oracle's.
         assert_normal_equations_satisfied(cats, y, result, 1e-6)
 
+    def test_residual_falls_as_the_solve_goes_on(self, problem):
+        cats, y = problem
+        categories = as_solver_categories(cats)
+        first, second, third = (
+            solve(categories, y, options=LsmrOptions(maxiter=k)).residual
+            for k in (1, 2, 3)
+        )
+        assert first > second > third > 0
+
+    def test_time_setup_counts_the_preconditioner_build(self):
+        # Four factors of 300 levels on 3000 rows: the build takes over ten times what the call
+        # does outside setup and solve, and would show up there if it went unreported.
+        cats, _, y = generate_synthetic_data([300] * 4, 3000)
+        categories = as_solver_categories(cats)
+
+        def reported() -> bool:
+            result = solve(
+                categories,
+                y,
+                options=LsmrOptions(maxiter=1),
+                preconditioner=PreconditionerConfig.Additive(),
+            )
+            rest = result.time_total - result.time_setup - result.time_solve
+            return result.time_setup > rest
+
+        # A machine busy at the wrong moment can spoil one timing.
+        assert any(reported() for _ in range(3))
+
 
 class TestPreconditioners:
     @every_preconditioner
@@ -304,6 +332,16 @@ class TestSolverBatch:
         assert batch.time_total >= 0
         assert batch.unidentified == []
 
+    def test_each_column_reports_its_own_outcome(self, problem):
+        cats, y = problem
+        solver = Solver(as_solver_categories(cats))
+        options = LsmrOptions(maxiter=1)
+        batch = solver.solve_batch(np.column_stack([np.zeros_like(y), y]), options)
+        single = solver.solve(y, options)
+        assert batch.converged == [True, False]
+        assert batch.iterations == [0, 1]
+        assert batch.residual == pytest.approx([0.0, single.residual])
+
 
 class TestSolverSerde:
     @every_preconditioner_map
@@ -394,21 +432,19 @@ class TestSolveBatchFreeFunction:
         np.testing.assert_allclose(actual.demeaned, expected.demeaned, atol=1e-10)
 
     def test_solve_batch_effect_terms_match_individual(self):
-        f = np.array([0, 0, 0, 1, 1, 1], dtype=np.uint32)
-        g = np.array([0, 1, 2, 0, 1, 2], dtype=np.uint32)
-        z = np.array([-2.0, 1.0, 1.0, -1.0, -1.0, 2.0])
-        Y = np.column_stack(
-            [
-                np.array([1.0, -2.0, 0.5, 3.0, -1.5, 2.5]),
-                np.array([0.3, 1.1, -0.7, 2.2, 0.9, -1.4]),
-            ]
-        )
+        # Far more rows than coefficients, or the weights would not change the fit.
+        rng = np.random.default_rng(0)
+        f = rng.integers(0, 5, size=200, dtype=np.uint32)
+        g = rng.integers(0, 4, size=200, dtype=np.uint32)
+        z = rng.standard_normal(200)
+        weights = rng.uniform(0.1, 10.0, size=200)
+        Y = rng.standard_normal((200, 2))
         from within import Effect, solve_batch
 
         effects = [Effect(f, True, [z]), Effect(g, True)]
-        batch = solve_batch(effects, Y)
+        batch = solve_batch(effects, Y, weights=weights)
         for j in range(Y.shape[1]):
-            single = solve(effects, Y[:, j].copy())
+            single = solve(effects, Y[:, j].copy(), weights=weights)
             np.testing.assert_allclose(batch.x[:, j], single.x, atol=1e-10)
             np.testing.assert_allclose(
                 batch.demeaned[:, j], single.demeaned, atol=1e-10
