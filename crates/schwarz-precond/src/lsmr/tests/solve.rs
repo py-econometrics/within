@@ -398,7 +398,7 @@ fn test_mlsmr_local_reorth_window_boundary_sizes(#[case] window_size: usize) {
         })
         .collect();
 
-    // 200 iterations lets a ring of one (no real reorthogonalization) converge at cond ≈ 1e10.
+    // 200 iterations lets a window of one (no real reorthogonalization) converge at cond ≈ 1e10.
     let result = lsmr(&op, &b, 1e-9, 200, Some(window_size)).expect("lsmr boundary-window solve");
     assert!(result.converged());
     assert!(

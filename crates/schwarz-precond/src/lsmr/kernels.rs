@@ -9,7 +9,7 @@ use inflight::parallel::{Blocks, Split, Threads};
 /// The entries of a `K × K` matrix, `[i][j]`.
 pub(super) type Square<const K: usize> = [[f64; K]; K];
 
-/// Rows a thread takes at a time: enough to clear rayon's dispatch, few enough to stay in L1.
+/// Entries a thread takes at a time: enough to clear rayon's dispatch, few enough to stay in L1.
 const CHUNK: usize = 4096;
 /// Below this many entries an elementwise kernel runs on the calling thread: rayon's wake and steal
 /// would dominate.
@@ -29,7 +29,7 @@ fn threads(entries: usize, least: usize) -> Threads {
 /// `f(rows)` over the rows of `input`, which hold `K` entries each.
 pub(super) fn each<const K: usize, P: Split>(input: P, f: impl Fn(P) + Sync) {
     let threads = threads(input.n_items() * K, PAR_ENTRIES);
-    threads.for_each_chunk(input, CHUNK, |_, rows| f(rows));
+    threads.for_each_chunk(input, CHUNK / K, |_, rows| f(rows));
 }
 
 /// `x ← f(x, y)`, row by row.
@@ -59,7 +59,7 @@ pub(super) fn row_mul<const K: usize>(x: &[f64; K], m: &Square<K>) -> [f64; K] {
 /// `Σ part(rows)` over the rows of `input`.
 fn sum<const K: usize, P: Split>(input: P, part: impl Fn(P) -> Square<K> + Sync) -> Square<K> {
     let threads = threads(input.n_items() * K, SUM_PAR_ENTRIES);
-    let blocks = Blocks::new(input, CHUNK);
+    let blocks = Blocks::new(input, CHUNK / K);
     threads.fold_tree(blocks, |(_, rows)| part(rows), plus)
 }
 
@@ -69,16 +69,17 @@ fn plus<const K: usize>(mut a: Square<K>, b: Square<K>) -> Square<K> {
     a
 }
 
-/// `Σ xᵀy` over the pieces `(x, y)` that `pieces` adds, all but the last of `TILE / K` rows.
+/// `Σ xᵀy` over the pieces `(x, y)` of a chunk. All but the last are to hold a whole number of
+/// lanes, or its cut into pieces changes the rounding.
 #[inline(always)]
-fn products<const K: usize>(
-    pieces: impl FnOnce(&mut dyn FnMut(&[[f64; K]], &[[f64; K]])),
+fn products<'a, const K: usize>(
+    pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
 ) -> Square<K> {
     // One sum per entry is a single add chain, bound by the adder's latency where the entries are
     // few: `L` rows are summed side by side.
     #[inline(always)]
-    fn lanes<const K: usize, const L: usize>(
-        pieces: impl FnOnce(&mut dyn FnMut(&[[f64; K]], &[[f64; K]])),
+    fn lanes<'a, const K: usize, const L: usize>(
+        pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
     ) -> Square<K> {
         let add = |g: &mut Square<K>, x: &[f64; K], y: &[f64; K]| {
             for i in 0..K {
@@ -87,20 +88,18 @@ fn products<const K: usize>(
                 }
             }
         };
-        let (mut kept, mut rest) = ([[[0.0; K]; K]; L], [[0.0; K]; K]);
-        pieces(&mut |x, y| {
+        let (mut lanes, mut rest) = ([[[0.0; K]; K]; L], [[0.0; K]; K]);
+        for (x, y) in pieces {
             let ((x, x_rest), (y, y_rest)) = (x.as_chunks::<L>(), y.as_chunks::<L>());
-            let mut lanes = kept;
             for (x, y) in x.iter().zip(y) {
                 for l in 0..L {
                     add(&mut lanes[l], &x[l], &y[l]);
                 }
             }
-            kept = lanes;
             let tail = x_rest.iter().zip(y_rest);
             tail.for_each(|(x, y)| add(&mut rest, x, y));
-        });
-        plus(kept.into_iter().fold([[0.0; K]; K], plus), rest)
+        }
+        plus(lanes.into_iter().fold([[0.0; K]; K], plus), rest)
     }
     match K {
         1 => lanes::<K, 8>(pieces),
@@ -113,7 +112,7 @@ fn products<const K: usize>(
 /// `xᵀy`.
 pub(super) fn cross<const K: usize>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     debug_assert_eq!(x.len(), y.len());
-    sum((x, y), |(x, y)| products(|add| add(x, y)))
+    sum((x, y), |(x, y)| products(std::iter::once((x, y))))
 }
 
 /// `q ← s·q + u·c`, returning the new `qᵀq`.
@@ -125,16 +124,15 @@ pub(super) fn update<const K: usize>(
 ) -> Square<K> {
     debug_assert_eq!(q.len(), u.len());
     sum((q, u), |(q, u): (&mut [[f64; K]], &[[f64; K]])| {
-        products(|add| {
-            // Two loops: each keeps its sums in registers, which one doing both does not.
-            for (q, u) in q.chunks_mut(TILE / K).zip(u.chunks(TILE / K)) {
-                for (q, u) in q.iter_mut().zip(u) {
-                    let d = row_mul(u, c);
-                    *q = std::array::from_fn(|j| s * q[j] + d[j]);
-                }
-                add(q, q);
+        let tiles = q.chunks_mut(TILE / K).zip(u.chunks(TILE / K));
+        // Two loops: each keeps its sums in registers, which one doing both does not.
+        products(tiles.map(|(q, u)| {
+            for (q, u) in q.iter_mut().zip(u) {
+                let d = row_mul(u, c);
+                *q = std::array::from_fn(|j| s * q[j] + d[j]);
             }
-        })
+            (&*q, &*q)
+        }))
     })
 }
 

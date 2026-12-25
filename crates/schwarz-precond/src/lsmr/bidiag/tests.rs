@@ -6,7 +6,7 @@ use super::{
     adjoint_image, alpha_from_vp, dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
     StagedStart, Window,
 };
-use crate::lsmr::fixtures::{lsmr, one_column, DenseOp, DiagOp};
+use crate::lsmr::fixtures::{lsmr, one_column, vandermonde_ls, DenseOp, DiagOp};
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -142,20 +142,13 @@ fn an_overflow_after_initialization_is_an_error() {
     );
 }
 
-/// Window smaller than the iteration count: the ring must wrap correctly.
+/// Window smaller than the iteration count: the window must drop its oldest block.
 /// We re-run the bidiagonalization manually with the same window and
 /// verify the last `local_size` `v` vectors are mutually orthogonal to
 /// tighter tolerance than they would be without reorthogonalization.
 #[test]
 fn local_reorth_keeps_the_window_vectors_orthogonal() {
-    let op = DenseOp::vandermonde(30, 12);
-    let b: Vec<f64> = (0..op.rows)
-        .map(|i| {
-            let x = i as f64 / (op.rows - 1) as f64;
-            (1.0 + x).ln()
-        })
-        .collect();
-
+    let (op, b) = vandermonde_ls();
     let local_size = 3;
     let n_iters = 10;
 
@@ -201,34 +194,35 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     );
 }
 
-/// A window of two blocks of unit vectors takes their rows out of every column, and nothing of the
-/// block it no longer holds.
+/// Against the last two blocks, oldest first, with `C = P̃ⱼᵀv` for `v` and `p̃` alike. Integers, so
+/// exact; no two of the blocks are alike or orthogonal, so any other order or operand shows.
 #[test]
 fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
-    let unit = |first: usize| -> Vec<[f64; 2]> {
-        let entry = |i, j| f64::from(u8::from(i == first + j));
-        (0..7).map(|i| [entry(i, 0), entry(i, 1)]).collect()
+    let block = |seed: usize| -> Vec<[f64; 2]> {
+        let entry = |i: usize| ((i * 5 + seed * 3) % 7) as f64 - 3.0;
+        (0..6).map(|i| [entry(2 * i), entry(2 * i + 1)]).collect()
     };
+    let held: Vec<_> = (0..3).map(|j| (block(2 * j), block(2 * j + 1))).collect();
     let mut window = Window {
         blocks: Default::default(),
         cap: 2,
     };
-    for first in [0, 2, 4] {
-        window.push(&unit(first), &unit(first));
-    }
-    let block: Vec<[f64; 2]> = (0..7).map(|i| [i as f64 + 1.0, 3.0 - i as f64]).collect();
-    let (mut v, mut p) = (block.clone(), block.clone());
-    window.reorthogonalize(&mut v, &mut p);
-    let expected: Vec<_> = (0..7)
-        .map(|i| {
-            if (2..6).contains(&i) {
-                [0.0; 2]
-            } else {
-                block[i]
+    held.iter().for_each(|(v, p)| window.push(v, p));
+    let (mut v, mut p) = (block(6), block(9));
+    let mut expected = (v.clone(), p.clone());
+    for (vj, pj) in &held[1..] {
+        let c = |i: usize, j: usize| -> f64 {
+            pj.iter().zip(&expected.0).map(|(p, v)| p[i] * v[j]).sum()
+        };
+        let c = [[c(0, 0), c(0, 1)], [c(1, 0), c(1, 1)]];
+        for (x, y) in [(&mut expected.0, vj), (&mut expected.1, pj)] {
+            for (x, y) in x.iter_mut().zip(y) {
+                *x = [0, 1].map(|j| x[j] - y[0] * c[0][j] - y[1] * c[1][j]);
             }
-        })
-        .collect();
-    assert_eq!((&v, &p), (&expected, &expected));
+        }
+    }
+    window.reorthogonalize(&mut v, &mut p);
+    assert_eq!((v, p), expected);
 }
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.

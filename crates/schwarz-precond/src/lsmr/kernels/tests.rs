@@ -1,9 +1,10 @@
 //! The kernels on a block against the plain loops they stand for, at every shape of the sums: an
 //! empty block, a tail shorter than the lanes, several tiles, chunks and threads.
 
+use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
-use super::{cross, row_mul, update, zip_rows, Square};
+use super::{cross, update, zip_rows, Square};
 
 /// Small integers: every product and sum is exact, so any order gives the same bits.
 fn block<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
@@ -32,10 +33,7 @@ fn check<const K: usize>(rows: usize) {
     assert_eq!(q, expected, "{K} columns");
 
     let mut q = x;
-    zip_rows(&mut q, &y, |x, y| {
-        let d = row_mul(y, &c);
-        std::array::from_fn(|j| -2.0 * x[j] + d[j])
-    });
+    zip_rows(&mut q, &y, updated);
     assert_eq!(q, expected, "{K} columns");
 }
 
@@ -46,5 +44,35 @@ fn a_block_gets_what_the_plain_loops_give(#[values(0, 1, 7, 515, 4099, 70_001)] 
     check::<3>(rows);
     check::<4>(rows);
     check::<5>(rows);
+    check::<6>(rows);
+    check::<7>(rows);
     check::<8>(rows);
+}
+
+/// On entries whose sums round, no bit depends on the threads, nor on the tiles of [`update`].
+fn check_rounding<const K: usize>() {
+    let block = |seed: usize| -> Vec<[f64; K]> {
+        let entry = |i: usize| ((i * 31 + seed) as f64 * 0.7).sin();
+        let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
+        (0..70_001).map(row).collect()
+    };
+    let (x, y) = (block(1), block(5));
+    let c = std::array::from_fn(|i| y[i]);
+    assert_pool_independent(|| {
+        let mut q = x.clone();
+        let gram = update(&mut q, 0.3, &y, &c);
+        assert_eq!(gram, cross(&q, &q), "{K} columns");
+        (
+            gram.map(|row| row.map(f64::to_bits)),
+            cross(&x, &y).map(|row| row.map(f64::to_bits)),
+        )
+    });
+}
+
+#[test]
+fn no_bit_of_a_sum_depends_on_threads_or_tiles() {
+    check_rounding::<1>();
+    check_rounding::<3>();
+    check_rounding::<4>();
+    check_rounding::<8>();
 }

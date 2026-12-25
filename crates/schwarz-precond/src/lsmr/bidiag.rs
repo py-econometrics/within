@@ -110,17 +110,19 @@ impl<const K: usize> Window<K> {
         }
     }
 
-    /// Keeps `(v, p)`, in the oldest block's storage once `cap` are held, and returns the kept `p`.
-    fn push(&mut self, v: &[[f64; K]], p: &[[f64; K]]) -> Option<&mut [[f64; K]]> {
-        let oldest = match self.blocks.len() == self.cap {
-            true => self.blocks.pop_front()?,
-            false => Default::default(),
-        };
-        let [mut kept_v, mut kept_p] = oldest;
-        v.clone_into(&mut kept_v);
-        p.clone_into(&mut kept_p);
-        self.blocks.push_back([kept_v, kept_p]);
-        self.blocks.back_mut().map(|[_, p]| &mut p[..])
+    /// Keeps `(v, p)`, in the oldest block's storage once `cap` are held.
+    fn push(&mut self, v: &[[f64; K]], p: &[[f64; K]]) {
+        if self.cap == 0 {
+            return;
+        }
+        match self.blocks.len() < self.cap {
+            true => self.blocks.push_back(Default::default()),
+            false => self.blocks.rotate_left(1),
+        }
+        if let Some([kept_v, kept_p]) = self.blocks.back_mut() {
+            v.clone_into(kept_v);
+            p.clone_into(kept_p);
+        }
     }
 }
 
@@ -437,11 +439,9 @@ impl ModifiedGolubKahanBuffers {
     /// Hands the window the normalized `v` and `p̃ / α`.
     fn keep(&mut self, alpha: f64) {
         let (v, p) = (self.v.as_chunks::<1>().0, self.p_tilde.as_chunks::<1>().0);
-        if let Some(p) = self.window.push(v, p) {
-            match alpha > 0.0 {
-                true => normalize(p.as_flattened_mut(), alpha),
-                false => p.fill([0.0]),
-            }
+        self.window.push(v, p);
+        if let Some([_, p]) = self.window.blocks.back_mut() {
+            normalize(p.as_flattened_mut(), alpha);
         }
     }
 }
@@ -571,10 +571,9 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
         if !p_coeff.is_normal() {
             // `β/α` can leave the range while `p̃ / α`, whose `M⁻¹` image is `v`, does not, so
             // divide first (`dlascl`).
-            normalize(&mut self.bufs.p_tilde, self.alpha);
+            normalize(&mut bufs.p_tilde, self.alpha);
             p_coeff = beta;
         }
-        let bufs = &mut self.bufs;
         let (p, atu) = (bufs.p_tilde.as_chunks_mut::<1>().0, bufs.atu.as_chunks().0);
         zip_rows(p, atu, |[p], [atu]| [self.u_norm_inv * atu - p_coeff * p]);
         Ok(())

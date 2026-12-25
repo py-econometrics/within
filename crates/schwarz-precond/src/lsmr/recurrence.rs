@@ -262,23 +262,16 @@ impl SolutionState {
         let t_h = ratio(curr.theta_new, curr.rho);
 
         debug_assert_eq!(v.len(), self.x.len());
-        let chunk = |hb_c: &mut [f64], h_c: &mut [f64], x_c: &mut [f64], v_c: &[f64]| {
-            for (((hbi, hi), xi), vi) in hb_c
-                .iter_mut()
-                .zip(h_c.iter_mut())
-                .zip(x_c.iter_mut())
-                .zip(v_c.iter())
-            {
+        let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
+        each::<1, _>(all, |(h_bar, h, x, v)| {
+            for (((hbi, hi), xi), vi) in h_bar.iter_mut().zip(h).zip(x).zip(v) {
                 let h_old = *hi;
                 let hb = h_old - t_hbar * *hbi;
                 *hbi = hb;
                 *xi += t_x * hb;
                 *hi = *vi - t_h * h_old;
             }
-        };
-
-        let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
-        each::<1, _>(all, |(hb_c, h_c, x_c, v_c)| chunk(hb_c, h_c, x_c, v_c));
+        });
     }
 
     /// The correction so far, the pass going on.
