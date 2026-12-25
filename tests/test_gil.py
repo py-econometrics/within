@@ -33,7 +33,7 @@ def ticks_during(call) -> int:
 
 
 def test_pickling_a_preconditioner_lets_other_threads_run() -> None:
-    cats, _, _ = generate_synthetic_data([120_000, 40_000, 10_000], 600_000, seed=0)
+    cats, _, _ = generate_synthetic_data([48_000, 16_000, 4_000], 240_000, seed=0)
     built = Solver(
         as_solver_categories(cats), preconditioner=PreconditionerConfig.Additive()
     ).preconditioner
