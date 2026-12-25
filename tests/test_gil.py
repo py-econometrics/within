@@ -6,8 +6,10 @@ import pickle
 import threading
 import time
 
+import numpy as np
+
 from conftest import as_solver_categories, generate_synthetic_data
-from within import PreconditionerConfig, Solver
+from within import Design, Effect, PreconditionerConfig, Solver
 
 
 def ticks_during(call) -> int:
@@ -41,3 +43,11 @@ def test_pickling_a_preconditioner_lets_other_threads_run() -> None:
     # A call that holds the GIL throughout lets the thread run about once, as it returns.
     assert ticks_during(lambda: pickle.dumps(built)) >= 5
     assert ticks_during(lambda: pickle.loads(payload)) >= 5
+
+
+def test_copying_a_design_lets_other_threads_run() -> None:
+    n = 1_000_000
+    slope = np.arange(n, dtype=np.float64)
+    design = Design([Effect(np.zeros(n, dtype=np.uint32), True, [slope] * 16)])
+    # The copy is the call's only work: 128 MB of slopes.
+    assert ticks_during(lambda: Design(design)) >= 5

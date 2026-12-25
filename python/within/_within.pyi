@@ -172,8 +172,8 @@ class SolveResult:
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
         time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
-        time_setup: Wall-clock time for the setup phase (operator + preconditioner
-            construction), in seconds.
+        time_setup: Wall-clock time for the setup phase (design, operator and
+            preconditioner construction), in seconds.
         time_solve: Wall-clock time for the iterative solve phase, in seconds.
     """
 
@@ -216,8 +216,8 @@ class BatchSolveResult:
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
         time_solve: Wall-clock solve time for each RHS, in seconds.
-        time_setup: Wall-clock time for the shared setup phase (solver and
-            preconditioner construction), in seconds. From
+        time_setup: Wall-clock time for the shared setup phase (design, solver
+            and preconditioner construction), in seconds. From
             :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
             to this call, else 0.
         time_total: Wall-clock time for the entire batch (including shared setup),

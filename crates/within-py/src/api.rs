@@ -229,13 +229,13 @@ fn extract_owned_design(
     budget: ThreadBudget,
 ) -> PyResult<Design<'static>> {
     let source = extract_design(py, design)?;
-    if let DesignSource::Persistent(design) = source {
-        // Shares its levels, which `into_owned` would copy.
-        return Ok(design.get().as_design().clone());
-    }
     let design = source.input();
     budget
-        .run(py, || design.into_design().map(Design::into_owned))
+        .run(py, || match design {
+            // Shares its levels, which `into_owned` would copy.
+            DesignInput::Persistent(design) => Ok(design.clone()),
+            design => design.into_design().map(Design::into_owned),
+        })
         .map_err(value_err)
 }
 
