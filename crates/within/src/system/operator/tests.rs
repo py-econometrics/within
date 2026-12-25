@@ -114,6 +114,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     SystemMatrix::new(design)
         .apply_adjoint(&r, &mut got)
         .unwrap();
+    assert!(design.absorbed.iter().all(|&j| got[j] == 0.0));
     let expect: Vec<f64> = columns
         .iter()
         .zip(&design.diagonal)
@@ -555,11 +556,13 @@ mod slope_design_tests {
         assert_columns_alone(3, n as usize, 20_000, |k| matrix.scratch(k), apply);
     }
 
-    /// One column's moments overflow: it alone is refolded, to the bits it has alone.
+    /// One column's moments overflow, on short levels and on one run in pieces: it alone is
+    /// refolded, to the bits it has alone.
     #[test]
     fn a_column_that_overflows_is_rescued_among_others() {
-        let e: Vec<u32> = (0..64).map(|i| i / 8).collect();
-        let f: Vec<u32> = (0..64).map(|i| i % 5).collect();
+        let n = 70_064;
+        let e: Vec<u32> = (0..n as u32).map(|i| (i / 8).min(8)).collect();
+        let f: Vec<u32> = (0..n as u32).map(|i| i % 5).collect();
         let design = Design::from_levels_for_test(vec![e, f])
             .reduce(None)
             .unwrap();
@@ -572,17 +575,22 @@ mod slope_design_tests {
                     .collect()
             };
             let x: Vec<f64> = (0..5 * k).map(|at| column(at % k)[at / k]).collect();
-            let mut y = vec![0.0; 64 * k];
+            let mut y = vec![0.0; n * k];
             let mut buffer = MemBuffer::new(matrix.scratch(k));
             let stack = MemStack::new(&mut buffer);
             matrix
                 .apply_with(Pack::new(&x, k), PackMut::new(&mut y, k), stack)
                 .unwrap();
             for c in 0..k {
-                let mut alone = vec![0.0; 64];
+                let mut alone = vec![0.0; n];
                 matrix.apply(&column(c), &mut alone).unwrap();
                 let among: Vec<f64> = y.iter().skip(c).step_by(k).copied().collect();
                 assert!(alone.iter().all(|v| v.is_finite()));
+                // Rescued to the right fit: nothing of a level's mean is left.
+                let peak = alone.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                for level in alone[..64].chunks(8) {
+                    assert!(level.iter().map(|v| v / peak).sum::<f64>().abs() < 1e-12);
+                }
                 let same = among
                     .iter()
                     .zip(&alone)

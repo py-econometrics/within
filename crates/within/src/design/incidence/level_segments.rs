@@ -363,6 +363,7 @@ impl LevelSegments {
         parts: P,
         f: impl Fn(usize, Range<usize>, P::Item) + Sync,
     ) {
+        assert_eq!(parts.n_items(), self.n_levels(), "one item per level");
         let levels = Pieces::new(0..self.n_levels(), &self.tasks.levels);
         let parts = Pieces::new(parts, &self.tasks.levels);
         Threads::All.for_each_item((levels, parts), |_, (levels, mut parts)| {
