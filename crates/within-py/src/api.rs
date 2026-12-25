@@ -2,60 +2,22 @@
 //! [`solve_batch`].
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
+use numpy::ndarray::ArrayView2;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
 use pyo3::prelude::*;
 
-use within::{
-    BatchSolveResult, BuildError, BuildWarning, Design, Effect, IntoDesign, LsmrOptions,
-    PreconditionerInput, SolveResult, Solver, WithinError,
-};
+use within::{BuildError, Design, Effect, IntoDesign, Solver};
 
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
 use crate::convert::{
     coerce_to_slice, column_refs, extract_columns, readonly_f64_1d, readonly_f64_2d,
-    readonly_u32_2d, value_err, warn_c_contiguous,
+    readonly_u32_2d, value_err, warn_c_contiguous, IntoPyErr,
 };
 use crate::results::{
-    emit_build_warnings, run_batch, run_batch_with_warnings, run_solve, run_solve_with_warnings,
-    PyBatchSolveResult, PySolveResult,
+    emit_build_warnings, into_py_batch_result, into_py_result, PyBatchSolveResult, PySolveResult,
 };
-
-/// Build a one-shot solver and hand back build warnings for the caller to re-emit.
-fn build_and_solve<'a>(
-    design: impl IntoDesign<'a>,
-    y: &[f64],
-    weights: Option<&[f64]>,
-    lsmr: &LsmrOptions,
-    precond: impl Into<PreconditionerInput>,
-) -> Result<(SolveResult, Vec<BuildWarning>), WithinError> {
-    let t_start = Instant::now();
-    let solver = Solver::new(design, weights, precond)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(y, lsmr)?;
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok((result, solver.warnings().to_vec()))
-}
-
-/// Batch counterpart to [`build_and_solve`], mirroring [`within::solve_batch`].
-fn build_and_solve_batch<'a>(
-    design: impl IntoDesign<'a>,
-    ys: &[&[f64]],
-    weights: Option<&[f64]>,
-    lsmr: &LsmrOptions,
-    precond: impl Into<PreconditionerInput>,
-) -> Result<(BatchSolveResult, Vec<BuildWarning>), WithinError> {
-    let t_start = Instant::now();
-    let solver = Solver::new(design, weights, precond)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve_batch(ys, lsmr)?;
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok((result, solver.warnings().to_vec()))
-}
 
 #[pyfunction]
 #[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None))]
@@ -74,31 +36,25 @@ pub fn solve<'py>(
     let y = readonly_f64_1d("y", y)?;
     let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
 
-    // Defer slice coercion into the released closures, so the F-contiguous path copies nothing.
+    // Defer slice coercion into the released closure, so the F-contiguous path copies nothing.
     let y_arr = y.as_array();
     let w_view = weights.as_ref().map(|w| w.as_array());
-
-    match extract_design(py, design)? {
-        DesignSource::Persistent(design) => run_solve_with_warnings(py, budget, move || {
-            let y_cow = coerce_to_slice(&y_arr);
+    let source = extract_design(py, design)?;
+    let design = source.input();
+    let result = budget
+        .run(py, move || {
             let w_cow = w_view.as_ref().map(coerce_to_slice);
-            build_and_solve(design, &y_cow, w_cow.as_deref(), &params, precond)
-        }),
-        DesignSource::Categories(categories) => {
-            let cats = categories.as_array();
-            run_solve_with_warnings(py, budget, move || {
-                let y_cow = coerce_to_slice(&y_arr);
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve(cats, &y_cow, w_cow.as_deref(), &params, precond)
-            })
-        }
-        DesignSource::Effects(terms) => run_solve_with_warnings(py, budget, move || {
-            let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-            let y_cow = coerce_to_slice(&y_arr);
-            let w_cow = w_view.as_ref().map(coerce_to_slice);
-            build_and_solve(effects, &y_cow, w_cow.as_deref(), &params, precond)
-        }),
-    }
+            within::solve(
+                design,
+                &coerce_to_slice(&y_arr),
+                w_cow.as_deref(),
+                &params,
+                precond,
+            )
+        })
+        .map_err(IntoPyErr::into_py_err)?;
+    emit_build_warnings(py, &result.warnings)?;
+    Ok(into_py_result(py, result))
 }
 
 #[pyfunction]
@@ -121,39 +77,26 @@ pub fn solve_batch<'py>(
     let y_arr = y.as_array();
     let w_view = weights.as_ref().map(|w| w.as_array());
 
-    match extract_design(py, design)? {
-        DesignSource::Persistent(design) => {
-            validate_batch_rows(y_arr.nrows(), design.n_obs())?;
-            run_batch_with_warnings(py, budget, move || {
-                let columns = extract_columns(&y_arr);
-                let col_refs = column_refs(&columns);
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(design, &col_refs, w_cow.as_deref(), &params, precond)
-            })
-        }
-        DesignSource::Categories(categories) => {
-            let cats = categories.as_array();
-            validate_batch_rows(y_arr.nrows(), cats.nrows())?;
-            run_batch_with_warnings(py, budget, move || {
-                let columns = extract_columns(&y_arr);
-                let col_refs = column_refs(&columns);
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(cats, &col_refs, w_cow.as_deref(), &params, precond)
-            })
-        }
-        DesignSource::Effects(terms) => {
-            if let Some(first) = terms.first() {
-                validate_batch_rows(y_arr.nrows(), first.get().levels.len())?;
-            }
-            run_batch_with_warnings(py, budget, move || {
-                let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-                let columns = extract_columns(&y_arr);
-                let col_refs = column_refs(&columns);
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
-                build_and_solve_batch(effects, &col_refs, w_cow.as_deref(), &params, precond)
-            })
-        }
+    let source = extract_design(py, design)?;
+    let design = source.input();
+    if let Some(n_obs) = design.n_obs() {
+        validate_batch_rows(y_arr.nrows(), n_obs)?;
     }
+    let result = budget
+        .run(py, move || {
+            let columns = extract_columns(&y_arr);
+            let w_cow = w_view.as_ref().map(coerce_to_slice);
+            within::solve_batch(
+                design,
+                &column_refs(&columns),
+                w_cow.as_deref(),
+                &params,
+                precond,
+            )
+        })
+        .map_err(IntoPyErr::into_py_err)?;
+    emit_build_warnings(py, &result.warnings)?;
+    into_py_batch_result(py, result)
 }
 
 /// An empty batch would otherwise silently skip the per-column length check in `solve`.
@@ -217,17 +160,55 @@ impl PyEffect {
 
 /// A native, categorical, or effect-based design supplied at the Python boundary.
 enum DesignSource<'py> {
-    /// A cheap native clone of an existing persistent Python [`PyDesign`].
-    Persistent(Design<'static>),
+    /// An existing design, referenced because a native clone copies its slopes.
+    Persistent(Py<PyDesign>),
     /// An `(n_obs, n_factors)` categories matrix, borrowed from numpy.
     Categories(PyReadonlyArray2<'py, u32>),
     /// Python-owned effect terms, retained so their native buffers can be borrowed off-GIL.
     Effects(Vec<Py<PyEffect>>),
 }
 
+/// A [`DesignSource`] borrowed for a call detached from the interpreter.
+enum DesignInput<'a> {
+    Persistent(&'a Design<'static>),
+    Categories(ArrayView2<'a, u32>),
+    Effects(&'a [Py<PyEffect>]),
+}
+
+impl DesignSource<'_> {
+    fn input(&self) -> DesignInput<'_> {
+        match self {
+            Self::Persistent(design) => DesignInput::Persistent(design.get().as_design()),
+            Self::Categories(categories) => DesignInput::Categories(categories.as_array()),
+            Self::Effects(terms) => DesignInput::Effects(terms),
+        }
+    }
+}
+
+impl DesignInput<'_> {
+    /// `None` without a term, which the build refuses.
+    fn n_obs(&self) -> Option<usize> {
+        match self {
+            Self::Persistent(design) => Some(design.n_obs()),
+            Self::Categories(categories) => Some(categories.nrows()),
+            Self::Effects(terms) => terms.first().map(|term| term.get().levels.len()),
+        }
+    }
+}
+
+impl<'a> IntoDesign<'a> for DesignInput<'a> {
+    fn into_design(self) -> Result<Design<'a>, BuildError> {
+        match self {
+            Self::Persistent(design) => Ok(design.clone()),
+            Self::Categories(categories) => Design::from_categories(categories),
+            Self::Effects(terms) => Design::new(terms.iter().map(|term| term.get().as_effect())),
+        }
+    }
+}
+
 fn extract_design<'py>(py: Python<'_>, design: &Bound<'py, PyAny>) -> PyResult<DesignSource<'py>> {
     if let Ok(design) = design.cast::<PyDesign>() {
-        return Ok(DesignSource::Persistent(design.get().as_design().clone()));
+        return Ok(DesignSource::Persistent(design.clone().unbind()));
     }
     if design.cast::<PyUntypedArray>().is_ok() {
         let categories = readonly_u32_2d("design", design)?;
@@ -247,23 +228,15 @@ fn extract_owned_design(
     design: &Bound<'_, PyAny>,
     budget: ThreadBudget,
 ) -> PyResult<Design<'static>> {
-    match extract_design(py, design)? {
-        DesignSource::Persistent(design) => Ok(design),
-        DesignSource::Categories(categories) => {
-            let categories = categories.as_array();
-            budget
-                .run(py, || {
-                    Design::from_categories(categories).map(Design::into_owned)
-                })
-                .map_err(value_err)
-        }
-        DesignSource::Effects(terms) => budget
-            .run(py, || {
-                let effects: Vec<_> = terms.iter().map(|term| term.get().as_effect()).collect();
-                Design::new(effects).map(Design::into_owned)
-            })
-            .map_err(value_err),
-    }
+    let source = extract_design(py, design)?;
+    let design = source.input();
+    budget
+        .run(py, || match design {
+            // Shares its levels, which `into_owned` would copy.
+            DesignInput::Persistent(design) => Ok(design.clone()),
+            design => design.into_design().map(Design::into_owned),
+        })
+        .map_err(value_err)
 }
 
 /// Persistent fixed-effects design with owned observation storage.
@@ -357,11 +330,11 @@ impl PySolver {
         let y_arr = y.as_array();
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_solve(py, budget, || {
-            self.solver.solve(&coerce_to_slice(&y_arr), &params)
-        })?;
+        let result = budget
+            .run(py, || self.solver.solve(&coerce_to_slice(&y_arr), &params))
+            .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
-        Ok(result)
+        Ok(into_py_result(py, result))
     }
 
     /// `Y` is `(n_obs, k)` with one response per column.
@@ -388,12 +361,14 @@ impl PySolver {
 
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_batch(py, budget, || {
-            let columns = extract_columns(&y_arr);
-            self.solver.solve_batch(&column_refs(&columns), &params)
-        })?;
+        let result = budget
+            .run(py, || {
+                let columns = extract_columns(&y_arr);
+                self.solver.solve_batch(&column_refs(&columns), &params)
+            })
+            .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
-        Ok(result)
+        into_py_batch_result(py, result)
     }
 
     /// The preconditioner in use, or ``None`` if unconfigured; picklable and reusable. Under

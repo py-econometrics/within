@@ -24,43 +24,30 @@ use crate::convert::{runtime_err, value_err, IntoPyErr};
 
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ApproxCholConfig")]
-pub struct PyApproxCholConfig {
-    #[pyo3(get)]
-    pub seed: u64,
-    #[pyo3(get)]
-    pub split_merge: Option<u32>,
-}
+pub struct PyApproxCholConfig(ApproxCholConfig);
 
 #[pymethods]
 impl PyApproxCholConfig {
     #[new]
     #[pyo3(signature = (seed=0, split_merge=None))]
     fn new(seed: u64, split_merge: Option<u32>) -> Self {
-        Self { seed, split_merge }
-    }
-}
-
-impl PyApproxCholConfig {
-    pub(crate) fn from_native(config: &ApproxCholConfig) -> Self {
-        Self {
-            seed: config.seed,
-            split_merge: config.split_merge,
-        }
+        Self(ApproxCholConfig { seed, split_merge })
     }
 
-    pub(crate) fn to_native(&self) -> ApproxCholConfig {
-        ApproxCholConfig {
-            seed: self.seed,
-            split_merge: self.split_merge,
-        }
+    #[getter]
+    fn seed(&self) -> u64 {
+        self.0.seed
+    }
+
+    #[getter]
+    fn split_merge(&self) -> Option<u32> {
+        self.0.split_merge
     }
 }
 
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ApproxSchurConfig")]
-pub struct PyApproxSchurConfig {
-    split: NonZeroU32,
-}
+pub struct PyApproxSchurConfig(ApproxSchurConfig);
 
 #[pymethods]
 impl PyApproxSchurConfig {
@@ -69,18 +56,12 @@ impl PyApproxSchurConfig {
     fn new(split: u32) -> PyResult<Self> {
         let split = NonZeroU32::new(split)
             .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("split must be >= 1"))?;
-        Ok(Self { split })
+        Ok(Self(ApproxSchurConfig { split }))
     }
 
     #[getter]
     fn split(&self) -> u32 {
-        self.split.get()
-    }
-}
-
-impl PyApproxSchurConfig {
-    pub(crate) fn to_native(&self) -> ApproxSchurConfig {
-        ApproxSchurConfig { split: self.split }
+        self.0.split.get()
     }
 }
 
@@ -88,34 +69,27 @@ impl PyApproxSchurConfig {
 #[pyclass(frozen, skip_from_py_object, module = "within._within")]
 #[pyo3(name = "Schur")]
 #[derive(Clone)]
-pub struct PySchur {
-    inner: SchurMode,
-}
+pub struct PySchur(SchurMode);
 
 #[pymethods]
 impl PySchur {
     /// Approximate Schur via clique-tree sampling; `config` tunes the sampler.
     #[staticmethod]
     #[pyo3(signature = (config=None))]
-    fn approximate(py: Python<'_>, config: Option<Py<PyApproxSchurConfig>>) -> Self {
-        let cfg = config
-            .map(|c| c.bind(py).get().to_native())
-            .unwrap_or_default();
-        Self {
-            inner: SchurMode::Approximate(cfg),
-        }
+    fn approximate(config: Option<&Bound<'_, PyApproxSchurConfig>>) -> Self {
+        Self(SchurMode::Approximate(
+            config.map_or_else(Default::default, |c| c.get().0),
+        ))
     }
 
     /// Exact Schur complement (higher fidelity, slower per subdomain).
     #[staticmethod]
     fn exact() -> Self {
-        Self {
-            inner: SchurMode::Exact,
-        }
+        Self(SchurMode::Exact)
     }
 
     fn __repr__(&self) -> String {
-        match &self.inner {
+        match &self.0 {
             SchurMode::Approximate(cfg) => {
                 format!("Schur.approximate(split={})", cfg.split)
             }
@@ -124,28 +98,10 @@ impl PySchur {
     }
 }
 
-impl PySchur {
-    pub(crate) fn from_native(config: &SchurMode) -> Self {
-        Self {
-            inner: config.clone(),
-        }
-    }
-
-    pub(crate) fn to_native(&self) -> SchurMode {
-        self.inner.clone()
-    }
-}
-
 /// Certification policy for the diagonal scaling of signed components.
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ScalingConfig")]
-pub struct PyScalingConfig {
-    #[pyo3(get)]
-    pub tolerance: f64,
-    #[pyo3(get)]
-    pub max_iterations: usize,
-    pub on_failure: ScalingFailure,
-}
+pub struct PyScalingConfig(ScalingConfig);
 
 #[pymethods]
 impl PyScalingConfig {
@@ -167,36 +123,28 @@ impl PyScalingConfig {
                 )))
             }
         };
-        Ok(Self {
+        Ok(Self(ScalingConfig {
             tolerance: tolerance.unwrap_or(default.tolerance),
             max_iterations: max_iterations.unwrap_or(default.max_iterations),
             on_failure,
-        })
+        }))
+    }
+
+    #[getter]
+    fn tolerance(&self) -> f64 {
+        self.0.tolerance
+    }
+
+    #[getter]
+    fn max_iterations(&self) -> usize {
+        self.0.max_iterations
     }
 
     #[getter(on_failure)]
     fn on_failure_str(&self) -> &'static str {
-        match self.on_failure {
+        match self.0.on_failure {
             ScalingFailure::Warn => "warn",
             ScalingFailure::Error => "error",
-        }
-    }
-}
-
-impl PyScalingConfig {
-    pub(crate) fn from_native(config: &ScalingConfig) -> Self {
-        Self {
-            tolerance: config.tolerance,
-            max_iterations: config.max_iterations,
-            on_failure: config.on_failure,
-        }
-    }
-
-    pub(crate) fn to_native(&self) -> ScalingConfig {
-        ScalingConfig {
-            tolerance: self.tolerance,
-            max_iterations: self.max_iterations,
-            on_failure: self.on_failure,
         }
     }
 }
@@ -231,15 +179,15 @@ impl PyPreconditionerConfig {
             Self::Off() => PreconditionerConfig::Off,
             Self::Diagonal() => PreconditionerConfig::Diagonal,
             Self::Additive { local_solver } => PreconditionerConfig::Schwarz(Schwarz {
-                local_solver: local_solver.to_native(),
+                local_solver: local_solver.0.clone(),
             }),
             Self::Adaptive {
                 local_solver,
                 stall,
             } => PreconditionerConfig::Adaptive {
-                stall: stall.to_native(),
+                stall: stall.0,
                 schwarz: Schwarz {
-                    local_solver: local_solver.to_native(),
+                    local_solver: local_solver.0.clone(),
                 },
             },
         }
@@ -250,11 +198,11 @@ impl PyPreconditionerConfig {
             PreconditionerConfig::Off => Self::Off(),
             PreconditionerConfig::Diagonal => Self::Diagonal(),
             PreconditionerConfig::Schwarz(schwarz) => Self::Additive {
-                local_solver: PyLocalSolverConfig::from_native(&schwarz.local_solver),
+                local_solver: PyLocalSolverConfig(schwarz.local_solver.clone()),
             },
             PreconditionerConfig::Adaptive { stall, schwarz } => Self::Adaptive {
-                local_solver: PyLocalSolverConfig::from_native(&schwarz.local_solver),
-                stall: PyStaleness { inner: *stall },
+                local_solver: PyLocalSolverConfig(schwarz.local_solver.clone()),
+                stall: PyStaleness(*stall),
             },
             _ => {
                 return Err(pyo3::exceptions::PyRuntimeError::new_err(
@@ -269,9 +217,7 @@ impl PyPreconditionerConfig {
 #[pyclass(frozen, eq, from_py_object, module = "within._within")]
 #[pyo3(name = "Staleness")]
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct PyStaleness {
-    inner: Staleness,
-}
+pub struct PyStaleness(Staleness);
 
 #[pymethods]
 impl PyStaleness {
@@ -279,116 +225,82 @@ impl PyStaleness {
     #[pyo3(signature = (window=None, threshold=None))]
     fn new(window: Option<usize>, threshold: Option<f64>) -> PyResult<Self> {
         let defaults = Staleness::default();
-        Ok(Self {
-            inner: Staleness::try_new(
-                window.unwrap_or(defaults.window()),
-                threshold.unwrap_or(defaults.threshold()),
-            )
-            .map_err(value_err)?,
-        })
+        let window = window.unwrap_or(defaults.window());
+        let threshold = threshold.unwrap_or(defaults.threshold());
+        Staleness::try_new(window, threshold)
+            .map(Self)
+            .map_err(value_err)
     }
 
     #[getter]
     fn window(&self) -> usize {
-        self.inner.window()
+        self.0.window()
     }
 
     #[getter]
     fn threshold(&self) -> f64 {
-        self.inner.threshold()
+        self.0.threshold()
     }
 
     fn __repr__(&self) -> String {
         format!(
             "Staleness(window={}, threshold={})",
-            self.inner.window(),
-            self.inner.threshold()
+            self.0.window(),
+            self.0.threshold()
         )
-    }
-}
-
-impl PyStaleness {
-    pub(crate) fn to_native(self) -> Staleness {
-        self.inner
     }
 }
 
 #[pyclass(frozen, eq, from_py_object, module = "within._within")]
 #[pyo3(name = "LocalSolverConfig")]
 #[derive(Clone, Default, PartialEq)]
-pub struct PyLocalSolverConfig {
-    inner: LocalSolverConfig,
-}
+pub struct PyLocalSolverConfig(LocalSolverConfig);
 
 #[pymethods]
 impl PyLocalSolverConfig {
     #[new]
     #[pyo3(signature = (approx_chol=None, schur=None, dense_threshold=None, scaling=None))]
     fn new(
-        py: Python<'_>,
-        approx_chol: Option<Py<PyApproxCholConfig>>,
-        schur: Option<Py<PySchur>>,
+        approx_chol: Option<&Bound<'_, PyApproxCholConfig>>,
+        schur: Option<&Bound<'_, PySchur>>,
         dense_threshold: Option<usize>,
-        scaling: Option<Py<PyScalingConfig>>,
+        scaling: Option<&Bound<'_, PyScalingConfig>>,
     ) -> Self {
         let defaults = LocalSolverConfig::default();
-        Self {
-            inner: LocalSolverConfig {
-                approx_chol: approx_chol
-                    .map(|config| config.bind(py).get().to_native())
-                    .unwrap_or(defaults.approx_chol),
-                schur: schur
-                    .map(|config| config.bind(py).get().to_native())
-                    .unwrap_or(defaults.schur),
-                dense_threshold: dense_threshold.unwrap_or(defaults.dense_threshold),
-                scaling: scaling
-                    .map(|config| config.bind(py).get().to_native())
-                    .unwrap_or(defaults.scaling),
-            },
-        }
+        Self(LocalSolverConfig {
+            approx_chol: approx_chol.map_or(defaults.approx_chol, |c| c.get().0),
+            schur: schur.map_or(defaults.schur, |c| c.get().0.clone()),
+            dense_threshold: dense_threshold.unwrap_or(defaults.dense_threshold),
+            scaling: scaling.map_or(defaults.scaling, |c| c.get().0),
+        })
     }
 
     #[getter]
     fn approx_chol(&self) -> PyApproxCholConfig {
-        PyApproxCholConfig::from_native(&self.inner.approx_chol)
+        PyApproxCholConfig(self.0.approx_chol)
     }
 
     #[getter]
     fn schur(&self) -> PySchur {
-        PySchur::from_native(&self.inner.schur)
+        PySchur(self.0.schur.clone())
     }
 
     #[getter]
     fn dense_threshold(&self) -> usize {
-        self.inner.dense_threshold
+        self.0.dense_threshold
     }
 
     #[getter]
     fn scaling(&self) -> PyScalingConfig {
-        PyScalingConfig::from_native(&self.inner.scaling)
+        PyScalingConfig(self.0.scaling)
     }
 }
 
-impl PyLocalSolverConfig {
-    pub(crate) fn from_native(config: &LocalSolverConfig) -> Self {
-        Self {
-            inner: config.clone(),
-        }
-    }
-
-    pub(crate) fn to_native(&self) -> LocalSolverConfig {
-        self.inner.clone()
-    }
-}
-
-#[pyclass(frozen, module = "within._within")]
+#[pyclass(frozen, get_all, module = "within._within")]
 #[pyo3(name = "LsmrOptions")]
 pub struct PyLsmrOptions {
-    #[pyo3(get)]
     pub tol: f64,
-    #[pyo3(get)]
     pub maxiter: usize,
-    #[pyo3(get)]
     pub local_size: Option<usize>,
 }
 
@@ -523,27 +435,16 @@ impl PyPreconditioner {
 pub(crate) fn resolve_precond_input(
     preconditioner: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<PreconditionerInput> {
-    if let Some(obj) = preconditioner {
-        if let Ok(built) = obj.cast::<PyPreconditioner>() {
-            return Ok(PreconditionerInput::Prebuilt(built.get().inner.clone()));
-        }
-    }
-    Ok(extract_preconditioner_config(preconditioner)?
-        .map_or(PreconditionerInput::Default, PreconditionerInput::Config))
-}
-
-fn extract_preconditioner_config(
-    preconditioner: Option<&Bound<'_, PyAny>>,
-) -> PyResult<Option<PreconditionerConfig>> {
     let Some(obj) = preconditioner else {
-        return Ok(None);
+        return Ok(PreconditionerInput::Default);
     };
-
-    if let Ok(config) = obj.cast::<PyPreconditionerConfig>() {
-        return Ok(Some(config.get().to_native()));
+    if let Ok(built) = obj.cast::<PyPreconditioner>() {
+        return Ok(PreconditionerInput::Prebuilt(built.get().inner.clone()));
     }
-
-    Err(PyErr::new::<pyo3::exceptions::PyTypeError, _>(
+    if let Ok(config) = obj.cast::<PyPreconditionerConfig>() {
+        return Ok(PreconditionerInput::Config(config.get().to_native()));
+    }
+    Err(pyo3::exceptions::PyTypeError::new_err(
         "preconditioner must be PreconditionerConfig.Off(), PreconditionerConfig.Diagonal(), \
          PreconditionerConfig.Additive(...), PreconditionerConfig.Adaptive(...), a pre-built \
          Preconditioner, or None",

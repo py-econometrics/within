@@ -15,6 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 - LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
+- Python: `time_setup` and `time_total` of `solve` and `solve_batch` include checking the slopes of a list of `Effect`s and copying an existing `Design`'s, which ran before the timer started (#751).
 
 ### Fixed
 
@@ -23,6 +24,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
 - Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
+- Python: `solve`, `solve_batch`, `Solver` and `Design` release the GIL while they copy the slopes of an existing `Design` (#751).
 - Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space, or on 32-bit targets past the address space, returns an error instead of panicking (#717).
 - The docs say to rebuild a `Preconditioner` built while levels had zero weight once they have weight again (#714), and that `Adaptive` does not escalate on false convergence (#719).
 - The README says accuracy is relative to the largest response (#733).
