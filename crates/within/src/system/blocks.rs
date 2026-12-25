@@ -184,7 +184,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `(A_k x)_i` in columns `at`.
     #[inline(always)]
-    fn dot<const K: usize>(&self, at: impl Columns<K>, i: usize, x: &[f64]) -> [f64; K] {
+    pub(super) fn dot<const K: usize>(&self, at: impl Columns<K>, i: usize, x: &[f64]) -> [f64; K] {
         // Fold from -0.0, the additive identity, so it folds away; `const`, or each row calls
         // `memset_pattern16`.
         let mut acc = const { [-0.0; K] };
@@ -244,7 +244,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `v_i − A_e[i, :] · fit` in columns `at` of `fit`.
     #[inline(always)]
-    fn remove<const K: usize>(
+    pub(super) fn remove<const K: usize>(
         &self,
         at: impl Columns<K>,
         i: usize,
@@ -658,7 +658,12 @@ macro_rules! at_eliminated {
 
 impl<'s> SplitDesign<'s> {
     /// `A` split around `e` with `kept` for `A_k`, `eliminated` for `A_e` and `sqrt` for `W^{1/2}`.
-    fn split<T, R, W>(&'s self, kept: T, eliminated: R, sqrt: W) -> SplitRows<'s, T, R, W> {
+    pub(super) fn split<T, R, W>(
+        &'s self,
+        kept: T,
+        eliminated: R,
+        sqrt: W,
+    ) -> SplitRows<'s, T, R, W> {
         SplitRows {
             kept,
             eliminated,

@@ -1,15 +1,15 @@
 //! The change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in;
-//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response over `e`'s
-//! segments: `b` and `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
+//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
+//! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
 use std::borrow::Cow;
 
-use schwarz_precond::{MemBuffer, MemStack};
+use rayon::prelude::*;
 
-use super::blocks::{DynamicKept, KeptTerms};
+use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::SplitDesign;
-use crate::design::Channel;
+use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
 
 /// One response in the internal observation order of `design`, with its reduced image `b`.
@@ -121,21 +121,14 @@ fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.
 fn demean(design: &SplitDesign<'_>, y: &[f64], x: &[f64], x_e: &[f64]) -> Vec<f64> {
-    let (kept, e) = (DynamicKept::new(design), design.term(design.eliminated()));
-    let (width, segments) = (e.width(), design.incidence.segments());
-    let mut buffer = MemBuffer::new(segments.scratch(0, 0, 1));
-    let mut demeaned = vec![0.0; y.len()];
-    let level = |level: usize, start: usize, segment: &mut [f64], _: &mut [f64]| {
-        let fit = &x_e[level * width..(level + 1) * width];
-        for (k, out) in segment.iter_mut().enumerate() {
-            let i = start + k;
-            // Fold from -0.0, the additive identity, so it folds away.
-            let (mut kept_i, mut e_i) = (-0.0, 0.0);
-            kept.slots(i, |j, d| kept_i += x[j] * d);
-            e.row(i, |c, d| e_i += d * fit[c]);
-            *out = y[i] - kept_i - e_i;
-        }
-    };
-    segments.map(&mut demeaned, 0, MemStack::new(&mut buffer), &level);
-    demeaned
+    let e = design.term(design.eliminated());
+    let width = e.width();
+    let rows = design.split(DynamicKept::new(design), e, Unweighted);
+    (y.par_iter().zip(e.levels()).enumerate())
+        .map(|(i, (&y_i, &level))| {
+            let fit = &x_e[level as usize * width..][..width];
+            let [kept] = rows.dot(Whole::<1>, i, x);
+            rows.remove(Whole::<1>, i, &[y_i - kept], fit)[0]
+        })
+        .collect()
 }

@@ -352,29 +352,6 @@ impl LevelSegments {
         leaf_rows.div_ceil(TASK_ROWS)
     }
 
-    /// `f(level, start, segment, scratch)` for each level, `segment` its rows of `v` from row
-    /// `start`; tasks run concurrently, each with `len` values of scratch.
-    pub(crate) fn map(
-        &self,
-        v: &mut [f64],
-        len: usize,
-        stack: &mut MemStack,
-        f: &(impl Fn(usize, usize, &mut [f64], &mut [f64]) + Sync),
-    ) {
-        let (mut scratch, _) = stack.make_with(self.n_tasks() * len, |_| 0.0);
-        let rows = Pieces::new(Pieces::new(v, &self.offsets), &self.tasks.levels);
-        let parts = (rows, Chunks::equal(&mut scratch, self.n_tasks()));
-        self.for_each_task(parts, |levels, (rows, scratch)| {
-            let mut rows = rows.into_inner();
-            for level in levels {
-                let at = self.rows(level);
-                let (segment, tail) = mem::take(&mut rows).split_at_mut(at.len());
-                f(level, at.start, segment, scratch);
-                rows = tail;
-            }
-        });
-    }
-
     /// `f(level, rows, out)` for each level, `out` its value of `outs`; tasks run concurrently.
     fn for_each_level<T: Send>(
         &self,
@@ -382,7 +359,8 @@ impl LevelSegments {
         f: impl Fn(usize, Range<usize>, &mut T) + Sync,
     ) {
         let outs = Pieces::new(Chunks::equal(outs, self.n_levels()), &self.tasks.levels);
-        self.for_each_task(outs, |levels, outs| {
+        let levels = Pieces::new(0..self.n_levels(), &self.tasks.levels);
+        Threads::All.for_each_item((levels, outs), |_, (levels, outs)| {
             for (level, out) in levels.zip(outs.into_values()) {
                 f(level, self.rows(level), out);
             }
@@ -416,13 +394,6 @@ impl LevelSegments {
             Threads::All.fold_tree(Blocks::new(at, LEVEL_LEAF), |(_, at)| leaf(at), merge)
         };
         self.for_each_level(out, |level, at, slot| *slot = level_fold(level, at));
-    }
-
-    /// `f(levels, part)` for each task, `part` its item of `parts`, one per task; tasks run
-    /// concurrently.
-    fn for_each_task<P: Split>(&self, parts: P, f: impl Fn(Range<usize>, P::Item) + Sync) {
-        let levels = Pieces::new(0..self.n_levels(), &self.tasks.levels);
-        Threads::All.for_each_item((levels, parts), |_, (levels, part)| f(levels, part));
     }
 
     /// Each long level's fit, in each of its pieces' `len` values of `fits`, each piece's moments
@@ -613,11 +584,10 @@ impl LevelSegments {
         );
     }
 
-    /// What a fitted pass or [`map`](Self::map) takes from a stack for a sum of length `n` and
-    /// `len` values of scratch per run, each on `columns` columns.
+    /// What a fitted pass takes from a stack for a sum of length `n` and `len` moments per run,
+    /// each on `columns` columns.
     pub(crate) fn scratch(&self, n: usize, len: usize, columns: usize) -> StackReq {
-        // A fitted sum's leaf accumulators, then any pass's scratch: a fitted pass's per run,
-        // `map`'s per task, at most one per run.
+        // A fitted sum's leaf accumulators, then either pass's moments.
         let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
         StackReq::new::<f64>((rest + self.n_runs() * len).saturating_mul(columns))
     }
