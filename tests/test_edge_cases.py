@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pytest
 
-from within import LsmrOptions, solve, solve_batch
+from within import LsmrOptions, PreconditionerConfig, solve, solve_batch
 
 from conftest import as_solver_categories
 
@@ -82,6 +82,27 @@ class TestSolverConfigLimits:
         result = solve(cats, y, options=LsmrOptions(tol=1.0))
         assert result.converged
         assert result.iterations <= 5
+
+    def test_local_size_saves_the_iterations_lost_to_rounding(self):
+        """The solver partials one factor out and iterates on the other's 29 levels, so exact
+        arithmetic takes at most 29 iterations. Weights over six decades make it take more."""
+        n = 30
+        cats = as_solver_categories(
+            [np.repeat(np.arange(n), 2)[1:-1], np.repeat(np.arange(n - 1), 2)]
+        )
+        rng = np.random.default_rng(0)
+        y = rng.standard_normal(len(cats))
+        weights = 10 ** rng.uniform(-3, 3, size=len(cats))
+
+        def iterations(local_size: int | None) -> int:
+            options = LsmrOptions(local_size=local_size)
+            off = PreconditionerConfig.Off()
+            return solve(
+                cats, y, weights=weights, options=options, preconditioner=off
+            ).iterations
+
+        assert iterations(n) < n
+        assert iterations(None) > 1.5 * n
 
 
 # ---------------------------------------------------------------------------
