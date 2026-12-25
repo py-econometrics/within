@@ -88,7 +88,9 @@ impl Panel {
     fn fingerprint(&self, solver: &Solver<'_>) -> Fingerprint {
         let lsmr = LsmrOptions {
             tol: 1e-6,
-            maxiter: 200,
+            // Enough: a sum cut by the thread count, in a level's sum, a level reduction or LSMR's
+            // norms, fails every case by here.
+            maxiter: 10,
             local_size: None,
         };
         let r = solver
