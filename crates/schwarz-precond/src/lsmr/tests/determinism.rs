@@ -63,6 +63,9 @@ fn fingerprint(r: &LsmrResult) -> (Vec<u64>, usize, u64, u64, LsmrStopReason) {
     )
 }
 
+/// Enough for the window of 4 to fill and be replaced once.
+const ITERATIONS: usize = 10;
+
 /// `n` past `SUM_PAR_ENTRIES`, so column-length reductions also run across threads.
 fn wrapped() -> Wrapped {
     Wrapped {
@@ -77,7 +80,9 @@ fn lsmr_returns_the_same_bits_at_any_thread_count(
 ) {
     let op = wrapped();
     let b = spread(op.m, 1.0);
-    assert_pool_independent(|| fingerprint(&lsmr(&op, &b, 1e-14, 40, local_size).expect("lsmr")));
+    assert_pool_independent(|| {
+        fingerprint(&lsmr(&op, &b, 1e-14, ITERATIONS, local_size).expect("lsmr"))
+    });
 }
 
 #[rstest]
@@ -98,6 +103,6 @@ fn mlsmr_returns_the_same_bits_at_any_thread_count(
         ..MlsmrOptions::default()
     };
     assert_pool_independent(|| {
-        fingerprint(&mlsmr(&op, &b, &m, 1e-14, 40, None, options).expect("mlsmr"))
+        fingerprint(&mlsmr(&op, &b, &m, 1e-14, ITERATIONS, None, options).expect("mlsmr"))
     });
 }

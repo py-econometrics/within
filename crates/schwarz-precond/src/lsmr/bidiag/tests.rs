@@ -1,5 +1,6 @@
 //! White-box checks on the bidiagonalization itself.
 
+use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
 use super::{
@@ -223,6 +224,35 @@ fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
     }
     window.reorthogonalize(&mut v, &mut p);
     assert_eq!((v, p), expected);
+}
+
+/// A solve hides an error in a kept block: its `C` are near zero. Here they are not, and every
+/// block held has replaced an older one.
+fn check_window_in_any_pool<const K: usize>() {
+    let block = |seed: usize| -> Vec<[f64; K]> {
+        let entry = |i: usize| ((i * 31 + seed) as f64 * 0.7).sin() / 256.0;
+        let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
+        (0..70_001usize.div_ceil(K)).map(row).collect()
+    };
+    let blocks: Vec<_> = (0..12).map(block).collect();
+    assert_pool_independent(|| {
+        let mut window = Window {
+            blocks: Default::default(),
+            cap: 4,
+        };
+        blocks[..11]
+            .windows(2)
+            .for_each(|b| window.push(&b[0], &b[1]));
+        let (mut v, mut p) = (blocks[11].clone(), blocks[0].clone());
+        window.reorthogonalize(&mut v, &mut p);
+        [v, p].map(|x| -> Vec<u64> { x.iter().flatten().map(|x| x.to_bits()).collect() })
+    });
+}
+
+#[test]
+fn a_window_gives_the_same_bits_in_any_pool() {
+    check_window_in_any_pool::<1>();
+    check_window_in_any_pool::<8>();
 }
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.

@@ -54,7 +54,7 @@ fn check_rounding<const K: usize>() {
     let block = |seed: usize| -> Vec<[f64; K]> {
         let entry = |i: usize| ((i * 31 + seed) as f64 * 0.7).sin();
         let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
-        (0..70_001).map(row).collect()
+        (0..70_001usize.div_ceil(K)).map(row).collect()
     };
     let (x, y) = (block(1), block(5));
     let c = std::array::from_fn(|i| y[i]);
