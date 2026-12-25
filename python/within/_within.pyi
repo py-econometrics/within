@@ -173,7 +173,9 @@ class SolveResult:
             same footing as a cold one.
         time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
         time_setup: Wall-clock time for the setup phase (design, operator and
-            preconditioner construction), in seconds.
+            preconditioner construction), in seconds. From :meth:`Solver.solve`
+            it covers only preparing ``y`` and a Schwarz build deferred to this
+            call.
         time_solve: Wall-clock time for the iterative solve phase, in seconds.
     """
 

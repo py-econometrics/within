@@ -49,5 +49,5 @@ def test_copying_a_design_lets_other_threads_run() -> None:
     n = 1_000_000
     slope = np.arange(n, dtype=np.float64)
     design = Design([Effect(np.zeros(n, dtype=np.uint32), True, [slope] * 16)])
-    # The copy is the call's only work: 128 MB of slopes.
-    assert ticks_during(lambda: Design(design)) >= 5
+    # Copying 128 MB takes only about 10 ms, so a busy machine fits few ticks; a held GIL, one.
+    assert ticks_during(lambda: Design(design)) >= 3
