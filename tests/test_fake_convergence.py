@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import numpy as np
 
+# The size matters, and not by growing: the commit before the fix (ea51c77d^) reports a wrong fit as
+# converged at 10_000 rows for each of 11 seeds, at 14_000 and 20_000 rows for none.
 CELL = dict(
-    n_obs=100_000, design="mobility=0.05", spec="shared_year", seed=42, tol=1e-12
+    n_obs=10_000, design="mobility=0.05", spec="shared_year", seed=42, tol=1e-12
 )
 
 

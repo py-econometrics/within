@@ -89,8 +89,9 @@ impl Panel {
         let lsmr = LsmrOptions {
             tol: 1e-6,
             // Enough: a sum cut by the thread count, in a level's sum, a level reduction or LSMR's
-            // norms, fails every case by here.
-            maxiter: 10,
+            // norms, fails every case by the third iteration, and so does the order of Schwarz's
+            // sums the cases that build it.
+            maxiter: 4,
             local_size: None,
         };
         let r = solver
@@ -126,18 +127,17 @@ fn a_solve_returns_the_same_bits_at_any_thread_count(
     #[case] precond: PreconditionerConfig,
     #[case] weighted: bool,
 ) {
-    let adaptive = matches!(precond, PreconditionerConfig::Adaptive { .. });
-    assert_pool_independent(|| panel.fingerprint(&panel.solver(&precond, weighted)));
-    // A solver built at 1 thread is solved again in every pool, but Adaptive's: its second solve
-    // starts from the Schwarz its first one built (#370).
+    let reference =
+        assert_pool_independent(|| panel.fingerprint(&panel.solver(&precond, weighted)));
+    // A solver carries nothing of the pool that built it.
     let solver = in_pool(1, || panel.solver(&precond, weighted));
-    match adaptive {
-        true => drop(in_pool(1, || panel.fingerprint(&solver))),
-        false => drop(assert_pool_independent(|| panel.fingerprint(&solver))),
-    }
+    assert!(
+        in_pool(8, || panel.fingerprint(&solver)) == reference,
+        "built on 1 thread, solved on 8"
+    );
     assert_eq!(
         solver.has_escalated(),
-        adaptive,
+        matches!(precond, PreconditionerConfig::Adaptive { .. }),
         "only the weighted ladder reaches its Schwarz build"
     );
 }
