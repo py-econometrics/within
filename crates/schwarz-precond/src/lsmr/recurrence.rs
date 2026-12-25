@@ -5,7 +5,8 @@
 //! that yield Algorithm 2.8 of Fong & Saunders, advances the `(x, h, h̄)`
 //! solution recurrence, and tracks the dual stopping criterion.
 
-use super::bidiag::{update_threads, BidiagStep, LSMR_UPDATE_CHUNK};
+use super::bidiag::BidiagStep;
+use super::kernels::each;
 use super::magnitude::Magnitude;
 use super::LsmrStopReason;
 use crate::SolveError;
@@ -260,9 +261,7 @@ impl SolutionState {
         let t_hbar = ratio(curr.theta_bar, prev.rho) * ratio(curr.rho, prev.rho_bar);
         let t_h = ratio(curr.theta_new, curr.rho);
 
-        let n = self.x.len();
-        debug_assert_eq!(v.len(), n);
-
+        debug_assert_eq!(v.len(), self.x.len());
         let chunk = |hb_c: &mut [f64], h_c: &mut [f64], x_c: &mut [f64], v_c: &[f64]| {
             for (((hbi, hi), xi), vi) in hb_c
                 .iter_mut()
@@ -279,9 +278,7 @@ impl SolutionState {
         };
 
         let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
-        update_threads(n).for_each_chunk(all, LSMR_UPDATE_CHUNK, |_, (hb_c, h_c, x_c, v_c)| {
-            chunk(hb_c, h_c, x_c, v_c)
-        });
+        each::<1, _>(all, |(hb_c, h_c, x_c, v_c)| chunk(hb_c, h_c, x_c, v_c));
     }
 
     /// The correction so far, the pass going on.

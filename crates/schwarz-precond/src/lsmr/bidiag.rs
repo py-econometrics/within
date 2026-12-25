@@ -2,125 +2,17 @@
 //!
 //! Produces a sequence of `(α, β)` scalars and the matching normalized basis
 //! vector `v_k` from the operator (and, optionally, an `M ≈ AᵀA`
-//! preconditioner). All vector kernels and the windowed reorthogonalization
-//! buffers used to maintain Golub-Kahan basis quality live here as private
-//! helpers — they are implementation detail of this stream, not an
-//! independent subsystem.
+//! preconditioner).
 
 #[cfg(test)]
 mod tests;
 
+use std::collections::VecDeque;
+
 use super::finite;
+use super::kernels::{cross, dot, norm, normalize, row_mul, xpby_norm, zip_rows};
 use super::magnitude::{exponent, ldexp, Magnitude};
 use crate::{MemBuffer, MemStack, Operator, SolveError, StackReq};
-use inflight::parallel::{Blocks, Split, Threads};
-
-/// Below this count the elementwise kernels run sequentially; rayon wake/steal would dominate.
-const LSMR_PAR_THRESHOLD: usize = 10_000;
-/// Per-worker chunk size: large enough to clear rayon dispatch, small enough to stay L1-resident.
-pub(super) const LSMR_UPDATE_CHUNK: usize = 4096;
-
-/// Every thread for an elementwise kernel over `len` entries past [`LSMR_PAR_THRESHOLD`], else the
-/// calling thread.
-pub(super) fn update_threads(len: usize) -> Threads {
-    match len >= LSMR_PAR_THRESHOLD {
-        true => Threads::All,
-        false => Threads::ONE,
-    }
-}
-
-/// Fused `y = x + scale · y` returning `‖y_new‖`; per-chunk partials avoid reduction traffic.
-#[inline]
-fn axpy_with_norm(y: &mut [f64], x: &[f64], scale: f64) -> f64 {
-    debug_assert_eq!(x.len(), y.len());
-    let sq = chunked_sum((&mut *y, x), |(y_c, x_c): (&mut [f64], &[f64])| {
-        let step = |yi: &mut f64, xi: f64| {
-            let val = xi + scale * *yi;
-            *yi = val;
-            val * val
-        };
-        let mut acc = [0.0; LANES];
-        let (y_lanes, y_tail) = y_c.as_chunks_mut::<LANES>();
-        let (x_lanes, x_tail) = x_c.as_chunks::<LANES>();
-        for (y, x) in y_lanes.iter_mut().zip(x_lanes) {
-            for ((s, yi), &xi) in acc.iter_mut().zip(y).zip(x) {
-                *s += step(yi, xi);
-            }
-        }
-        let tail: f64 = (y_tail.iter_mut())
-            .zip(x_tail)
-            .map(|(yi, &xi)| step(yi, xi))
-            .sum();
-        acc.iter().sum::<f64>() + tail
-    });
-    norm_from_sq(y, sq)
-}
-
-/// Independent accumulators per leaf: a single add chain is latency-bound and never vectorizes.
-const LANES: usize = 8;
-
-/// Below this count a sum runs on the calling thread: a fork costs more than a sequential sum.
-const LSMR_SUM_PAR_THRESHOLD: usize = 1 << 16;
-
-/// `Σ leaf` over `LSMR_UPDATE_CHUNK` pieces in a tree fixed by the length.
-#[inline]
-fn chunked_sum<P: Split>(input: P, leaf: impl Fn(P) -> f64 + Sync) -> f64 {
-    let threads = match input.n_items() > LSMR_SUM_PAR_THRESHOLD {
-        true => Threads::All,
-        false => Threads::ONE,
-    };
-    let blocks = Blocks::new(input, LSMR_UPDATE_CHUNK);
-    threads.fold_tree(blocks, |(_, piece)| leaf(piece), |a, b| a + b)
-}
-
-/// `y = alpha * x + beta * y`. Parallel above the threshold.
-#[inline]
-pub(super) fn axpby(y: &mut [f64], x: &[f64], alpha: f64, beta: f64) {
-    debug_assert_eq!(x.len(), y.len());
-    let seq = |y_c: &mut [f64], x_c: &[f64]| {
-        for (yi, &xi) in y_c.iter_mut().zip(x_c.iter()) {
-            *yi = alpha * xi + beta * *yi;
-        }
-    };
-    update_threads(y.len())
-        .for_each_chunk((y, x), LSMR_UPDATE_CHUNK, |_, (y_c, x_c)| seq(y_c, x_c));
-}
-
-/// `y /= d` without over/underflow unless `y / d` does, to one rounding at `f64::MAX` (`drscl`).
-#[inline]
-pub(super) fn normalize(y: &mut [f64], d: f64) {
-    if d > 0.0 {
-        let inv = 1.0 / d;
-        let seq = |c: &mut [f64]| {
-            if inv.is_normal() {
-                c.iter_mut().for_each(|yi| *yi *= inv);
-            } else {
-                c.iter_mut().for_each(|yi| *yi /= d);
-            }
-        };
-        update_threads(y.len()).for_each_chunk(y, LSMR_UPDATE_CHUNK, |_, c| seq(c));
-    }
-}
-
-/// Inner product of two vectors.
-#[inline]
-pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
-    let ((a_lanes, a_tail), (b_lanes, b_tail)) = (a.as_chunks::<LANES>(), b.as_chunks::<LANES>());
-    let tail: f64 = (a_tail.iter()).zip(b_tail).map(|(x, y)| x * y).sum();
-    let mut acc = [0.0; LANES];
-    for (x, y) in a_lanes.iter().zip(b_lanes) {
-        for ((s, xi), yi) in acc.iter_mut().zip(x).zip(y) {
-            *s += xi * yi;
-        }
-    }
-    acc.iter().sum::<f64>() + tail
-}
-
-/// Dot product added in a tree fixed by the length alone.
-#[inline]
-fn par_dot(a: &[f64], b: &[f64]) -> f64 {
-    chunked_sum((a, b), |(ac, bc)| dot(ac, bc))
-}
 
 /// Why [`alpha_from_vp`] refused a pair.
 #[derive(Debug)]
@@ -156,7 +48,7 @@ impl From<AlphaError> for SolveError {
 /// `α = √⟨v, p̃⟩`; a `vp` negative within `√ε·‖v‖‖p̃‖` clamps to 0, an indefinite `M⁻¹` raises.
 fn alpha_from_vp(v: &[f64], p_tilde: &[f64]) -> Result<f64, AlphaError> {
     // A NaN `vp` may be `∞ − ∞` from finite vectors; the norms below reject a NaN entry.
-    let vp = par_dot(v, p_tilde);
+    let vp = dot(v, p_tilde);
     if vp.is_normal() && vp > 0.0 {
         return Ok(vp.sqrt());
     }
@@ -184,19 +76,6 @@ fn alpha_from_vp(v: &[f64], p_tilde: &[f64]) -> Result<f64, AlphaError> {
     Ok(ldexp(scaled.max(0.0).sqrt(), -(kv + kp) / 2))
 }
 
-/// `‖v‖` from an unscaled `‖v‖²`; an over/underflowed or subnormal sum pays the max-scaled pass.
-fn norm_from_sq(v: &[f64], sq: f64) -> f64 {
-    if sq.is_normal() {
-        sq.sqrt()
-    } else {
-        super::vec_norm(v)
-    }
-}
-
-pub(super) fn par_norm(v: &[f64]) -> f64 {
-    norm_from_sq(v, par_dot(v, v))
-}
-
 /// `u = rhs − A x`, returning `‖u‖`.
 fn residual_into<A: Operator + ?Sized>(
     operator: &A,
@@ -206,101 +85,42 @@ fn residual_into<A: Operator + ?Sized>(
     stack: &mut MemStack,
 ) -> Result<f64, SolveError> {
     operator.apply_with(x.into(), (&mut *u).into(), stack)?;
-    Ok(axpy_with_norm(u, rhs, -1.0))
+    Ok(xpby_norm(rhs, -1.0, u))
 }
 
-/// Ring of recent basis vectors for windowed MGS; the disabled state is `None`, so `cap > 0`.
-struct WindowRing<const L: usize> {
-    /// `L` flat buffers; lane `l`, slot `s` is `[s*n .. s*n + n]` of `lanes[l]`.
-    lanes: [Vec<f64>; L],
-    n: usize,
-    next: usize,
-    count: usize,
+/// The last blocks `(V_j, P̃_j)`: windowed MGS in the `M⁻¹` semi-inner product. With `V_j = M⁻¹P̃_j`,
+/// the coefficient of `P̃_j` in `p̃` is `P̃_jᵀM⁻¹p̃ = P̃_jᵀv`, which needs no `M` and holds for a singular
+/// `M⁻¹`.
+struct Window<const K: usize> {
+    blocks: VecDeque<[Vec<[f64; K]>; 2]>,
+    cap: usize,
 }
 
-impl<const L: usize> WindowRing<L> {
-    /// `None` when no reorthogonalization is requested; capped at `min(m, n)`.
-    fn new(m: usize, n: usize, local_size: usize) -> Option<Self> {
-        let cap = local_size.min(m.min(n));
-        if cap == 0 {
-            return None;
-        }
-        Some(Self {
-            lanes: std::array::from_fn(|_| vec![0.0; cap * n]),
-            n,
-            next: 0,
-            count: 0,
-        })
-    }
-
-    #[inline]
-    fn capacity(&self) -> usize {
-        self.lanes[0].len() / self.n
-    }
-
-    /// Ring slots currently filled, in chronological order (oldest first).
-    fn chrono_slots(&self) -> impl Iterator<Item = usize> {
-        let cap = self.capacity();
-        let start = if self.count < cap { 0 } else { self.next };
-        let count = self.count;
-        (0..count).map(move |i| (start + i) % cap)
-    }
-
-    /// Forget every stored vector: a start or a restart begins a new sequence.
-    fn clear(&mut self) {
-        self.next = 0;
-        self.count = 0;
-    }
-
-    /// Reserve the next write slot, advancing the ring index and saturating the count at capacity.
-    fn advance(&mut self) -> usize {
-        let cap = self.capacity();
-        let slot = self.next;
-        self.next = (self.next + 1) % cap;
-        if self.count < cap {
-            self.count += 1;
-        }
-        slot
-    }
-
-    #[inline]
-    fn lane(&self, l: usize, slot: usize) -> &[f64] {
-        let start = slot * self.n;
-        &self.lanes[l][start..start + self.n]
-    }
-
-    #[inline]
-    fn lane_mut(&mut self, l: usize, slot: usize) -> &mut [f64] {
-        let start = slot * self.n;
-        &mut self.lanes[l][start..start + self.n]
-    }
-}
-
-/// Windowed MGS in the `M⁻¹` semi-inner product: with `v_j = M⁻¹p_j`, the coefficient of `p_j` in
-/// `p̃` is `⟨M⁻¹p̃, p_j⟩ = ⟨v_new, p_j⟩`, which needs no `M` and holds for a singular `M⁻¹`.
-impl WindowRing<2> {
-    /// Subtracts `c = ⟨v, p̃_j⟩` from both `v` and `p̃`.
-    fn reorthogonalize(&self, v: &mut [f64], p_tilde: &mut [f64]) {
-        for slot in self.chrono_slots() {
-            let v_j = self.lane(0, slot);
-            let p_j = self.lane(1, slot);
-            let c = par_dot(v, p_j);
-            axpby(v, v_j, -c, 1.0);
-            axpby(p_tilde, p_j, -c, 1.0);
+impl<const K: usize> Window<K> {
+    /// `v ← v − V_j C`, `p ← p − P̃_j C` with `C = P̃_jᵀ v` for each block held, oldest first.
+    fn reorthogonalize(&self, v: &mut [[f64; K]], p: &mut [[f64; K]]) {
+        for [v_j, p_j] in &self.blocks {
+            let c = cross(p_j, v);
+            let less = |x: &[f64; K], y: &[f64; K]| {
+                let d = row_mul(y, &c);
+                std::array::from_fn(|j| x[j] - d[j])
+            };
+            zip_rows(v, v_j, less);
+            zip_rows(p, p_j, less);
         }
     }
 
-    /// Copy normalized `v` and `p_tilde / alpha` into the next slots, advancing the ring.
-    fn push(&mut self, v: &[f64], p_tilde_unscaled: &[f64], alpha: f64) {
-        let slot = self.advance();
-        self.lane_mut(0, slot).copy_from_slice(v);
-        let p = self.lane_mut(1, slot);
-        if alpha > 0.0 {
-            p.copy_from_slice(p_tilde_unscaled);
-            normalize(p, alpha);
-        } else {
-            p.fill(0.0);
-        }
+    /// Keeps `(v, p)`, in the oldest block's storage once `cap` are held, and returns the kept `p`.
+    fn push(&mut self, v: &[[f64; K]], p: &[[f64; K]]) -> Option<&mut [[f64; K]]> {
+        let oldest = match self.blocks.len() == self.cap {
+            true => self.blocks.pop_front()?,
+            false => Default::default(),
+        };
+        let [mut kept_v, mut kept_p] = oldest;
+        v.clone_into(&mut kept_v);
+        p.clone_into(&mut kept_p);
+        self.blocks.push_back([kept_v, kept_p]);
+        self.blocks.back_mut().map(|[_, p]| &mut p[..])
     }
 }
 
@@ -340,7 +160,7 @@ fn adjoint_image<A: Operator + ?Sized>(
     let k = exponent(rhs_norm);
     if rhs_norm.is_normal() {
         operator.apply_adjoint_with(rhs.into(), (&mut *g).into(), stack)?;
-        let g_norm = par_norm(g);
+        let g_norm = norm(g);
         // Scaled down, a finite image only loses digits: only an overflow needs it. Scaled up, a
         // non-finite image only overflows further, while a zero or subnormal one may be an
         // underflow; telling that from a true zero would take `A`'s smallest nonzero entries,
@@ -359,10 +179,7 @@ fn adjoint_image<A: Operator + ?Sized>(
         .zip(rhs)
         .for_each(|(u, &r)| *u = ldexp(r, -k));
     operator.apply_adjoint_with((&*unit).into(), (&mut *g).into(), stack)?;
-    Ok(AdjointImage {
-        k,
-        g_norm: par_norm(g),
-    })
+    Ok(AdjointImage { k, g_norm: norm(g) })
 }
 
 /// Stream feeding LSMR `(α, β)` pairs and the matching normalized `v_k`.
@@ -469,7 +286,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
             (&mut bufs.av).into(),
             MemStack::new(&mut bufs.stack),
         )?;
-        let beta = finite(axpy_with_norm(&mut self.bufs.u, &self.bufs.av, scale), "β")?;
+        let beta = finite(xpby_norm(&self.bufs.av, scale, &mut self.bufs.u), "β")?;
         if beta == 0.0 {
             // Lucky breakdown: zero `v` and its paired `p̃` so the update contributes nothing.
             self.bufs.v.fill(0.0);
@@ -548,10 +365,8 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         )?;
         let alpha = alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde)?;
         normalize(&mut self.bufs.v, alpha);
-        if let Some(reorth) = &mut self.bufs.local_reorth {
-            reorth.clear();
-            reorth.push(&self.bufs.v, &self.bufs.p_tilde, alpha);
-        }
+        self.bufs.window.blocks.clear();
+        self.bufs.keep(alpha);
         self.alpha = alpha;
         self.u_norm_inv = 1.0; // u was normalized
         Ok(BidiagStep { alpha, beta })
@@ -567,7 +382,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         b_norm: f64,
     ) -> Result<Option<(f64, Magnitude)>, SolveError> {
         // At `α₁ = 0` the stream holds `p̃ = Aᵀu` for the unit `u`, so `‖p̃‖ = ‖Aᵀ rhs‖ / ‖rhs‖`.
-        let gradient_per_unit_residual = par_norm(&self.bufs.p_tilde);
+        let gradient_per_unit_residual = norm(&self.bufs.p_tilde);
         if gradient_per_unit_residual == 0.0 {
             return Ok(None);
         }
@@ -597,8 +412,8 @@ struct ModifiedGolubKahanBuffers {
     av: Vec<f64>,
     /// Scratch for `Aᵀ · u` (length n).
     atu: Vec<f64>,
-    /// Windowed reorthogonalization buffer in the `M⁻¹` semi-inner product; `None` disables it.
-    local_reorth: Option<WindowRing<2>>,
+    /// Windowed reorthogonalization; it holds no blocks where it is disabled.
+    window: Window<1>,
     /// What one apply of the operator or the preconditioner takes; the run applies one at a time.
     stack: MemBuffer,
 }
@@ -612,7 +427,21 @@ impl ModifiedGolubKahanBuffers {
             p_tilde: vec![0.0; n],
             av: vec![0.0; m],
             atu: vec![0.0; n],
-            local_reorth: WindowRing::<2>::new(m, n, local_size),
+            window: Window {
+                blocks: VecDeque::new(),
+                cap: local_size.min(m.min(n)),
+            },
+        }
+    }
+
+    /// Hands the window the normalized `v` and `p̃ / α`.
+    fn keep(&mut self, alpha: f64) {
+        let (v, p) = (self.v.as_chunks::<1>().0, self.p_tilde.as_chunks::<1>().0);
+        if let Some(p) = self.window.push(v, p) {
+            match alpha > 0.0 {
+                true => normalize(p.as_flattened_mut(), alpha),
+                false => p.fill([0.0]),
+            }
         }
     }
 }
@@ -745,12 +574,9 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
             normalize(&mut self.bufs.p_tilde, self.alpha);
             p_coeff = beta;
         }
-        axpby(
-            &mut self.bufs.p_tilde,
-            &self.bufs.atu,
-            self.u_norm_inv,
-            -p_coeff,
-        );
+        let bufs = &mut self.bufs;
+        let (p, atu) = (bufs.p_tilde.as_chunks_mut::<1>().0, bufs.atu.as_chunks().0);
+        zip_rows(p, atu, |[p], [atu]| [self.u_norm_inv * atu - p_coeff * p]);
         Ok(())
     }
 
@@ -763,13 +589,12 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
             MemStack::new(&mut bufs.stack),
         )?;
 
-        if let Some(reorth) = &self.bufs.local_reorth {
-            reorth.reorthogonalize(&mut self.bufs.v, &mut self.bufs.p_tilde);
-        }
+        let (v, p) = (bufs.v.as_chunks_mut().0, bufs.p_tilde.as_chunks_mut().0);
+        bufs.window.reorthogonalize(v, p);
 
         let alpha_new = match alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde) {
             // MGS updates `v` and `p̃` apart, so near breakdown `v` drifts from `M⁻¹ p̃`.
-            Err(AlphaError::NegativeMetric) if self.bufs.local_reorth.is_some() => {
+            Err(AlphaError::NegativeMetric) if !self.bufs.window.blocks.is_empty() => {
                 let bufs = &mut self.bufs;
                 self.preconditioner.apply_with(
                     (&bufs.p_tilde).into(),
@@ -783,9 +608,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M
 
         normalize(&mut self.bufs.v, alpha_new);
 
-        if let Some(reorth) = &mut self.bufs.local_reorth {
-            reorth.push(&self.bufs.v, &self.bufs.p_tilde, alpha_new);
-        }
+        self.bufs.keep(alpha_new);
 
         Ok(alpha_new)
     }

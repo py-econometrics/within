@@ -3,8 +3,8 @@
 use rstest::rstest;
 
 use super::{
-    adjoint_image, alpha_from_vp, dot, par_dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
-    StagedStart,
+    adjoint_image, alpha_from_vp, dot, BidiagStep, Bidiagonalization, ModifiedGolubKahan,
+    StagedStart, Window,
 };
 use crate::lsmr::fixtures::{lsmr, one_column, DenseOp, DiagOp};
 use crate::lsmr::IdentityOp;
@@ -92,7 +92,7 @@ fn a_negatively_rounded_pair_clamps_however_the_resum_rounds() {
         let mut p: Vec<f64> = (0..20_000).map(|_| draw()).collect();
         let c = dot(&v, &p) / dot(&v, &v);
         p.iter_mut().zip(&v).for_each(|(pi, vi)| *pi -= c * vi);
-        if par_dot(&v, &p) < 0.0 {
+        if dot(&v, &p) < 0.0 {
             assert_eq!(alpha_from_vp(&v, &p).expect("within √ε"), 0.0);
         }
     }
@@ -199,6 +199,36 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
         drift_yes < 1e-10,
         "last {local_size} v's not mutually orthogonal: {drift_yes:e}"
     );
+}
+
+/// A window of two blocks of unit vectors takes their rows out of every column, and nothing of the
+/// block it no longer holds.
+#[test]
+fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
+    let unit = |first: usize| -> Vec<[f64; 2]> {
+        let entry = |i, j| f64::from(u8::from(i == first + j));
+        (0..7).map(|i| [entry(i, 0), entry(i, 1)]).collect()
+    };
+    let mut window = Window {
+        blocks: Default::default(),
+        cap: 2,
+    };
+    for first in [0, 2, 4] {
+        window.push(&unit(first), &unit(first));
+    }
+    let block: Vec<[f64; 2]> = (0..7).map(|i| [i as f64 + 1.0, 3.0 - i as f64]).collect();
+    let (mut v, mut p) = (block.clone(), block.clone());
+    window.reorthogonalize(&mut v, &mut p);
+    let expected: Vec<_> = (0..7)
+        .map(|i| {
+            if (2..6).contains(&i) {
+                [0.0; 2]
+            } else {
+                block[i]
+            }
+        })
+        .collect();
+    assert_eq!((&v, &p), (&expected, &expected));
 }
 
 /// A measurement mid-pass leaves every later step as it was, bit for bit.
