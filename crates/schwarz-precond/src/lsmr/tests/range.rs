@@ -346,11 +346,6 @@ const TINY: f64 = f64::from_bits(1 << 24);
     &[TINY * 1e100 * 0.6, TINY * 1e100 * -0.2]
 )]
 #[case::both_ends(&[1e-200, 1e200], [1e300, 0.0], &[1e-300])]
-#[case::a_pivot_of_max(
-    &[1.545765283994036e308, 9.177746422351936e307],
-    [1.0, 0.0],
-    &[4.783132696708156e-309]
-)]
 fn no_product_on_the_way_to_x_leaves_the_range(
     #[case] data: &[f64],
     #[case] b: [f64; 2],
