@@ -5,7 +5,7 @@
 
 use schwarz_precond::{
     mlsmr, IdentityOp, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack,
-    PackMut, SchwarzPreconditioner, SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    PackMut, SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 
 // ---------------------------------------------------------------------------
@@ -79,36 +79,18 @@ impl LocalSolver for DiagLocalSolver {
 // Build ~n/2 subdomains of size 2 covering [0..n)
 // ---------------------------------------------------------------------------
 
-fn build_entries(n: usize) -> Vec<SubdomainEntry<DiagLocalSolver>> {
-    let mut entries = Vec::new();
-    let mut i = 0;
-    while i + 1 < n {
-        entries.push(
-            SubdomainEntry::try_new(
-                SubdomainCore::uniform(vec![i as u32, (i + 1) as u32]),
-                DiagLocalSolver {
-                    n_local: 2,
-                    diag_val: 3.0,
-                },
-            )
-            .expect("valid 2-DOF subdomain entry"),
-        );
-        i += 2;
-    }
-    // Handle odd n: last DOF gets a size-1 subdomain
-    if i < n {
-        entries.push(
-            SubdomainEntry::try_new(
-                SubdomainCore::uniform(vec![i as u32]),
-                DiagLocalSolver {
-                    n_local: 1,
-                    diag_val: 3.0,
-                },
-            )
-            .expect("valid 1-DOF subdomain entry"),
-        );
-    }
-    entries
+fn build_subdomains(n: usize) -> Vec<Subdomain<DiagLocalSolver>> {
+    let dofs: Vec<u32> = (0..n as u32).collect();
+    // The last chunk of an odd `n` is one DOF.
+    dofs.chunks(2)
+        .map(|dofs| Subdomain {
+            dofs: dofs.to_vec(),
+            solver: DiagLocalSolver {
+                n_local: dofs.len(),
+                diag_val: 3.0,
+            },
+        })
+        .collect()
 }
 
 fn main() {
@@ -135,7 +117,7 @@ fn main() {
     );
 
     // --- Additive Schwarz preconditioned LSMR ---
-    let precond = SchwarzPreconditioner::new(build_entries(n));
+    let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
     let options = MlsmrOptions::default();
     let result_schwarz =
         mlsmr(&a, &rhs, &precond, 1e-10, 200, None, options).expect("preconditioned lsmr");

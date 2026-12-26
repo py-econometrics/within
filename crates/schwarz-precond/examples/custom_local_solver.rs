@@ -7,7 +7,7 @@ use faer::{MatRef, Side};
 
 use schwarz_precond::{
     mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut,
-    SchwarzPreconditioner, SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 // ---------------------------------------------------------------------------
 // Tridiagonal operator
@@ -129,7 +129,7 @@ impl LocalSolver for DenseCholeskyLocalSolver {
 /// The operator has `3` on the diagonal and `-1` between adjacent DOFs, so the
 /// local block follows directly from the global index pattern — no sparse
 /// container needed to carve it out.
-fn tridiag_block(indices: &[usize]) -> Vec<f64> {
+fn tridiag_block(indices: &[u32]) -> Vec<f64> {
     let m = indices.len();
     let mut dense = vec![0.0; m * m];
     for (r, &global_r) in indices.iter().enumerate() {
@@ -146,28 +146,15 @@ fn tridiag_block(indices: &[usize]) -> Vec<f64> {
     dense
 }
 
-fn build_entries(n: usize) -> Vec<SubdomainEntry<DenseCholeskyLocalSolver>> {
-    let mut entries = Vec::new();
-    let mut i = 0;
-    while i + 1 < n {
-        let indices = vec![i, i + 1];
-        let solver = DenseCholeskyLocalSolver::from_dense(&tridiag_block(&indices), indices.len());
-        let global_indices = indices.iter().map(|&x| x as u32).collect();
-        entries.push(
-            SubdomainEntry::try_new(SubdomainCore::uniform(global_indices), solver)
-                .expect("valid 2-DOF subdomain entry"),
-        );
-        i += 2;
-    }
-    if i < n {
-        let indices = vec![i];
-        let solver = DenseCholeskyLocalSolver::from_dense(&tridiag_block(&indices), indices.len());
-        entries.push(
-            SubdomainEntry::try_new(SubdomainCore::uniform(vec![i as u32]), solver)
-                .expect("valid 1-DOF subdomain entry"),
-        );
-    }
-    entries
+fn build_subdomains(n: usize) -> Vec<Subdomain<DenseCholeskyLocalSolver>> {
+    let dofs: Vec<u32> = (0..n as u32).collect();
+    // The last chunk of an odd `n` is one DOF.
+    dofs.chunks(2)
+        .map(|dofs| Subdomain {
+            dofs: dofs.to_vec(),
+            solver: DenseCholeskyLocalSolver::from_dense(&tridiag_block(dofs), dofs.len()),
+        })
+        .collect()
 }
 
 fn main() {
@@ -175,7 +162,7 @@ fn main() {
     let rhs = vec![1.0; n];
     let a = TridiagOperator { n };
 
-    let precond = SchwarzPreconditioner::new(build_entries(n));
+    let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
     let options = MlsmrOptions::default();
     let result = mlsmr(&a, &rhs, &precond, 1e-10, 200, None, options).expect("preconditioned lsmr");
     println!(

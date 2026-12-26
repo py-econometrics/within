@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::config::{PreconditionerConfig, Rung};
 use crate::system::ReducedDesign;
 use crate::{BuildError, BuildWarning};
-use schwarz::FeSchwarz;
+use schwarz::SchwarzMap;
 
 mod ladder;
 mod schwarz;
@@ -87,7 +87,7 @@ pub struct Preconditioner {
 enum Map {
     // Append only: postcard encodes by declaration order and the fixtures depend on it.
     Diagonal(DiagonalPreconditioner),
-    Schwarz(FeSchwarz),
+    Schwarz(Arc<SchwarzMap>),
 }
 
 impl Rung<'_> {
@@ -124,7 +124,7 @@ impl Rung<'_> {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
                 let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
-                (schwarz.map(Map::Schwarz), warnings)
+                (schwarz.map(|map| Map::Schwarz(Arc::new(map))), warnings)
             }
         })
     }
@@ -134,7 +134,7 @@ impl Map {
     fn operator(&self) -> &dyn Operator {
         match self {
             Self::Diagonal(p) => p,
-            Self::Schwarz(p) => p.operator(),
+            Self::Schwarz(p) => &**p,
         }
     }
 }

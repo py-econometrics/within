@@ -1,8 +1,7 @@
 //! Shared test fixtures for schwarz-precond integration tests.
 
 use schwarz_precond::{
-    LocalSolveError, LocalSolver, MemStack, PackMut, StackReq, SubdomainCore, SubdomainEntry,
-    Threads,
+    LocalSolveError, LocalSolver, MemStack, PackMut, StackReq, Subdomain, Threads,
 };
 
 // ---------------------------------------------------------------------------
@@ -49,30 +48,14 @@ impl LocalSolver for UniformDiagLocalSolver {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/// Build non-overlapping 2-DOF subdomain entries covering `n` DOFs.
-pub fn make_schwarz_entries(n: usize) -> Vec<SubdomainEntry<UniformDiagLocalSolver>> {
-    let mut entries = Vec::new();
-    let mut i = 0;
-    while i + 1 < n {
-        entries.push(
-            SubdomainEntry::try_new(
-                SubdomainCore::uniform(vec![i as u32, (i + 1) as u32]),
-                UniformDiagLocalSolver::new(2, 3.0),
-            )
-            .expect("valid 2-DOF subdomain entry"),
-        );
-        i += 2;
-    }
-    if i < n {
-        entries.push(
-            SubdomainEntry::try_new(
-                SubdomainCore::uniform(vec![i as u32]),
-                UniformDiagLocalSolver::new(1, 3.0),
-            )
-            .expect("valid 1-DOF subdomain entry"),
-        );
-    }
-    entries
+/// Non-overlapping subdomains of 2 DOFs, the last of 1 for an odd `n`, that divide by `diag_val`.
+pub fn make_subdomains(n: usize, diag_val: f64) -> Vec<Subdomain<UniformDiagLocalSolver>> {
+    let dofs: Vec<u32> = (0..n as u32).collect();
+    let subdomain = |dofs: &[u32]| Subdomain {
+        dofs: dofs.to_vec(),
+        solver: UniformDiagLocalSolver::new(dofs.len(), diag_val),
+    };
+    dofs.chunks(2).map(subdomain).collect()
 }
 
 /// Local solver that always fails with `BackendFailed`.

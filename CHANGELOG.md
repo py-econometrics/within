@@ -12,6 +12,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
 - **BREAKING:** `schwarz-precond`'s `Threads` is inflight 0.9's.
 - **BREAKING (Rust, `schwarz-precond`):** `Operator::apply_with` and `apply_adjoint_with` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes their number (#660). An operator with code for one column runs it on each through `Pack::by_column`; `apply` and `apply_adjoint` still take one column as slices. `LocalSolver::solve_local` takes a `PackMut` in the same way, and its `scratch` the number of columns.
+- **BREAKING:** Preconditioners saved by 0.5.0 no longer load; rebuild them. The saved bytes no longer hold the partition-of-unity weights, which follow from the subdomains.
+- **BREAKING (Rust, `schwarz-precond`):** `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`:
+  - `SchwarzPreconditioner` weights a DOF in `c` subdomains by `1/√c` on both sides of their local solves. Overlapping subdomains built with `SubdomainCore::uniform` summed unweighted; other weights are no longer possible.
+  - `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`. It returns a `BuildError` for a solver of another size than its subdomain, for a DOF a subdomain lists twice, and for a DOF not below `n_dofs` or more than 2³² listed DOFs, which panicked.
+  - `SchwarzPreconditioner` is no longer `Clone`; share it in an `Arc`.
+  - `BuildError::PartitionWeightLengthMismatch` is removed.
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 - LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).

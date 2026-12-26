@@ -3,25 +3,16 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{build_additive, build_local_domains, LocalDomain};
+use super::{build, build_subdomains};
 use crate::config::{
     ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, SchurMode,
     DEFAULT_DENSE_SCHUR_THRESHOLD,
 };
 use crate::design::Design;
 use crate::system::ReducedDesign;
-use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, Threads};
+use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, SchwarzPreconditioner, Threads};
 
 const BLOCK_ELIM_NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_BLOCK_ELIM_NESTED_RAYON_CHILD";
-
-fn make_test_data() -> (ReducedDesign<'static>, Vec<LocalDomain>) {
-    let design = Design::from_levels_for_test(vec![vec![0, 1, 0, 1, 2], vec![0, 0, 1, 1, 0]])
-        .reduce(None)
-        .unwrap();
-    let (domain_pairs, _) =
-        build_local_domains(&design, &LocalSolverConfig::default()).expect("plain domains build");
-    (design, domain_pairs)
-}
 
 /// One plain pair: `n_keep · elim_ratio` levels, each in three weighted cells of `n_keep`.
 fn synthetic_star_design(n_keep: usize, elim_ratio: usize) -> ReducedDesign<'static> {
@@ -54,19 +45,20 @@ fn run_block_elim_nested_rayon_case() {
     };
     let design = synthetic_star_design(n_keep, elim_ratio);
     let n_dofs = design.unknowns().len();
-    let (mut domain_pairs, _) = build_local_domains(&design, &config).expect("domains");
-    let [domain] = &domain_pairs[..] else {
-        panic!("one component expected, got {}", domain_pairs.len())
+    let (mut subdomains, _) = build_subdomains(&design, &config).expect("domains");
+    let [domain] = &subdomains[..] else {
+        panic!("one component expected, got {}", subdomains.len())
     };
-    domain_pairs.push(domain.clone());
+    subdomains.push(domain.clone());
     let rhs: Vec<f64> = (0..n_dofs).map(|i| ((i % 29) as f64) - 14.0).collect();
 
-    let schwarz = build_additive(domain_pairs, n_dofs).expect("build block-elim preconditioner");
+    let schwarz =
+        SchwarzPreconditioner::new(subdomains, n_dofs).expect("build block-elim preconditioner");
 
     // Two subdomains: inner parallelism is off in a 1-thread pool and on in the larger ones.
     let apply = || {
         let mut z = vec![0.0; n_dofs];
-        schwarz.inner.apply(&rhs, &mut z).expect("apply succeeds");
+        schwarz.apply(&rhs, &mut z).expect("apply succeeds");
         assert!(z.iter().all(|v| v.is_finite()));
         z.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
     };
@@ -117,15 +109,15 @@ fn test_block_elim_nested_rayon_does_not_deadlock() {
 
 #[test]
 fn test_build_additive() {
-    let (design, domain_pairs) = make_test_data();
-    let schwarz = build_additive(domain_pairs, design.unknowns().len())
-        .expect("build schwarz with explicit domains");
-    let r = vec![1.0; design.unknowns().len()];
-    let mut z = vec![0.0; design.unknowns().len()];
-    schwarz
-        .inner
-        .apply(&r, &mut z)
-        .expect("schwarz apply succeeds");
+    let design = Design::from_levels_for_test(vec![vec![0, 1, 0, 1, 2], vec![0, 0, 1, 1, 0]])
+        .reduce(None)
+        .unwrap();
+    let (schwarz, _) = build(&design, &LocalSolverConfig::default()).expect("plain design builds");
+    let schwarz = schwarz.expect("a subdomain to act on");
+    assert_eq!(schwarz.nrows(), design.unknowns().len());
+    let r = vec![1.0; schwarz.nrows()];
+    let mut z = vec![0.0; schwarz.nrows()];
+    schwarz.apply(&r, &mut z).expect("schwarz apply succeeds");
 }
 
 /// Three-entry eliminated stars, so clique sampling is not
@@ -138,7 +130,7 @@ fn small_subdomain_solve(schur: SchurMode, dense_threshold: usize) -> Vec<f64> {
         ..Default::default()
     };
     let design = synthetic_star_design(8, 4);
-    let (domains, _) = build_local_domains(&design, &config).expect("domains");
+    let (domains, _) = build_subdomains(&design, &config).expect("domains");
     let [domain] = &domains[..] else {
         panic!("one component expected, got {}", domains.len())
     };
