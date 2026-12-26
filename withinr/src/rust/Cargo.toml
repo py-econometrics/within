@@ -23,8 +23,7 @@ rayon = "1.12"
 
 # The core, as released on crates.io: the package must build from its own
 # directory (r-universe, CRAN), so a path dependency into the monorepo is not
-# an option. `.cargo/config.toml` can patch it to the checkout's
-# `crates/within`; see withinr/README.md.
+# an option. To build on the checkout's `crates/within`, see withinr/README.md.
 within = "0.5"
 
 [profile.release]

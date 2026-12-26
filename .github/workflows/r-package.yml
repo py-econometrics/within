@@ -112,22 +112,17 @@ jobs:
           cache-write: ${{ github.ref == 'refs/heads/main' }}
       - uses: Swatinem/rust-cache@v2
       - name: Point withinr at the workspace core
+        # A path dependency, not a `[patch.crates-io]` entry: Cargo ignores a
+        # patch whose version does not match the dependency, which is the case
+        # whenever main is ahead of the core's last release.
         shell: bash
         run: |
-          mkdir -p withinr/.cargo
-          cat > withinr/.cargo/config.toml <<'EOF'
-          [patch.crates-io]
-          within = { path = "../crates/within" }
-          EOF
+          sed -i 's|^within = .*|within = { path = "../../../crates/within" }|' withinr/src/rust/Cargo.toml
       - name: Check that withinr builds against the workspace core
-        # Cargo ignores a patch whose version does not match the dependency
-        # (after a version bump on main) and builds the released core; the
-        # comparison would then run two different cores.
-        # Run from `withinr/`, where the patch is configured.
+        # The comparison needs both bindings on one core.
         shell: bash
-        working-directory: withinr
         run: |
-          core=$(cargo tree --manifest-path src/rust/Cargo.toml --invert within --depth 0)
+          core=$(cargo tree --manifest-path withinr/src/rust/Cargo.toml --invert within --depth 0)
           echo "$core"
           grep -qF "($GITHUB_WORKSPACE/crates/within)" <<<"$core"
       # `test-r` installs withinr into the environment's R first.

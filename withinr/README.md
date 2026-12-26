@@ -60,17 +60,18 @@ Rscript -e 'rextendr::write_license_note("withinr")'
 ```
 
 To build the adapter against the checkout's `crates/within` instead (for core
-changes that are not released yet), add an untracked
-`withinr/.cargo/config.toml`:
+changes that are not released yet), make the dependency in
+`withinr/src/rust/Cargo.toml` a path:
 
 ```toml
-[patch.crates-io]
-within = { path = "../crates/within" }
+within = { path = "../../../crates/within" }
 ```
 
-Cargo then rewrites `Cargo.lock`; do not commit that change. CI builds this way
-for the R-against-Python parity test (`pixi run -e r test-r`), which needs both
-bindings on one core. The `r` pixi environment brings its own R, rpy2 and C
+Cargo then rewrites `Cargo.lock`; commit neither change. A `[patch.crates-io]`
+entry does not do it: Cargo ignores a patch whose version differs from the
+dependency's, as the checkout's does once main is ahead of the last release. CI
+builds this way for the R-against-Python parity test (`pixi run -e r test-r`),
+which needs both bindings on one core. The `r` pixi environment brings its own R, rpy2 and C
 compiler, and the task installs withinr into that R first, so the test needs
 nothing installed outside pixi.
 
