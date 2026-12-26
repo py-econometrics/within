@@ -10,7 +10,7 @@ mod tests;
 
 use std::collections::VecDeque;
 
-use super::basis::{metric_norm, ortho, Basis, Block, NEGLIGIBLE};
+use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
 use super::kernels::{
     cross, gram, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
 };
@@ -18,19 +18,10 @@ use super::magnitude::{exponent, ldexp, Magnitude};
 use super::mat::Mat;
 use crate::{MemBuffer, MemStack, Operator, SolveError};
 
-/// A right-hand side is dropped only as the rounding of the others. A larger remainder counts, however
-/// small: all residuals of a least-squares problem share the part outside the range, and a restart
-/// from them would drop it again.
+/// A right-hand side is dropped only where its remainder is as small as the rounding of the others. A
+/// larger one counts: of two residuals that agree outside the range, where a solve leaves them, the
+/// small part inside it is all that a restart is for.
 const ROUNDING: f64 = 64.0 * f64::EPSILON;
-
-/// The size against `‖Â‖` at which a direction of a block `width` wide is dropped. A single one ends
-/// the space, at an exact zero; of several, rounding along one that ended would spoil the others.
-fn tolerance(width: usize) -> f64 {
-    match width {
-        1 => 0.0,
-        _ => NEGLIGIBLE,
-    }
-}
 
 /// What a basis' coefficients are, for an error.
 const ALPHA: &str = "α, from an image of the adjoint or the preconditioner";

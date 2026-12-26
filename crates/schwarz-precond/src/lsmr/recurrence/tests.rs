@@ -99,17 +99,12 @@ fn a_rotation_is_one_at_any_scale(#[case] a: f64, #[case] b: f64, #[case] want: 
 /// The factors of the residual leave the range, the residual does not.
 #[test]
 fn a_residual_is_read_where_its_factors_leave_the_range() {
-    let one = |x: f64| Mat::<1>::diagonal(1, x);
     let (tiny, d) = (|k: i32| 2f64.powi(-k), 5.0 * f64::from_bits(1 << 45));
     let second = |alpha: [f64; 3], beta: [f64; 2]| {
-        let mut recurrence = Recurrence::start(&stepped(one(1.0), one(alpha[0])));
-        recurrence
-            .step(&stepped(one(beta[0]), one(alpha[1])))
-            .unwrap();
-        let step = recurrence
-            .step(&stepped(one(beta[1]), one(alpha[2])))
-            .unwrap();
-        step.residual[0]
+        let one = |b, a| stepped(Mat::<1>::diagonal(1, b), Mat::diagonal(1, a));
+        let mut recurrence = Recurrence::start(&one(1.0, alpha[0]));
+        recurrence.step(&one(beta[0], alpha[1])).unwrap();
+        recurrence.step(&one(beta[1], alpha[2])).unwrap().residual[0]
     };
     let far = second([3.0, 5.0 * d, f64::from_bits(1 << 14)], [4.0, 4.0 * d]);
     assert!((far - 0.64).abs() < 1e-15);

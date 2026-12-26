@@ -5,17 +5,26 @@
 #[cfg(test)]
 mod tests;
 
+use super::finite;
 use super::kernels::{gram, transform, Square};
 use super::magnitude::{exponent, ldexp};
 use super::mat::{norms, Mat};
-use super::non_finite;
 use crate::SolveError;
 
 /// `√ε`: what is this small against a matrix is negligible, the usual choice for band Lanczos (Freund,
 /// *Templates for the Solution of Algebraic Eigenvalue Problems*, Algorithm 4.12). Dropping a
 /// direction of relative size `τ` perturbs the matrix by `τ`, keeping it divides rounding by `τ`: the
 /// two are equal here.
-pub(super) const NEGLIGIBLE: f64 = 1.0 / (1u32 << 26) as f64;
+const NEGLIGIBLE: f64 = 1.0 / (1u32 << 26) as f64;
+
+/// The size against `‖Â‖` at which a direction of a block `width` wide is dropped. A single one ends
+/// the space, at an exact zero; of several, rounding along one that ended would spoil the others.
+pub(super) fn tolerance(width: usize) -> f64 {
+    match width {
+        1 => 0.0,
+        _ => NEGLIGIBLE,
+    }
+}
 
 /// Squared norms a Gram matrix holds with every digit: `2^±700`.
 const SQUARES: std::ops::RangeInclusive<f64> = 1.901e-211..=5.260e210;
@@ -89,10 +98,10 @@ impl<'a, const K: usize> Block<'a, K> {
     }
 
     fn finite(&self, a: Square<K>) -> Result<Square<K>, SolveError> {
-        match a.as_flattened().iter().all(|a| a.is_finite()) {
-            true => Ok(a),
-            false => Err(non_finite(self.name.into())),
+        for &entry in a.as_flattened() {
+            finite(entry, self.name)?;
         }
+        Ok(a)
     }
 
     fn pair(&mut self) -> (&mut [[f64; K]], Option<&mut [[f64; K]]>) {
@@ -152,10 +161,11 @@ fn indefinite() -> SolveError {
 /// or the `norm` of the matrix the columns are images of, else its own norm. A block none of whose
 /// columns is kept stays as given.
 ///
-/// The Gram matrix holds `ε` of a column's square, so a pivot that keeps a share `s` of it leaves the
-/// basis orthonormal to `ε/s`. Each round accepts the pivots with `ε/s ≤ tau`, no more than dropping
-/// costs; the columns left are projected against them in the block and measured again. A round that
-/// leaves none is the last: its transform is returned, not applied.
+/// The Gram matrix holds a column's square to about `ε`, growing slowly with the rows, so a pivot that
+/// keeps a share `s` of it leaves the basis orthonormal to about `ε/s`. Each round accepts the pivots
+/// with `ε/s ≤ tau`, no more than dropping costs; the columns left are projected against them in the
+/// block and measured again. A round that leaves none is the last: its transform is returned, not
+/// applied.
 #[inline(always)]
 pub(super) fn ortho<const K: usize>(
     mut block: Block<'_, K>,
@@ -164,24 +174,27 @@ pub(super) fn ortho<const K: usize>(
     norm: Option<f64>,
     tau: f64,
 ) -> Result<Basis<K>, SolveError> {
-    // Column `j` was multiplied by `2^lift[j]`, which its coefficients undo.
+    // Column `j` was multiplied by `2^lift[j]`, which its coefficients undo. A negative square is
+    // lifted too: it is judged against `‖x‖‖p‖`, which may overflow beside it.
     let mut lift = [0; K];
-    if (0..width).any(|j| !SQUARES.contains(&g[j][j].abs())) {
+    if (0..width).any(|j| !SQUARES.contains(&g[j][j])) {
         lift = lifts(block.x, block.p());
         block.scale(lift);
         g = block.gram()?;
     }
-    let own: [f64; K] = std::array::from_fn(|j| g[j][j].max(0.0).sqrt());
-    let norm = norm.map_or(0.0, |norm| {
-        (0..K).fold(norm, |max, j| max.max(ldexp(own[j], -lift[j])))
+    // Squared, and finite for a `tau` of 0.
+    let mut reference: [f64; K] = std::array::from_fn(|j| {
+        let own = g[j][j].max(0.0);
+        let Some(norm) = norm else { return own };
+        let square = |l: usize| ldexp(g[l][l], 2 * (lift[j] - lift[l]));
+        let norm = ldexp(norm, lift[j]).powi(2);
+        (0..K).fold(norm, |max, l| max.max(square(l))).min(f64::MAX)
     });
-    let mut reference: [f64; K] =
-        std::array::from_fn(|j| ldexp(norm, lift[j]).clamp(own[j], f64::MAX));
     let mut coeff = Mat::diagonal(width, 1.0);
     // A projected column is orthogonal to the ones kept, or rounding: a round settles at least one,
     // unless `M` is not the inner product it is taken for.
     for _ in 0..=width {
-        let threshold = reference.map(|r| (tau * r).powi(2));
+        let threshold = reference.map(|r| tau * tau * r);
         g = block.semidefinite(g, &threshold)?;
         let Pivots {
             kept,
@@ -223,9 +236,6 @@ fn lifts<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> [i32; K] {
     std::array::from_fn(|j| {
         let of_x = peak(x, j);
         let of_p = p.map_or(of_x, |p| peak(p, j));
-        if [of_x, of_p].iter().any(|&p| p == 0.0 || !p.is_finite()) {
-            return 0;
-        }
         let (of_x, of_p) = (exponent(of_x), exponent(of_p));
         // A pair far apart stops where the larger would leave the range.
         (LIFTED - (of_x + of_p).div_euclid(2)).min(1000 - of_x.max(of_p))

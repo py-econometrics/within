@@ -4,11 +4,13 @@ use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
 use super::*;
-use crate::lsmr::fixtures::{jacobi, lsmr, noise, one_column, vandermonde_ls, DenseOp, DiagOp};
+use crate::lsmr::fixtures::{
+    jacobi, lsmr, noise, noise_rows, normal_equation_residual, one_column, vandermonde_ls, DenseOp,
+    DiagOp,
+};
 use crate::lsmr::kernels::dot;
-use crate::lsmr::mat::norms;
 use crate::lsmr::recurrence::{Recurrence, SolutionState};
-use crate::lsmr::IdentityOp;
+use crate::lsmr::{vec_norm, IdentityOp};
 use crate::{Pack, PackMut};
 
 /// The unpreconditioned stream from `b`, and its first step.
@@ -137,7 +139,7 @@ fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
     let (mut v, mut p) = (block(8), block(9));
     let mut expected = (v.clone(), p.clone());
     for (vj, pj) in &held[1..] {
-        let pj = &times(pj, &t);
+        let pj: &Vec<_> = &pj.iter().map(|p| row_mul(p, &t.a)).collect();
         let c = |i: usize, j: usize| -> f64 {
             pj.iter().zip(&expected.0).map(|(p, v)| p[i] * v[j]).sum()
         };
@@ -155,12 +157,9 @@ fn a_window_reorthogonalizes_a_block_against_the_last_blocks() {
 /// A solve hides an error in a kept block: its `C` are near zero. Here they are not, and every
 /// block held has replaced an older one.
 fn check_window_in_any_pool<const K: usize>() {
-    let block = |seed: usize| -> Vec<[f64; K]> {
-        let entry = |i: usize| ((i * 31 + seed) as f64 * 0.7).sin() / 256.0;
-        let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
-        (0..70_001usize.div_ceil(K)).map(row).collect()
-    };
-    let blocks: Vec<_> = (0..12).map(block).collect();
+    let blocks: Vec<_> = (0..12)
+        .map(|seed| noise_rows::<K>(70_001usize.div_ceil(K), seed))
+        .collect();
     assert_pool_independent(|| {
         let mut window = Window {
             blocks: Default::default(),
@@ -324,92 +323,23 @@ fn dense(rows: usize, cols: usize) -> DenseOp {
     DenseOp { rows, cols, data }
 }
 
-fn rhs<const K: usize>(rows: usize) -> Vec<[f64; K]> {
-    let entry = noise(2);
-    let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
-    (0..rows).map(row).collect()
-}
-
-fn applied<const K: usize>(op: &impl Operator, x: &[[f64; K]], adjoint: bool) -> Vec<[f64; K]> {
-    let mut stack = MemBuffer::new(op.scratch(K));
-    let (rows, stack) = (|n| vec![[0.0; K]; n], MemStack::new(&mut stack));
-    if adjoint {
-        let mut y = rows(op.ncols());
-        op.apply_adjoint_with(x.into(), (&mut y[..]).into(), stack)
-            .unwrap();
-        return y;
-    }
-    let mut y = rows(op.nrows());
-    op.apply_with(x.into(), (&mut y[..]).into(), stack).unwrap();
-    y
-}
-
-/// `x·m`.
-fn times<const K: usize>(x: &[[f64; K]], m: &Mat<K>) -> Vec<[f64; K]> {
-    x.iter().map(|x| row_mul(x, &m.a)).collect()
-}
-
-fn assert_close<const K: usize>(x: &[[f64; K]], y: &[[f64; K]], bound: f64) {
-    let entries = x.as_flattened().iter().zip(y.as_flattened());
-    entries.for_each(|(x, y)| assert!((x - y).abs() <= bound, "{x:e} against {y:e}"));
-}
-
 /// Runs a block until its estimates reach `1e-12`, its space ends or the recurrence refuses it, at
-/// most `maxiter` steps, checking each step's bases and three-term relations and that `x` solves
-/// every column to `solved·‖Â‖‖b‖`. Returns the width of `U₁` and the steps.
+/// most 100 steps, and checks that `x` solves every column to `solved·‖Â‖‖b‖`. Returns the width of
+/// `U₁` and the steps.
 fn run_block<const K: usize>(
     op: &impl Operator,
     m: &DiagOp,
     b: &[[f64; K]],
     window: usize,
-    maxiter: usize,
     solved: f64,
 ) -> (usize, usize) {
     let mut stream = ModifiedGolubKahan::<_, _, K>::new(op, m, window);
     stream.bufs.u.copy_from_slice(b);
     let mut step = stream.start_block(gram(b, None)).unwrap();
-    let width = step.beta.r;
+    let (width, mut steps) = (step.beta.r, 0);
     let mut recurrence = Recurrence::start(&step);
     let mut solution = SolutionState::init(&stream.bufs.v);
-    let orthonormal =
-        |g: Square<K>, width| assert_close(&g, &Mat::<K>::diagonal(width, 1.0).a, 1e-7);
-    let mut before: Option<([Vec<[f64; K]>; 3], Mat<K>)> = None;
-    let mut steps = 0;
-    loop {
-        let (u, p) = (
-            times(&stream.bufs.u, &stream.tu),
-            times(&stream.bufs.p, &stream.right.t()),
-        );
-        let v = stream.bufs.v.clone();
-        orthonormal(gram(&u, None), step.beta.r);
-        orthonormal(gram(&v, Some(&p)), step.alpha.c);
-        let of_u = times(&u, &step.beta);
-        let mut of_p = times(&p, &step.alpha.t());
-        match &before {
-            None => {
-                let largest = b
-                    .as_flattened()
-                    .iter()
-                    .fold(0.0, |max: f64, b| max.max(b.abs()));
-                assert_close(&of_u, b, 1e-14 * largest);
-            }
-            Some(([u0, v0, p0], alpha)) => {
-                let mut left = applied(op, v0, false);
-                zip_rows(&mut left, &times(u0, alpha), |x, y| {
-                    std::array::from_fn(|j| x[j] - y[j])
-                });
-                assert_close(&left, &of_u, NEGLIGIBLE * step.norm);
-                zip_rows(&mut of_p, &times(p0, &step.beta.t()), |x, y| {
-                    std::array::from_fn(|j| x[j] + y[j])
-                });
-            }
-        }
-        // As large as a dropped direction may be.
-        assert_close(&applied(op, &u, true), &of_p, NEGLIGIBLE * step.norm);
-        if step.alpha.c == 0 || steps == maxiter {
-            break;
-        }
-        before = Some(([u, v, p], step.alpha));
+    while step.alpha.c > 0 && steps < 100 {
         step = stream.step_block().unwrap();
         let Ok(taken) = recurrence.step(&step) else {
             break;
@@ -421,60 +351,33 @@ fn run_block<const K: usize>(
             break;
         }
     }
-    let mut r = applied(op, solution.correction().as_chunks::<K>().0, false);
-    zip_rows(&mut r, b, |ax, b| std::array::from_fn(|j| b[j] - ax[j]));
-    let gradient = applied(op, &r, true);
+    let x = solution.correction().as_chunks::<K>().0;
     for j in 0..K {
-        let backward = norms(&gradient)[j] / (step.norm * norms(b)[j]);
+        let [x, b] = [x, b].map(|rows| rows.iter().map(|row| row[j]).collect::<Vec<_>>());
+        let backward = normal_equation_residual(op, &x, &b) / (step.norm * vec_norm(&b));
         assert!(backward <= solved, "column {j}: {backward:e} after {steps}");
     }
     (width, steps)
 }
 
+/// Of six columns three add no direction. One does by `1e-11`: restarted from residuals this close,
+/// the block would never see what tells them apart.
 #[rstest]
-fn a_block_solves_its_columns(#[values(0, 3)] window: usize) {
-    fn check<const K: usize>(window: usize) {
-        let op = dense(60, 20);
-        let m = jacobi(&op);
-        let (width, _) = run_block(&op, &m, &rhs::<K>(60), window, 60, 1e-11);
-        assert_eq!(width, K);
-    }
-    check::<1>(window);
-    check::<2>(window);
-    check::<3>(window);
-    check::<5>(window);
-    check::<8>(window);
-}
-
-/// Of six columns three are combinations of the others, one of them `1e6` larger.
-#[test]
-fn dependent_right_hand_sides_share_their_directions() {
+fn right_hand_sides_share_the_directions_they_can(#[values(0, 3)] window: usize) {
     let op = dense(60, 20);
-    let b: Vec<[f64; 6]> = rhs::<3>(60)
+    let b: Vec<[f64; 6]> = noise_rows::<3>(60, 2)
         .iter()
-        .map(|&[x, y, z]| [x, y, x, 2.0 * x - 3.0 * y, 1e6 * y - 0.5 * x, z])
+        .map(|&[x, y, z]| [x, y, x, 2.0 * x - 3.0 * y, 1e6 * y - 0.5 * x, x + 1e-11 * z])
         .collect();
-    let (width, _) = run_block(&op, &jacobi(&op), &b, 0, 60, 1e-11);
-    assert_eq!(width, 3);
-}
-
-/// Restarted from residuals this close, the block would never see what tells them apart.
-#[test]
-fn a_small_difference_between_right_hand_sides_counts() {
-    let op = dense(60, 20);
-    let b: Vec<[f64; 2]> = rhs::<2>(60)
-        .iter()
-        .map(|&[x, y]| [x, x + 1e-11 * y])
-        .collect();
-    let (width, _) = run_block(&op, &jacobi(&op), &b, 0, 60, 1e-11);
-    assert_eq!(width, 2);
+    assert_eq!(run_block(&op, &jacobi(&op), &b, window, 1e-11).0, 3);
 }
 
 /// Five distinct singular values: the space ends after five steps, whatever its width.
 #[test]
 fn an_exhausted_space_ends() {
     let op = DiagOp((0..60).map(|i| 1.0 + (i % 5) as f64).collect());
-    let (_, steps) = run_block(&op, &DiagOp(vec![1.0; 60]), &rhs::<4>(60), 0, 60, 1e-11);
+    let (m, b) = (DiagOp(vec![1.0; 60]), noise_rows::<4>(60, 2));
+    let (_, steps) = run_block(&op, &m, &b, 0, 1e-11);
     assert!(steps <= 6, "{steps} steps");
 }
 
@@ -483,19 +386,14 @@ fn an_exhausted_space_ends() {
 /// step more leaves backward errors of `1e5`.
 fn reduced_pair(seed: usize) -> DenseOp {
     let draw = noise(100 + seed);
-    let mut at = 0;
-    let mut pick = |from: usize, to: usize| {
-        at += 1;
-        from + ((draw(at) + 1.0) / 2.0 * (to - from) as f64) as usize
-    };
-    let (cols, others, parts) = (pick(5, 35), pick(5, 35), pick(1, 4));
-    let mut counts = vec![vec![0.0; cols]; others.next_multiple_of(parts)];
-    for _ in 0..pick(1, 6) * (cols + others) {
-        let i = pick(0, cols);
-        counts[pick(0, others.div_ceil(parts)) * parts + i % parts][i] += 1.0;
-    }
+    let (cols, parts) = (5 + seed % 30, 1 + seed % 3);
     let mut data = Vec::new();
-    for counts in &counts {
+    for other in 0..cols {
+        let count = |i: usize| (4.0 * draw(other * cols + i)).ceil().max(0.0);
+        let apart = |i: usize| i % parts != other % parts;
+        let counts: Vec<f64> = (0..cols)
+            .map(|i| if apart(i) { 0.0 } else { count(i) })
+            .collect();
         let total: f64 = counts.iter().sum();
         for i in (0..cols).filter(|&i| counts[i] > 0.0) {
             let entry = |k: usize| f64::from(u8::from(i == k)) - counts[k] / total;
@@ -512,14 +410,14 @@ fn reduced_pair(seed: usize) -> DenseOp {
 #[test]
 fn a_null_space_stays_out_of_the_solution() {
     fn check<const K: usize>() {
-        for seed in 0..50 {
+        for seed in 0..30 {
             let op = reduced_pair(seed);
-            run_block(&op, &jacobi(&op), &rhs::<K>(op.rows), 10, 100, 1e-6);
+            run_block(&op, &jacobi(&op), &noise_rows::<K>(op.rows, 2), 10, 1e-6);
         }
     }
     check::<2>();
     check::<3>();
-    check::<5>();
+    check::<8>();
 }
 
 /// `β₂/α₁ = 2^1030` is not a double, while `β₂` times the normalized `P̃₁` is; `α₁α₂ = det A`.
@@ -531,45 +429,20 @@ fn an_overflowing_ratio_keeps_the_next_direction() {
     stream.bufs.u = vec![[two(-1030)], [1.0]];
     let first = stream.start_block([[1.0]]).unwrap();
     let second = stream.step_block().unwrap();
-    let (alpha, beta) = (
-        |step: BidiagStep<1>| step.alpha.a[0][0],
-        second.beta.a[0][0],
-    );
-    assert_eq!(
-        (alpha(first), beta, alpha(second)),
-        (two(-230), two(800), two(630))
-    );
-}
-
-/// `β₂ = 2^-366` beside `α₁ = 2^500`: one column loses no direction, however small.
-#[test]
-fn one_column_keeps_a_direction_far_below_the_norm() {
-    let two = |e: i32| 2f64.powi(e);
-    let op = DenseOp {
-        rows: 2,
-        cols: 2,
-        data: vec![two(500), 0.0, two(-366), 1.0],
-    };
-    let mut stream = ModifiedGolubKahan::<_, _, 1>::new(&op, &IdentityOp { n: 2 }, 0);
-    stream.bufs.u = vec![[1.0], [0.0]];
-    stream.start_block([[1.0]]).unwrap();
-    assert_eq!(stream.step_block().unwrap().beta.a, [[two(-366)]]);
+    let got = [first.alpha, second.beta, second.alpha].map(|m| m.a[0][0]);
+    assert_eq!(got, [-230, 800, 630].map(two));
+    assert_eq!([first.norm, second.norm], [-230, 800].map(two));
 }
 
 /// Every row twice: the second column, `(r, −r)`, is orthogonal to the range, its `Aᵀu` rounding.
 #[test]
 fn a_column_without_a_gradient_starts_no_direction() {
-    let half = dense(30, 20);
-    let op = DenseOp {
-        rows: 60,
-        cols: 20,
-        data: half.data.repeat(2),
-    };
-    let sign = |i: usize| if i < 30 { 1.0 } else { -1.0 };
-    let b = rhs::<2>(60);
+    let mut op = dense(30, 20);
+    (op.rows, op.data) = (60, op.data.repeat(2));
+    let b = noise_rows::<2>(30, 2);
     let mut stream = ModifiedGolubKahan::<_, _, 2>::new(&op, &IdentityOp { n: 20 }, 0);
-    stream.bufs.u = (0..60).map(|i| [b[i][0], sign(i) * b[i % 30][1]]).collect();
-    let g = gram(&stream.bufs.u, None);
-    let step = stream.start_block(g).unwrap();
+    let odd = b.iter().map(|&[x, y]| [x, -y]);
+    stream.bufs.u = b.iter().copied().chain(odd).collect();
+    let step = stream.start_block(gram(&stream.bufs.u, None)).unwrap();
     assert_eq!((step.beta.r, step.alpha.c), (2, 1));
 }

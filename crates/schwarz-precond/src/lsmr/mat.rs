@@ -76,8 +76,12 @@ impl<const K: usize> Mat<K> {
     pub(super) fn over(&self, bottom: &Self) -> Stack<K> {
         debug_assert_eq!(self.c, bottom.c);
         let (r, c) = (self.r + bottom.r, self.c);
-        let mut a = [self.a, [[0.0; K]; K]];
-        a.as_flattened_mut()[self.r..][..K].copy_from_slice(&bottom.a);
+        let mut a = [self.a, bottom.a];
+        // A copy at an offset known only here costs a small solve measurably.
+        if self.r < K {
+            a[1] = [[0.0; K]; K];
+            a.as_flattened_mut()[self.r..][..K].copy_from_slice(&bottom.a);
+        }
         Stack { r, c, a }
     }
 
@@ -125,9 +129,9 @@ impl<const K: usize> Stack<K> {
         debug_assert!(self.r >= self.c);
         let (Self { r, c, .. }, mut cs) = (self, first.cs);
         let m = self.a.as_flattened_mut();
-        for j in 0..c {
+        for j in (0..K).take_while(|&j| j < c) {
             let mut top = m[j];
-            let below = m[j + 1..r].iter_mut();
+            let below = m[j + 1..].iter_mut();
             for (row, cs) in below.zip(&mut cs.as_flattened_mut()[j + 1..]) {
                 let (a, b) = (top[j], row[j]);
                 if b != 0.0 {
@@ -145,8 +149,13 @@ impl<const K: usize> Stack<K> {
     /// The first `top` rows and the rest.
     fn split(&self, top: usize) -> (Mat<K>, Mat<K>) {
         let rows = self.a.as_flattened();
-        let mut rest = Mat::zeros(self.r - top, self.c);
-        rest.a.copy_from_slice(&rows[top..][..K]);
+        let mut rest = Mat {
+            a: self.a[1],
+            ..Mat::zeros(self.r - top, self.c)
+        };
+        if top < K {
+            rest.a.copy_from_slice(&rows[top..][..K]);
+        }
         (Mat::new(top, self.c, |i, j| rows[i][j]), rest)
     }
 }
@@ -157,9 +166,9 @@ impl<const K: usize> Rotation<K> {
     pub(super) fn turn(&self, mut m: Stack<K>) -> (Mat<K>, Mat<K>) {
         debug_assert_eq!(self.r, m.r);
         let (rows, cs) = (m.a.as_flattened_mut(), self.cs.as_flattened());
-        for j in 0..self.c {
+        for j in (0..K).take_while(|&j| j < self.c) {
             let mut top = rows[j];
-            for (row, cs) in rows[j + 1..self.r].iter_mut().zip(&cs[j + 1..]) {
+            for (row, cs) in rows[j + 1..].iter_mut().zip(&cs[j + 1..]) {
                 if cs[j] != [1.0, 0.0] {
                     [top, *row] = rotate(top, *row, cs[j]);
                 }

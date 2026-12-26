@@ -14,7 +14,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **BREAKING (Rust, `schwarz-precond`):** `Operator::apply_with` and `apply_adjoint_with` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes their number (#660). An operator with code for one column runs it on each through `Pack::by_column`; `apply` and `apply_adjoint` still take one column as slices. `LocalSolver::solve_local` takes a `PackMut` in the same way, and its `scratch` the number of columns.
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
-- LSMR reports a value that stops being finite after its inputs were validated (`‖v‖`, `‖p̃‖`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
+- LSMR reports a value that stops being finite after its inputs were validated (`α`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
 - Python: `time_setup` and `time_total` of `solve` and `solve_batch` include checking the slopes of a list of `Effect`s and copying an existing `Design`'s, which ran before the timer started (#751).
 
 ### Fixed

@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::basis::NEGLIGIBLE;
+use super::basis::tolerance;
 use super::bidiag::BidiagStep;
 use super::kernels::{each, row_mul};
 use super::magnitude::{exponent, ldexp, Magnitude};
@@ -67,8 +67,8 @@ impl<const K: usize> Recurrence<K> {
         }
     }
 
-    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the pivot that is zero, non-finite or, beside
-    /// others, [`NEGLIGIBLE`].
+    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the pivot that is non-finite or no larger
+    /// than [`tolerance`] allows.
     pub(super) fn step(
         &mut self,
         BidiagStep { beta, alpha, norm }: &BidiagStep<K>,
@@ -88,7 +88,7 @@ impl<const K: usize> Recurrence<K> {
         // A pivot bounds the projected matrix's least singular value from above. A negligible one is a
         // null direction of `A` that rounding brought in, or cannot be told from it: LSMR's
         // stop at a condition limit (Fong & Saunders 2011, §3.6), here `1/√ε`.
-        if let Some(i) = (0..s).find(|&i| s > 1 && rhobar.a[i][i].abs() <= NEGLIGIBLE * norm) {
+        if let Some(i) = (0..s).find(|&i| rhobar.a[i][i].abs() <= tolerance(s) * norm) {
             return Err(rhobar.a[i][i]);
         }
         let (zeta, zetabar) = gbar.turn(self.zetabar.over(&zeros(next, K)));

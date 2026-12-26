@@ -215,5 +215,17 @@ impl EscalationHandler for FixedIterations {
 
 /// Pseudo-random in `[-1, 1)`, different for every `seed`.
 pub(crate) fn noise(seed: usize) -> impl Fn(usize) -> f64 {
-    move |i| crate::lsmr::splitmix64_unit((seed << 32 | i) as u64)
+    move |i| crate::lsmr::splitmix64_unit((seed as u64) << 32 | i as u64)
+}
+
+/// Rows of [`noise`].
+pub(crate) fn noise_rows<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
+    let entry = noise(seed);
+    let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
+    (0..rows).map(row).collect()
+}
+
+pub(crate) fn assert_close<const K: usize>(x: &[[f64; K]], y: &[[f64; K]], bound: f64) {
+    let entries = x.as_flattened().iter().zip(y.as_flattened());
+    entries.for_each(|(x, y)| assert!((x - y).abs() <= bound, "{x:e} against {y:e}"));
 }
