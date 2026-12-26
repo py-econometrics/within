@@ -150,9 +150,30 @@ fn a_refuted_column_goes_on_alone() {
         assert!(column.done.is_none() && column.iterations > 0);
         let left = normal_equation_residual(&op, column.x.as_ref().unwrap(), b);
         assert!(left < 1e-6 * vec_norm(b), "{left:e}");
-        let result = column.alone(&op, &m, MlsmrOptions::default()).unwrap();
+        let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
         assert_solved(&op, b, &result);
     }
+}
+
+/// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry: the column goes back to
+/// its start, and keeps the block's `x` where the budget does not reach.
+#[rstest]
+#[case(10, true, [0.0, 1.0])]
+#[case(1, false, [1.0, 1.0])]
+fn a_column_the_block_misleads_starts_over(
+    #[case] maxiter: usize,
+    #[case] converged: bool,
+    #[case] x: [f64; 2],
+) {
+    let (op, m) = (IdentityOp { n: 2 }, DiagOp(vec![0.0, 1.0]));
+    let rhs = RightHandSide {
+        maxiter,
+        ..cold(&[0.0, 1.0])
+    };
+    let mut column = Column::new(&op, &m, rhs, TOL).unwrap();
+    (column.iterations, column.x) = (1, Some(vec![1.0, 1.0].into()));
+    let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
+    assert_eq!((result.converged(), &result.x[..]), (converged, &x[..]));
 }
 
 /// Each column keeps to its own budget, and reports relative to its own `‖Âᵀb‖`.

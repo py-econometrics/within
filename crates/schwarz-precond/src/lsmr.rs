@@ -320,9 +320,6 @@ pub struct RightHandSide<'a> {
 /// So a column's `x` depends on the others, within `tol`, but not on the number of threads.
 /// `local_size` is [`MlsmrOptions::local_size`], in blocks of columns. An error of one column is the
 /// call's.
-///
-/// Under a preconditioner far from `(AᵀA)⁻¹` a column can end in [`LsmrStopReason::FalseConvergence`]
-/// where `mlsmr` converges: what the block leaves, the metric may hardly show.
 pub fn block_mlsmr(
     operator: &dyn Operator,
     columns: Vec<RightHandSide<'_>>,
@@ -352,8 +349,8 @@ pub fn block_mlsmr(
         escalation: None,
         local_size,
     };
-    let alone = |_, column: Column<'_>, _| column.alone(operator, preconditioner, options);
-    let results = Threads::All.schedule(1).map(columns, alone);
+    let finish = |_, column: Column<'_>, _| column.finish(operator, preconditioner, options);
+    let results = Threads::All.schedule(1).map(columns, finish);
     results.into_iter().collect()
 }
 
@@ -435,7 +432,8 @@ struct Column<'a> {
     /// `‖Âᵀb‖`, for reporting; the first start's `‖Âᵀr‖` where that is unusable.
     reference: Option<Magnitude>,
     tolerances: Tolerances,
-    /// The `x` a pass starts from; a warm stream measures `b − A x`, not `b`.
+    start: Option<&'a [f64]>,
+    /// The `x` a pass starts from, the `start` or one measured; a warm stream measures `b − A x`, not `b`.
     x: Option<Cow<'a, [f64]>>,
     maxiter: usize,
     iterations: usize,
@@ -614,6 +612,7 @@ impl<'a> Column<'a> {
             b_norm,
             reference: None,
             tolerances: Tolerances::new(b_norm, tol),
+            start,
             x: start.map(Cow::Borrowed),
             maxiter,
             iterations: 0,
@@ -641,9 +640,36 @@ impl<'a> Column<'a> {
         (estimate / reference).to_f64()
     }
 
-    /// Solves the column by itself, unless it is done, from where a block left it.
-    fn alone<A: Operator + ?Sized, M: Operator + ?Sized>(
+    /// Solves by itself what a block leaves of the column. Where that ends in a false convergence, as
+    /// the metric may hardly show what the block left, the column has its budget's rest from its start.
+    fn finish(
         mut self,
+        operator: &dyn Operator,
+        preconditioner: &dyn Operator,
+        options: MlsmrOptions<'_>,
+    ) -> Result<LsmrResult, SolveError> {
+        if let Some(done) = self.done {
+            return Ok(done);
+        }
+        let from_block = self.iterations > 0;
+        let result = self.alone(operator, preconditioner, options)?;
+        if !from_block || result.stop_reason != LsmrStopReason::FalseConvergence {
+            return Ok(result);
+        }
+        (self.x, self.restarts, self.ratio) = (self.start.map(Cow::Borrowed), 0, None);
+        let again = self.alone(operator, preconditioner, options)?;
+        Ok(match again.converged() {
+            true => again,
+            false => LsmrResult {
+                iterations: again.iterations,
+                ..result
+            },
+        })
+    }
+
+    /// Solves the column by itself, from its `x`.
+    fn alone<A: Operator + ?Sized, M: Operator + ?Sized>(
+        &mut self,
         operator: &A,
         preconditioner: &M,
         MlsmrOptions {
@@ -651,9 +677,6 @@ impl<'a> Column<'a> {
             local_size,
         }: MlsmrOptions<'_>,
     ) -> Result<LsmrResult, SolveError> {
-        if let Some(done) = self.done {
-            return Ok(done);
-        }
         let local_size = local_size.unwrap_or(0);
         // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
         let staged = match &self.x {
@@ -667,7 +690,7 @@ impl<'a> Column<'a> {
             }
         };
         let Some(mut staged) = staged else {
-            let (x, stop_reason) = match self.x {
+            let (x, stop_reason) = match self.x.take() {
                 Some(x0) => (x0.into_owned(), LsmrStopReason::WarmStartExact),
                 None => (vec![0.0; operator.ncols()], LsmrStopReason::ZeroRhs),
             };
@@ -690,15 +713,18 @@ impl<'a> Column<'a> {
     /// Passes from `step1` until the column is done, restarting from any tolerance stop `b − A x`
     /// refutes.
     fn passes<B: Restart>(
-        mut self,
+        &mut self,
         mut bidiag: B,
         mut step1: BidiagStep<1>,
         escalation: Option<&dyn EscalationPolicy>,
     ) -> Result<LsmrResult, SolveError> {
         while step1.alpha.a != [[0.0]] {
-            let refuted = pass(std::array::from_mut(&mut self), bidiag, &step1, escalation)?;
+            let refuted = pass(std::array::from_mut(self), bidiag, &step1, escalation)?;
             let Some((refuted, metric_norm)) = refuted else {
-                return Ok(self.done.expect("a pass returns the lone column it leaves"));
+                return Ok(self
+                    .done
+                    .take()
+                    .expect("a pass returns the lone column it leaves"));
             };
             (bidiag, step1) = match self.restart(refuted, metric_norm)? {
                 ControlFlow::Break(result) => return Ok(result),
@@ -746,7 +772,7 @@ impl<'a> Column<'a> {
     /// Ends at a start where `α₁ = 0`: a metric reporting no gradient at all may be hiding one
     /// outside itself.
     fn without_gradient<B: Restart>(
-        self,
+        &mut self,
         mut bidiag: B,
         residual_norm: f64,
     ) -> Result<LsmrResult, SolveError> {
@@ -769,7 +795,7 @@ impl<'a> Column<'a> {
             }
         };
         Ok(LsmrResult {
-            x: (self.x).map_or_else(|| vec![0.0; bidiag.v().len()], Cow::into_owned),
+            x: (self.x.take()).map_or_else(|| vec![0.0; bidiag.v().len()], Cow::into_owned),
             iterations: self.iterations,
             residual_norm,
             normal_eq_residual,
