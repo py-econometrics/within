@@ -3,13 +3,14 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{build, build_subdomains};
+use super::{build, build_subdomains, n_small, pair_blocks};
 use crate::config::{
-    ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, SchurMode,
-    DEFAULT_DENSE_SCHUR_THRESHOLD,
+    ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, ScalingConfig, ScalingFailure,
+    SchurMode, DEFAULT_DENSE_SCHUR_THRESHOLD,
 };
 use crate::design::Design;
 use crate::system::ReducedDesign;
+use crate::{BuildError, BuildWarning, Effect};
 use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, SchwarzPreconditioner, Threads};
 
 const BLOCK_ELIM_NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_BLOCK_ELIM_NESTED_RAYON_CHILD";
@@ -162,4 +163,76 @@ fn test_dense_threshold_zero_disables_exact_route() {
     let approximate =
         small_subdomain_solve(SchurMode::Approximate(ApproxSchurConfig::default()), 0);
     assert_ne!(exact, approximate);
+}
+
+/// Small blocks form side by side and large ones one at a time, the split following the threads:
+/// the subdomains, the warnings' order and the error reported don't.
+#[test]
+fn small_and_large_blocks_build_alike_at_any_thread_count() {
+    const N: usize = 6_000;
+    // Slopes of both signs, whose blocks no zero-iteration scaling certifies.
+    let terms = [400, 90, 40, 12, 5].map(|n_levels: usize| {
+        let mix = |k: usize| k.wrapping_mul(2_654_435_761).wrapping_add(n_levels) >> 7;
+        let levels: Vec<u32> = (0..N).map(|k| (mix(k) % n_levels) as u32).collect();
+        let z: Vec<f64> = (0..N).map(|k| (mix(k + N) % 13) as f64 - 5.5).collect();
+        (levels, z)
+    });
+    let effects = terms
+        .iter()
+        .map(|(levels, z)| Effect::new(levels, false, [&z[..]]).expect("slope effect"));
+    let design = Design::new(effects).expect("valid design");
+    let design = design.reduce(None).unwrap();
+    let blocks = pair_blocks(&design);
+    let pairs: Vec<_> = blocks.iter().map(|block| block.pair).collect();
+    let mut cells: Vec<_> = blocks.iter().map(|block| block.n_cells()).collect();
+    cells.sort_unstable();
+    let small = |threads| n_small(&cells, N, threads);
+    assert!(0 < small(8) && small(8) < small(2) && small(2) < cells.len());
+
+    let config = |on_failure| LocalSolverConfig {
+        scaling: ScalingConfig {
+            tolerance: 0.0,
+            max_iterations: 0,
+            on_failure,
+        },
+        ..Default::default()
+    };
+    let (_, warned) = inflight::parallel::testing::assert_pool_independent(|| {
+        let (domains, warnings) =
+            build_subdomains(&design, &config(ScalingFailure::Warn)).expect("domains");
+        let warned: Vec<_> = (warnings.iter())
+            .map(|BuildWarning::UnscalableComponent { pair, .. }| *pair)
+            .collect();
+        (postcard::to_stdvec(&domains).expect("serialize"), warned)
+    });
+    let order: Vec<_> = (warned.iter())
+        .map(|warned| pairs.iter().position(|pair| pair == warned))
+        .collect();
+    assert!(
+        order.is_sorted() && order[0] < order[order.len() - 1],
+        "{order:?}"
+    );
+    let failed = inflight::parallel::testing::assert_pool_independent(|| {
+        match build_subdomains(&design, &config(ScalingFailure::Error)) {
+            Err(BuildError::UnscalableComponent { pair }) => pair,
+            other => panic!("{:?}", other.map(|(domains, _)| domains.len())),
+        }
+    });
+    assert_eq!(failed, warned[0]);
+}
+
+/// The bound is on the cells of the blocks that form at once, not on each block's.
+#[test]
+fn blocks_form_side_by_side_while_those_at_once_fit_the_observations() {
+    // Ten pairs of five factors of 300 levels fit together, however many threads there are.
+    for threads in [1, 4, 11, 12, 64] {
+        assert_eq!(n_small(&[90_000; 10], 1_000_000, threads), 10);
+    }
+    assert_eq!(n_small(&[1, 2, 3, 4], 6, 64), 3);
+    // On two threads 3 and 4 would form at once.
+    assert_eq!(n_small(&[1, 2, 3, 4], 6, 2), 3);
+    assert_eq!(n_small(&[1, 2, 3, 4], 7, 2), 4);
+    assert_eq!(n_small(&[7, usize::MAX], 6, 1), 0);
+    assert_eq!(n_small(&[6, usize::MAX], usize::MAX - 1, 2), 1);
+    assert_eq!(n_small(&[], 6, 4), 0);
 }

@@ -11,11 +11,12 @@ use approx_chol::{
     ApproxInverse, Clamp, Complement, Config, Control, FormedComplement, ScalingPolicy, Sgdd,
     Threads,
 };
+use rayon::prelude::*;
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
-use crate::BuildError;
+use crate::{BuildError, BuildWarning};
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
 /// with `e`'s.
@@ -67,18 +68,37 @@ pub(super) fn factor_config(config: &LocalSolverConfig) -> approx_chol::Config {
 /// share of that term.
 pub(super) struct PairBlock<'p> {
     pub(super) pair: ChannelPair,
-    /// `G`'s block on `pair`: `G = V Vᵀ`, one column per observation.
-    factor: BipartiteFactorWidth2<'p, f64>,
+    design: &'p ReducedDesign<'p>,
+    /// `pair.rows`' side of its factor, then `pair.cols`'.
+    sides: [FactorWidth1<'p, f64>; 2],
     shape: BlockShape,
 }
 
-impl PairBlock<'_> {
-    /// The vertices of its operator, which the build queues it by.
+impl<'p> PairBlock<'p> {
+    /// The vertices of its operator, which order the blocks that form one at a time.
     pub(super) fn n_vertices(&self) -> usize {
         match &self.shape {
             BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
             BlockShape::Complement { kept, .. } => kept.len(),
         }
+    }
+
+    /// The cells of `G`'s block, stored or not, which decide whether it forms beside others: its
+    /// rows' levels times its columns'.
+    pub(super) fn n_cells(&self) -> usize {
+        let levels = |channel: Channel| self.design.layout().term(channel.term).n_levels();
+        levels(self.pair.rows).saturating_mul(levels(self.pair.cols))
+    }
+
+    /// `G`'s block on `pair` as its factor `V`, one column per observation: `G = V Vᵀ`, column `k`
+    /// `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`.
+    fn factor(&self) -> BipartiteFactorWidth2<'p, f64> {
+        let [left, right] = self.sides;
+        match self.design.sqrt_weights() {
+            Some(s) => BipartiteFactorWidth2::scaled(left, right, s),
+            None => BipartiteFactorWidth2::new(left, right),
+        }
+        .expect("both sides read the same observations")
     }
 }
 
@@ -106,62 +126,63 @@ impl BlockShape {
     }
 }
 
-/// `pair`'s block of `G` as its factor `V`, `√w_k (z_q(k) e_{a_k} + z_r(k) e_{n_q + b_k})`:
-/// left `pair.rows`, right `pair.cols`, channels of two terms.
-fn pair_factor<'d>(
-    design: &'d ReducedDesign<'_>,
-    pair: ChannelPair,
-) -> BipartiteFactorWidth2<'d, f64> {
-    let side = |block: ChannelBlock<'d>| {
-        match block.loading {
+/// A channel and its side of every pair factor it is in.
+#[derive(Clone, Copy)]
+struct ChannelSide<'p> {
+    channel: Channel,
+    side: FactorWidth1<'p, f64>,
+}
+
+impl<'p> ChannelSide<'p> {
+    /// Checks every observation, so made once per channel, not per pair.
+    fn new(design: &'p ReducedDesign<'_>, channel: Channel) -> Self {
+        let block: ChannelBlock<'p> = design.channel_block(channel);
+        let side = match block.loading {
             Some(z) => FactorWidth1::valued(block.n_levels, block.levels, z),
             None => FactorWidth1::new(block.n_levels, block.levels),
         }
-        .expect("levels index their term")
-    };
-    let left = side(design.channel_block(pair.rows));
-    let right = side(design.channel_block(pair.cols));
-    match design.sqrt_weights() {
-        Some(s) => BipartiteFactorWidth2::scaled(left, right, s),
-        None => BipartiteFactorWidth2::new(left, right),
+        .expect("levels index their term");
+        Self { channel, side }
     }
-    .expect("both sides read the same observations")
 }
 
 /// The local operators: every pair of kept channels of different terms, then every kept channel
 /// with each of `e`'s. Same-term channels are orthogonal, so their block is 0.
 pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
-    let channels: Vec<(Channel, Range<usize>)> = design.unknowns().channels(layout).collect();
-    let block = |pair, shape| PairBlock {
-        pair,
-        factor: pair_factor(design, pair),
+    let sides = |channels: Vec<Channel>| -> Vec<ChannelSide<'d>> {
+        let sides = channels.into_par_iter();
+        sides.map(|c| ChannelSide::new(design, c)).collect()
+    };
+    let (channels, at): (Vec<_>, Vec<_>) = design.unknowns().channels(layout).unzip();
+    let kept: Vec<_> = sides(channels).into_iter().zip(at).collect();
+    let eliminated = sides(layout.channels(design.eliminated()).collect());
+    let block = |rows: &ChannelSide<'d>, cols: &ChannelSide<'d>, shape| PairBlock {
+        pair: ChannelPair {
+            rows: rows.channel,
+            cols: cols.channel,
+        },
+        design,
+        sides: [rows.side, cols.side],
         shape,
     };
     let mut blocks = Vec::new();
-    for (i, (rows, at_rows)) in channels.iter().enumerate() {
-        for (cols, at_cols) in &channels[i + 1..] {
-            if cols.term != rows.term {
-                let pair = ChannelPair {
-                    rows: *rows,
-                    cols: *cols,
-                };
+    for (i, (q, at_rows)) in kept.iter().enumerate() {
+        for (r, at_cols) in &kept[i + 1..] {
+            if r.channel.term != q.channel.term {
                 let (rows, cols) = (at_rows.clone(), at_cols.clone());
-                blocks.push(block(pair, BlockShape::Kept { rows, cols }));
+                blocks.push(block(q, r, BlockShape::Kept { rows, cols }));
             }
         }
     }
-    for (channel, at) in &channels {
-        for e in layout.channels(design.eliminated()) {
-            let (pair, side) = if e.term < channel.term {
-                let (rows, cols) = (e, *channel);
-                (ChannelPair { rows, cols }, Side::Right)
-            } else {
-                let (rows, cols) = (*channel, e);
-                (ChannelPair { rows, cols }, Side::Left)
+    for (q, at) in &kept {
+        for e in &eliminated {
+            let (rows, cols, side) = match e.channel.term < q.channel.term {
+                true => (e, q, Side::Right),
+                false => (q, e, Side::Left),
             };
             let kept = at.clone();
-            blocks.push(block(pair, BlockShape::Complement { kept, side }));
+            blocks.push(block(rows, cols, BlockShape::Complement { kept, side }));
         }
     }
     blocks
@@ -169,32 +190,34 @@ pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d
 
 /// `block`'s operator brought, on every thread, to where only its factor is left: reduced to
 /// dominance, then, once `admit` accepts the components the reduction clamped, a complement
-/// formed onto its kept channel, its coupling to `e`'s channel and its fill freed.
+/// formed onto its kept channel, its coupling to `e`'s channel and its fill freed. With it, the
+/// warnings `admit` raised.
 pub(super) fn form(
     block: PairBlock<'_>,
     approx: Config,
     scaling: ScalingPolicy,
-    admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<(), BuildError>,
-) -> Result<FormedPair, BuildError> {
+    admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<Vec<BuildWarning>, BuildError>,
+) -> Result<(FormedPair, Vec<BuildWarning>), BuildError> {
     let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
-    let PairBlock { factor, shape, .. } = block;
-    let stage = match &shape {
+    let factor = block.factor();
+    let shape = block.shape;
+    let (stage, warnings) = match &shape {
         BlockShape::Kept { .. } => {
             let reduced =
                 Sgdd::reduce(factor, scaling, Threads::All, Control::default()).map_err(failed)?;
-            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
-            Stage::Kept(reduced, approx)
+            let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+            (Stage::Kept(reduced, approx), warnings)
         }
         BlockShape::Complement { side, .. } => {
             let reduced =
                 Complement::reduce_onto(factor, *side, scaling, Threads::All, Control::default())
                     .map_err(failed)?;
-            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+            let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             let formed = reduced.form(approx, Threads::All, Control::default());
-            Stage::Complement(formed.map_err(failed)?)
+            (Stage::Complement(formed.map_err(failed)?), warnings)
         }
     };
-    Ok(FormedPair { shape, stage })
+    Ok((FormedPair { shape, stage }, warnings))
 }
 
 /// A [`PairBlock`] formed: only its factor left to build.
