@@ -2,22 +2,18 @@
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
-use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, residual, DenseOp, DiagOp};
+use super::determinism::fingerprint;
+use crate::lsmr::fixtures::{
+    consistent_rhs, jacobi, lsmr, noise, normal_equation_residual, residual, scaled, DenseOp,
+    DiagOp,
+};
 use crate::lsmr::{
     block_mlsmr, mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, RightHandSide,
 };
-use crate::{Operator, SolveError};
+use crate::SolveError;
 
 const TOL: f64 = 1e-10;
-
-/// Noise in columns whose scales fall by `decay` each.
-fn scaled(rows: usize, cols: usize, decay: f64, seed: usize) -> DenseOp {
-    let entry = noise(seed);
-    let data = (0..rows * cols).map(|i| entry(i) * decay.powi((i % cols) as i32));
-    let data = data.collect();
-    DenseOp { rows, cols, data }
-}
 
 fn dense() -> DenseOp {
     scaled(60, 20, 0.7, 1)
@@ -77,8 +73,7 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
     }
     assert_pool_independent(|| {
         let results = block_mlsmr(&op, rhs.clone(), &m, TOL, None).unwrap();
-        let bits = results.iter().flat_map(|r| &r.x).map(|x| x.to_bits());
-        bits.collect::<Vec<_>>()
+        results.iter().map(fingerprint).collect::<Vec<_>>()
     });
 }
 
@@ -90,8 +85,7 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
     let op = dense();
     let m = jacobi(&op);
     let [b, other] = columns(2).try_into().unwrap();
-    let mut ax = vec![0.0; 60];
-    op.apply(&[1.0; 20], &mut ax).unwrap();
+    let ax = consistent_rhs(&op, &[1.0; 20]);
     let (zero, twice) = (vec![0.0; 60], b.iter().map(|b| 2.0 * b).collect::<Vec<_>>());
     let nearly = nearly_solved(&op, &other, 1e-9);
     let exact = RightHandSide {
@@ -109,8 +103,7 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
         assert_solved(&op, &rhs[j].b, &results[j]);
     }
     let alone = mlsmr(&op, &nearly, &m, TOL, 200, None, MlsmrOptions::default()).unwrap();
-    let report = |r: &LsmrResult| (r.x.clone(), r.iterations, r.normal_eq_residual);
-    assert_eq!(report(&results[4]), report(&alone));
+    assert_eq!(fingerprint(&results[4]), fingerprint(&alone));
 }
 
 /// Together the columns overflow, though none does alone; the failed block costs them no iterations.
@@ -119,7 +112,7 @@ fn an_error_of_the_block_is_no_columns() {
     let (op, m) = (dense(), IdentityOp { n: 20 });
     let huge = |b: Vec<f64>| b.iter().map(|b| b * 1e305).collect::<Vec<_>>();
     let rhs = columns(3).into_iter().map(huge).map(|b| {
-        let alone = mlsmr(&op, &b, &m, TOL, 200, None, MlsmrOptions::default()).unwrap();
+        let alone = lsmr(&op, &b, TOL, 200, None).unwrap();
         RightHandSide {
             b: b.into(),
             start: None,
@@ -148,21 +141,29 @@ fn a_refuted_column_goes_on_alone() {
     }
 }
 
-/// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry: the column goes back to
-/// its start, and keeps the block's `x` where the budget does not reach.
+/// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry, and a huge one overflows:
+/// the column goes back to its start, and keeps the block's `x` where the budget does not reach.
 #[test]
 fn a_column_the_block_misleads_starts_over() {
     let (op, m) = (IdentityOp { n: 2 }, DiagOp(vec![0.0, 1.0]));
-    for (maxiter, converged, x) in [(10, true, [0.0, 1.0]), (1, false, [1.0, 1.0])] {
-        let b = [0.0, 1.0];
+    let (b, solved) = ([0.0, 1.0], [0.0, 1.0]);
+    let off = [1.0, 1.0];
+    for (left, maxiter, ends) in [
+        (off, 10, solved),
+        (off, 1, off),
+        ([f64::MAX; 2], 10, solved),
+    ] {
         let rhs = RightHandSide {
             maxiter,
             ..cold(&b)
         };
         let mut column = Column::new(&op, &m, rhs, TOL).unwrap();
-        (column.iterations, column.x) = (1, Some(vec![1.0, 1.0].into()));
+        (column.iterations, column.x) = (1, Some(left.to_vec().into()));
         let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
-        assert_eq!((result.converged(), &result.x[..]), (converged, &x[..]));
+        assert_eq!(
+            (result.converged(), &result.x[..]),
+            (ends == solved, &ends[..])
+        );
     }
 }
 

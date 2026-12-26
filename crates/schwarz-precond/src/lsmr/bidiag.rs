@@ -268,8 +268,38 @@ impl<B: Restart> Staged<B, 1> {
 impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalization<K>
     for ModifiedGolubKahan<'_, A, M, K>
 {
+    /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError> {
-        self.step_block()
+        let bufs = &mut self.bufs;
+        let stack = MemStack::new(&mut bufs.stack);
+        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
+        let alpha = self.right.coeff.t();
+        let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
+        let g = update(&mut bufs.av, 1.0, &bufs.u, &minus);
+        let image = Block::new(&mut bufs.av, None, BETA);
+        let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
+        std::mem::swap(&mut bufs.u, &mut bufs.av);
+        let beta = left.coeff;
+        self.tu = left.t();
+        self.observe(alpha.over(&beta).norms());
+        if beta.r == 0 {
+            self.right = Basis::empty();
+            return Ok(self.at(beta));
+        }
+        self.apply_adjoint()?;
+        let mut carried = self.right.t_mul(&beta.t());
+        let norms = carried.norms();
+        if !norms[..beta.r].iter().all(|norm| norm.is_normal()) {
+            // `t·βᵀ` can leave the range while `P̃_k`, whose `M⁻¹` image is `V_k`, does not.
+            turn(&mut self.bufs.p, &self.right.t().a);
+            carried = beta.t();
+        }
+        let (tu, bufs) = (&self.tu.a, &mut self.bufs);
+        zip_rows(&mut bufs.p, &bufs.atu, |p, atu| {
+            let (p, atu) = (row_mul(p, &carried.a), row_mul(atu, tu));
+            std::array::from_fn(|j| atu[j] - p[j])
+        });
+        self.next_v(beta)
     }
 
     fn v(&self) -> &[[f64; K]] {
@@ -518,40 +548,6 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         self.bufs.window.blocks.clear();
         self.apply_adjoint()?;
         std::mem::swap(&mut self.bufs.p, &mut self.bufs.atu);
-        self.next_v(beta)
-    }
-
-    /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
-    fn step_block(&mut self) -> Result<BidiagStep<K>, SolveError> {
-        let bufs = &mut self.bufs;
-        let stack = MemStack::new(&mut bufs.stack);
-        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
-        let alpha = self.right.coeff.t();
-        let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
-        let g = update(&mut bufs.av, 1.0, &bufs.u, &minus);
-        let image = Block::new(&mut bufs.av, None, BETA);
-        let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
-        std::mem::swap(&mut bufs.u, &mut bufs.av);
-        let beta = left.coeff;
-        self.tu = left.t();
-        self.observe(alpha.over(&beta).norms());
-        if beta.r == 0 {
-            self.right = Basis::empty();
-            return Ok(self.at(beta));
-        }
-        self.apply_adjoint()?;
-        let mut carried = self.right.t_mul(&beta.t());
-        let norms = carried.norms();
-        if !norms[..beta.r].iter().all(|norm| norm.is_normal()) {
-            // `t·βᵀ` can leave the range while `P̃_k`, whose `M⁻¹` image is `V_k`, does not.
-            turn(&mut self.bufs.p, &self.right.t().a);
-            carried = beta.t();
-        }
-        let (tu, bufs) = (&self.tu.a, &mut self.bufs);
-        zip_rows(&mut bufs.p, &bufs.atu, |p, atu| {
-            let (p, atu) = (row_mul(p, &carried.a), row_mul(atu, tu));
-            std::array::from_fn(|j| atu[j] - p[j])
-        });
         self.next_v(beta)
     }
 

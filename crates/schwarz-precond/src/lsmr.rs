@@ -17,7 +17,6 @@ mod tests;
 mod trigger;
 
 use std::borrow::Cow;
-use std::ops::ControlFlow;
 
 use inflight::pack::{with_width, Packing};
 
@@ -310,7 +309,7 @@ pub struct RightHandSide<'a> {
     pub b: Cow<'a, [f64]>,
     /// Where to start; `None` is zero.
     pub start: Option<&'a [f64]>,
-    /// Iterations to spend at most.
+    /// Iterations to spend at most, those of a block it shares included.
     pub maxiter: usize,
 }
 
@@ -371,7 +370,7 @@ fn together<const K: usize>(
         columns_of.map(|column| &*column.b),
         columns_of.map(|column| column.x.as_deref()),
     )?;
-    pass(columns, stream, &step1, None)?;
+    pass(columns, stream, &step1, None, None)?;
     Ok(())
 }
 
@@ -437,9 +436,6 @@ struct Column<'a> {
     x: Option<Cow<'a, [f64]>>,
     maxiter: usize,
     iterations: usize,
-    restarts: usize,
-    /// What the last refuted audit makes of the next pass's [`Trigger`].
-    ratio: Option<f64>,
     done: Option<LsmrResult>,
 }
 
@@ -451,6 +447,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     columns: &mut [Column<'_>; K],
     mut bidiag: B,
     step1: &BidiagStep<K>,
+    ratio: Option<f64>,
     escalation: Option<&dyn EscalationPolicy>,
 ) -> Result<Option<(Audited<B, K>, f64)>, SolveError> {
     // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
@@ -464,7 +461,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     let mut triggers: [_; K] = std::array::from_fn(|j| {
         (first[j] > tolerance(K) * step1.norm).then(|| {
             columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
-            Trigger::new(columns[j].tolerances, columns[j].ratio, K)
+            Trigger::new(columns[j].tolerances, ratio, K)
         })
     });
     let mut spent = 0;
@@ -616,14 +613,12 @@ impl<'a> Column<'a> {
             x: start.map(Cow::Borrowed),
             maxiter,
             iterations: 0,
-            restarts: 0,
-            ratio: None,
             done: None,
         })
     }
 
-    /// Fixes at the first start, of these `‖r‖` and `‖Âᵀr‖`, what `‖b‖` and a warm start's `‖Âᵀb‖`
-    /// leave open.
+    /// Sets at the first start, from its `‖r‖` and `‖Âᵀr‖`, what is still open: the reference, and for
+    /// `b = 0` the tolerances.
     fn refer(&mut self, norm: f64, gradient: Magnitude) {
         if self.reference.is_none_or(|metric| !metric.is_normal()) {
             self.reference = Some(gradient);
@@ -640,8 +635,9 @@ impl<'a> Column<'a> {
         (estimate / reference).to_f64()
     }
 
-    /// Solves alone what a block leaves of the column. The metric may hardly show the error left: a
-    /// false convergence sends the column back to its `start`, with the rest of its budget.
+    /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where
+    /// that ends in a false convergence or an overflow, the column goes back to its `start`, with the
+    /// rest of its budget.
     fn finish(
         mut self,
         operator: &dyn Operator,
@@ -652,18 +648,22 @@ impl<'a> Column<'a> {
             return Ok(done);
         }
         let from_block = self.iterations > 0;
-        let result = self.alone(operator, preconditioner, options)?;
-        if !from_block || result.stop_reason != LsmrStopReason::FalseConvergence {
-            return Ok(result);
+        let result = self.alone(operator, preconditioner, options);
+        let misled = match &result {
+            Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
+            Err(error) => matches!(error, SolveError::NonFinite { .. }),
+        };
+        if !(from_block && misled) {
+            return result;
         }
-        (self.x, self.restarts, self.ratio) = (self.start.map(Cow::Borrowed), 0, None);
+        self.x = self.start.map(Cow::Borrowed);
         let again = self.alone(operator, preconditioner, options)?;
-        Ok(match again.converged() {
-            true => again,
-            false => LsmrResult {
+        Ok(match result {
+            Ok(result) if !again.converged() => LsmrResult {
                 iterations: again.iterations,
                 ..result
             },
+            _ => again,
         })
     }
 
@@ -718,55 +718,51 @@ impl<'a> Column<'a> {
         mut step1: BidiagStep<1>,
         escalation: Option<&dyn EscalationPolicy>,
     ) -> Result<LsmrResult, SolveError> {
+        // What the last refuted audit makes of the next pass's trigger.
+        let (mut restarts, mut ratio) = (0, None);
         while step1.alpha.a != [[0.0]] {
-            let refuted = pass(std::array::from_mut(self), bidiag, &step1, escalation)?;
-            let Some((refuted, metric_norm)) = refuted else {
+            let refuted = pass(
+                std::array::from_mut(self),
+                bidiag,
+                &step1,
+                ratio,
+                escalation,
+            )?;
+            let Some((Audited { x, staged, verdict }, metric_norm)) = refuted else {
                 return Ok(self
                     .done
                     .take()
                     .expect("a pass returns the lone column it leaves"));
             };
-            (bidiag, step1) = match self.restart(refuted, metric_norm)? {
-                ControlFlow::Break(result) => return Ok(result),
-                ControlFlow::Continue(restarted) => restarted,
-            };
+            let residual_norm = staged.norm();
+            // A non-finite `‖b − A x‖` leaves no relative value to report.
+            let mut normal_eq_residual = f64::NAN;
+            if let Some(Verdict::Refuted { backward_error }) = verdict {
+                (bidiag, step1) = staged.start()?;
+                if restarts < MAX_RESTARTS && self.iterations < self.maxiter {
+                    restarts += 1;
+                    self.x = Some(Cow::Owned(x));
+                    // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                    // (against the refuted pass's `‖Â‖` estimate):
+                    // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                    // recurrence drift cannot fake.
+                    ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
+                    continue;
+                }
+                // The estimate is the refuted claim; the first step from the staged residual
+                // measures `x`.
+                normal_eq_residual = self.relative(step1.gradient());
+            }
+            return Ok(LsmrResult {
+                x,
+                iterations: self.iterations,
+                residual_norm,
+                normal_eq_residual,
+                stop_reason: LsmrStopReason::FalseConvergence,
+                true_residual: None,
+            });
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
-    }
-
-    /// What the refuted audit that ended a pass makes of the column.
-    fn restart<B: Restart>(
-        &mut self,
-        Audited { x, staged, verdict }: Audited<B, 1>,
-        metric_norm: f64,
-    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep<1>)>, SolveError> {
-        let residual_norm = staged.norm();
-        // A non-finite `‖b − A x‖` leaves no relative value to report.
-        let mut normal_eq_residual = f64::NAN;
-        if let Some(Verdict::Refuted { backward_error }) = verdict {
-            let (stream, step1) = staged.start()?;
-            if self.restarts < MAX_RESTARTS && self.iterations < self.maxiter {
-                self.restarts += 1;
-                self.x = Some(Cow::Owned(x));
-                // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
-                // (against the refuted pass's `‖Â‖` estimate):
-                // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
-                // recurrence drift cannot fake.
-                self.ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
-                return Ok(ControlFlow::Continue((stream, step1)));
-            }
-            // The estimate is the refuted claim; the first step from the staged residual
-            // measures `x`.
-            normal_eq_residual = self.relative(step1.gradient());
-        }
-        Ok(ControlFlow::Break(LsmrResult {
-            x,
-            iterations: self.iterations,
-            residual_norm,
-            normal_eq_residual,
-            stop_reason: LsmrStopReason::FalseConvergence,
-            true_residual: None,
-        }))
     }
 
     /// Ends at a start where `α₁ = 0`: a metric reporting no gradient at all may be hiding one

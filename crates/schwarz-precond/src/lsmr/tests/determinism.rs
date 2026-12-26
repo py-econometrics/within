@@ -53,7 +53,7 @@ fn spread(len: usize, scale: f64) -> Vec<f64> {
 }
 
 /// Everything a caller can read off a result, as bits.
-fn fingerprint(r: &LsmrResult) -> (Vec<u64>, usize, u64, u64, LsmrStopReason) {
+pub(super) fn fingerprint(r: &LsmrResult) -> (Vec<u64>, usize, u64, u64, LsmrStopReason) {
     (
         r.x.iter().map(|v| v.to_bits()).collect(),
         r.iterations,
