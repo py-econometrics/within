@@ -239,7 +239,7 @@ impl EscalationHandler for StalenessRun {
     }
 }
 
-/// Optional behaviors for [`mlsmr`] and [`block_mlsmr`].
+/// Optional behaviors for [`mlsmr`].
 #[derive(Clone, Copy, Default)]
 pub struct MlsmrOptions<'a> {
     /// Hands off to a stronger preconditioner mid-run; see [`EscalationPolicy`].
@@ -316,9 +316,9 @@ pub struct RightHandSide<'a> {
 /// [`mlsmr`] on any number of columns, each result audited as `mlsmr`'s is.
 ///
 /// Columns share Krylov spaces, which on a hard problem takes fewer iterations than one space each.
-/// So a column's `x` depends on the others, within `tol`, but not on the number of threads. The
-/// escalation rule reads the largest normal-equation residual among columns solved together and
-/// hands them off together; `local_size` counts blocks of them. An error of one column is the call's.
+/// So a column's `x` depends on the others, within `tol`, but not on the number of threads.
+/// `local_size` is [`MlsmrOptions::local_size`], in blocks of columns. An error of one column is the
+/// call's.
 ///
 /// Under a preconditioner far from `(AᵀA)⁻¹` a column can end in [`LsmrStopReason::FalseConvergence`]
 /// where `mlsmr` converges: what the block leaves, the metric may hardly show.
@@ -327,7 +327,7 @@ pub fn block_mlsmr(
     columns: Vec<RightHandSide<'_>>,
     preconditioner: &dyn Operator,
     tol: f64,
-    options: MlsmrOptions<'_>,
+    local_size: Option<usize>,
 ) -> Result<Vec<LsmrResult>, SolveError> {
     let mut columns = (columns.into_iter())
         .map(|rhs| Column::new(operator, preconditioner, rhs, tol))
@@ -341,7 +341,7 @@ pub fn block_mlsmr(
     }
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
-            [block] if K > 1 => together(operator, preconditioner, block, options),
+            [block] if K > 1 => together(operator, preconditioner, block, local_size),
             _ => Ok(()),
         });
         match solved {
@@ -350,6 +350,10 @@ pub fn block_mlsmr(
             solved => solved,
         }
     })?;
+    let options = MlsmrOptions {
+        escalation: None,
+        local_size,
+    };
     let alone = |_, column: Column<'_>, _| column.alone(operator, preconditioner, options);
     let results = Threads::All.schedule(1).map(columns, alone);
     results.into_iter().collect()
@@ -360,9 +364,9 @@ fn together<const K: usize>(
     operator: &dyn Operator,
     preconditioner: &dyn Operator,
     columns: &mut [Column<'_>; K],
-    options: MlsmrOptions<'_>,
+    local_size: Option<usize>,
 ) -> Result<(), SolveError> {
-    let local_size = options.local_size.unwrap_or(0);
+    let local_size = local_size.unwrap_or(0);
     let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
     for column in columns.iter_mut().filter(|column| column.x.is_some()) {
         column.reference = Some(stream.metric_reference(&column.b, column.b_norm)?);
@@ -379,7 +383,7 @@ fn together<const K: usize>(
             column.refer(norm, gradient);
         }
     }
-    pass(columns, stream, &step1, options.escalation)?;
+    pass(columns, stream, &step1, None)?;
     Ok(())
 }
 
@@ -498,7 +502,6 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             break;
         }
         let step = bidiag.step()?;
-        spent += 1;
         let ended = match recurrence.step(&step) {
             Ok(taken) => {
                 solution.update(bidiag.v(), &taken);
@@ -508,6 +511,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             // An underflowed pivot leaves the `x` so far to measure.
             Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
         };
+        // A step refused in a block is the block's limit, which costs its columns nothing.
+        spent += usize::from(K == 1 || !ended);
         for j in 0..K {
             if !open[j] {
                 continue;
@@ -557,23 +562,14 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             } else {
                 bidiag = audited.staged.resume();
                 if audited.verdict.is_some() {
-                    // A step the recurrence refused moved nothing.
-                    column.iterations = iterations - usize::from(ended);
-                    column.x = Some(Cow::Owned(audited.x));
+                    (column.iterations, column.x) = (iterations, Some(Cow::Owned(audited.x)));
                 }
             }
         }
-        // Columns solved together stall as the slowest does that may go on.
-        let slowest = (0..K)
-            .map(|j| (j, columns[j].iterations + spent))
-            .filter(|&(j, iterations)| open[j] && iterations < columns[j].maxiter)
-            .map(|(j, iterations)| (normar[j] / first[j], iterations))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        if let (Some(rule), Some((normal_eq_residual, iteration))) = (rule.as_deref_mut(), slowest)
-        {
+        if let (Some(rule), [true]) = (rule.as_deref_mut(), &open[..]) {
             escalated = rule.should_escalate(Progress {
-                iteration,
-                normal_eq_residual,
+                iteration: columns[0].iterations + spent,
+                normal_eq_residual: normar[0] / first[0],
             });
         }
     }

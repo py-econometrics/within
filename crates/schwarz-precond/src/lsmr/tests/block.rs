@@ -4,8 +4,8 @@ use rstest::rstest;
 
 use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, DenseOp, DiagOp};
 use crate::lsmr::{
-    block_mlsmr, mlsmr, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
-    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    block_mlsmr, mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason,
+    MlsmrOptions, RightHandSide,
 };
 use crate::{Operator, SolveError};
 
@@ -41,7 +41,7 @@ fn solve(
     columns: Vec<RightHandSide<'_>>,
     m: &dyn Operator,
 ) -> Result<Vec<LsmrResult>, SolveError> {
-    block_mlsmr(op, columns, m, TOL, MlsmrOptions::default())
+    block_mlsmr(op, columns, m, TOL, None)
 }
 
 fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
@@ -145,7 +145,7 @@ fn a_refuted_column_goes_on_alone() {
     let m = DiagOp((0..20).map(|i| 0.03f64.powi(i % 3)).collect());
     let bs = columns(3);
     let mut block = [0, 1, 2].map(|j| Column::new(&op, &m, cold(&bs[j]), TOL).unwrap());
-    together(&op, &m, &mut block, MlsmrOptions::default()).unwrap();
+    together(&op, &m, &mut block, None).unwrap();
     for (b, column) in bs.iter().zip(block).take(2) {
         assert!(column.done.is_none() && column.iterations > 0);
         let left = normal_equation_residual(&op, column.x.as_ref().unwrap(), b);
@@ -176,49 +176,6 @@ fn budgets_are_the_columns_own() {
     assert!((ratio - 1.0).abs() < 1e-12, "{ratio}");
 }
 
-/// Hands off where the residual it reads is below the level.
-#[derive(Clone, Copy)]
-struct Below(f64);
-
-impl EscalationPolicy for Below {
-    fn handler(&self) -> Box<dyn EscalationHandler> {
-        Box::new(*self)
-    }
-}
-
-impl EscalationHandler for Below {
-    fn should_escalate(&mut self, progress: Progress) -> bool {
-        progress.normal_eq_residual < self.0
-    }
-}
-
-/// The rule reads the largest residual, so no column is handed off above its level, and each goes on
-/// from where it was left. One of the three falls below the level an iteration before the others.
-#[test]
-fn the_slowest_column_hands_the_block_off() {
-    let op = dense();
-    let m = jacobi(&op);
-    let bs = columns(3);
-    let options = MlsmrOptions {
-        escalation: Some(&Below(0.024)),
-        local_size: None,
-    };
-    let rhs = bs.iter().map(|b| cold(b)).collect();
-    let handed = block_mlsmr(&op, rhs, &m, TOL, options).unwrap();
-    for handed in &handed {
-        assert_eq!(handed.stop_reason, LsmrStopReason::Escalated);
-        assert!(handed.normal_eq_residual < 0.024);
-    }
-    let rhs = bs.iter().zip(&handed).map(|(b, handed)| RightHandSide {
-        start: Some(&handed.x),
-        ..cold(b)
-    });
-    let results = solve(&op, rhs.collect(), &m).unwrap();
-    for (b, result) in bs.iter().zip(&results) {
-        assert_solved(&op, b, result);
-    }
-}
-
 /// A step the block refuses costs its columns no iteration: beside the second's scale the first's
 /// direction is too small.
 #[test]
@@ -227,7 +184,7 @@ fn a_refused_step_is_not_charged() {
     let m = IdentityOp { n: 3 };
     let mut rhs = vec![cold(&[1.0, 0.0, 0.0]), cold(&[0.0, 1.0, 1e-10])];
     rhs[0].maxiter = 1;
-    let results = block_mlsmr(&op, rhs, &m, 1e-12, MlsmrOptions::default()).unwrap();
+    let results = block_mlsmr(&op, rhs, &m, 1e-12, None).unwrap();
     assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
 }
 
@@ -241,20 +198,4 @@ fn an_error_that_is_no_overflow_surfaces() {
     assert!(one.is_ok());
     let both = solve(&op, rhs, &m);
     assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
-}
-
-/// The first column is above the level after its only iteration, the others below.
-#[test]
-fn a_column_out_of_budget_holds_up_no_hand_off() {
-    let op = dense();
-    let bs = columns(3);
-    let mut rhs: Vec<_> = bs.iter().map(|b| cold(b)).collect();
-    rhs[0].maxiter = 1;
-    let options = MlsmrOptions {
-        escalation: Some(&Below(0.35)),
-        local_size: None,
-    };
-    let handed = block_mlsmr(&op, rhs, &jacobi(&op), TOL, options).unwrap();
-    assert!(handed[0].normal_eq_residual > 0.35);
-    assert!(handed.iter().all(|handed| handed.iterations == 1));
 }
