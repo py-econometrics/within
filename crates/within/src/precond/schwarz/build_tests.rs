@@ -3,13 +3,14 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{build, build_subdomains};
+use super::{build, build_subdomains, pair_blocks};
 use crate::config::{
-    ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, SchurMode,
-    DEFAULT_DENSE_SCHUR_THRESHOLD,
+    ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, ScalingConfig, ScalingFailure,
+    SchurMode, DEFAULT_DENSE_SCHUR_THRESHOLD,
 };
 use crate::design::Design;
 use crate::system::ReducedDesign;
+use crate::{BuildError, BuildWarning, Effect};
 use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, SchwarzPreconditioner, Threads};
 
 const BLOCK_ELIM_NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_BLOCK_ELIM_NESTED_RAYON_CHILD";
@@ -162,4 +163,72 @@ fn test_dense_threshold_zero_disables_exact_route() {
     let approximate =
         small_subdomain_solve(SchurMode::Approximate(ApproxSchurConfig::default()), 0);
     assert_ne!(exact, approximate);
+}
+
+/// Small blocks form side by side and large ones one at a time, the split following the threads:
+/// the subdomains, the warnings' order and the error reported don't.
+#[test]
+fn small_and_large_blocks_build_alike_at_any_thread_count() {
+    const N: usize = 6_000;
+    // Slopes of both signs, whose blocks no zero-iteration scaling certifies.
+    let terms = [400, 90, 40, 12, 5].map(|n_levels: usize| {
+        let mix = |k: usize| k.wrapping_mul(2_654_435_761).wrapping_add(n_levels) >> 7;
+        let levels: Vec<u32> = (0..N).map(|k| (mix(k) % n_levels) as u32).collect();
+        let z: Vec<f64> = (0..N).map(|k| (mix(k + N) % 13) as f64 - 5.5).collect();
+        (levels, z)
+    });
+    let effects = terms
+        .iter()
+        .map(|(levels, z)| Effect::new(levels, false, [&z[..]]).expect("slope effect"));
+    let design = Design::new(effects).expect("valid design");
+    let design = design.reduce(None).unwrap();
+    let blocks = pair_blocks(&design);
+    let pairs: Vec<_> = blocks.iter().map(|block| block.pair).collect();
+    let small = |threads| {
+        let small = blocks.iter().filter(|b| b.n_cells() <= N / threads);
+        small.count()
+    };
+    assert!(0 < small(8) && small(8) < small(2) && small(2) < blocks.len());
+
+    let config = |on_failure| LocalSolverConfig {
+        scaling: ScalingConfig {
+            tolerance: 0.0,
+            max_iterations: 0,
+            on_failure,
+        },
+        ..Default::default()
+    };
+    let (_, warned) = inflight::parallel::testing::assert_pool_independent(|| {
+        let (domains, warnings) =
+            build_subdomains(&design, &config(ScalingFailure::Warn)).expect("domains");
+        let solved = domains.iter().map(|domain| {
+            let mut x: Vec<f64> = (0..domain.dofs.len())
+                .map(|i| (i % 7) as f64 - 3.0)
+                .collect();
+            let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::ONE));
+            let solver = &domain.solver;
+            solver
+                .solve_local((&mut x).into(), Threads::ONE, MemStack::new(&mut buffer))
+                .expect("local solve");
+            let bits: Vec<u64> = x.iter().map(|x| x.to_bits()).collect();
+            (domain.dofs.clone(), bits)
+        });
+        let pair = |BuildWarning::UnscalableComponent { pair, .. }: &BuildWarning| *pair;
+        let warned = warnings.iter().map(pair);
+        (solved.collect::<Vec<_>>(), warned.collect::<Vec<_>>())
+    });
+    let order: Vec<_> = (warned.iter())
+        .map(|warned| pairs.iter().position(|pair| pair == warned))
+        .collect();
+    assert!(
+        order.is_sorted() && order[0] < order[order.len() - 1],
+        "{order:?}"
+    );
+    let failed = inflight::parallel::testing::assert_pool_independent(|| {
+        match build_subdomains(&design, &config(ScalingFailure::Error)) {
+            Err(BuildError::UnscalableComponent { pair }) => pair,
+            other => panic!("{:?}", other.map(|(domains, _)| domains.len())),
+        }
+    });
+    assert_eq!(failed, warned[0]);
 }

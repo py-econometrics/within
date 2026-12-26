@@ -22,6 +22,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 - LSMR reports a value that stops being finite after its inputs were validated (`α`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
 - Python: `time_setup` and `time_total` of `solve` and `solve_batch` include checking the slopes of a list of `Effect`s and copying an existing `Design`'s, which ran before the timer started (#751).
+- Schwarz builds faster on panels whose factors have few levels: pairs of small factors form in parallel, and each factor's levels are checked once, not once per pair. On 1M rows and five factors of 50 levels the build takes about a third of the time on four threads (#679).
 
 ### Fixed
 
