@@ -54,7 +54,8 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
     /// Additive Schwarz on `n_dofs` unknowns: one in `c` subdomains has weight `1/√c` on both sides
     /// of their local solves, one in none applies to `0`.
     pub fn new(subdomains: Vec<Subdomain<S>>, n_dofs: usize) -> Result<Self, BuildError> {
-        let (mut slot_starts, mut n_slots) = (vec![0], 0);
+        let mut slot_starts = vec![0];
+        let mut n_slots = 0;
         for Subdomain { dofs, solver } in &subdomains {
             let (index_count, solver_n_local) = (dofs.len(), solver.n_local());
             if index_count != solver_n_local {
@@ -66,10 +67,10 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
             n_slots += index_count;
             slot_starts.push(n_slots);
         }
-        let dofs = subdomains.iter().flat_map(|s| s.dofs.iter().copied());
+        let overlap = Overlap::new(subdomains.iter().map(|s| &s.dofs[..]), n_dofs)?;
         Ok(Self {
             outer_capacity: Self::outer_capacity(&subdomains),
-            overlap: Overlap::new(dofs, n_dofs)?,
+            overlap,
             slot_starts,
             n_dofs,
             subdomains,
@@ -78,13 +79,16 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
 
     /// Total over largest subdomain work; infinite when no subdomain merits inner parallelism.
     fn outer_capacity(subdomains: &[Subdomain<S>]) -> f64 {
-        let each = subdomains.iter();
-        let work = || (each.clone()).map(|s| s.solver.inner_parallelism_work_estimate());
-        let largest = work().max().unwrap_or(0);
+        let mut total = 0usize;
+        let mut largest = 0;
+        for subdomain in subdomains {
+            let work = subdomain.solver.inner_parallelism_work_estimate();
+            total = total.saturating_add(work);
+            largest = largest.max(work);
+        }
         if largest == 0 {
             return f64::INFINITY;
         }
-        let total = work().fold(0usize, usize::saturating_add);
         total as f64 / largest as f64
     }
 
@@ -121,8 +125,8 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
 
     /// Each local solve's workspace for `width` columns at `threads`.
     fn workspaces(&self, width: usize, threads: Threads) -> Workspaces {
-        let each = self.subdomains.iter();
-        Workspaces::new(each.map(|s| s.solver.scratch(width, threads)))
+        let solvers = self.subdomains.iter().map(|s| &s.solver);
+        Workspaces::new(solvers.map(|s| s.scratch(width, threads)))
     }
 }
 

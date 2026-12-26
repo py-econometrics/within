@@ -314,6 +314,10 @@ fn test_solve_error_invalid_input_display_and_source() {
     vec![0, 2], 2, 2,
     BuildError::DofOutOfRange { dof: 2, n_dofs: 2 }
 )]
+#[case::dof_listed_twice(
+    vec![1, 0, 1], 3, 2,
+    BuildError::DuplicateDof { subdomain: 0, dof: 1 }
+)]
 #[cfg_attr(target_pointer_width = "64", case::index_past_u32(
     vec![0], 1, (1 << 32) + 1,
     BuildError::TooManyDofs { n_dofs: (1 << 32) + 1 }

@@ -15,7 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **BREAKING:** Preconditioners saved by 0.5.0 no longer load; rebuild them. The saved bytes no longer hold the partition-of-unity weights, which follow from the subdomains.
 - **BREAKING (Rust, `schwarz-precond`):** `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`:
   - `SchwarzPreconditioner` weights a DOF in `c` subdomains by `1/√c` on both sides of their local solves. Overlapping subdomains built with `SubdomainCore::uniform` summed unweighted; other weights are no longer possible.
-  - `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`. It returns a `BuildError` for a solver of another size than its subdomain, and for a DOF not below `n_dofs`, which panicked.
+  - `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`. It returns a `BuildError` for a solver of another size than its subdomain, for a DOF a subdomain lists twice, and for a DOF not below `n_dofs` or more than 2³² listed DOFs, which panicked.
   - `SchwarzPreconditioner` is no longer `Clone`; share it in an `Arc`.
   - `BuildError::PartitionWeightLengthMismatch` is removed.
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).

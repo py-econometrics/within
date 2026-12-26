@@ -15,9 +15,9 @@ pub(crate) struct Overlap {
 }
 
 impl Overlap {
-    /// `dofs` yields each slot's DOF in slot order; it is walked twice, so it must clone cheaply.
-    pub(crate) fn new(
-        dofs: impl Iterator<Item = u32> + Clone,
+    /// `subdomains` yields each one's DOFs, whose slots follow each other in that order.
+    pub(crate) fn new<'a>(
+        subdomains: impl Iterator<Item = &'a [u32]> + Clone,
         n_dofs: usize,
     ) -> Result<Self, BuildError> {
         // The last DOF's index must fit `u32`, and the weights, the widest array, the address
@@ -27,20 +27,35 @@ impl Overlap {
         {
             return Err(BuildError::TooManyDofs { n_dofs });
         }
+        let n_slots = subdomains.clone().map(<[u32]>::len).sum::<usize>();
+        if u32::try_from(n_slots.saturating_sub(1)).is_err() {
+            return Err(BuildError::TooManyListedDofs { n_listed: n_slots });
+        }
         let mut offsets = vec![0usize; n_dofs + 1];
-        for dof in dofs.clone() {
-            let count = offsets[1..].get_mut(dof as usize);
-            *count.ok_or(BuildError::DofOutOfRange { dof, n_dofs })? += 1;
+        for &dof in subdomains.clone().flatten() {
+            let count = offsets[1..]
+                .get_mut(dof as usize)
+                .ok_or(BuildError::DofOutOfRange { dof, n_dofs })?;
+            *count += 1;
         }
         for g in 0..n_dofs {
             offsets[g + 1] += offsets[g];
         }
         let mut next = offsets[..n_dofs].to_vec();
-        let mut slots = vec![0u32; offsets[n_dofs]];
-        for (s, g) in dofs.enumerate() {
-            let at = &mut next[g as usize];
-            slots[*at] = u32::try_from(s).expect("at most u32::MAX slots");
-            *at += 1;
+        let mut slots = vec![0u32; n_slots];
+        let mut first_slot = 0;
+        for (subdomain, dofs) in subdomains.enumerate() {
+            for (slot, &dof) in (first_slot..).zip(dofs) {
+                let g = dof as usize;
+                let at = next[g];
+                // Slots ascend, so only this subdomain can have given `g` one from `first_slot` on.
+                if at > offsets[g] && slots[at - 1] as usize >= first_slot {
+                    return Err(BuildError::DuplicateDof { subdomain, dof });
+                }
+                slots[at] = slot as u32;
+                next[g] += 1;
+            }
+            first_slot += dofs.len();
         }
         let weight = |w: &[usize]| 1.0 / ((w[1] - w[0]) as f64).sqrt();
         let weights = offsets.windows(2).map(weight).collect();
@@ -102,21 +117,32 @@ mod tests {
     #[test]
     fn sums_each_dof_in_slot_order() {
         let big = 2f64.powi(60);
-        let p = Overlap::new([1u32, 0, 1, 1].into_iter(), 3).expect("DOFs below 3");
+        let p = Overlap::new([&[1, 0][..], &[1], &[1]].into_iter(), 3).expect("valid subdomains");
         let mut out = [f64::NAN; 3];
         p.prolongate(&[[1.0], [3.0], [big], [-big]], (&mut out[..]).into(), 0);
         // `1 + 2⁶⁰` rounds to `2⁶⁰`, weighted or not; summed in reverse, DOF 1 would be `1/√3`.
         assert_eq!(out, [3.0, 0.0, 0.0]);
     }
 
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn more_listed_dofs_than_a_u32_indexes_are_refused() {
+        let dofs = vec![0; 1 << 20];
+        let subdomains = std::iter::repeat_n(&dofs[..], (1 << 12) + 1);
+        let n_listed = (1 << 32) + (1 << 20);
+        let refused = Overlap::new(subdomains, 1).err();
+        assert_eq!(refused, Some(BuildError::TooManyListedDofs { n_listed }));
+    }
+
     const SLOTS: u64 = 400_000;
     const DOFS: u64 = 50_000;
 
-    /// Eight slots per DOF on average, hashed so each DOF's slots lie far apart.
+    /// Eight subdomains over every DOF, each in the same hashed order.
     #[fixture]
     fn scattered() -> Overlap {
         let dofs = (0..SLOTS).map(|s| ((s * 2_654_435_761) % DOFS) as u32);
-        Overlap::new(dofs, DOFS as usize).expect("DOFs below `DOFS`")
+        let dofs: Vec<u32> = dofs.collect();
+        Overlap::new(dofs.chunks(DOFS as usize), DOFS as usize).expect("valid subdomains")
     }
 
     /// Entries spanning 30 decades, so a reordered sum rounds differently.

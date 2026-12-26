@@ -34,6 +34,20 @@ pub enum BuildError {
         /// Global DOF count.
         n_dofs: usize,
     },
+    /// A subdomain lists a DOF twice.
+    #[error("subdomain {subdomain} lists DOF {dof} twice")]
+    DuplicateDof {
+        /// Index of the subdomain.
+        subdomain: usize,
+        /// The DOF listed twice.
+        dof: u32,
+    },
+    /// The subdomains together list more DOFs than a `u32` indexes.
+    #[error("the subdomains list {n_listed} DOFs, more than a u32 indexes")]
+    TooManyListedDofs {
+        /// DOFs listed, one in `c` subdomains counted `c` times.
+        n_listed: usize,
+    },
     /// Local solver `n_local` does not match the subdomain index count.
     #[error("index count ({index_count}) does not match solver n_local ({solver_n_local})")]
     LocalDofCountMismatch {
