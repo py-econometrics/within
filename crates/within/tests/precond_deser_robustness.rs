@@ -33,18 +33,20 @@ fn deserializing_untrusted_bytes_returns_error_not_panic(#[case] bytes: &[u8]) {
     assert!(postcard::from_bytes::<Preconditioner>(bytes).is_err());
 }
 
-/// A real map's bytes with only its trailing `n_dofs` rewritten to a count no map can hold.
+/// A real map's bytes with only its trailing `n_dofs` rewritten: to a count below its subdomains'
+/// DOFs, or to one no map can hold.
 #[rstest]
+#[case::below_the_subdomains(1)]
 #[case::byte_size_past_isize(1 << 61)]
-#[cfg_attr(target_pointer_width = "32", case::byte_size_past_isize_32(1 << 29))]
-fn an_oversized_n_dofs_is_a_typed_error(#[case] n_dofs: u64) {
-    let bytes = include_bytes!("fixtures/preconditioner_v26.postcard");
+#[cfg_attr(target_pointer_width = "32", case::byte_size_past_isize_32(1 << 28))]
+fn a_wrong_n_dofs_is_a_typed_error(#[case] n_dofs: u64) {
+    let bytes = include_bytes!("fixtures/preconditioner_v27.postcard");
     let valid: Preconditioner = postcard::from_bytes(bytes).expect("the fixture decodes");
     // Postcard writes the map's `n_dofs` and then the build duration last.
     let tail = |n: u64| postcard::to_stdvec(&(n, valid.build_duration())).expect("serialize tail");
     let head = bytes
         .strip_suffix(tail(valid.nrows() as u64).as_slice())
         .expect("the fixture ends in n_dofs and the build duration");
-    let oversized = [head, &tail(n_dofs)].concat();
-    assert!(postcard::from_bytes::<Preconditioner>(&oversized).is_err());
+    let rewritten = [head, &tail(n_dofs)].concat();
+    assert!(postcard::from_bytes::<Preconditioner>(&rewritten).is_err());
 }

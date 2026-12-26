@@ -204,7 +204,7 @@ by size.
 | Step | Where |
 |---|---|
 | Which pairs, each pair's factor, which operator it is, and the pair formed (`PairBlock`, `BlockShape`, `FormedPair`) | `crates/within/src/precond/schwarz/pairs.rs` |
-| Forming and factoring each pair, the subdomain it becomes (`build_local_domains`, `BlockSolver`) | `crates/within/src/precond/schwarz.rs` |
+| Forming and factoring each pair, the subdomain it becomes (`build_subdomains`, `BlockSolver`) | `crates/within/src/precond/schwarz.rs` |
 | Defaults: seed 0, AC2, sampled Schur, `dense_threshold` 24 | `crates/within/src/config.rs` (`LocalSolverConfig`) |
 | Factor-width-2 input | approx-chol `src/input/width2.rs` |
 | Schur complement of the eliminated side, exact or sampled | approx-chol `src/factor/schur.rs`, `factor/block_elimination.rs` |
@@ -213,7 +213,7 @@ by size.
 | Dense GTH Cholesky | approx-chol `src/factor/cholesky/dense.rs` |
 | Floating components: projection and gauge | approx-chol `src/factor.rs` |
 
-`within` builds against approx-chol 0.9.0 (`Cargo.lock`).
+`within` builds against approx-chol 0.11.3 (`Cargo.lock`).
 
 ## References
 

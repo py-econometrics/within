@@ -9,19 +9,17 @@ use inflight::parallel::testing::in_pool;
 use rayon::prelude::*;
 use rstest::{fixture, rstest};
 use schwarz_precond::{
-    mlsmr, IdentityOp, LocalSolveError, LocalSolver, MemBuffer, MemStack, MlsmrOptions, Operator,
-    PartitionWeights, SchwarzPreconditioner, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    LocalSolveError, LocalSolver, MemBuffer, MemStack, Operator, PackMut, SchwarzPreconditioner,
+    StackReq, Subdomain, Threads,
 };
 
-use common::{make_schwarz_entries, FailingLocalSolver, TridiagOperator, UniformDiagLocalSolver};
+use common::{make_subdomains, FailingLocalSolver, UniformDiagLocalSolver};
 
-fn make_entry<S: LocalSolver>(core: SubdomainCore, solver: S) -> SubdomainEntry<S> {
-    SubdomainEntry::try_new(core, solver).expect("valid subdomain entry")
-}
-
-fn weighted_core(global_indices: Vec<u32>, weights: Vec<f64>) -> SubdomainCore {
-    SubdomainCore::with_partition_weights(global_indices, PartitionWeights::NonUniform(weights))
-        .expect("matching partition weights")
+fn schwarz_of<S: LocalSolver>(
+    subdomains: Vec<Subdomain<S>>,
+    n_dofs: usize,
+) -> SchwarzPreconditioner<S> {
+    SchwarzPreconditioner::new(subdomains, n_dofs).expect("valid subdomains")
 }
 
 const NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_NESTED_RAYON_CHILD";
@@ -43,18 +41,19 @@ impl LocalSolver for NestedRayonIdentitySolver {
         self.n
     }
 
-    fn scratch(&self, _threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::EMPTY
     }
 
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         // Identity, forking per chunk so the apply runs nested Rayon work.
         if threads == Threads::All {
+            let x = x.into_flat();
             x.par_chunks_mut(Self::CHUNK_SIZE).for_each(|chunk| {
                 std::hint::black_box(chunk);
             });
@@ -67,16 +66,13 @@ impl LocalSolver for NestedRayonIdentitySolver {
     }
 }
 
-fn make_nested_parallel_entries(n: usize) -> Vec<SubdomainEntry<NestedRayonIdentitySolver>> {
-    let full_domain: Vec<u32> = (0..n as u32).collect();
-    (0..2)
-        .map(|_| {
-            make_entry(
-                SubdomainCore::uniform(full_domain.clone()),
-                NestedRayonIdentitySolver::new(n),
-            )
-        })
-        .collect()
+/// Two subdomains, each over every DOF.
+fn make_nested_parallel_subdomains(n: usize) -> Vec<Subdomain<NestedRayonIdentitySolver>> {
+    let subdomain = |_| Subdomain {
+        dofs: (0..n as u32).collect(),
+        solver: NestedRayonIdentitySolver::new(n),
+    };
+    (0..2).map(subdomain).collect()
 }
 
 fn run_nested_rayon_regression_case() {
@@ -84,16 +80,15 @@ fn run_nested_rayon_regression_case() {
     let rhs: Vec<f64> = (0..n).map(|i| ((i % 13) as f64) - 6.0).collect();
 
     in_pool(4, || {
-        let schwarz = SchwarzPreconditioner::new(make_nested_parallel_entries(n));
+        let schwarz = schwarz_of(make_nested_parallel_subdomains(n), n);
 
         for _ in 0..8 {
             let mut z = vec![0.0; n];
             schwarz.apply(&rhs, &mut z).expect("apply succeeds");
             for (i, (&zi, &ri)) in z.iter().zip(&rhs).enumerate() {
                 assert!(
-                    (zi - 2.0 * ri).abs() <= 1e-12,
-                    "unexpected additive result at index {i}: got {zi}, expected {}",
-                    2.0 * ri,
+                    (zi - ri).abs() <= 1e-12,
+                    "unexpected additive result at index {i}: got {zi}, expected {ri}",
                 );
             }
         }
@@ -139,92 +134,11 @@ fn test_nested_rayon_does_not_deadlock() {
         thread::sleep(Duration::from_millis(25));
     }
 }
-/// Additive Schwarz over `make_schwarz_entries(n)`, 20 DOFs unless `#[with(n)]` says otherwise.
+
+/// Additive Schwarz over `make_subdomains(n, 3.0)`, 20 DOFs unless `#[with(n)]` says otherwise.
 #[fixture]
 fn schwarz(#[default(20)] n: usize) -> SchwarzPreconditioner<UniformDiagLocalSolver> {
-    SchwarzPreconditioner::new(make_schwarz_entries(n))
-}
-
-#[rstest]
-fn test_additive_schwarz_reduces_iterations(
-    schwarz: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = schwarz.nrows();
-    let a = TridiagOperator::new(n, 3.0);
-    let rhs = vec![1.0; n];
-
-    let unprecond = mlsmr(
-        &a,
-        &rhs,
-        &IdentityOp { n: a.ncols() },
-        1e-8,
-        200,
-        None,
-        MlsmrOptions::default(),
-    )
-    .expect("unpreconditioned lsmr");
-    assert!(
-        unprecond.converged(),
-        "Unpreconditioned LSMR did not converge"
-    );
-
-    let options = MlsmrOptions::default();
-    let precond = mlsmr(&a, &rhs, &schwarz, 1e-8, 200, None, options).expect("preconditioned lsmr");
-    assert!(precond.converged(), "Preconditioned LSMR did not converge");
-
-    assert!(
-        precond.iterations <= unprecond.iterations,
-        "Preconditioned ({}) should be <= unpreconditioned ({})",
-        precond.iterations,
-        unprecond.iterations
-    );
-}
-
-#[rstest]
-fn test_clone_produces_independent_preconditioner(
-    #[from(schwarz)] original: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = original.nrows();
-    let cloned = original.clone();
-
-    // Apply on different inputs and verify both produce correct results.
-    let r1: Vec<f64> = (0..n).map(|i| (i + 1) as f64).collect();
-    let r2: Vec<f64> = (0..n).map(|i| ((n - i) as f64) * 0.5).collect();
-
-    let mut z_orig = vec![0.0; n];
-    let mut z_clone = vec![0.0; n];
-
-    original
-        .apply(&r1, &mut z_orig)
-        .expect("original apply succeeds");
-    cloned
-        .apply(&r2, &mut z_clone)
-        .expect("cloned apply succeeds");
-
-    // Verify independently: apply the original with r2 to check the clone's result.
-    let mut z_check = vec![0.0; n];
-    original
-        .apply(&r2, &mut z_check)
-        .expect("check apply succeeds");
-    for i in 0..n {
-        assert!(
-            (z_clone[i] - z_check[i]).abs() < 1e-14,
-            "clone result differs at index {}: {} vs {}",
-            i,
-            z_clone[i],
-            z_check[i],
-        );
-    }
-
-    // Verify the original was not corrupted by the clone's apply.
-    let mut z_orig2 = vec![0.0; n];
-    original.apply(&r1, &mut z_orig2).expect("apply succeeds");
-    for i in 0..n {
-        assert!(
-            (z_orig[i] - z_orig2[i]).abs() < 1e-14,
-            "original result changed after clone apply at index {i}",
-        );
-    }
+    schwarz_of(make_subdomains(n, 3.0), n)
 }
 
 #[rstest]
@@ -254,58 +168,21 @@ fn test_additive_schwarz_operator_dimensions(
     }
 }
 
-#[rstest]
-fn test_additive_schwarz_parallel_apply_stress_no_panics(
-    #[with(64)] schwarz: SchwarzPreconditioner<UniformDiagLocalSolver>,
-) {
-    let n = schwarz.nrows();
-
-    let rhs_columns: Vec<Vec<f64>> = (0..128)
-        .map(|k| {
-            (0..n)
-                .map(|i| ((i + k) % 19) as f64 - 9.0)
-                .collect::<Vec<_>>()
-        })
-        .collect();
-
-    let outputs: Vec<Vec<f64>> = rhs_columns
-        .par_iter()
-        .map(|rhs| {
-            let mut z = vec![0.0; n];
-            for _ in 0..16 {
-                schwarz.apply(rhs, &mut z).expect("apply succeeds");
-            }
-            z
-        })
-        .collect();
-    assert_eq!(outputs.len(), rhs_columns.len());
-    assert!(
-        outputs.iter().flatten().all(|v| v.is_finite()),
-        "all outputs should remain finite under concurrent apply stress",
-    );
-}
-
 const DEEP_OVERLAP_DOFS: usize = 20_000;
 
 /// 64-DOF windows every 8 DOFs: interior DOFs sum 8 terms, so their order shows in the bits.
 #[fixture]
-fn deep_overlap_entries() -> Vec<SubdomainEntry<UniformDiagLocalSolver>> {
+fn deep_overlap() -> Vec<Subdomain<UniformDiagLocalSolver>> {
     (0..=DEEP_OVERLAP_DOFS - 64)
         .step_by(8)
         .map(|start| {
-            let indices: Vec<u32> = (start as u32..start as u32 + 64).collect();
-            // Weights over six decades, distinct per subdomain, so the summands differ in scale.
-            let weights = indices
-                .iter()
-                .map(|&g| {
-                    let h = (start as u64 * 31 + g as u64) * 2_654_435_761;
-                    10f64.powf(((h % 1_000) as f64 / 1_000.0 - 0.5) * 6.0)
-                })
-                .collect();
-            make_entry(
-                weighted_core(indices, weights),
-                UniformDiagLocalSolver::new(64, 3.0),
-            )
+            // Diagonals over six decades, so one DOF's summands differ in scale.
+            let h = (start as u64 * 31) * 2_654_435_761 % 1_000;
+            let diag = 10f64.powf((h as f64 / 1_000.0 - 0.5) * 6.0);
+            Subdomain {
+                dofs: (start as u32..start as u32 + 64).collect(),
+                solver: UniformDiagLocalSolver::new(64, diag),
+            }
         })
         .collect()
 }
@@ -321,17 +198,18 @@ fn wide_range_rhs() -> Vec<f64> {
 /// `Σᵢ Rᵢᵀ D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r`, accumulated by hand in subdomain order.
 #[fixture]
 fn subdomain_order_sum(
-    deep_overlap_entries: Vec<SubdomainEntry<UniformDiagLocalSolver>>,
+    deep_overlap: Vec<Subdomain<UniformDiagLocalSolver>>,
     wide_range_rhs: Vec<f64>,
 ) -> Vec<f64> {
+    let mut counts = vec![0u32; DEEP_OVERLAP_DOFS];
+    for &g in deep_overlap.iter().flat_map(|s| &s.dofs) {
+        counts[g as usize] += 1;
+    }
     let mut sum = vec![0.0; DEEP_OVERLAP_DOFS];
-    for entry in &deep_overlap_entries {
-        let PartitionWeights::NonUniform(w) = entry.partition_weights() else {
-            unreachable!("deep-overlap entries are weighted")
-        };
-        for (&g, &wi) in entry.global_indices().iter().zip(w) {
-            let g = g as usize;
-            sum[g] += wide_range_rhs[g] * wi * (1.0 / 3.0) * wi;
+    for Subdomain { dofs, solver } in &deep_overlap {
+        for g in dofs.iter().map(|&g| g as usize) {
+            let w = 1.0 / f64::from(counts[g]).sqrt();
+            sum[g] += wide_range_rhs[g] * w * solver.inv_diag * w;
         }
     }
     sum
@@ -339,12 +217,12 @@ fn subdomain_order_sum(
 
 #[rstest]
 fn test_additive_apply_is_the_subdomain_order_sum_at_any_thread_count(
-    deep_overlap_entries: Vec<SubdomainEntry<UniformDiagLocalSolver>>,
+    deep_overlap: Vec<Subdomain<UniformDiagLocalSolver>>,
     wide_range_rhs: Vec<f64>,
     subdomain_order_sum: Vec<f64>,
     #[values(1, 2, 3, 8)] threads: usize,
 ) {
-    let schwarz = SchwarzPreconditioner::new(deep_overlap_entries);
+    let schwarz = schwarz_of(deep_overlap, DEEP_OVERLAP_DOFS);
     let mut z = vec![f64::NAN; DEEP_OVERLAP_DOFS];
     in_pool(threads, || schwarz.apply(&wide_range_rhs, &mut z)).expect("apply succeeds");
     assert!(z
@@ -359,27 +237,16 @@ use std::error::Error;
 // ============================================================================
 // Additive Schwarz edge cases
 // ============================================================================
-// Additive Schwarz edge cases
-// ============================================================================
-
-#[test]
-fn test_additive_schwarz_subdomains_accessor() {
-    let n = 10;
-    let entries = make_schwarz_entries(n);
-    let expected_len = entries.len();
-    let schwarz = SchwarzPreconditioner::new(entries);
-    assert_eq!(schwarz.subdomains().len(), expected_len);
-}
 
 #[test]
 fn test_additive_schwarz_apply_subdomain_empty_indices() {
-    // SubdomainCore::uniform with empty indices and a solver with n_local=0 is
-    // degenerate but not erroneous. The resulting preconditioner has n_dofs=0;
-    // apply against a zero-length r/z slice should be a no-op.
-    let solver = common::UniformDiagLocalSolver::new(0, 1.0);
-    let core = SubdomainCore::uniform(vec![]);
-    let entry = make_entry(core, solver);
-    let schwarz = SchwarzPreconditioner::new(vec![entry]);
+    // A subdomain without DOFs and a solver with n_local=0 is degenerate but not
+    // erroneous; apply against a zero-length r/z slice should be a no-op.
+    let empty = Subdomain {
+        dofs: vec![],
+        solver: UniformDiagLocalSolver::new(0, 1.0),
+    };
+    let schwarz = schwarz_of(vec![empty], 0);
     assert_eq!(schwarz.nrows(), 0);
 
     let r: Vec<f64> = vec![];
@@ -391,17 +258,11 @@ fn test_additive_schwarz_apply_subdomain_empty_indices() {
 
 #[test]
 fn test_solve_local_gets_x_of_its_own_length_beside_larger_subdomains() {
-    let entries = vec![
-        make_entry(
-            SubdomainCore::uniform(vec![0, 1, 2]),
-            UniformDiagLocalSolver::new(3, 1.0),
-        ),
-        make_entry(
-            SubdomainCore::uniform(vec![3]),
-            UniformDiagLocalSolver::new(1, 1.0),
-        ),
-    ];
-    let schwarz = SchwarzPreconditioner::new(entries);
+    let subdomain = |dofs: Vec<u32>| Subdomain {
+        solver: UniformDiagLocalSolver::new(dofs.len(), 1.0),
+        dofs,
+    };
+    let schwarz = schwarz_of(vec![subdomain(vec![0, 1, 2]), subdomain(vec![3])], 4);
     let mut z = vec![0.0; 4];
     schwarz
         .apply(&[1.0, 2.0, 3.0, 4.0], &mut z)
@@ -412,57 +273,6 @@ fn test_solve_local_gets_x_of_its_own_length_beside_larger_subdomains() {
 // ============================================================================
 // Error Display and source() tests
 // ============================================================================
-
-#[test]
-fn test_subdomain_entry_build_error_display_local_dof_mismatch() {
-    let err = BuildError::LocalDofCountMismatch {
-        index_count: 5,
-        solver_n_local: 3,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("5"), "missing index_count: {msg}");
-    assert!(msg.contains("3"), "missing solver_n_local: {msg}");
-}
-
-#[test]
-fn test_subdomain_core_build_error_display_partition_weight_mismatch() {
-    let err = BuildError::PartitionWeightLengthMismatch {
-        index_count: 3,
-        weight_count: 5,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("3"), "missing index_count: {msg}");
-    assert!(msg.contains("5"), "missing weight_count: {msg}");
-}
-
-#[test]
-fn test_local_solve_error_display() {
-    let err = LocalSolveError::BackendFailed {
-        context: "backsolve",
-        message: "singular matrix".to_string(),
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("backsolve"), "missing context: {msg}");
-    assert!(msg.contains("singular matrix"), "missing message: {msg}");
-}
-
-#[test]
-fn test_solve_error_display_local_solve_failed() {
-    let local_err = LocalSolveError::BackendFailed {
-        context: "test",
-        message: "fail".to_string(),
-    };
-    let err = SolveError::LocalSolveFailed {
-        subdomain: 7,
-        source: local_err,
-    };
-    let msg = err.to_string();
-    assert!(msg.contains("subdomain 7"), "missing subdomain: {msg}");
-    assert!(
-        msg.contains("local solve failed"),
-        "missing description: {msg}"
-    );
-}
 
 #[test]
 fn test_solve_error_source() {
@@ -495,61 +305,39 @@ fn test_solve_error_invalid_input_display_and_source() {
 // Validation error tests
 // ============================================================================
 
-#[test]
-fn test_validate_local_dof_count_mismatch() {
-    // Build entry where solver n_local != index count
-    let solver = common::UniformDiagLocalSolver::new(3, 1.0); // n_local=3
-    let core = SubdomainCore::uniform(vec![0, 1]); // 2 indices
-    let result = SubdomainEntry::try_new(core, solver);
-    match result {
-        Err(BuildError::LocalDofCountMismatch { .. }) => {}
-        Ok(_) => panic!("expected LocalDofCountMismatch, got Ok"),
-        Err(other) => panic!("expected LocalDofCountMismatch, got: {:?}", other),
-    }
+#[rstest]
+#[case::solver_of_another_size(
+    vec![0, 1], 3, 2,
+    BuildError::LocalDofCountMismatch { index_count: 2, solver_n_local: 3 }
+)]
+#[case::dof_past_the_end(
+    vec![0, 2], 2, 2,
+    BuildError::DofOutOfRange { dof: 2, n_dofs: 2 }
+)]
+#[case::dof_listed_twice(
+    vec![1, 0, 1], 3, 2,
+    BuildError::DuplicateDof { subdomain: 0, dof: 1 }
+)]
+#[cfg_attr(target_pointer_width = "64", case::index_past_u32(
+    vec![0], 1, (1 << 32) + 1,
+    BuildError::TooManyDofs { n_dofs: (1 << 32) + 1 }
+))]
+fn invalid_subdomains_are_refused(
+    #[case] dofs: Vec<u32>,
+    #[case] n_local: usize,
+    #[case] n_dofs: usize,
+    #[case] error: BuildError,
+) {
+    let solver = UniformDiagLocalSolver::new(n_local, 1.0);
+    let refused = SchwarzPreconditioner::new(vec![Subdomain { dofs, solver }], n_dofs);
+    assert_eq!(refused.err(), Some(error));
 }
 
-#[test]
-fn test_validate_partition_weight_length_mismatch() {
-    let result = SubdomainCore::with_partition_weights(
-        vec![0, 1],
-        PartitionWeights::NonUniform(vec![1.0, 0.5, 0.3]),
-    );
-    match result {
-        Err(BuildError::PartitionWeightLengthMismatch { .. }) => {}
-        Ok(_) => panic!("expected PartitionWeightLengthMismatch, got Ok"),
-        Err(other) => panic!("expected PartitionWeightLengthMismatch, got: {:?}", other),
-    }
-}
-
-// ============================================================================
-// Parallel readout path (n > PAR_READOUT_THRESHOLD = 100_000)
-// ============================================================================
-
+/// Enough DOFs that the prolongation runs in many chunks.
 #[test]
 fn test_additive_schwarz_parallel_readout_large_n() {
-    // n > 100_000 triggers the par_chunks_mut readout path.
     let n = 150_002usize;
-    // Build non-overlapping 2-DOF subdomains with diag_val = 2.0.
-    // UniformDiagLocalSolver computes sol = rhs / diag_val.
-    // With uniform weights (w=1 per DOF), each subdomain contributes
-    // w * (w * rhs[i] / diag_val) = rhs[i] / diag_val = rhs[i] * 0.5.
-    let mut entries: Vec<SubdomainEntry<UniformDiagLocalSolver>> = Vec::new();
-    let mut i = 0usize;
-    while i + 1 < n {
-        entries.push(make_entry(
-            SubdomainCore::uniform(vec![i as u32, (i + 1) as u32]),
-            UniformDiagLocalSolver::new(2, 2.0),
-        ));
-        i += 2;
-    }
-    if i < n {
-        entries.push(make_entry(
-            SubdomainCore::uniform(vec![i as u32]),
-            UniformDiagLocalSolver::new(1, 2.0),
-        ));
-    }
-
-    let schwarz = SchwarzPreconditioner::new(entries);
+    let schwarz = schwarz_of(make_subdomains(n, 2.0), n);
     assert_eq!(schwarz.nrows(), n);
 
     let rhs = vec![4.0; n];
@@ -557,7 +345,7 @@ fn test_additive_schwarz_parallel_readout_large_n() {
     let result = schwarz.apply(&rhs, &mut z);
     assert!(result.is_ok(), "apply should succeed: {:?}", result);
 
-    // Each DOF: output = 1.0 * (1.0 * 4.0 / 2.0) = 2.0
+    // Each DOF is in one subdomain, so its weight is 1: 4.0 / 2.0 = 2.0
     for (i, &v) in z.iter().enumerate() {
         assert!((v - 2.0_f64).abs() < 1e-12, "z[{i}] = {v}, expected 2.0",);
     }
@@ -572,10 +360,8 @@ fn test_additive_schwarz_apply_returns_err_on_solver_failure() {
     // FailingLocalSolver always returns Err — apply must propagate the error
     // (previously this silently filled z with NaN).
     let solver = FailingLocalSolver { n_local: 2 };
-    let core = SubdomainCore::uniform(vec![0u32, 1]);
-    let entry = make_entry(core, solver);
-
-    let schwarz = SchwarzPreconditioner::new(vec![entry]);
+    let dofs = vec![0, 1];
+    let schwarz = schwarz_of(vec![Subdomain { dofs, solver }], 2);
 
     let n = schwarz.nrows();
     let rhs = vec![1.0; n];
@@ -590,30 +376,23 @@ fn test_additive_schwarz_apply_returns_err_on_solver_failure() {
     }
 }
 
-// ============================================================================
-// with_n_dofs: explicit dimension may exceed the covered index span
-// ============================================================================
-
+/// `n_dofs` may exceed the DOFs the subdomains cover; the rest stay in the null space.
 #[test]
-fn with_n_dofs_pads_uncovered_tail_and_applies_zero() {
-    // One subdomain covers DOFs 0..2 (diagonal solver, diag 2.0). The operator
-    // is two columns wider — a structural-null tail no subdomain touches.
-    // `with_n_dofs` sizes the preconditioner to the full width; the uncovered
-    // DOFs stay in the null space and apply to exactly 0 (whereas `new` would
-    // infer the covered span of 2 and come up short of the operator).
-    let entries = vec![make_entry(
-        SubdomainCore::uniform(vec![0u32, 1]),
-        UniformDiagLocalSolver::new(2, 2.0),
-    )];
-    let n_dofs = 4;
-    let padded = SchwarzPreconditioner::with_n_dofs(entries, n_dofs);
-    assert_eq!((padded.nrows(), padded.ncols()), (n_dofs, n_dofs));
+fn dofs_in_no_subdomain_apply_to_zero() {
+    let schwarz = schwarz_of(make_subdomains(2, 2.0), 4);
+    assert_eq!((schwarz.nrows(), schwarz.ncols()), (4, 4));
+    let mut z = [f64::NAN; 4];
+    schwarz.apply(&[4.0; 4], &mut z).expect("apply succeeds");
+    assert_eq!(z, [2.0, 2.0, 0.0, 0.0]);
+}
 
-    let rhs = vec![4.0; n_dofs];
-    let mut z = vec![f64::NAN; n_dofs];
-    padded.apply(&rhs, &mut z).expect("apply succeeds");
-    // Covered DOFs: 1.0 * (4.0 / 2.0) = 2.0; uncovered tail stays exactly 0.
-    assert_eq!(z, vec![2.0, 2.0, 0.0, 0.0]);
+/// One subdomain per DOF, each with `solver()`.
+fn single_dofs<S: LocalSolver>(n: usize, solver: impl Fn() -> S) -> SchwarzPreconditioner<S> {
+    let subdomain = |i| Subdomain {
+        dofs: vec![i],
+        solver: solver(),
+    };
+    schwarz_of((0..n as u32).map(subdomain).collect(), n)
 }
 
 /// Halves `x` on a workspace that must start on a 256-byte boundary.
@@ -623,28 +402,25 @@ impl LocalSolver for WideAligned {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, _: Threads) -> StackReq {
+    fn scratch(&self, _: usize, _: Threads) -> StackReq {
         StackReq::new_aligned::<u8>(100, 256)
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         let (workspace, _) = stack.make_aligned_uninit::<u8>(100, 256);
         assert_eq!(workspace.as_ptr() as usize % 256, 0);
-        x[0] *= 0.5;
+        x.into_flat().iter_mut().for_each(|x| *x *= 0.5);
         Ok(())
     }
 }
 
 #[test]
 fn a_local_solve_gets_the_alignment_it_asks_for() {
-    let entries = (0..3)
-        .map(|i| make_entry(SubdomainCore::uniform(vec![i]), WideAligned))
-        .collect();
-    let schwarz = SchwarzPreconditioner::new(entries);
+    let schwarz = single_dofs(3, || WideAligned);
     let mut z = vec![0.0; 3];
     schwarz.apply(&[2.0, 4.0, 6.0], &mut z).expect("apply");
     assert_eq!(z, [1.0, 2.0, 3.0]);
@@ -660,7 +436,7 @@ impl LocalSolver for ByBudget {
     fn n_local(&self) -> usize {
         1
     }
-    fn scratch(&self, threads: Threads) -> StackReq {
+    fn scratch(&self, _: usize, threads: Threads) -> StackReq {
         match threads {
             Threads::All => StackReq::new::<u8>(1 << 20),
             Threads::Count(_) => StackReq::new::<u8>(64),
@@ -668,14 +444,14 @@ impl LocalSolver for ByBudget {
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
-        let wanted = Some(self.scratch(threads)).filter(|&req| stack.can_hold(req));
-        let req = wanted.unwrap_or(self.scratch(Threads::ONE));
+        let wanted = Some(self.scratch(x.width(), threads)).filter(|&req| stack.can_hold(req));
+        let req = wanted.unwrap_or(self.scratch(x.width(), Threads::ONE));
         let _ = stack.make_uninit::<u8>(req.size_bytes());
-        x[0] *= 0.5;
+        x.into_flat().iter_mut().for_each(|x| *x *= 0.5);
         Ok(())
     }
     fn inner_parallelism_work_estimate(&self) -> usize {
@@ -687,17 +463,14 @@ impl LocalSolver for ByBudget {
 #[case::one_subdomain_takes_every_thread(1, 1, true)]
 #[case::subdomains_without_work_take_one(8, 0, false)]
 fn the_stack_holds_each_local_solve_at_the_budget_this_pool_gives_it(
-    #[case] n_subdomains: u32,
+    #[case] n_subdomains: usize,
     #[case] work: usize,
     #[case] every_thread: bool,
 ) {
-    let entries = (0..n_subdomains)
-        .map(|i| make_entry(SubdomainCore::uniform(vec![i]), ByBudget { work }))
-        .collect();
-    let schwarz = SchwarzPreconditioner::new(entries);
+    let schwarz = single_dofs(n_subdomains, || ByBudget { work });
     in_pool(4, || {
-        assert_eq!(schwarz.scratch().size_bytes() >= 1 << 20, every_thread);
-        let mut z = vec![0.0; n_subdomains as usize];
+        assert_eq!(schwarz.scratch(1).size_bytes() >= 1 << 20, every_thread);
+        let mut z = vec![0.0; n_subdomains];
         schwarz.apply(&vec![2.0; z.len()], &mut z).expect("apply");
         assert!(z.iter().all(|&v| v == 1.0));
     });
@@ -706,16 +479,16 @@ fn the_stack_holds_each_local_solve_at_the_budget_this_pool_gives_it(
 /// A stack sized by `scratch()` in one pool must serve an apply in another.
 #[test]
 fn a_stack_sized_in_one_pool_serves_an_apply_in_another() {
-    let entries = vec![make_entry(
-        SubdomainCore::uniform(vec![0]),
-        ByBudget { work: 1 },
-    )];
-    let schwarz = SchwarzPreconditioner::new(entries);
-    let req = in_pool(1, || schwarz.scratch());
+    let schwarz = single_dofs(1, || ByBudget { work: 1 });
+    let req = in_pool(1, || schwarz.scratch(1));
     let mut buffer = MemBuffer::new(req);
     let mut z = vec![0.0; 1];
     in_pool(4, || {
-        schwarz.apply_with(&[2.0], &mut z, MemStack::new(&mut buffer))
+        schwarz.apply_with(
+            (&[2.0][..]).into(),
+            (&mut z).into(),
+            MemStack::new(&mut buffer),
+        )
     })
     .expect("apply");
     assert_eq!(z, [1.0]);

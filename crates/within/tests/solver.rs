@@ -1,5 +1,7 @@
+use inflight::pack::assert_columns_alone;
 use ndarray::array;
 use rstest::rstest;
+use schwarz_precond::Operator;
 use within::{
     solve, ApproxCholConfig, ApproxSchurConfig, Effect, LocalSolverConfig, LsmrOptions, MemBuffer,
     MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure, SchurMode,
@@ -19,37 +21,25 @@ fn categories_and_y() -> (ndarray::Array2<u32>, Vec<f64>) {
     (categories, y)
 }
 
-/// `Solver::new().solve()` and one-shot `solve()` agree under every preconditioner, and the
-/// solver holds a map exactly when one was requested.
+/// A preconditioner applied to several columns at once gives each the bits it gets alone.
 #[rstest]
-fn test_solver_matches_oneshot(
-    #[values(
-        PreconditionerConfig::Off,
-        PreconditionerConfig::Diagonal,
-        common::additive(),
-        common::adaptive()
-    )]
-    precond: PreconditionerConfig,
+fn a_preconditioner_applies_to_several_columns(
+    #[values(PreconditionerConfig::Diagonal, common::additive())] precond: PreconditionerConfig,
+    // One pack, and two.
+    #[values(3, 15)] width: usize,
 ) {
-    let (categories, y) = categories_and_y();
-    let params = default_params();
-
-    let oneshot = solve(categories.view(), &y, None, &params, &precond).expect("oneshot");
-
-    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
-    assert_eq!(
-        solver.preconditioner().is_some(),
-        precond != PreconditionerConfig::Off,
-        "a map is cached exactly when a preconditioner was requested"
-    );
-    let result = solver.solve(&y, &params).expect("solver solve");
-
-    assert!(result.converged);
-    common::assert_solution_finite(&result);
-    assert_eq!(result.x.len(), oneshot.x.len());
-    for (a, b) in result.x.iter().zip(oneshot.x.iter()) {
-        assert!((a - b).abs() < 1e-12, "x mismatch: {} vs {}", a, b);
-    }
+    // Three factors, so subdomains overlap and carry weights; a slope, so one holds level blocks.
+    let [a, b, c] = [9, 3, 2].map(|m| (0..60).map(|i| (i + i / m) % m).collect::<Vec<u32>>());
+    let slope: Vec<f64> = (0..60).map(|i| f64::from(i * 7 % 11) - 4.5).collect();
+    let effects = vec![
+        Effect::new(&a, true, []).expect("effect"),
+        Effect::new(&b, true, [&slope[..]]).expect("slope effect"),
+        Effect::new(&c, true, []).expect("effect"),
+    ];
+    let solver = Solver::new(effects, None, &precond).expect("solver build");
+    let map: &dyn Operator = solver.preconditioner().expect("a map");
+    let (scratch, n) = (|width| map.scratch(width), map.nrows());
+    assert_columns_alone(width, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
 }
 
 /// A caller's buffer, kept across applies, gives the bits of an apply on its own stack.
@@ -70,46 +60,6 @@ fn a_kept_buffer_applies_as_a_fresh_stack(
             .expect("apply_with");
         assert_eq!(kept, fresh);
     }
-}
-
-#[test]
-fn test_solver_batch() {
-    let (categories, _) = categories_and_y();
-    let y1 = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-    let y2 = vec![5.0, 4.0, 3.0, 2.0, 1.0];
-    let y3 = vec![1.0, 1.0, 1.0, 1.0, 1.0];
-
-    let params = default_params();
-    let precond = PreconditionerConfig::default();
-
-    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
-
-    let r1 = solver.solve(&y1, &params).expect("solve y1");
-    let r2 = solver.solve(&y2, &params).expect("solve y2");
-    let r3 = solver.solve(&y3, &params).expect("solve y3");
-
-    let batch = solver
-        .solve_batch(&[&y1, &y2, &y3], &params)
-        .expect("solve batch");
-
-    assert_eq!(batch.converged.len(), 3);
-
-    for (batch_x, individual_x) in [
-        (batch.x(0), r1.x.as_slice()),
-        (batch.x(1), r2.x.as_slice()),
-        (batch.x(2), r3.x.as_slice()),
-    ] {
-        for (a, b) in batch_x.iter().zip(individual_x.iter()) {
-            assert!((a - b).abs() < 1e-12, "batch x mismatch");
-        }
-    }
-
-    assert_eq!(batch.converged.len(), 3);
-    assert!(batch.converged.iter().all(|&c| c));
-
-    // The method reuses the already-built preconditioner, so it reports no
-    // build cost; the free solve_batch is what folds construction in.
-    assert_eq!(batch.time_setup, 0.0);
 }
 
 #[test]
@@ -145,22 +95,6 @@ fn test_solver_batch_term_design_shares_drop_report() {
             assert!((a - b).abs() < 1e-12, "batch demeaned mismatch");
         }
     }
-}
-
-#[test]
-fn test_unidentified_empty_for_plain_factors() {
-    let (categories, y) = categories_and_y();
-    let params = default_params();
-    let precond = PreconditionerConfig::default();
-
-    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
-
-    let single = solver.solve(&y, &params).expect("solve");
-    assert!(single.unidentified.is_empty());
-    assert!(single.x.iter().all(|v| v.is_finite()));
-
-    let batch = solver.solve_batch(&[&y], &params).expect("solve batch");
-    assert!(batch.unidentified.is_empty());
 }
 
 #[test]

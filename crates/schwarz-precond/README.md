@@ -23,8 +23,8 @@ cargo add schwarz-precond
 
 ```rust
 use schwarz_precond::{
-    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
-    SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, SchwarzPreconditioner,
+    SolveError, StackReq, Subdomain, Threads,
 };
 
 // --- Tridiagonal SPD operator: A = tridiag(-1, 3, -1) ---
@@ -33,15 +33,17 @@ struct TridiagOp(usize);
 impl Operator for TridiagOp {
     fn nrows(&self) -> usize { self.0 }
     fn ncols(&self) -> usize { self.0 }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.0 {
-            y[i] = 3.0 * x[i];
-            if i > 0          { y[i] -= x[i - 1]; }
-            if i + 1 < self.0 { y[i] -= x[i + 1]; }
-        }
-        Ok(())
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.0 {
+                y[i] = 3.0 * x[i];
+                if i > 0          { y[i] -= x[i - 1]; }
+                if i + 1 < self.0 { y[i] -= x[i + 1]; }
+            }
+            Ok(())
+        })
     }
-    fn apply_adjoint_with(&self, x: &[f64], y: &mut [f64], stack: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
     }
 }
@@ -51,14 +53,14 @@ struct DiagSolver(usize, f64);
 
 impl LocalSolver for DiagSolver {
     fn n_local(&self) -> usize { self.0 }
-    fn scratch(&self, _threads: Threads) -> StackReq { StackReq::EMPTY }
+    fn scratch(&self, _: usize, _: Threads) -> StackReq { StackReq::EMPTY }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
         _stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::LocalSolveError> {
-        for v in x.iter_mut() { *v /= self.1; }
+        for v in x.into_flat() { *v /= self.1; }
         Ok(())
     }
 }
@@ -68,18 +70,17 @@ fn main() {
     let a = TridiagOp(n);
     let b = vec![1.0; n];
 
-    // Build non-overlapping 2-DOF subdomains with uniform PoU weights
-    let entries: Vec<_> = (0..n)
+    // Non-overlapping 2-DOF subdomains; a DOF in `c` of them would get the weight 1/√c
+    let subdomains: Vec<_> = (0..n)
         .step_by(2)
         .map(|i| {
-            let idx: Vec<u32> = (i..n.min(i + 2)).map(|j| j as u32).collect();
-            let sz = idx.len();
-            SubdomainEntry::try_new(SubdomainCore::uniform(idx), DiagSolver(sz, 3.0))
-                .expect("valid subdomain entry")
+            let dofs: Vec<u32> = (i..n.min(i + 2)).map(|j| j as u32).collect();
+            let solver = DiagSolver(dofs.len(), 3.0);
+            Subdomain { dofs, solver }
         })
         .collect();
 
-    let precond = SchwarzPreconditioner::new(entries);
+    let precond = SchwarzPreconditioner::new(subdomains, n).expect("valid subdomains");
     let result = mlsmr(&a, &b, &precond, 1e-10, 500, None, MlsmrOptions::default())
         .expect("lsmr should converge");
 

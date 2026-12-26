@@ -1,9 +1,16 @@
 //! LSMR for `min ‖b − A x‖₂`; [`mlsmr`] with [`IdentityOp`] is unpreconditioned.
+//!
+//! [`block_mlsmr`] shares a Krylov space among several columns. A block only gets its columns further
+//! for less: each is certified by its own audits, and one that the block does not finish goes on alone
+//! as [`mlsmr`] would from where the block left it. One [`pass`] serves both.
 
+mod basis;
 mod bidiag;
 #[cfg(test)]
 mod fixtures;
+mod kernels;
 mod magnitude;
+mod mat;
 mod recurrence;
 #[cfg(test)]
 mod tests;
@@ -11,12 +18,14 @@ mod trigger;
 
 use std::borrow::Cow;
 
-use crate::{MemBuffer, MemStack, Operator, SolveError};
-use bidiag::{axpby, normalize, par_norm, BidiagStep, Bidiagonalization, Staged, StagedStart};
+use inflight::pack::{with_width, Packing};
+
+use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
+use basis::tolerance;
+use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
+use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
-use recurrence::{
-    ConvergenceState, LsmrRecurrenceState, RotationStep, SolutionState, Tolerances, Verdict,
-};
+use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
 
 /// Euclidean norm of a vector.
@@ -253,14 +262,15 @@ impl Operator for IdentityOp {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y.copy_from_slice(x);
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        assert_eq!(x.width(), y.width(), "one width on both sides");
+        y.into_flat().copy_from_slice(x.as_flat());
         Ok(())
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -287,92 +297,81 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     start: Option<&[f64]>,
     options: MlsmrOptions<'_>,
 ) -> Result<LsmrResult, SolveError> {
-    validate_lsmr_inputs(operator, b, tol)?;
-    let n = operator.ncols();
-    if preconditioner.nrows() != n || preconditioner.ncols() != n {
-        return Err(invalid_input(format!(
-            "preconditioner shape {}x{} must match operator column count {n}",
-            preconditioner.nrows(),
-            preconditioner.ncols(),
-        )));
-    }
-    let MlsmrOptions {
-        escalation,
-        local_size,
-    } = options;
+    let b = Cow::Borrowed(b);
+    let rhs = RightHandSide { b, start, maxiter };
+    Column::new(operator, preconditioner, rhs, tol)?.alone(operator, preconditioner, options)
+}
 
-    if let Some(x0) = start {
-        if x0.len() != n {
-            return Err(invalid_input(format!(
-                "warm-start length {} does not match operator column count {n}",
-                x0.len()
-            )));
-        }
-        if let Some((index, value)) = x0.iter().copied().enumerate().find(|(_, v)| !v.is_finite()) {
-            return Err(invalid_input(format!(
-                "warm-start entry {index} must be finite, got {value}"
-            )));
-        }
-    }
+/// One column of [`block_mlsmr`].
+#[derive(Clone, Debug)]
+pub struct RightHandSide<'a> {
+    /// The right-hand side; an owned one can give its storage to [`LsmrResult::true_residual`].
+    pub b: Cow<'a, [f64]>,
+    /// Where to start; `None` is zero.
+    pub start: Option<&'a [f64]>,
+    /// Iterations to spend at most, those of a block it shares included.
+    pub maxiter: usize,
+}
 
-    // `b` is finite entrywise, but its norm sets the tolerance and an ∞ there certifies anything.
-    let b_norm = vec_norm(b);
-    if !b_norm.is_finite() {
-        return Err(invalid_input(format!(
-            "rhs norm must be finite, got {b_norm}"
-        )));
-    }
-    let local_size = local_size.unwrap_or(0);
-
-    // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
-    let staged = match start {
-        None => (b_norm > 0.0)
-            .then(|| StagedStart::cold(operator, preconditioner, b, b_norm, local_size)),
-        Some(x0) => {
-            let staged = StagedStart::warm(operator, preconditioner, x0, b, local_size)?;
-            // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
-            let norm = finite(staged.norm(), "warm-start residual norm")?;
-            (norm > 0.0).then_some(staged)
-        }
-    };
-    let Some(mut staged) = staged else {
-        let (x, stop_reason) = match start {
-            Some(x0) => (x0.to_vec(), LsmrStopReason::WarmStartExact),
-            None => (vec![0.0; n], LsmrStopReason::ZeroRhs),
-        };
-        return Ok(LsmrResult {
-            x,
-            iterations: 0,
-            residual_norm: 0.0,
-            normal_eq_residual: 0.0,
-            stop_reason,
-            true_residual: None,
+/// [`mlsmr`] on any number of columns, each result audited as `mlsmr`'s is.
+///
+/// Columns share Krylov spaces, which on a hard problem takes fewer iterations than one space each.
+/// So a column's `x` depends on the others, within `tol`, but not on the number of threads.
+/// `local_size` is [`MlsmrOptions::local_size`], in blocks of columns. An error of one column is the
+/// call's.
+pub fn block_mlsmr(
+    operator: &dyn Operator,
+    columns: Vec<RightHandSide<'_>>,
+    preconditioner: &dyn Operator,
+    tol: f64,
+    local_size: Option<usize>,
+) -> Result<Vec<LsmrResult>, SolveError> {
+    let new = |_, rhs, _| Column::new(operator, preconditioner, rhs, tol);
+    let columns = Threads::All.schedule(1).map(columns, new);
+    let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
+    let mut rest = &mut columns[..];
+    let packs = Packing::even().packs(rest.len());
+    let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
+    let mut blocks = split.collect::<Vec<_>>();
+    Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+        let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
+            [block] if K > 1 => together(operator, preconditioner, block, local_size),
+            _ => Ok(()),
         });
+        match solved {
+            // An overflow of the block need not be one of its columns, which go on alone.
+            Err(SolveError::NonFinite { .. }) => Ok(()),
+            solved => solved,
+        }
+    })?;
+    let options = MlsmrOptions {
+        escalation: None,
+        local_size,
     };
+    let finish = |_, column: Column<'_>, _| column.finish(operator, preconditioner, options);
+    let results = Threads::All.schedule(1).map(columns, finish);
+    results.into_iter().collect()
+}
 
-    let metric = match start {
-        Some(_) if b_norm > 0.0 => Some(staged.metric_reference(b, b_norm)?),
-        _ => None,
-    };
-    let rhs_norm = staged.norm();
-    let (bidiag, step1) = staged.start()?;
-    let reference = NormalEqReference::new(metric, step1);
-    let solve_start = SolveStart {
-        x0: start,
-        b_norm,
-        reference,
-    };
-    let reference_norm = if b_norm > 0.0 { b_norm } else { rhs_norm };
-    let tolerances = Tolerances::new(reference_norm, tol);
-    lsmr_from_bidiag(
-        bidiag,
-        step1,
-        b,
-        solve_start,
-        tolerances,
-        maxiter,
-        escalation,
-    )
+/// One pass of the block, on the columns whose gradient it reads.
+fn together<const K: usize>(
+    operator: &dyn Operator,
+    preconditioner: &dyn Operator,
+    columns: &mut [Column<'_>; K],
+    local_size: Option<usize>,
+) -> Result<(), SolveError> {
+    let local_size = local_size.unwrap_or(0);
+    let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
+    for column in columns.iter_mut().filter(|column| column.x.is_some()) {
+        column.reference = Some(stream.metric_reference(&column.b, column.b_norm)?);
+    }
+    let columns_of = columns.each_ref();
+    let step1 = stream.start_columns(
+        columns_of.map(|column| &*column.b),
+        columns_of.map(|column| column.x.as_deref()),
+    )?;
+    pass(columns, stream, &step1, None, None)?;
+    Ok(())
 }
 
 /// Power-iteration steps behind [`Operator::norm_floor`]'s default.
@@ -383,23 +382,23 @@ pub(crate) fn power_floor<O: Operator + ?Sized>(op: &O) -> Result<f64, SolveErro
     // Not all ones: a projected operator such as `(I − P_e) A` annihilates exactly that structure.
     let mut x: Vec<f64> = (0..op.ncols() as u64).map(splitmix64_unit).collect();
     let mut y = vec![0.0; op.nrows()];
-    let mut buffer = MemBuffer::new(op.scratch());
+    let mut buffer = MemBuffer::new(op.scratch(1));
     let mut floor = 0.0f64;
-    let mut x_norm = par_norm(&x);
+    let mut x_norm = norm(&x);
     for _ in 0..POWER_STEPS {
         // Unit vectors on both sides keep `AᵀA x` from overflowing where `‖A‖₂ > 1e154`.
         if !x_norm.is_normal() {
             break;
         }
         normalize(&mut x, x_norm);
-        op.apply_with(&x, &mut y, MemStack::new(&mut buffer))?;
-        let y_norm = par_norm(&y);
+        op.apply_with((&x).into(), (&mut y).into(), MemStack::new(&mut buffer))?;
+        let y_norm = norm(&y);
         if !y_norm.is_normal() {
             break;
         }
         normalize(&mut y, y_norm);
-        op.apply_adjoint_with(&y, &mut x, MemStack::new(&mut buffer))?;
-        x_norm = par_norm(&x);
+        op.apply_adjoint_with((&y).into(), (&mut x).into(), MemStack::new(&mut buffer))?;
+        x_norm = norm(&x);
         floor = floor.max(y_norm);
         if x_norm.is_finite() {
             floor = floor.max(x_norm);
@@ -423,253 +422,416 @@ fn splitmix64_unit(i: u64) -> f64 {
 /// a run pays for at most one more exit audit than this.
 const MAX_RESTARTS: usize = 2;
 
-/// Fixed metric `‖Âᵀb‖` reference for reporting.
-#[derive(Clone, Copy)]
-struct NormalEqReference {
-    metric: Magnitude,
+/// A column on its way through the passes: its fixed references, and what a pass leaves the next.
+struct Column<'a> {
+    b: Cow<'a, [f64]>,
+    /// `‖b‖`, measured once with [`vec_norm`]: the cold start's `β₁` and the reference of an `α₁ = 0`
+    /// start's hidden gradient.
+    b_norm: f64,
+    /// `‖Âᵀb‖`, for reporting; the first start's `‖Âᵀr‖` where that is unusable.
+    reference: Option<Magnitude>,
+    tolerances: Tolerances,
+    start: Option<&'a [f64]>,
+    /// What a pass starts from, `start` or a measured `x`; a warm stream measures `b − A x`, not `b`.
+    x: Option<Cow<'a, [f64]>>,
+    maxiter: usize,
+    iterations: usize,
+    done: Option<LsmrResult>,
 }
 
-impl NormalEqReference {
-    /// A usable warm `‖Âᵀb‖`, else the cold stream's first `α₁β₁`, which is `‖Âᵀ rhs‖` already.
-    fn new(warm: Option<Magnitude>, step1: BidiagStep) -> Self {
-        let metric = warm.filter(|m| m.is_normal());
-        Self {
-            metric: metric.unwrap_or_else(|| Magnitude::product(step1.alpha, step1.beta)),
+/// One pass from `step1`, on the correction to the columns' starts. A column it certifies, or whose
+/// budget or escalation rule ends it, is done. One whose stop is refuted goes on from the `x` measured:
+/// a lone one is returned with its stream and the `‖Â‖` estimate. Any other, as after an error, is left
+/// as it came.
+fn pass<B: Bidiagonalization<K>, const K: usize>(
+    columns: &mut [Column<'_>; K],
+    mut bidiag: B,
+    step1: &BidiagStep<K>,
+    ratio: Option<f64>,
+    escalation: Option<&dyn EscalationPolicy>,
+) -> Result<Option<(Audited<B, K>, f64)>, SolveError> {
+    // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
+    let mut rule = escalation.map(EscalationPolicy::handler);
+    let mut recurrence = Recurrence::start(step1);
+    let mut solution = SolutionState::init(bidiag.v());
+    // The recurrence's `‖r‖` and `‖Âᵀr‖` are for `b / β₁`.
+    let (rhs_norm, first) = (step1.beta.norms(), recurrence.normar);
+    // A column is in the pass while it has a trigger. A block drops directions this small beside its
+    // largest, which leaves only a projection of a gradient below: such a column stays out.
+    let mut triggers: [_; K] = std::array::from_fn(|j| {
+        (first[j] > tolerance(K) * step1.norm).then(|| {
+            columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
+            Trigger::new(columns[j].tolerances, ratio, K)
+        })
+    });
+    let mut spent = 0;
+    loop {
+        for j in 0..K {
+            if triggers[j].is_none() {
+                continue;
+            }
+            let column = &mut columns[j];
+            let iterations = column.iterations + spent;
+            let progress = Progress {
+                iteration: iterations,
+                normal_eq_residual: recurrence.normar[j] / first[j],
+            };
+            let rule = rule.as_mut().filter(|_| spent > 0);
+            let escalated = rule.is_some_and(|rule| rule.should_escalate(progress));
+            let stop_reason = if iterations >= column.maxiter {
+                LsmrStopReason::MaxIterations
+            } else if escalated {
+                LsmrStopReason::Escalated
+            } else {
+                continue;
+            };
+            let x = column.iterate(solution.last_correction(j));
+            finite_entries(&x)?;
+            triggers[j] = None;
+            let gradient = Magnitude::product(rhs_norm[j], recurrence.normar[j]);
+            column.done = Some(LsmrResult {
+                x,
+                iterations,
+                residual_norm: rhs_norm[j] * recurrence.residual[j],
+                normal_eq_residual: column.relative(gradient),
+                stop_reason,
+                true_residual: None,
+            });
+        }
+        if triggers.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        let step = bidiag.step()?;
+        let ended = match recurrence.step(&step) {
+            Ok(taken) => {
+                solution.update(bidiag.v(), &taken);
+                false
+            }
+            // An underflowed pivot leaves the `x` so far to measure.
+            Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
+        };
+        // A step refused in a block is the block's limit, which costs its columns nothing.
+        spent += usize::from(K == 1 || !ended);
+        for j in 0..K {
+            let Some(trigger) = &mut triggers[j] else {
+                continue;
+            };
+            let column = &mut columns[j];
+            let (residual, normar) = (recurrence.residual[j], recurrence.normar[j]);
+            let next = if ended {
+                Next::ExitAudit
+            } else {
+                // The tolerance test catches breakdown when the estimates collapse.
+                // `‖b‖` cancels from the backward error in the metric.
+                let estimate = backward_error(normar.into(), step.norm, residual);
+                trigger.ask(rhs_norm[j] * residual, estimate)
+            };
+            let (x, asked) = match next {
+                Next::Continue => continue,
+                Next::Audit(asked) => (solution.correction(j), Some(asked)),
+                Next::ExitAudit => (solution.last_correction(j), None),
+            };
+            let audited = column.audit(bidiag, column.iterate(x))?;
+            let verdict = audited.verdict.as_ref();
+            if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
+                bidiag = audited.staged.resume();
+                continue;
+            }
+            finite_entries(&audited.x)?;
+            triggers[j] = None;
+            let iterations = column.iterations + spent;
+            if let Some(Verdict::Certified(stop_reason)) = audited.verdict {
+                let residual_norm = audited.staged.norm();
+                let r;
+                (r, bidiag) = audited.staged.into_residual(std::mem::take(&mut column.b));
+                column.done = Some(LsmrResult {
+                    x: audited.x,
+                    iterations,
+                    residual_norm,
+                    normal_eq_residual: column.relative(Magnitude::product(rhs_norm[j], normar)),
+                    stop_reason,
+                    true_residual: Some(r),
+                });
+            } else if K == 1 {
+                column.iterations = iterations;
+                return Ok(Some((audited, step.norm)));
+            } else {
+                bidiag = audited.staged.resume();
+                if audited.verdict.is_some() {
+                    (column.iterations, column.x) = (iterations, Some(Cow::Owned(audited.x)));
+                }
+            }
+        }
+    }
+}
+
+impl<'a> Column<'a> {
+    /// A column not started yet, its inputs checked.
+    fn new<A: Operator + ?Sized, M: Operator + ?Sized>(
+        operator: &A,
+        preconditioner: &M,
+        RightHandSide { b, start, maxiter }: RightHandSide<'a>,
+        tol: f64,
+    ) -> Result<Self, SolveError> {
+        validate_lsmr_inputs(operator, &b, tol)?;
+        let n = operator.ncols();
+        if preconditioner.nrows() != n || preconditioner.ncols() != n {
+            return Err(invalid_input(format!(
+                "preconditioner shape {}x{} must match operator column count {n}",
+                preconditioner.nrows(),
+                preconditioner.ncols(),
+            )));
+        }
+        if let Some(x0) = start {
+            if x0.len() != n {
+                return Err(invalid_input(format!(
+                    "warm-start length {} does not match operator column count {n}",
+                    x0.len()
+                )));
+            }
+            if let Some((index, value)) =
+                x0.iter().copied().enumerate().find(|(_, v)| !v.is_finite())
+            {
+                return Err(invalid_input(format!(
+                    "warm-start entry {index} must be finite, got {value}"
+                )));
+            }
+        }
+        // `b` is finite entrywise, but its norm sets the tolerance and an ∞ there certifies anything.
+        let b_norm = vec_norm(&b);
+        if !b_norm.is_finite() {
+            return Err(invalid_input(format!(
+                "rhs norm must be finite, got {b_norm}"
+            )));
+        }
+        Ok(Self {
+            b,
+            b_norm,
+            reference: None,
+            tolerances: Tolerances::new(b_norm, tol),
+            start,
+            x: start.map(Cow::Borrowed),
+            maxiter,
+            iterations: 0,
+            done: None,
+        })
+    }
+
+    /// Sets at the first start, from its `‖r‖` and `‖Âᵀr‖`, what is still open: the reference, and for
+    /// `b = 0` the tolerances.
+    fn refer(&mut self, norm: f64, gradient: Magnitude) {
+        if self.reference.is_none_or(|metric| !metric.is_normal()) {
+            self.reference = Some(gradient);
+            if self.b_norm == 0.0 {
+                self.tolerances = Tolerances::new(norm, self.tolerances.rel_tol());
+            }
         }
     }
 
-    fn relative(self, estimate: Magnitude) -> f64 {
-        debug_assert!(
-            self.metric.is_normal(),
-            "a zero α₁ returns before any report"
-        );
-        (estimate / self.metric).to_f64()
+    /// `estimate / ‖Âᵀb‖`.
+    fn relative(&self, estimate: Magnitude) -> f64 {
+        let reference = self.reference.expect("set at the first start");
+        debug_assert!(reference.is_normal(), "a zero α₁ returns before any report");
+        (estimate / reference).to_f64()
     }
-}
 
-/// Initial iterate and fixed references; warm streams measure `b − A x₀`, not `b`.
-struct SolveStart<'a> {
-    x0: Option<&'a [f64]>,
-    /// `‖b‖`, measured once by [`mlsmr`] with [`vec_norm`]: the cold start's `β₁` and the reference
-    /// of an `α₁ = 0` start's hidden gradient.
-    b_norm: f64,
-    reference: NormalEqReference,
-}
+    /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where
+    /// that ends in a false convergence or an overflow, the column goes back to its `start`, with the
+    /// rest of its budget.
+    fn finish(
+        mut self,
+        operator: &dyn Operator,
+        preconditioner: &dyn Operator,
+        options: MlsmrOptions<'_>,
+    ) -> Result<LsmrResult, SolveError> {
+        if let Some(done) = self.done {
+            return Ok(done);
+        }
+        let from_block = self.iterations > 0;
+        let result = self.alone(operator, preconditioner, options);
+        let misled = match &result {
+            Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
+            Err(error) => matches!(error, SolveError::NonFinite { .. }),
+        };
+        if !(from_block && misled) {
+            return result;
+        }
+        self.x = self.start.map(Cow::Borrowed);
+        let again = self.alone(operator, preconditioner, options)?;
+        Ok(match result {
+            Ok(result) if !again.converged() => LsmrResult {
+                iterations: again.iterations,
+                ..result
+            },
+            _ => again,
+        })
+    }
 
-/// Runs LSMR on the correction to `x0`, restarting from any tolerance stop `b − A x` refutes.
-fn lsmr_from_bidiag<B: Bidiagonalization>(
-    mut bidiag: B,
-    mut step1: BidiagStep,
-    b: &[f64],
-    start: SolveStart<'_>,
-    tolerances: Tolerances,
-    maxiter: usize,
-    escalation: Option<&dyn EscalationPolicy>,
-) -> Result<LsmrResult, SolveError> {
-    let n = bidiag.v().len();
-    let (reference, b_norm) = (start.reference, start.b_norm);
-    let mut base: Option<Cow<'_, [f64]>> = start.x0.map(Cow::Borrowed);
-    let mut iterations = 0;
-    let mut restarts = 0;
-    let mut x_now = Vec::new();
-    let mut ratio = None;
-    loop {
-        // A metric reporting no gradient at all may be hiding one outside itself.
-        if step1.alpha == 0.0 {
-            let x = base.map_or_else(|| vec![0.0; n], Cow::into_owned);
-            // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
-            // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
-            // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
-            let (converged, normal_eq_residual) = match bidiag.hidden_gradient(b, b_norm)? {
-                None => (true, 0.0),
-                Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
-                    let normar = Magnitude::product(step1.beta, gradient_per_unit_residual);
-                    let converged = matches!(
-                        tolerances.certify(step1.beta, || Ok((normar, bidiag.norm_floor()?)))?,
-                        Some(Verdict::Certified(_))
-                    );
-                    // A zero `Aᵀb` (a warm start on `b = 0`) leaves no relative value.
-                    let relative = if unpreconditioned_reference.is_normal() {
-                        (normar / unpreconditioned_reference).to_f64()
-                    } else {
-                        f64::NAN
-                    };
-                    (converged, relative)
-                }
+    /// Solves the column by itself, from its `x`.
+    fn alone<A: Operator + ?Sized, M: Operator + ?Sized>(
+        &mut self,
+        operator: &A,
+        preconditioner: &M,
+        MlsmrOptions {
+            escalation,
+            local_size,
+        }: MlsmrOptions<'_>,
+    ) -> Result<LsmrResult, SolveError> {
+        let local_size = local_size.unwrap_or(0);
+        // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
+        let staged = match &self.x {
+            None => (self.b_norm > 0.0)
+                .then(|| Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size)),
+            Some(x0) => {
+                let staged = Staged::warm(operator, preconditioner, x0, &self.b, local_size)?;
+                // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
+                let norm = finite(staged.norm(), "warm-start residual norm")?;
+                (norm > 0.0).then_some(staged)
+            }
+        };
+        let Some(mut staged) = staged else {
+            let (x, stop_reason) = match self.x.take() {
+                Some(x0) => (x0.into_owned(), LsmrStopReason::WarmStartExact),
+                None => (vec![0.0; operator.ncols()], LsmrStopReason::ZeroRhs),
             };
             return Ok(LsmrResult {
                 x,
-                iterations,
-                residual_norm: step1.beta,
-                normal_eq_residual,
-                stop_reason: if converged {
-                    LsmrStopReason::InitialNormalEquationResidualZero
-                } else {
-                    LsmrStopReason::FalseConvergence
-                },
+                iterations: self.iterations,
+                residual_norm: 0.0,
+                normal_eq_residual: 0.0,
+                stop_reason,
                 true_residual: None,
             });
+        };
+        if self.x.is_some() && self.b_norm > 0.0 && self.reference.is_none() {
+            self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
         }
+        let (bidiag, step1) = staged.start()?;
+        self.passes(bidiag, step1, escalation)
+    }
 
-        // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
-        let mut escalation = escalation.map(EscalationPolicy::handler);
-        let mut convergence = ConvergenceState::start(step1.alpha);
-        let mut recurrence = LsmrRecurrenceState::init(step1);
-        let mut solution = SolutionState::init(bidiag.v(), step1.beta);
-        let mut prev_rot = RotationStep::initial();
-        let mut trigger = Trigger::new(&tolerances, ratio);
-        let ended = 'pass: {
-            while iterations < maxiter {
-                iterations += 1;
-                let step = bidiag.step()?;
-                convergence.observe(step);
-                let curr_rot = recurrence.step(step);
-                solution.update(bidiag.v(), curr_rot, prev_rot);
-
-                // The tolerance test catches breakdown when the residual recurrences collapse.
-                let estimate = convergence.metric_backward_error_estimate(&recurrence);
-                match trigger.ask(recurrence.residual_estimate(), estimate) {
-                    Next::Continue => {}
-                    Next::ExitAudit => break 'pass PassEnd::ExitAudit(bidiag),
-                    Next::Audit(asked) => {
-                        let mut correction = std::mem::take(&mut x_now);
-                        correction.clear();
-                        correction.extend_from_slice(solution.correction());
-                        let x = with_base(correction, base.as_deref());
-                        let audited = audit(bidiag, &tolerances, x, b)?;
-                        if trigger.ends_pass(asked, audited.verdict.as_ref()) {
-                            break 'pass PassEnd::Audited(audited);
-                        }
-                        (bidiag, x_now) = (audited.staged.resume(), audited.x);
-                    }
-                }
-                if let Some(rule) = escalation.as_deref_mut() {
-                    let progress = Progress {
-                        iteration: iterations,
-                        normal_eq_residual: recurrence.relative_normal_eq_residual(),
-                    };
-                    // A rule firing on the last permitted iteration leaves nothing to hand off.
-                    if rule.should_escalate(progress) && iterations < maxiter {
-                        break 'pass PassEnd::Stop(LsmrStopReason::Escalated);
-                    }
-                }
-                prev_rot = curr_rot;
-            }
-            PassEnd::Stop(LsmrStopReason::MaxIterations)
-        };
-
-        let normal_eq_residual = reference.relative(recurrence.normal_eq_residual_estimate());
-        let audited = match ended {
-            PassEnd::Stop(stop_reason) => {
-                let x = with_base(solution.into_correction(), base.as_deref());
-                finite_entries(&x)?;
-                return Ok(LsmrResult {
-                    x,
-                    iterations,
-                    residual_norm: recurrence.residual_estimate(),
-                    normal_eq_residual,
-                    stop_reason,
-                    true_residual: None,
-                });
-            }
-            PassEnd::Audited(audited) => {
-                // The audit holds its `x`; the restart's or the residual's applies need no more.
-                drop(solution);
-                finite_entries(&audited.x)?;
-                audited
-            }
-            PassEnd::ExitAudit(stream) => {
-                let x = with_base(solution.into_correction(), base.as_deref());
-                finite_entries(&x)?;
-                audit(stream, &tolerances, x, b)?
-            }
-        };
-        let residual_norm = audited.staged.norm();
-        let Some(verdict) = audited.verdict else {
+    /// Passes from `step1` until the column is done, restarting from any tolerance stop `b − A x`
+    /// refutes.
+    fn passes<B: Restart>(
+        &mut self,
+        mut bidiag: B,
+        mut step1: BidiagStep<1>,
+        escalation: Option<&dyn EscalationPolicy>,
+    ) -> Result<LsmrResult, SolveError> {
+        // What the last refuted audit makes of the next pass's trigger.
+        let (mut restarts, mut ratio) = (0, None);
+        while step1.alpha.a != [[0.0]] {
+            let refuted = pass(
+                std::array::from_mut(self),
+                bidiag,
+                &step1,
+                ratio,
+                escalation,
+            )?;
+            let Some((Audited { x, staged, verdict }, metric_norm)) = refuted else {
+                return Ok(self
+                    .done
+                    .take()
+                    .expect("a pass returns the lone column it leaves"));
+            };
+            let residual_norm = staged.norm();
             // A non-finite `‖b − A x‖` leaves no relative value to report.
+            let mut normal_eq_residual = f64::NAN;
+            if let Some(Verdict::Refuted { backward_error }) = verdict {
+                (bidiag, step1) = staged.start()?;
+                if restarts < MAX_RESTARTS && self.iterations < self.maxiter {
+                    restarts += 1;
+                    self.x = Some(Cow::Owned(x));
+                    // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                    // (against the refuted pass's `‖Â‖` estimate):
+                    // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                    // recurrence drift cannot fake.
+                    ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
+                    continue;
+                }
+                // The estimate is the refuted claim; the first step from the staged residual
+                // measures `x`.
+                normal_eq_residual = self.relative(step1.gradient());
+            }
             return Ok(LsmrResult {
-                x: audited.x,
-                iterations,
+                x,
+                iterations: self.iterations,
                 residual_norm,
-                normal_eq_residual: f64::NAN,
+                normal_eq_residual,
                 stop_reason: LsmrStopReason::FalseConvergence,
                 true_residual: None,
             });
+        }
+        self.without_gradient(bidiag, step1.beta.a[0][0])
+    }
+
+    /// Ends at a start where `α₁ = 0`: a metric reporting no gradient at all may be hiding one
+    /// outside itself.
+    fn without_gradient<B: Restart>(
+        &mut self,
+        mut bidiag: B,
+        residual_norm: f64,
+    ) -> Result<LsmrResult, SolveError> {
+        // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
+        // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
+        // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
+        let (converged, normal_eq_residual) = match bidiag.hidden_gradient(&self.b, self.b_norm)? {
+            None => (true, 0.0),
+            Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
+                let normar = Magnitude::product(residual_norm, gradient_per_unit_residual);
+                let verdict = (self.tolerances)
+                    .certify(residual_norm, || Ok((normar, bidiag.norm_floor()?)))?;
+                // A zero `Aᵀb` (a warm start on `b = 0`) leaves no relative value.
+                let relative = if unpreconditioned_reference.is_normal() {
+                    (normar / unpreconditioned_reference).to_f64()
+                } else {
+                    f64::NAN
+                };
+                (matches!(verdict, Some(Verdict::Certified(_))), relative)
+            }
         };
-        let (x, stop_reason, normal_eq_residual, true_residual) = match verdict {
-            Verdict::Certified(stop_reason) => {
-                let residual = audited.staged.into_residual();
-                (audited.x, stop_reason, normal_eq_residual, Some(residual))
-            }
-            Verdict::Refuted { backward_error }
-                if restarts < MAX_RESTARTS && iterations < maxiter =>
-            {
-                restarts += 1;
-                (bidiag, step1) = audited.staged.start()?;
-                base = Some(Cow::Owned(audited.x));
-                // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
-                // (against the refuted pass's `‖Â‖` estimate):
-                // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
-                // recurrence drift cannot fake.
-                ratio = Some(step1.alpha / convergence.metric_norm_estimate() / backward_error);
-                continue;
-            }
-            Verdict::Refuted { .. } => {
-                // The estimate is the refuted claim; a first step from the staged residual
-                // measures `x`.
-                let (_, step) = audited.staged.start()?;
-                let measured = reference.relative(Magnitude::product(step.alpha, step.beta));
-                (audited.x, LsmrStopReason::FalseConvergence, measured, None)
-            }
-        };
-        return Ok(LsmrResult {
-            x,
-            iterations,
+        Ok(LsmrResult {
+            x: (self.x.take()).map_or_else(|| vec![0.0; bidiag.v().len()], Cow::into_owned),
+            iterations: self.iterations,
             residual_norm,
             normal_eq_residual,
-            stop_reason,
-            true_residual,
-        });
+            stop_reason: if converged {
+                LsmrStopReason::InitialNormalEquationResidualZero
+            } else {
+                LsmrStopReason::FalseConvergence
+            },
+            true_residual: None,
+        })
     }
-}
 
-/// How a pass ends.
-enum PassEnd<B> {
-    /// Iterations or escalation stop the run, unmeasured.
-    Stop(LsmrStopReason),
-    /// A leg met with no calibration audit left: the exit audit measures `x` after the pass.
-    ExitAudit(B),
-    /// A mid-pass audit decided; its residual is staged.
-    Audited(Audited<B>),
+    /// One `A` apply measures `r`; `Aᵀr` and the norm floor are measured if `r` alone falls short.
+    fn audit<B: Bidiagonalization<K>, const K: usize>(
+        &self,
+        stream: B,
+        x: Vec<f64>,
+    ) -> Result<Audited<B, K>, SolveError> {
+        let mut staged = stream.stage(&x, &self.b)?;
+        let verdict =
+            (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
+        Ok(Audited { x, staged, verdict })
+    }
+
+    /// The pass's `x`: its `correction` to the `x` it started from.
+    fn iterate(&self, mut correction: Vec<f64>) -> Vec<f64> {
+        if let Some(base) = &self.x {
+            let (x, base) = (correction.as_chunks_mut::<1>().0, base.as_chunks().0);
+            zip_rows(x, base, |[x], [base]| [base + x]);
+        }
+        correction
+    }
 }
 
 /// An audit's measurement of one `x`: `x`, the staged `b − A x`, and its verdict where `‖b − A x‖`
 /// is finite.
-struct Audited<B> {
+struct Audited<B, const K: usize> {
     x: Vec<f64>,
-    staged: Staged<B>,
+    staged: Staged<B, K>,
     verdict: Option<Verdict>,
-}
-
-/// One `A` apply measures `r`; one `Aᵀ` apply measures `Aᵀr` if `r` alone falls short.
-fn audit<B: Bidiagonalization>(
-    stream: B,
-    tolerances: &Tolerances,
-    x: Vec<f64>,
-    b: &[f64],
-) -> Result<Audited<B>, SolveError> {
-    let mut staged = stream.stage(&x, b)?;
-    let residual_norm = staged.norm();
-    let verdict = tolerances.certify(residual_norm, || staged.unpreconditioned_gradient())?;
-    Ok(Audited { x, staged, verdict })
-}
-
-/// The pass's `x`: its `correction`, plus the restart's base where there is one.
-fn with_base(mut correction: Vec<f64>, base: Option<&[f64]>) -> Vec<f64> {
-    if let Some(base) = base {
-        axpby(&mut correction, base, 1.0, 1.0);
-    }
-    correction
 }
 
 /// Only an audit measures `x`, and a non-finite entry never recovers.

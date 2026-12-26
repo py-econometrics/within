@@ -10,10 +10,15 @@ use within::{Effect, LsmrOptions, Preconditioner, Solver};
 mod common;
 use common::additive;
 
-const WIRE_FORMAT_VERSION: u32 = 26;
-const PRECOND_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v26.postcard");
+const WIRE_FORMAT_VERSION: u32 = 27;
+const PRECOND_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v27.postcard");
 /// A map with a level subdomain: [`level_panel`]'s.
-const LEVELS_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v26_levels.postcard");
+const LEVELS_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v27_levels.postcard");
+/// Subdomains that carry their partition-of-unity weights: release 0.5.0.
+const STORED_WEIGHTS_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v26.postcard");
+/// [`STORED_WEIGHTS_BYTES`] with a level subdomain.
+const STORED_WEIGHTS_LEVELS_BYTES: &[u8] =
+    include_bytes!("fixtures/preconditioner_v26_levels.postcard");
 /// Schwarz's local solvers before the level subdomain joined the pair factors.
 const PAIRS_ONLY_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v25.postcard");
 /// Factors in approx-chol 0.8's format.
@@ -162,6 +167,8 @@ fn level_fixture_deserializes_and_solves() {
 }
 
 #[rstest]
+#[case::v26(STORED_WEIGHTS_BYTES)]
+#[case::v26_levels(STORED_WEIGHTS_LEVELS_BYTES)]
 #[case::v25(PAIRS_ONLY_BYTES)]
 #[case::v24(APPROX_CHOL_0_8_BYTES)]
 #[case::v23(FULL_SYSTEM_BYTES)]
@@ -174,7 +181,7 @@ fn legacy_fixture_no_longer_decodes(#[case] bytes: &[u8]) {
 }
 
 /// Generate the wire-format fixtures. Run with `--ignored` to overwrite
-/// `crates/within/tests/fixtures/preconditioner_v26.postcard` and `…_v26_levels.postcard`.
+/// `crates/within/tests/fixtures/preconditioner_v27.postcard` and `…_v27_levels.postcard`.
 /// Intended for intentional wire-format bumps only; CI runs the non-ignored tests above.
 #[test]
 #[ignore]
@@ -194,9 +201,9 @@ fn regenerate_wire_format_fixture() {
     };
     let (f, g, z, _) = fixture_problem();
     let solver = Solver::new(fixture_effects(&f, &g, &z), None, additive()).expect("build solver");
-    write("preconditioner_v26.postcard", solver);
+    write("preconditioner_v27.postcard", solver);
     let (workers, firms, t, _) = level_panel();
     let solver =
         Solver::new(level_effects(&workers, &firms, &t), None, additive()).expect("build solver");
-    write("preconditioner_v26_levels.postcard", solver);
+    write("preconditioner_v27_levels.postcard", solver);
 }

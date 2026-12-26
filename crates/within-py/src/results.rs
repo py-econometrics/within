@@ -7,73 +7,54 @@ use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{
-    BatchSolveResult, BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult,
-};
+use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
 
-use crate::budget::ThreadBudget;
-use crate::convert::{value_err, IntoPyErr};
+use crate::convert::value_err;
 
-#[pyclass(module = "within._within")]
+#[pyclass(get_all, module = "within._within")]
 #[pyo3(name = "SolveResult")]
 pub struct PySolveResult {
-    #[pyo3(get)]
     pub x: Py<numpy::PyArray1<f64>>,
-    #[pyo3(get)]
     pub unidentified: Vec<PyUnidentifiedDirection>,
-    #[pyo3(get)]
     pub layout: PyCoefficientLayout,
-    #[pyo3(get)]
     pub demeaned: Py<numpy::PyArray1<f64>>,
-    #[pyo3(get)]
     pub converged: bool,
-    #[pyo3(get)]
     pub iterations: usize,
-    #[pyo3(get)]
     pub residual: f64,
-    #[pyo3(get)]
     pub time_total: f64,
-    #[pyo3(get)]
     pub time_setup: f64,
-    #[pyo3(get)]
     pub time_solve: f64,
 }
 
-#[pyclass(module = "within._within")]
+#[pyclass(get_all, module = "within._within")]
 #[pyo3(name = "BatchSolveResult")]
 pub struct PyBatchSolveResult {
-    #[pyo3(get)]
     pub x: Py<numpy::PyArray2<f64>>,
-    #[pyo3(get)]
     pub unidentified: Vec<PyUnidentifiedDirection>,
-    #[pyo3(get)]
     pub layout: PyCoefficientLayout,
-    #[pyo3(get)]
     pub demeaned: Py<numpy::PyArray2<f64>>,
-    #[pyo3(get)]
     pub converged: Vec<bool>,
-    #[pyo3(get)]
     pub iterations: Vec<usize>,
-    #[pyo3(get)]
     pub residual: Vec<f64>,
-    #[pyo3(get)]
     pub time_solve: Vec<f64>,
-    #[pyo3(get)]
     pub time_setup: f64,
-    #[pyo3(get)]
     pub time_total: f64,
 }
 
 /// A per-level design direction the data cannot identify.
-#[pyclass(frozen, eq, hash, skip_from_py_object, module = "within._within")]
+#[pyclass(
+    frozen,
+    get_all,
+    eq,
+    hash,
+    skip_from_py_object,
+    module = "within._within"
+)]
 #[pyo3(name = "UnidentifiedDirection")]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PyUnidentifiedDirection {
-    #[pyo3(get)]
     pub term: usize,
-    #[pyo3(get)]
     pub level: u32,
-    #[pyo3(get)]
     pub column: usize,
 }
 
@@ -157,18 +138,19 @@ impl PyCoefficientLayout {
     }
 }
 
+fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirection> {
+    let direction = |u: &CoefficientAddress| PyUnidentifiedDirection {
+        term: u.channel.term,
+        level: u.level,
+        column: u.channel.column,
+    };
+    unidentified.iter().map(direction).collect()
+}
+
 pub(crate) fn into_py_result(py: Python<'_>, result: SolveResult) -> PySolveResult {
     PySolveResult {
         x: result.x.into_pyarray(py).unbind(),
-        unidentified: result
-            .unidentified
-            .iter()
-            .map(|u| PyUnidentifiedDirection {
-                term: u.channel.term,
-                level: u.level,
-                column: u.channel.column,
-            })
-            .collect(),
+        unidentified: directions(&result.unidentified),
         layout: PyCoefficientLayout {
             inner: result.layout,
         },
@@ -195,15 +177,7 @@ pub(crate) fn into_py_batch_result(
 
     Ok(PyBatchSolveResult {
         x: x.into_pyarray(py).unbind(),
-        unidentified: result
-            .unidentified
-            .iter()
-            .map(|u| PyUnidentifiedDirection {
-                term: u.channel.term,
-                level: u.level,
-                column: u.channel.column,
-            })
-            .collect(),
+        unidentified: directions(&result.unidentified),
         layout: PyCoefficientLayout {
             inner: result.layout,
         },
@@ -217,34 +191,6 @@ pub(crate) fn into_py_batch_result(
     })
 }
 
-/// Run a native single-response solve with the GIL released, on the call's thread budget.
-pub(crate) fn run_solve<E, F>(
-    py: Python<'_>,
-    budget: ThreadBudget,
-    solve: F,
-) -> PyResult<PySolveResult>
-where
-    E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<SolveResult, E>,
-{
-    let result = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
-    Ok(into_py_result(py, result))
-}
-
-/// Batch counterpart to [`run_solve`]; the conversion itself is fallible.
-pub(crate) fn run_batch<E, F>(
-    py: Python<'_>,
-    budget: ThreadBudget,
-    solve: F,
-) -> PyResult<PyBatchSolveResult>
-where
-    E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<BatchSolveResult, E>,
-{
-    let result = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
-    into_py_batch_result(py, result)
-}
-
 /// Re-emit build-time warnings as Python `UserWarning`s.
 pub(crate) fn emit_build_warnings(py: Python<'_>, warnings: &[BuildWarning]) -> PyResult<()> {
     for warning in warnings {
@@ -253,34 +199,4 @@ pub(crate) fn emit_build_warnings(py: Python<'_>, warnings: &[BuildWarning]) -> 
         PyErr::warn(py, &py.get_type::<PyUserWarning>(), &message, 1)?;
     }
     Ok(())
-}
-
-/// [`run_solve`] for the one-shot path, whose closure also returns warnings to re-emit.
-pub(crate) fn run_solve_with_warnings<E, F>(
-    py: Python<'_>,
-    budget: ThreadBudget,
-    solve: F,
-) -> PyResult<PySolveResult>
-where
-    E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(SolveResult, Vec<BuildWarning>), E>,
-{
-    let (result, warnings) = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
-    emit_build_warnings(py, &warnings)?;
-    Ok(into_py_result(py, result))
-}
-
-/// Batch counterpart to [`run_solve_with_warnings`].
-pub(crate) fn run_batch_with_warnings<E, F>(
-    py: Python<'_>,
-    budget: ThreadBudget,
-    solve: F,
-) -> PyResult<PyBatchSolveResult>
-where
-    E: IntoPyErr + Send,
-    F: Send + FnOnce() -> Result<(BatchSolveResult, Vec<BuildWarning>), E>,
-{
-    let (result, warnings) = budget.run(py, solve).map_err(IntoPyErr::into_py_err)?;
-    emit_build_warnings(py, &warnings)?;
-    into_py_batch_result(py, result)
 }

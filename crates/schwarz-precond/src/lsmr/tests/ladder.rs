@@ -121,7 +121,7 @@ fn test_mlsmr_zero_rhs_corrects_non_exact_warm_start() {
 
 #[rstest]
 #[case::identity(&IdentityOp { n: 3 }, &[1.0, 2.0, 3.0], &[1.0, 2.0, 3.0])]
-#[case::null_direction(&ZeroSecondRow, &[0.0, 0.0], &[0.0, 7.0])]
+#[case::null_direction(&DiagOp(vec![1.0, 0.0]), &[0.0, 0.0], &[0.0, 7.0])]
 fn test_mlsmr_exact_warm_start_is_returned_untouched(
     #[case] op: &dyn Operator,
     #[case] b: &[f64],
@@ -146,7 +146,7 @@ fn test_mlsmr_options_are_send_and_sync() {
 #[test]
 fn test_mlsmr_converged_solve_is_never_escalated() {
     let opts = MlsmrOptions {
-        escalation: Some(&FixedIterations(1)),
+        escalation: Some(&FixedIterations(0)),
         ..Default::default()
     };
     let m = IdentityOp { n: 3 };

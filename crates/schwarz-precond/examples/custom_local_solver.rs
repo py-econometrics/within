@@ -6,8 +6,8 @@
 use faer::{MatRef, Side};
 
 use schwarz_precond::{
-    mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, SchwarzPreconditioner,
-    SolveError, StackReq, SubdomainCore, SubdomainEntry, Threads,
+    mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut,
+    SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 // ---------------------------------------------------------------------------
 // Tridiagonal operator
@@ -24,22 +24,24 @@ impl Operator for TridiagOperator {
     fn ncols(&self) -> usize {
         self.n
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for i in 0..self.n {
-            y[i] = 3.0 * x[i];
-            if i > 0 {
-                y[i] -= x[i - 1];
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for i in 0..self.n {
+                y[i] = 3.0 * x[i];
+                if i > 0 {
+                    y[i] -= x[i - 1];
+                }
+                if i + 1 < self.n {
+                    y[i] -= x[i + 1];
+                }
             }
-            if i + 1 < self.n {
-                y[i] -= x[i + 1];
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -85,35 +87,36 @@ impl LocalSolver for DenseCholeskyLocalSolver {
     fn n_local(&self) -> usize {
         self.n_local
     }
-    fn scratch(&self, _threads: Threads) -> StackReq {
-        StackReq::EMPTY
+    fn scratch(&self, width: usize, _: Threads) -> StackReq {
+        PackMut::by_column_scratch(width, self.n_local, StackReq::EMPTY)
     }
     fn solve_local(
         &self,
-        x: &mut [f64],
+        x: PackMut,
         _threads: Threads,
-        _stack: &mut MemStack,
+        stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         let m = self.n_local;
-
-        // Forward solve: L z = b, z overwriting b
-        for i in 0..m {
-            let mut s = x[i];
-            for (j, &zj) in x[..i].iter().enumerate() {
-                s -= self.l_row_major[i * m + j] * zj;
+        x.by_column(stack, |x, _| {
+            // Forward solve: L z = b, z overwriting b
+            for i in 0..m {
+                let mut s = x[i];
+                for (j, &zj) in x[..i].iter().enumerate() {
+                    s -= self.l_row_major[i * m + j] * zj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
 
-        // Backward solve: L^T x = z
-        for i in (0..m).rev() {
-            let mut s = x[i];
-            for (j, &xj) in x.iter().enumerate().skip(i + 1) {
-                s -= self.l_row_major[j * m + i] * xj;
+            // Backward solve: L^T x = z
+            for i in (0..m).rev() {
+                let mut s = x[i];
+                for (j, &xj) in x.iter().enumerate().skip(i + 1) {
+                    s -= self.l_row_major[j * m + i] * xj;
+                }
+                x[i] = s / self.l_row_major[i * m + i];
             }
-            x[i] = s / self.l_row_major[i * m + i];
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -126,7 +129,7 @@ impl LocalSolver for DenseCholeskyLocalSolver {
 /// The operator has `3` on the diagonal and `-1` between adjacent DOFs, so the
 /// local block follows directly from the global index pattern — no sparse
 /// container needed to carve it out.
-fn tridiag_block(indices: &[usize]) -> Vec<f64> {
+fn tridiag_block(indices: &[u32]) -> Vec<f64> {
     let m = indices.len();
     let mut dense = vec![0.0; m * m];
     for (r, &global_r) in indices.iter().enumerate() {
@@ -143,28 +146,15 @@ fn tridiag_block(indices: &[usize]) -> Vec<f64> {
     dense
 }
 
-fn build_entries(n: usize) -> Vec<SubdomainEntry<DenseCholeskyLocalSolver>> {
-    let mut entries = Vec::new();
-    let mut i = 0;
-    while i + 1 < n {
-        let indices = vec![i, i + 1];
-        let solver = DenseCholeskyLocalSolver::from_dense(&tridiag_block(&indices), indices.len());
-        let global_indices = indices.iter().map(|&x| x as u32).collect();
-        entries.push(
-            SubdomainEntry::try_new(SubdomainCore::uniform(global_indices), solver)
-                .expect("valid 2-DOF subdomain entry"),
-        );
-        i += 2;
-    }
-    if i < n {
-        let indices = vec![i];
-        let solver = DenseCholeskyLocalSolver::from_dense(&tridiag_block(&indices), indices.len());
-        entries.push(
-            SubdomainEntry::try_new(SubdomainCore::uniform(vec![i as u32]), solver)
-                .expect("valid 1-DOF subdomain entry"),
-        );
-    }
-    entries
+fn build_subdomains(n: usize) -> Vec<Subdomain<DenseCholeskyLocalSolver>> {
+    let dofs: Vec<u32> = (0..n as u32).collect();
+    // The last chunk of an odd `n` is one DOF.
+    dofs.chunks(2)
+        .map(|dofs| Subdomain {
+            dofs: dofs.to_vec(),
+            solver: DenseCholeskyLocalSolver::from_dense(&tridiag_block(dofs), dofs.len()),
+        })
+        .collect()
 }
 
 fn main() {
@@ -172,7 +162,7 @@ fn main() {
     let rhs = vec![1.0; n];
     let a = TridiagOperator { n };
 
-    let precond = SchwarzPreconditioner::new(build_entries(n));
+    let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
     let options = MlsmrOptions::default();
     let result = mlsmr(&a, &rhs, &precond, 1e-10, 200, None, options).expect("preconditioned lsmr");
     println!(

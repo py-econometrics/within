@@ -65,7 +65,7 @@ The crate is organized in four layers, each depending only on the ones above it:
    factors.
 
 3. **`precond`** — `M ≈ S`: the diagonal and the additive Schwarz
-   preconditioner, whose channel-pair subdomains (`build_local_domains`,
+   preconditioner, whose channel-pair subdomains (`build_subdomains`,
    the pair policy in `schwarz/pairs.rs`) wire approximate Cholesky local solvers into the generic `schwarz-precond`
    framework.
 

@@ -14,7 +14,7 @@ pub(crate) use level_reduction::by_row_leaf_len;
 use level_reduction::LevelReduction;
 #[cfg(test)]
 pub(crate) use level_segments::LEVEL_LEAF;
-pub(crate) use level_segments::{FittedMap, FittedSum, LevelSegments};
+pub(crate) use level_segments::{Columns, FittedMap, FittedSum, Group, LevelSegments, Whole};
 use row_index::RowIndex;
 
 use std::borrow::Cow;

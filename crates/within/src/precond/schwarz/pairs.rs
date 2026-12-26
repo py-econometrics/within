@@ -8,7 +8,8 @@ use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{
-    ApproxInverse, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
+    ApproxInverse, Clamp, Complement, Config, Control, FormedComplement, ScalingPolicy, Sgdd,
+    Threads,
 };
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
@@ -179,15 +180,18 @@ pub(super) fn form(
     let PairBlock { factor, shape, .. } = block;
     let stage = match &shape {
         BlockShape::Kept { .. } => {
-            let reduced = Sgdd::reduce(factor, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
+            let reduced =
+                Sgdd::reduce(factor, scaling, Threads::All, Control::default()).map_err(failed)?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             Stage::Kept(reduced, approx)
         }
         BlockShape::Complement { side, .. } => {
             let reduced =
-                Complement::reduce_onto(factor, *side, scaling, Threads::All).map_err(failed)?;
-            admit(&mut reduced.clamps().map(|c| c.clamp()))?;
-            Stage::Complement(reduced.form(approx, Threads::All))
+                Complement::reduce_onto(factor, *side, scaling, Threads::All, Control::default())
+                    .map_err(failed)?;
+            admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
+            let formed = reduced.form(approx, Threads::All, Control::default());
+            Stage::Complement(formed.map_err(failed)?)
         }
     };
     Ok(FormedPair { shape, stage })
@@ -211,9 +215,12 @@ impl FormedPair {
     /// the unknown at each of its vertices.
     pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
         let inverse = match self.stage {
-            Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All),
-            Stage::Complement(formed) => formed.factor(Threads::All),
-        };
+            Stage::Kept(reduced, approx) => {
+                reduced.factor(approx, Threads::All, Control::default())
+            }
+            Stage::Complement(formed) => formed.factor(Threads::All, Control::default()),
+        }
+        .expect("a default control never interrupts");
         let shape = self.shape;
         (inverse, move |vertex| shape.unknown(vertex))
     }

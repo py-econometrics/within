@@ -3,6 +3,12 @@
 use super::*;
 use crate::{Operator, SolveError};
 
+/// The slices of a pack of one column, all these test operators take.
+pub(crate) fn one_column<'a>(x: Pack<'a>, y: PackMut<'a>) -> (&'a [f64], &'a mut [f64]) {
+    assert_eq!((x.width(), y.width()), (1, 1));
+    (x.as_flat(), y.into_flat())
+}
+
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
 pub(crate) fn lsmr<O: Operator + ?Sized>(
     op: &O,
@@ -37,51 +43,19 @@ impl Operator for OverdeterminedOp {
     fn ncols(&self) -> usize {
         3
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (x, y) = one_column(x, y);
         y[0] = x[0];
         y[1] = x[1];
         y[2] = x[2];
         y[3] = x[0] + x[1];
         Ok(())
     }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
+    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let (u, x) = one_column(u, x);
         x[0] = u[0] + u[3];
         x[1] = u[1] + u[3];
         x[2] = u[2];
-        Ok(())
-    }
-}
-
-/// Degenerate 2×2 operator `A = [[1, 0], [0, 0]]` — zero second row and zero
-/// second column. Shared by the zero-row/column and mid-stream `beta == 0`
-/// breakdown tests.
-pub(crate) struct ZeroSecondRow;
-
-impl Operator for ZeroSecondRow {
-    fn nrows(&self) -> usize {
-        2
-    }
-    fn ncols(&self) -> usize {
-        2
-    }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        y[0] = x[0];
-        y[1] = 0.0;
-        Ok(())
-    }
-    fn apply_adjoint_with(
-        &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
-    ) -> Result<(), SolveError> {
-        x[0] = u[0];
-        x[1] = 0.0;
         Ok(())
     }
 }
@@ -113,16 +87,18 @@ impl Operator for DiagOp {
     fn ncols(&self) -> usize {
         self.0.len()
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
-            *yi = di * xi;
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let width = x.width();
+        let rows = (y.into_flat().chunks_mut(width)).zip(x.as_flat().chunks(width));
+        for ((y, x), d) in rows.zip(&self.0) {
+            y.iter_mut().zip(x).for_each(|(y, x)| *y = d * x);
         }
         Ok(())
     }
     fn apply_adjoint_with(
         &self,
-        x: &[f64],
-        y: &mut [f64],
+        x: Pack,
+        y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), SolveError> {
         self.apply_with(x, y, stack)
@@ -155,7 +131,7 @@ pub(crate) struct DenseOp {
 impl DenseOp {
     /// Vandermonde-like matrix `A[i,j] = (i / (rows-1))^j`.
     ///
-    /// `rows = 30`, `cols = 12` gives `cond(A) ≈ 1e10` — well past where
+    /// `rows = 30`, `cols = 12` gives `cond(A) ≈ 1e8` — well past where
     /// the `v` short-recurrence drifts in floating point and convergence
     /// stalls without reorthogonalization.
     pub(crate) fn vandermonde(rows: usize, cols: usize) -> Self {
@@ -179,26 +155,30 @@ impl Operator for DenseOp {
     fn ncols(&self) -> usize {
         self.cols
     }
-    fn apply_with(&self, x: &[f64], y: &mut [f64], _: &mut MemStack) -> Result<(), SolveError> {
-        for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
-            *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
-        }
-        Ok(())
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
+                *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
+            }
+            Ok(())
+        })
     }
     fn apply_adjoint_with(
         &self,
-        u: &[f64],
-        x: &mut [f64],
-        _: &mut MemStack,
+        u: Pack,
+        x: PackMut,
+        stack: &mut MemStack,
     ) -> Result<(), SolveError> {
-        for (j, xj) in x.iter_mut().enumerate() {
-            let mut s = 0.0;
-            for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
-                s += row[j] * ui;
+        u.by_column(x, stack, |u, x, _| {
+            for (j, xj) in x.iter_mut().enumerate() {
+                let mut s = 0.0;
+                for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
+                    s += row[j] * ui;
+                }
+                *xj = s;
             }
-            *xj = s;
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -231,4 +211,29 @@ impl EscalationHandler for FixedIterations {
     fn should_escalate(&mut self, progress: Progress) -> bool {
         progress.iteration >= self.0
     }
+}
+
+/// Pseudo-random in `[-1, 1)`, different for every `seed`.
+pub(crate) fn noise(seed: usize) -> impl Fn(usize) -> f64 {
+    move |i| crate::lsmr::splitmix64_unit((seed as u64) << 32 | i as u64)
+}
+
+/// Noise in columns whose scales fall by `decay` each.
+pub(crate) fn scaled(rows: usize, cols: usize, decay: f64, seed: usize) -> DenseOp {
+    let entry = noise(seed);
+    let data = (0..rows * cols).map(|i| entry(i) * decay.powi((i % cols) as i32));
+    let data = data.collect();
+    DenseOp { rows, cols, data }
+}
+
+/// Rows of [`noise`].
+pub(crate) fn noise_rows<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
+    let entry = noise(seed);
+    let row = |i: usize| std::array::from_fn(|j| entry(i * K + j));
+    (0..rows).map(row).collect()
+}
+
+pub(crate) fn assert_close<const K: usize>(x: &[[f64; K]], y: &[[f64; K]], bound: f64) {
+    let entries = x.as_flattened().iter().zip(y.as_flattened());
+    entries.for_each(|(x, y)| assert!((x - y).abs() <= bound, "{x:e} against {y:e}"));
 }

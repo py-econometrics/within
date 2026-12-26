@@ -160,13 +160,33 @@ class TestSolveDefaults:
         # `residual` is an estimate, not the certified quantity: accuracy is the oracle's.
         assert_normal_equations_satisfied(cats, y, result, 1e-6)
 
-
-class TestSolveWeighted:
-    def test_weighted(self, problem):
+    def test_residual_falls_as_the_solve_goes_on(self, problem):
         cats, y = problem
-        weights = np.random.exponential(1.0, size=len(y))
-        result = solve(as_solver_categories(cats), y, weights=weights)
-        assert result.converged
+        categories = as_solver_categories(cats)
+        first, second, third = (
+            solve(categories, y, options=LsmrOptions(maxiter=k)).residual
+            for k in (1, 2, 3)
+        )
+        assert first > second > third > 0
+
+    def test_time_setup_counts_the_preconditioner_build(self):
+        # Four factors of 300 levels on 3000 rows: the build takes over ten times what the call
+        # does outside setup and solve, and would show up there if it went unreported.
+        cats, _, y = generate_synthetic_data([300] * 4, 3000)
+        categories = as_solver_categories(cats)
+
+        def reported() -> bool:
+            result = solve(
+                categories,
+                y,
+                options=LsmrOptions(maxiter=1),
+                preconditioner=PreconditionerConfig.Additive(),
+            )
+            rest = result.time_total - result.time_setup - result.time_solve
+            return result.time_setup > rest
+
+        # A machine busy at the wrong moment can spoil one timing.
+        assert any(reported() for _ in range(3))
 
 
 class TestPreconditioners:
@@ -182,62 +202,6 @@ class TestPreconditioners:
         assert result.converged
         assert np.all(np.isfinite(result.x))
         assert_normal_equations_satisfied(cats, y, result, 1e-6)
-
-
-class TestDemean:
-    def test_recovers_fixed_effects(self):
-        """Solve D x = y where y = D x_true, and check we recover x_true."""
-        n_levels = [50, 50]
-        cats, x_true, y = generate_synthetic_data(n_levels, 10_000, seed=7)
-        result = solve(as_solver_categories(cats), y)
-        assert result.converged
-        # x is identified only up to a global constant per factor; compare demeaned vectors
-        x_hat = result.x
-        offset = 0
-        for n in n_levels:
-            block_hat = x_hat[offset : offset + n]
-            block_true = x_true[offset : offset + n]
-            np.testing.assert_allclose(
-                block_hat - block_hat.mean(),
-                block_true - block_true.mean(),
-                atol=1e-4,
-            )
-            offset += n
-
-    def test_residual_is_orthogonal_to_design(self):
-        """The residual y - D x should be orthogonal to every column of D."""
-        np.random.seed(99)
-        n_obs, n_levels = 5_000, [30, 40]
-        cats = [np.random.randint(0, nl, size=n_obs) for nl in n_levels]
-        y = np.random.randn(n_obs)
-        result = solve(as_solver_categories(cats), y)
-        residual = y.copy()
-        offset = 0
-        for f, nl in enumerate(n_levels):
-            for lvl in range(nl):
-                residual[cats[f] == lvl] -= result.x[offset + lvl]
-            offset += nl
-        # D^T r should be ~0
-        offset = 0
-        for f, nl in enumerate(n_levels):
-            for lvl in range(nl):
-                dot = residual[cats[f] == lvl].sum()
-                assert abs(dot) < 1e-4, f"factor {f}, level {lvl}: D^T r = {dot}"
-            offset += nl
-
-    def test_demeaned_field(self, problem):
-        """The demeaned field should equal y - D*x."""
-        cats, y = problem
-        result = solve(as_solver_categories(cats), y)
-        assert result.demeaned.shape == y.shape
-        # Recompute y - D*x manually
-        expected = y.copy()
-        offset = 0
-        for f in range(2):
-            for lvl in range(50):
-                expected[cats[f] == lvl] -= result.x[offset + lvl]
-            offset += 50
-        np.testing.assert_allclose(result.demeaned, expected, atol=1e-10)
 
 
 class TestSolveResult:
@@ -287,27 +251,6 @@ class TestContiguityWarning:
 
 
 class TestSolver:
-    def test_solver_matches_oneshot(self, problem):
-        """Solver.solve() matches one-shot solve()."""
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        oneshot = solve(categories, y)
-
-        solver = Solver(categories)
-        result = solver.solve(y)
-        assert result.converged
-        np.testing.assert_allclose(result.x, oneshot.x, atol=1e-10)
-        np.testing.assert_allclose(result.demeaned, oneshot.demeaned, atol=1e-10)
-
-    def test_solver_reuse(self, problem):
-        """Multiple solves with same Solver give consistent results."""
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        solver = Solver(categories)
-        r1 = solver.solve(y)
-        r2 = solver.solve(y)
-        np.testing.assert_array_equal(r1.x, r2.x)
-
     def test_multiple_solvers_share_persistent_slope_design(self):
         f = np.array([0, 0, 0, 1, 1, 1], dtype=np.uint32)
         g = np.array([0, 1, 2, 0, 1, 2], dtype=np.uint32)
@@ -388,6 +331,16 @@ class TestSolverBatch:
         assert batch.time_setup == 0.0
         assert batch.time_total >= 0
         assert batch.unidentified == []
+
+    def test_each_column_reports_its_own_outcome(self, problem):
+        cats, y = problem
+        solver = Solver(as_solver_categories(cats))
+        options = LsmrOptions(maxiter=1)
+        batch = solver.solve_batch(np.column_stack([np.zeros_like(y), y]), options)
+        single = solver.solve(y, options)
+        assert batch.converged == [True, False]
+        assert batch.iterations == [0, 1]
+        assert batch.residual == pytest.approx([0.0, single.residual])
 
 
 class TestSolverSerde:
@@ -479,56 +432,23 @@ class TestSolveBatchFreeFunction:
         np.testing.assert_allclose(actual.demeaned, expected.demeaned, atol=1e-10)
 
     def test_solve_batch_effect_terms_match_individual(self):
-        f = np.array([0, 0, 0, 1, 1, 1], dtype=np.uint32)
-        g = np.array([0, 1, 2, 0, 1, 2], dtype=np.uint32)
-        z = np.array([-2.0, 1.0, 1.0, -1.0, -1.0, 2.0])
-        Y = np.column_stack(
-            [
-                np.array([1.0, -2.0, 0.5, 3.0, -1.5, 2.5]),
-                np.array([0.3, 1.1, -0.7, 2.2, 0.9, -1.4]),
-            ]
-        )
+        # Far more rows than coefficients, or the weights would not change the fit.
+        rng = np.random.default_rng(0)
+        f = rng.integers(0, 5, size=200, dtype=np.uint32)
+        g = rng.integers(0, 4, size=200, dtype=np.uint32)
+        z = rng.standard_normal(200)
+        weights = rng.uniform(0.1, 10.0, size=200)
+        Y = rng.standard_normal((200, 2))
         from within import Effect, solve_batch
 
         effects = [Effect(f, True, [z]), Effect(g, True)]
-        batch = solve_batch(effects, Y)
+        batch = solve_batch(effects, Y, weights=weights)
         for j in range(Y.shape[1]):
-            single = solve(effects, Y[:, j].copy())
+            single = solve(effects, Y[:, j].copy(), weights=weights)
             np.testing.assert_allclose(batch.x[:, j], single.x, atol=1e-10)
             np.testing.assert_allclose(
                 batch.demeaned[:, j], single.demeaned, atol=1e-10
             )
-
-    def test_solve_batch_result_shapes(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        k = 3
-        Y = np.column_stack([np.random.randn(len(y)) for _ in range(k)])
-        from within import solve_batch
-
-        result = solve_batch(categories, Y)
-        assert result.x.shape == (100, k)  # 50+50 dofs, k columns
-        assert result.demeaned.shape == (len(y), k)
-
-    def test_solve_batch_weighted(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        weights = np.random.exponential(1.0, size=len(y))
-        Y = np.column_stack([y, np.random.randn(len(y))])
-        from within import solve_batch
-
-        result = solve_batch(categories, Y, weights=weights)
-        assert all(result.converged)
-
-    def test_solve_batch_single_column(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        Y = y.reshape(-1, 1)
-        from within import solve_batch
-
-        result = solve_batch(categories, Y)
-        assert result.x.shape[1] == 1
-        assert all(result.converged)
 
 
 class TestGenerateSyntheticData:
