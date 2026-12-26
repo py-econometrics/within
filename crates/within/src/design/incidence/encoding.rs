@@ -9,6 +9,8 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
 use std::sync::Arc;
 
+use super::LevelSegments;
+
 /// Mapping between caller-visible factor labels and compact numerical positions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FactorEncoding {
@@ -98,56 +100,17 @@ impl<'a> EncodedFactor<'a> {
 }
 
 impl EncodedFactor<'static> {
-    /// Compact sorted labels with gaps by numbering runs, regardless of range width.
+    /// Encode sorted labels with gaps, whatever their range: a level starts where the label changes.
     fn sorted_gaps(labels: &[u32]) -> Self {
-        let counts: Vec<usize> = labels
-            .par_chunks(LABEL_CHUNK)
-            .enumerate()
-            .map(|(chunk_idx, chunk)| {
-                let start = chunk_idx * LABEL_CHUNK;
-                // A run crossing a chunk boundary is counted only where it starts.
-                usize::from(start == 0 || chunk[0] != labels[start - 1])
-                    + chunk.windows(2).filter(|pair| pair[0] != pair[1]).count()
-            })
-            .collect();
-        let mut caller_labels = vec![0u32; counts.iter().sum()];
-        let mut positions = vec![0u32; labels.len()];
-        let mut remaining_labels = caller_labels.as_mut_slice();
-        let mut next_level = 0;
-        // Prefix the run counts and give each task disjoint output slices.
-        let chunks: Vec<_> = positions
-            .chunks_mut(LABEL_CHUNK)
-            .zip(counts)
-            .enumerate()
-            .map(|(chunk_idx, (positions, count))| {
-                let (distinct, rest) = std::mem::take(&mut remaining_labels).split_at_mut(count);
-                remaining_labels = rest;
-                let first_new_level = next_level;
-                next_level += count;
-                (chunk_idx, positions, distinct, first_new_level)
-            })
-            .collect();
-        chunks
+        let mut offsets: Vec<usize> = (0..labels.len())
             .into_par_iter()
-            .for_each(|(chunk_idx, positions, distinct, mut next_level)| {
-                let start = chunk_idx * LABEL_CHUNK;
-                let chunk = &labels[start..start + positions.len()];
-                let mut previous = start.checked_sub(1).map(|i| labels[i]);
-                let mut distinct = distinct.iter_mut();
-                for (&label, position) in chunk.iter().zip(positions) {
-                    if previous != Some(label) {
-                        *distinct.next().expect("each run was counted") = label;
-                        next_level += 1;
-                        previous = Some(label);
-                    }
-                    // A continuing run retains the previous chunk's final ID.
-                    *position = (next_level - 1) as u32;
-                }
-            });
-
+            .filter(|&i| i == 0 || labels[i - 1] != labels[i])
+            .collect();
+        let caller_labels = offsets.par_iter().map(|&start| labels[start]).collect();
+        offsets.push(labels.len());
         Self {
             encoding: FactorEncoding::integer(caller_labels),
-            levels: Cow::Owned(positions),
+            levels: Cow::Owned(LevelSegments::new(offsets).levels()),
         }
     }
 
@@ -398,6 +361,28 @@ mod tests {
             FactorEncoding::integer(vec![1_000_000, 1_000_001, 1_000_002])
         );
         assert_eq!(*levels, [0, 1, 2]);
+    }
+
+    /// Runs of one row, of several and of more than a task's rows, with gaps up to `u32::MAX`.
+    #[test]
+    fn encode_labels_numbers_the_runs_of_sorted_labels() {
+        let runs = [
+            (3, 1),
+            (4, 200_000),
+            (9, 5),
+            (70_000, 30_000),
+            (u32::MAX, 1),
+        ];
+        let labels: Vec<u32> = (runs.iter())
+            .flat_map(|&(label, rows)| std::iter::repeat_n(label, rows))
+            .collect();
+        let EncodedFactor { encoding, levels } =
+            FactorEncoding::encode_labels(Cow::Borrowed(&labels));
+
+        let distinct = runs.map(|(label, _)| label);
+        assert_eq!(encoding, FactorEncoding::integer(distinct.to_vec()));
+        let decoded = levels.iter().map(|&level| distinct[level as usize]);
+        assert!(decoded.eq(labels.iter().copied()));
     }
 
     #[test]
