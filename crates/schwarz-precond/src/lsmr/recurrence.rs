@@ -175,13 +175,17 @@ impl<const K: usize> SolutionState<K> {
         });
     }
 
-    /// The correction so far, the pass going on.
-    pub(super) fn correction(&self) -> &[f64] {
-        self.x.as_flattened()
+    /// Column `j` of the correction so far.
+    pub(super) fn correction(&self, j: usize) -> Vec<f64> {
+        self.x.iter().map(|x| x[j]).collect()
     }
 
-    pub(super) fn into_correction(self) -> Vec<f64> {
-        self.x.into_flattened()
+    /// Column `j` of the correction, the last asked for of it: one column gives its storage.
+    pub(super) fn last_correction(&mut self, j: usize) -> Vec<f64> {
+        match K {
+            1 => std::mem::take(&mut self.x).into_flattened(),
+            _ => self.correction(j),
+        }
     }
 }
 

@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 
 use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
@@ -238,6 +239,20 @@ impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
         stream.resume(self.residual);
         stream
     }
+
+    /// The residual `rhs − A x`, and the stream to step on for the others of several columns. An owned
+    /// `rhs` gives the residual its storage; a stream of one column gives its own, and is spent.
+    pub(super) fn into_residual(self, rhs: Cow<'_, [f64]>) -> (Vec<f64>, B) {
+        if K == 1 {
+            return (self.residual.r.into_flattened(), self.stream);
+        }
+        let mut r = match rhs {
+            Cow::Owned(rhs) => rhs,
+            Cow::Borrowed(_) => Vec::new(),
+        };
+        self.residual.r().clone_into(&mut r);
+        (r, self.resume())
+    }
 }
 
 impl<B: Restart> Staged<B, 1> {
@@ -247,11 +262,6 @@ impl<B: Restart> Staged<B, 1> {
         let mut stream = self.stream;
         let step1 = stream.start(self.residual)?;
         Ok((stream, step1))
-    }
-
-    /// The residual `rhs − A x`, spending the stream.
-    pub(super) fn into_residual(self) -> Vec<f64> {
-        self.residual.r.into_flattened()
     }
 }
 

@@ -6,8 +6,8 @@ use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
 use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
-    lsmr_from_bidiag, mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult,
-    LsmrStopReason, MlsmrOptions, NormalEqReference,
+    mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
+    RightHandSide,
 };
 use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
 use crate::lsmr::IdentityOp;
@@ -81,6 +81,17 @@ impl EscalationPolicy for CountingPolicy {
     }
 }
 
+/// A column with `‖b‖ = 1` for its tolerance, not started yet.
+fn scripted_column(tol: f64, maxiter: usize) -> Column<'static> {
+    let rhs = RightHandSide {
+        b: vec![1.0, 0.0].into(),
+        start: None,
+        maxiter,
+    };
+    let identity = IdentityOp { n: 2 };
+    Column::new(&identity, &identity, rhs, tol).expect("valid")
+}
+
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
 fn run_script(
     step: (f64, f64),
@@ -99,17 +110,9 @@ fn run_script(
         audited: &audited,
     };
     let step1 = scripted_step((1.0, 1.0), 1.0);
-    let column = Column {
-        b: &[1.0, 1.0],
-        b_norm: std::f64::consts::SQRT_2,
-        reference: NormalEqReference::new(None, &step1),
-        tolerances: Tolerances::new(1.0, tol),
-        x: None,
-        iterations: 0,
-        restarts: 0,
-        ratio: None,
-    };
-    let r = lsmr_from_bidiag(stream, step1, column, maxiter, escalation).expect("scripted run");
+    let r = scripted_column(tol, maxiter)
+        .passes(stream, step1, escalation)
+        .expect("scripted run");
     (r, audited.into_inner())
 }
 
@@ -243,12 +246,10 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
 #[case::overflowed(f64::INFINITY, 0.5)]
 #[case::nan(f64::NAN, 0.5)]
 fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expected: f64) {
-    let step1 = scripted_step((2.0, 1.0), 2.0);
-    assert_eq!(
-        NormalEqReference::new(Some(Magnitude::from(metric)), &step1)
-            .relative(Magnitude::from(1.0)),
-        expected
-    );
+    let mut column = scripted_column(1e-4, 1);
+    column.reference = Some(Magnitude::from(metric));
+    column.refer(1.0, scripted_step((2.0, 1.0), 2.0).gradient());
+    assert_eq!(column.relative(Magnitude::from(1.0)), expected);
 }
 
 /// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (ν‖r‖)` does. A floor below

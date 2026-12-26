@@ -79,7 +79,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     let n_iters = 10;
 
     // Run the bidiagonalization directly so we can capture v_k after each
-    // step. Mirrors the body of `Column::pass` minus the recurrence.
+    // step. Mirrors the body of `pass` minus the recurrence.
     let collect_vs = |window_size: usize| -> Vec<Vec<f64>> {
         let identity = IdentityOp { n: op.cols };
         let (mut bidiag, _) = cold_stream(&op, &identity, &b, window_size).expect("init");
@@ -226,7 +226,12 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let image = image.expect("adjoint");
     assert!(image.k != 0, "the fixture reaches the scaled apply");
     assert_eq!((measured / image.norm()).to_f64(), 1.0);
-    let staged: Vec<u64> = staged.into_residual().iter().map(|v| v.to_bits()).collect();
+    let staged: Vec<u64> = staged
+        .into_residual(b[..].into())
+        .0
+        .iter()
+        .map(|v| v.to_bits())
+        .collect();
     assert_eq!(staged, b.map(f64::to_bits));
 }
 
@@ -351,9 +356,9 @@ fn run_block<const K: usize>(
             break;
         }
     }
-    let x = solution.correction().as_chunks::<K>().0;
     for j in 0..K {
-        let [x, b] = [x, b].map(|rows| rows.iter().map(|row| row[j]).collect::<Vec<_>>());
+        let x = solution.correction(j);
+        let b: Vec<f64> = b.iter().map(|b| b[j]).collect();
         let backward = normal_equation_residual(op, &x, &b) / (step.norm * vec_norm(&b));
         assert!(backward <= solved, "column {j}: {backward:e} after {steps}");
     }

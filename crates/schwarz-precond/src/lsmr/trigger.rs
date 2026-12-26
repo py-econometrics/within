@@ -14,7 +14,8 @@ const CALIBRATION_LEVEL: f64 = 100.0;
 /// refutes a stop and ends the pass. Past them, a trigger ends the pass in an exit audit, at the
 /// uncalibrated level the last one hands back. On #606's 19
 /// panels under the ladder and fixed Schwarz (tol 1e-8): 1, 2, 3, 5 take 33,679, 22,073, 21,776,
-/// 21,691 iterations in all, every stop certified.
+/// 21,691 iterations in all, every stop certified. In a block each column has the block's width times
+/// as many: an audit costs that much less of a step there.
 const MAX_CALIBRATIONS: usize = 3;
 
 /// The leg of a trigger: a measurement refuting the residual leg finds the stream's residual
@@ -48,15 +49,16 @@ pub(super) struct Asked {
 }
 
 /// One pass's trigger: the level the stream's backward-error estimate must meet, the early level of
-/// a first pass, and the calibration audits the pass has made.
-pub(super) struct Trigger<'t> {
-    tolerances: &'t Tolerances,
+/// a first pass, and the calibration audits the pass has made and may make.
+pub(super) struct Trigger {
+    tolerances: Tolerances,
     level: f64,
     early: Option<f64>,
     calibrations: usize,
+    most: usize,
 }
 
-impl<'t> Trigger<'t> {
+impl Trigger {
     /// A first pass (`ratio` none) triggers at `tol`, measured once early where the metric
     /// estimate reaches [`CALIBRATION_LEVEL`] times it, so a metric reading far above the
     /// unpreconditioned error loosens it. A pass after a refuted audit triggers at the tolerance
@@ -64,9 +66,13 @@ impl<'t> Trigger<'t> {
     /// the metric estimate must reach for the unpreconditioned one to meet it: never looser than
     /// the tolerance, so no early audit. A `ratio` of 0 (the restart's `α₁` underflowing) sets the
     /// level to 0, which turns the backward-error leg off for that pass.
-    pub(super) fn new(tolerances: &'t Tolerances, ratio: Option<f64>) -> Self {
+    ///
+    /// A block's pass triggers at the early level: its estimate misses what deflation dropped, and
+    /// where that reads better than the truth no level tells when to stop.
+    pub(super) fn new(tolerances: Tolerances, ratio: Option<f64>, width: usize) -> Self {
         let tol = tolerances.rel_tol();
         let (level, early) = match ratio {
+            None if width > 1 => (CALIBRATION_LEVEL * tol, None),
             None => (tol, Some(CALIBRATION_LEVEL * tol)),
             Some(ratio) => (tol * ratio.clamp(0.0, 1.0), None),
         };
@@ -75,6 +81,7 @@ impl<'t> Trigger<'t> {
             level,
             early,
             calibrations: 0,
+            most: MAX_CALIBRATIONS * width,
         }
     }
 
@@ -89,13 +96,13 @@ impl<'t> Trigger<'t> {
             None
         };
         let early = self.early.is_some_and(|level| estimate <= level);
-        if (leg.is_some() || early) && self.calibrations < MAX_CALIBRATIONS {
+        if (leg.is_some() || early) && self.calibrations < self.most {
             self.early = None;
             self.calibrations += 1;
             Next::Audit(Asked {
                 leg,
                 estimate,
-                last: self.calibrations == MAX_CALIBRATIONS,
+                last: self.calibrations == self.most,
             })
         } else if leg.is_some() {
             Next::ExitAudit
@@ -161,7 +168,7 @@ mod tests {
     }
 
     /// The audit `ask` asks for, which the case expects.
-    fn audit_asked(trigger: &mut Trigger<'_>, residual: f64, estimate: f64) -> Asked {
+    fn audit_asked(trigger: &mut Trigger, residual: f64, estimate: f64) -> Asked {
         match trigger.ask(residual, estimate) {
             Next::Audit(asked) => asked,
             next => panic!("{next:?} at ({residual:e}, {estimate:e})"),
@@ -170,8 +177,8 @@ mod tests {
 
     /// A first pass whose early audit at 16·tol found the metric 8 times the unpreconditioned
     /// error: the trigger at 8·tol, one calibration made.
-    fn loosened(tolerances: &Tolerances) -> Trigger<'_> {
-        let mut trigger = Trigger::new(tolerances, None);
+    fn loosened() -> Trigger {
+        let mut trigger = Trigger::new(tolerances(), None, 1);
         let asked = audit_asked(&mut trigger, FAR, 16.0 * TOL);
         assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
         assert_eq!(trigger.level, 8.0 * TOL);
@@ -198,9 +205,8 @@ mod tests {
         #[case] estimate: f64,
         #[case] expected: Next,
     ) {
-        let tolerances = tolerances();
         assert_eq!(
-            Trigger::new(&tolerances, None).ask(residual, estimate),
+            Trigger::new(tolerances(), None, 1).ask(residual, estimate),
             expected
         );
     }
@@ -208,8 +214,7 @@ mod tests {
     /// The early audit comes once; past the cap, a leg ends the pass for its exit audit.
     #[test]
     fn the_cap_leaves_the_exit_audit() {
-        let tolerances = tolerances();
-        let mut trigger = Trigger::new(&tolerances, None);
+        let mut trigger = Trigger::new(tolerances(), None, 1);
         audit_asked(&mut trigger, FAR, 50.0 * TOL);
         assert_eq!(trigger.ask(FAR, 20.0 * TOL), Next::Continue);
         for k in 2..=MAX_CALIBRATIONS {
@@ -222,13 +227,25 @@ mod tests {
         assert_eq!(trigger.ask(FAR, 2.0 * TOL), Next::Continue);
     }
 
+    /// A block's first audit ends the pass where the estimate reads better than the truth; each of its
+    /// columns has the audits of all.
+    #[test]
+    fn a_block_trusts_no_low_estimate_and_audits_more() {
+        let mut trigger = Trigger::new(tolerances(), None, 4);
+        let asked = audit_asked(&mut trigger, FAR, 50.0 * TOL);
+        assert!(trigger.ends_pass(asked, refuted(64.0 * TOL).as_ref()));
+        for _ in 1..4 * MAX_CALIBRATIONS {
+            audit_asked(&mut trigger, FAR, 50.0 * TOL);
+        }
+        assert_eq!(trigger.ask(FAR, 50.0 * TOL), Next::ExitAudit);
+    }
+
     /// A restarted pass's trigger is `tol` times the ratio, never looser, and makes no early audit.
     #[rstest]
     #[case::tighter(0.125, TOL / 8.0)]
     #[case::never_looser(8.0, TOL)]
     fn a_restarted_pass_triggers_at_tol_times_the_ratio(#[case] ratio: f64, #[case] level: f64) {
-        let tolerances = tolerances();
-        let mut trigger = Trigger::new(&tolerances, Some(ratio));
+        let mut trigger = Trigger::new(tolerances(), Some(ratio), 1);
         assert_eq!(trigger.level, level);
         assert_eq!(trigger.ask(FAR, 50.0 * level), Next::Continue);
         audit_asked(&mut trigger, FAR, level);
@@ -255,11 +272,10 @@ mod tests {
         #[case] moved_to: Option<f64>,
         #[case] ends: bool,
     ) {
-        let tolerances = tolerances();
         let mut trigger = if loosen {
-            loosened(&tolerances)
+            loosened()
         } else {
-            Trigger::new(&tolerances, None)
+            Trigger::new(tolerances(), None, 1)
         };
         let before = trigger.level;
         let asked = audit_asked(&mut trigger, residual, estimate);
@@ -270,8 +286,7 @@ mod tests {
     /// The pass's last calibration audit sets a trigger it would move back to `tol`.
     #[test]
     fn the_last_calibration_resets_the_trigger() {
-        let tolerances = tolerances();
-        let mut trigger = loosened(&tolerances);
+        let mut trigger = loosened();
         let asked = audit_asked(&mut trigger, FAR, 4.0 * TOL);
         assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
         assert_eq!(trigger.level, 2.0 * TOL);
