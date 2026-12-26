@@ -102,12 +102,13 @@ impl<'a> EncodedFactor<'a> {
 impl EncodedFactor<'static> {
     /// Encode sorted labels with gaps, whatever their range: a level starts where the label changes.
     fn sorted_gaps(labels: &[u32]) -> Self {
-        let mut offsets: Vec<usize> = (0..labels.len())
+        // The end is an offset too; pushed later, it would double the full list.
+        let offsets: Vec<usize> = (0..labels.len() + 1)
             .into_par_iter()
-            .filter(|&i| i == 0 || labels[i - 1] != labels[i])
+            .filter(|&i| i == 0 || labels.get(i) != Some(&labels[i - 1]))
             .collect();
-        let caller_labels = offsets.par_iter().map(|&start| labels[start]).collect();
-        offsets.push(labels.len());
+        let starts = &offsets[..offsets.len() - 1];
+        let caller_labels = starts.par_iter().map(|&start| labels[start]).collect();
         Self {
             encoding: FactorEncoding::integer(caller_labels),
             levels: Cow::Owned(LevelSegments::new(offsets).levels()),
