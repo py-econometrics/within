@@ -1,5 +1,6 @@
 //! LSMR for `min ‖b − A x‖₂`; [`mlsmr`] with [`IdentityOp`] is unpreconditioned.
 
+mod basis;
 mod bidiag;
 #[cfg(test)]
 mod fixtures;
@@ -18,8 +19,7 @@ use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
 use bidiag::{BidiagStep, Bidiagonalization, Staged, StagedStart};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
-use mat::Mat;
-use recurrence::{ConvergenceState, Recurrence, SolutionState, Tolerances, Verdict};
+use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
 
 /// Euclidean norm of a vector.
@@ -364,7 +364,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     let column = Column {
         b,
         b_norm,
-        reference: NormalEqReference::new(metric, step1),
+        reference: NormalEqReference::new(metric, &step1),
         tolerances: Tolerances::new(reference_norm, tol),
         x: start.map(Cow::Borrowed),
         iterations: 0,
@@ -430,10 +430,10 @@ struct NormalEqReference {
 
 impl NormalEqReference {
     /// A usable warm `‖Âᵀb‖`, else the cold stream's first `α₁β₁`, which is `‖Âᵀ rhs‖` already.
-    fn new(warm: Option<Magnitude>, step1: BidiagStep) -> Self {
+    fn new(warm: Option<Magnitude>, step1: &BidiagStep<1>) -> Self {
         let metric = warm.filter(|m| m.is_normal());
         Self {
-            metric: metric.unwrap_or_else(|| Magnitude::product(step1.alpha, step1.beta)),
+            metric: metric.unwrap_or_else(|| step1.gradient()),
         }
     }
 
@@ -450,18 +450,18 @@ impl NormalEqReference {
 /// refutes.
 fn lsmr_from_bidiag<B: Bidiagonalization>(
     mut bidiag: B,
-    mut step1: BidiagStep,
+    mut step1: BidiagStep<1>,
     mut column: Column<'_>,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
 ) -> Result<LsmrResult, SolveError> {
-    while step1.alpha != 0.0 {
+    while step1.alpha.a != [[0.0]] {
         (bidiag, step1) = match column.pass(bidiag, step1, maxiter, escalation)? {
             ControlFlow::Break(result) => return Ok(result),
             ControlFlow::Continue(restarted) => restarted,
         };
     }
-    column.without_gradient(bidiag, step1.beta)
+    column.without_gradient(bidiag, step1.beta.a[0][0])
 }
 
 /// A column on its way through the passes: its fixed references, and what a pass leaves the next.
@@ -485,33 +485,35 @@ impl Column<'_> {
     fn pass<B: Bidiagonalization>(
         &mut self,
         mut bidiag: B,
-        step1: BidiagStep,
+        step1: BidiagStep<1>,
         maxiter: usize,
         escalation: Option<&dyn EscalationPolicy>,
-    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep)>, SolveError> {
+    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep<1>)>, SolveError> {
         // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
         let mut escalation = escalation.map(EscalationPolicy::handler);
-        let mut convergence = ConvergenceState::start(step1.alpha);
-        let entry = |x: f64| Mat::<1>::new(1, 1, |_, _| x);
-        let mut recurrence = Recurrence::start(&entry(step1.alpha), &entry(step1.beta));
-        let mut solution = SolutionState::init(bidiag.v().as_chunks::<1>().0);
+        let mut recurrence = Recurrence::start(&step1);
+        let mut solution = SolutionState::init(bidiag.v());
+        let ([[alpha1]], [[beta1]]) = (step1.alpha.a, step1.beta.a);
         // The recurrence's `‖r‖` and `‖Âᵀr‖` for `b / β₁`.
-        let (mut residual, mut normar) = (1.0, step1.alpha);
+        let (mut residual, mut normar) = (1.0, alpha1);
         let mut trigger = Trigger::new(&self.tolerances, self.ratio);
         let mut x_now = Vec::new();
+        let mut metric_norm;
         let audited = 'audited: {
             let mut stop_reason = LsmrStopReason::MaxIterations;
             while self.iterations < maxiter {
                 self.iterations += 1;
                 let step = bidiag.step()?;
-                convergence.observe(step);
-                let next = match recurrence.step(&entry(step.beta), &entry(step.alpha)) {
+                metric_norm = step.norm;
+                let next = match recurrence.step(&step) {
                     Ok(step) => {
-                        solution.update(bidiag.v().as_chunks().0, &step);
+                        solution.update(bidiag.v(), &step);
                         ([residual], [normar]) = (step.residual, step.normar);
                         // The tolerance test catches breakdown when the estimates collapse.
-                        let estimate = convergence.metric_backward_error_estimate(normar, residual);
-                        trigger.ask(step1.beta * residual, estimate)
+                        // `‖b‖` cancels from the backward error in the metric.
+                        let estimate =
+                            backward_error(Magnitude::from(normar), metric_norm, residual);
+                        trigger.ask(beta1 * residual, estimate)
                     }
                     // An underflowed pivot leaves the `x` so far to measure.
                     Err(pivot) => {
@@ -543,7 +545,7 @@ impl Column<'_> {
                 if let Some(rule) = escalation.as_deref_mut() {
                     let progress = Progress {
                         iteration: self.iterations,
-                        normal_eq_residual: normar / step1.alpha,
+                        normal_eq_residual: normar / alpha1,
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && self.iterations < maxiter {
@@ -557,20 +559,14 @@ impl Column<'_> {
             return Ok(ControlFlow::Break(LsmrResult {
                 x,
                 iterations: self.iterations,
-                residual_norm: step1.beta * residual,
-                normal_eq_residual: (self.reference)
-                    .relative(Magnitude::product(step1.beta, normar)),
+                residual_norm: beta1 * residual,
+                normal_eq_residual: (self.reference).relative(Magnitude::product(beta1, normar)),
                 stop_reason,
                 true_residual: None,
             }));
         };
-        let estimate = (self.reference).relative(Magnitude::product(step1.beta, normar));
-        self.finish(
-            audited,
-            estimate,
-            convergence.metric_norm_estimate(),
-            maxiter,
-        )
+        let estimate = (self.reference).relative(Magnitude::product(beta1, normar));
+        self.finish(audited, estimate, metric_norm, maxiter)
     }
 
     /// What the audit that ended a pass makes of the column, given the pass's last `estimate` of
@@ -581,7 +577,7 @@ impl Column<'_> {
         estimate: f64,
         metric_norm: f64,
         maxiter: usize,
-    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep)>, SolveError> {
+    ) -> Result<ControlFlow<LsmrResult, (B, BidiagStep<1>)>, SolveError> {
         let residual_norm = staged.norm();
         let (stop_reason, normal_eq_residual, true_residual) = match verdict {
             // A non-finite `‖b − A x‖` leaves no relative value to report.
@@ -596,13 +592,12 @@ impl Column<'_> {
                     // (against the refuted pass's `‖Â‖` estimate):
                     // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
                     // recurrence drift cannot fake.
-                    self.ratio = Some(step1.alpha / metric_norm / backward_error);
+                    self.ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
                     return Ok(ControlFlow::Continue((stream, step1)));
                 }
                 // The estimate is the refuted claim; the first step from the staged residual
                 // measures `x`.
-                let measured = Magnitude::product(step1.alpha, step1.beta);
-                let measured = self.reference.relative(measured);
+                let measured = self.reference.relative(step1.gradient());
                 (LsmrStopReason::FalseConvergence, measured, None)
             }
         };

@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::basis::tolerance;
 use super::bidiag::BidiagStep;
 use super::kernels::{each, row_mul};
 use super::magnitude::{exponent, ldexp, Magnitude};
@@ -15,8 +16,8 @@ use crate::SolveError;
 /// The QR of the lower bidiagonal matrix (`ρ`, `θ`, `φ̄`), the QR of its factor's transpose (`ρ̄`,
 /// `θ̄`, `ζ`, `ζ̄`), and `F`, which reads `‖r‖`. The first step's factors of the step before are empty.
 pub(super) struct Recurrence<const K: usize> {
-    /// The columns' `‖b‖`, mantissa and exponent. All else is for columns of norm 1: `ζ̄₁ = α₁β₁` leaves the double range
-    /// while `α₁` and `β₁` do not.
+    /// The columns' `‖b‖`, mantissa and exponent. All else is for columns of norm 1: `ζ̄₁ = α₁β₁`
+    /// leaves the double range while `α₁` and `β₁` do not.
     rhs_norm: [(f64, i32); K],
     /// `α_k` after the earlier rotations.
     abar: Mat<K>,
@@ -49,7 +50,7 @@ pub(super) struct Step<const K: usize> {
 
 impl<const K: usize> Recurrence<K> {
     /// From `α₁` and the coefficients `β₁` of `b` in `u₁`, none of whose columns is zero.
-    pub(super) fn start(alpha: &Mat<K>, beta: &Mat<K>) -> Self {
+    pub(super) fn start(BidiagStep { alpha, beta, .. }: &BidiagStep<K>) -> Self {
         let none = Mat::zeros(0, 0);
         let rhs_norm = beta.norms();
         let phibar = Mat::new(beta.r, K, |i, j| beta.a[i][j] / rhs_norm[j]);
@@ -66,9 +67,12 @@ impl<const K: usize> Recurrence<K> {
         }
     }
 
-    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the zero or non-finite pivot a
-    /// solve met.
-    pub(super) fn step(&mut self, beta: &Mat<K>, alpha: &Mat<K>) -> Result<Step<K>, f64> {
+    /// The step of `β_{k+1}` and `α_{k+1}`; an error is the pivot that is non-finite or no larger
+    /// than [`tolerance`] allows.
+    pub(super) fn step(
+        &mut self,
+        BidiagStep { beta, alpha, norm }: &BidiagStep<K>,
+    ) -> Result<Step<K>, f64> {
         let (before, s, next) = (self.rho.0.c, self.abar.c, alpha.c);
         let zeros = Mat::zeros;
 
@@ -81,13 +85,19 @@ impl<const K: usize> Recurrence<K> {
         let (thetabar, start) = self.gbar.turn(zeros(before, s).over(&rho.t()));
         let (g, r) = start.over(&zeros(0, s)).qr();
         let (gbar, rhobar) = r.over(&theta.t()).qr_after(g);
+        // A pivot bounds the projected matrix's least singular value from above. A negligible one is a
+        // null direction of `A` that rounding brought in, or cannot be told from it: LSMR's
+        // stop at a condition limit (Fong & Saunders 2011, §3.6), here `1/√ε`.
+        if let Some(i) = (0..s).find(|&i| rhobar.a[i][i].abs() <= tolerance(s) * norm) {
+            return Err(rhobar.a[i][i]);
+        }
         let (zeta, zetabar) = gbar.turn(self.zetabar.over(&zeros(next, K)));
 
         // LSMR's residual is LSQR's plus an orthogonal `d` with `R_kᵀ d` the first `k` blocks of
         // `Âᵀr_k`, which are `Ḡ₂₁ᵀ ζ̄` turned back through the earlier second QRs. So `‖d‖ = ‖F ζ̄‖`,
         // `F = T Ḡ₂₁ᵀ`, with `T` the `R` of `[F; start⁻¹]` for the `F` of the step before.
         let low = (0..s).fold(self.low, |low, i| low.min(exponent(r.a[i][i].abs())));
-        let identity = Mat::new(s, s, |i, j| if i == j { ldexp(1.0, low) } else { 0.0 });
+        let identity = Mat::diagonal(s, ldexp(1.0, low));
         let inverse = r.solve(&g.turn(identity.over(&zeros(0, s))).0)?;
         let tail = self.f.scaled(low - self.low).over(&inverse).qr().1.t();
         let f = gbar.turn(tail.over(&zeros(next, s))).1.t();
@@ -226,45 +236,6 @@ impl Tolerances {
         } else {
             Verdict::Refuted { backward_error }
         }))
-    }
-}
-
-/// Mutable convergence observations for one LSMR pass.
-pub(super) struct ConvergenceState {
-    /// `α_k`, the diagonal of `B_k`'s column that the next `β_{k+1}` completes.
-    alpha: f64,
-    /// The `‖Â‖` estimate: the largest column norm of `B_k` seen so far, a lower bound on `‖Â‖₂`,
-    /// so the trigger cannot read a backward error smaller than the stream's own. Not the norm
-    /// floor `ν`, which bounds `‖A‖₂` from below. Never squared, which would leave the double range
-    /// from `‖Â‖ ≈ 1e±154`.
-    metric_norm_estimate: f64,
-}
-
-impl ConvergenceState {
-    pub(super) fn start(alpha1: f64) -> Self {
-        Self {
-            alpha: alpha1,
-            metric_norm_estimate: alpha1,
-        }
-    }
-
-    pub(super) fn observe(&mut self, s: BidiagStep) {
-        self.metric_norm_estimate = self
-            .metric_norm_estimate
-            .max(self.alpha.hypot(s.beta))
-            .max(s.alpha);
-        self.alpha = s.alpha;
-    }
-
-    /// The stream's own metric backward error, `‖Âᵀr_k‖ / (‖Â‖‖r_k‖)` against the `‖Â‖` estimate;
-    /// `‖b‖` cancels from it.
-    pub(super) fn metric_backward_error_estimate(&self, normar: f64, residual: f64) -> f64 {
-        backward_error(Magnitude::from(normar), self.metric_norm_estimate, residual)
-    }
-
-    /// The `‖Â‖` estimate this pass has reached, a lower bound on `‖Â‖₂`.
-    pub(super) fn metric_norm_estimate(&self) -> f64 {
-        self.metric_norm_estimate
     }
 }
 
