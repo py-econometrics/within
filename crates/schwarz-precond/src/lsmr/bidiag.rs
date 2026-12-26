@@ -109,6 +109,12 @@ impl<const K: usize> BidiagStep<K> {
         let gradients = gradients.norms();
         std::array::from_fn(|j| (norms[j], Magnitude::product(gradients[j], norms[j])))
     }
+
+    /// Of a start: whether `first`, a column's `‖Âᵀb‖` for a `b` of norm 1, is its own. A block drops
+    /// directions this small beside its largest, which leaves only a projection of a gradient below.
+    pub(super) fn reads(&self, first: f64) -> bool {
+        first > tolerance(K) * self.norm
+    }
 }
 
 /// `Aᵀ rhs = 2ᵏ·g` for the `g` that [`adjoint_image`] leaves.
@@ -253,17 +259,18 @@ impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
         stream
     }
 
-    /// The residual `rhs − A x`, and the stream for the others of several columns, where it takes the
-    /// storage of the `rhs`; one column's stream gives its own.
-    pub(super) fn into_residual(self, rhs: Cow<'_, [f64]>) -> (Vec<f64>, Option<B>) {
-        match K {
-            1 => (self.residual.r.into_flattened(), None),
-            _ => {
-                let mut r = rhs.into_owned();
-                r.copy_from_slice(self.residual.r());
-                (r, Some(self.resume()))
-            }
+    /// The residual `rhs − A x`, and the stream to step on for the others of several columns. An owned
+    /// `rhs` gives the residual its storage; a stream of one column gives its own, and is spent.
+    pub(super) fn into_residual(self, rhs: Cow<'_, [f64]>) -> (Vec<f64>, B) {
+        if K == 1 {
+            return (self.residual.r.into_flattened(), self.stream);
         }
+        let mut r = match rhs {
+            Cow::Owned(rhs) => rhs,
+            Cow::Borrowed(_) => Vec::new(),
+        };
+        self.residual.r().clone_into(&mut r);
+        (r, self.resume())
     }
 }
 
@@ -392,13 +399,8 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     floor: Option<f64>,
 }
 
-/// A start vector staged before its first step, which is all it offers besides its norm and
-/// the start's metric reference: a stream without its first step cannot be stepped.
-pub(super) struct StagedStart<'a, A: Operator + ?Sized, M: Operator + ?Sized>(
-    Staged<ModifiedGolubKahan<'a, A, M, 1>, 1>,
-);
-
-impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
+/// A run's start, staged before its first step.
+impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'a, A, M, 1>, 1> {
     /// `x₀ = 0`: `b` staged with `b_norm`, its norm as the caller measured it.
     pub(super) fn cold(
         operator: &'a A,
@@ -410,7 +412,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
         let mut r = std::mem::take(&mut stream.bufs.av);
         r.copy_from_slice(b.as_chunks().0);
-        Self(Staged::new(stream, TrueResidual { r, norm: b_norm }))
+        Self::new(stream, TrueResidual { r, norm: b_norm })
     }
 
     /// `b − A x₀` staged, the way a refuted stop restarts.
@@ -422,20 +424,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         local_size: usize,
     ) -> Result<Self, SolveError> {
         let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
-        Ok(Self(stream.stage(x0, b)?))
-    }
-
-    /// The staged start's norm: `‖b‖` cold, the measured `‖b − A x₀‖` warm.
-    pub(super) fn norm(&self) -> f64 {
-        self.0.norm()
-    }
-
-    /// The run's first sequence, begun from the staged vector with `β₁` its norm: the stream and its
-    /// first step `(α₁, β₁)`.
-    pub(super) fn start(
-        self,
-    ) -> Result<(ModifiedGolubKahan<'a, A, M, 1>, BidiagStep<1>), SolveError> {
-        self.0.start()
+        stream.stage(x0, b)
     }
 
     /// [`ModifiedGolubKahan::metric_reference`], on scratch that spares the staged start.
@@ -444,7 +433,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
         rhs: &[f64],
         rhs_norm: f64,
     ) -> Result<Magnitude, SolveError> {
-        self.0.stream.metric_reference(rhs, rhs_norm)
+        self.stream.metric_reference(rhs, rhs_norm)
     }
 }
 
@@ -486,15 +475,15 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     ) -> Result<BidiagStep<K>, SolveError> {
         let bufs = &mut self.bufs;
         interleave(&mut bufs.u, b.map(Some));
-        if x0.iter().any(Option::is_some) {
-            interleave(&mut bufs.v, x0);
-            let stack = MemStack::new(&mut bufs.stack);
-            (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
-            zip_rows(&mut bufs.u, &bufs.av, |b, ax| {
-                std::array::from_fn(|j| b[j] - ax[j])
-            });
+        if x0.iter().all(Option::is_none) {
+            let g = gram(&bufs.u, None);
+            return self.start_block(g);
         }
-        let g = gram(&bufs.u, None);
+        interleave(&mut bufs.v, x0);
+        let stack = MemStack::new(&mut bufs.stack);
+        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
+        let g = update(&mut bufs.av, -1.0, &bufs.u, &Mat::diagonal(K, 1.0).a);
+        std::mem::swap(&mut bufs.u, &mut bufs.av);
         self.start_block(g)
     }
 

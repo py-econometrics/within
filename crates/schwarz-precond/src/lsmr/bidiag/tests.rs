@@ -20,7 +20,7 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp, 1>, BidiagStep<1>), SolveError> {
-    let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
+    let staged = Staged::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
     staged.start()
 }
 

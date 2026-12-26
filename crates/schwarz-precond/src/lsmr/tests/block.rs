@@ -1,10 +1,11 @@
 //! Several columns together: each gets what `mlsmr` promises for it.
+use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
-use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, DenseOp};
+use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, DenseOp, DiagOp};
 use crate::lsmr::{
-    block_mlsmr, mlsmr, vec_norm, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
-    LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    block_mlsmr, mlsmr, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
+    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
 use crate::{Operator, SolveError};
 
@@ -61,7 +62,7 @@ fn nearly_solved(op: &DenseOp, b: &[f64], small: f64) -> Vec<f64> {
 }
 
 /// Cold and warm columns side by side, in blocks of any width and more than one, in fewer steps
-/// than alone.
+/// than alone, and with the same bits in any pool.
 #[rstest]
 fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
     let op = dense();
@@ -81,11 +82,16 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
         let alone = mlsmr(&op, b, &m, TOL, 200, rhs.start, MlsmrOptions::default()).unwrap();
         assert!(result.iterations < alone.iterations || count == 1);
     }
+    assert_pool_independent(|| {
+        let results = solve(&op, rhs.clone(), &m).unwrap();
+        let bits = results.iter().flat_map(|r| &r.x).map(|x| x.to_bits());
+        bits.collect::<Vec<_>>()
+    });
 }
 
 /// What a block cannot tell apart or has no gradient for goes on alone: a zero and an exactly
-/// solved column, a multiple, one whose gradient hides below `√ε` beside the others', one the
-/// metric hides.
+/// solved column, a multiple, and one whose gradient hides below `√ε` beside the others'. The last
+/// gets from the block nothing it could mistake for its own.
 #[test]
 fn a_column_the_block_leaves_ends_as_it_does_alone() {
     let op = dense();
@@ -109,20 +115,44 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
     for j in [0, 3, 4] {
         assert_solved(&op, &rhs[j].b, &results[j]);
     }
+    let alone = mlsmr(&op, &nearly, &m, TOL, 200, None, MlsmrOptions::default()).unwrap();
+    let report = |r: &LsmrResult| (r.x.clone(), r.iterations, r.normal_eq_residual);
+    assert_eq!(report(&results[4]), report(&alone));
 }
 
-/// Together the columns overflow, though none does alone.
+/// Together the columns overflow, though none does alone; the failed block costs them no iterations.
 #[test]
 fn an_error_of_the_block_is_no_columns() {
-    let bs = columns(3)
-        .into_iter()
-        .map(|b| b.iter().map(|b| b * 1e305).collect::<Vec<_>>());
-    let rhs = bs.map(|b| RightHandSide {
-        b: b.into(),
-        ..cold(&[])
+    let (op, m) = (dense(), IdentityOp { n: 20 });
+    let huge = |b: Vec<f64>| b.iter().map(|b| b * 1e305).collect::<Vec<_>>();
+    let rhs = columns(3).into_iter().map(huge).map(|b| {
+        let alone = mlsmr(&op, &b, &m, TOL, 200, None, MlsmrOptions::default()).unwrap();
+        RightHandSide {
+            b: b.into(),
+            start: None,
+            maxiter: alone.iterations,
+        }
     });
-    let results = solve(&dense(), rhs.collect(), &IdentityOp { n: 20 }).unwrap();
+    let results = solve(&op, rhs.collect(), &m).unwrap();
     assert!(results.iter().all(LsmrResult::converged));
+}
+
+/// Under a metric that reads low the block's audits refute stops: those columns go on from the `x`
+/// measured.
+#[test]
+fn a_refuted_column_goes_on_alone() {
+    let op = dense();
+    let m = DiagOp((0..20).map(|i| 0.03f64.powi(i % 3)).collect());
+    let bs = columns(3);
+    let mut block = [0, 1, 2].map(|j| Column::new(&op, &m, cold(&bs[j]), TOL).unwrap());
+    together(&op, &m, &mut block, MlsmrOptions::default()).unwrap();
+    for (b, column) in bs.iter().zip(block).take(2) {
+        assert!(column.done.is_none() && column.iterations > 0);
+        let left = normal_equation_residual(&op, column.x.as_ref().unwrap(), b);
+        assert!(left < 1e-6 * vec_norm(b), "{left:e}");
+        let result = column.alone(&op, &m, MlsmrOptions::default()).unwrap();
+        assert_solved(&op, b, &result);
+    }
 }
 
 /// Each column keeps to its own budget, and reports relative to its own `‖Âᵀb‖`.

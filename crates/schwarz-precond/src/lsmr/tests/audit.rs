@@ -84,14 +84,12 @@ impl EscalationPolicy for CountingPolicy {
 /// A column with `‖b‖ = 1` for its tolerance, not started yet.
 fn scripted_column(tol: f64, maxiter: usize) -> Column<'static> {
     let rhs = RightHandSide {
-        b: vec![1.0, 1.0].into(),
+        b: vec![1.0, 0.0].into(),
         start: None,
         maxiter,
     };
     let identity = IdentityOp { n: 2 };
-    let mut column = Column::new(&identity, &identity, rhs, tol).expect("valid");
-    column.tolerances = Tolerances::new(1.0, tol);
-    column
+    Column::new(&identity, &identity, rhs, tol).expect("valid")
 }
 
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.

@@ -49,14 +49,14 @@ pub(super) struct Asked {
 
 /// One pass's trigger: the level the stream's backward-error estimate must meet, the early level of
 /// a first pass, and the calibration audits the pass has made.
-pub(super) struct Trigger<'t> {
-    tolerances: &'t Tolerances,
+pub(super) struct Trigger {
+    tolerances: Tolerances,
     level: f64,
     early: Option<f64>,
     calibrations: usize,
 }
 
-impl<'t> Trigger<'t> {
+impl Trigger {
     /// A first pass (`ratio` none) triggers at `tol`, measured once early where the metric
     /// estimate reaches [`CALIBRATION_LEVEL`] times it, so a metric reading far above the
     /// unpreconditioned error loosens it. A pass after a refuted audit triggers at the tolerance
@@ -64,7 +64,7 @@ impl<'t> Trigger<'t> {
     /// the metric estimate must reach for the unpreconditioned one to meet it: never looser than
     /// the tolerance, so no early audit. A `ratio` of 0 (the restart's `α₁` underflowing) sets the
     /// level to 0, which turns the backward-error leg off for that pass.
-    pub(super) fn new(tolerances: &'t Tolerances, ratio: Option<f64>) -> Self {
+    pub(super) fn new(tolerances: Tolerances, ratio: Option<f64>) -> Self {
         let tol = tolerances.rel_tol();
         let (level, early) = match ratio {
             None => (tol, Some(CALIBRATION_LEVEL * tol)),
@@ -161,7 +161,7 @@ mod tests {
     }
 
     /// The audit `ask` asks for, which the case expects.
-    fn audit_asked(trigger: &mut Trigger<'_>, residual: f64, estimate: f64) -> Asked {
+    fn audit_asked(trigger: &mut Trigger, residual: f64, estimate: f64) -> Asked {
         match trigger.ask(residual, estimate) {
             Next::Audit(asked) => asked,
             next => panic!("{next:?} at ({residual:e}, {estimate:e})"),
@@ -170,8 +170,8 @@ mod tests {
 
     /// A first pass whose early audit at 16·tol found the metric 8 times the unpreconditioned
     /// error: the trigger at 8·tol, one calibration made.
-    fn loosened(tolerances: &Tolerances) -> Trigger<'_> {
-        let mut trigger = Trigger::new(tolerances, None);
+    fn loosened() -> Trigger {
+        let mut trigger = Trigger::new(tolerances(), None);
         let asked = audit_asked(&mut trigger, FAR, 16.0 * TOL);
         assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
         assert_eq!(trigger.level, 8.0 * TOL);
@@ -198,9 +198,8 @@ mod tests {
         #[case] estimate: f64,
         #[case] expected: Next,
     ) {
-        let tolerances = tolerances();
         assert_eq!(
-            Trigger::new(&tolerances, None).ask(residual, estimate),
+            Trigger::new(tolerances(), None).ask(residual, estimate),
             expected
         );
     }
@@ -208,8 +207,7 @@ mod tests {
     /// The early audit comes once; past the cap, a leg ends the pass for its exit audit.
     #[test]
     fn the_cap_leaves_the_exit_audit() {
-        let tolerances = tolerances();
-        let mut trigger = Trigger::new(&tolerances, None);
+        let mut trigger = Trigger::new(tolerances(), None);
         audit_asked(&mut trigger, FAR, 50.0 * TOL);
         assert_eq!(trigger.ask(FAR, 20.0 * TOL), Next::Continue);
         for k in 2..=MAX_CALIBRATIONS {
@@ -227,8 +225,7 @@ mod tests {
     #[case::tighter(0.125, TOL / 8.0)]
     #[case::never_looser(8.0, TOL)]
     fn a_restarted_pass_triggers_at_tol_times_the_ratio(#[case] ratio: f64, #[case] level: f64) {
-        let tolerances = tolerances();
-        let mut trigger = Trigger::new(&tolerances, Some(ratio));
+        let mut trigger = Trigger::new(tolerances(), Some(ratio));
         assert_eq!(trigger.level, level);
         assert_eq!(trigger.ask(FAR, 50.0 * level), Next::Continue);
         audit_asked(&mut trigger, FAR, level);
@@ -255,11 +252,10 @@ mod tests {
         #[case] moved_to: Option<f64>,
         #[case] ends: bool,
     ) {
-        let tolerances = tolerances();
         let mut trigger = if loosen {
-            loosened(&tolerances)
+            loosened()
         } else {
-            Trigger::new(&tolerances, None)
+            Trigger::new(tolerances(), None)
         };
         let before = trigger.level;
         let asked = audit_asked(&mut trigger, residual, estimate);
@@ -270,8 +266,7 @@ mod tests {
     /// The pass's last calibration audit sets a trigger it would move back to `tol`.
     #[test]
     fn the_last_calibration_resets_the_trigger() {
-        let tolerances = tolerances();
-        let mut trigger = loosened(&tolerances);
+        let mut trigger = loosened();
         let asked = audit_asked(&mut trigger, FAR, 4.0 * TOL);
         assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
         assert_eq!(trigger.level, 2.0 * TOL);
