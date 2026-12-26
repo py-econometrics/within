@@ -70,20 +70,21 @@ fn plus<const K: usize>(mut a: Square<K>, b: Square<K>) -> Square<K> {
 }
 
 /// `Σ xᵀy` over the pieces `(x, y)` of a chunk. All but the last are to hold a whole number of
-/// lanes, or its cut into pieces changes the rounding.
+/// lanes, or its cut into pieces changes the rounding. `UPPER` leaves the entries below the diagonal
+/// zero, which for `K = 8` is what lets the sums stay in registers.
 #[inline(always)]
-fn products<'a, const K: usize>(
+fn products<'a, const K: usize, const UPPER: bool>(
     pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
 ) -> Square<K> {
     // One sum per entry is a single add chain, bound by the adder's latency where the entries are
     // few: `L` rows are summed side by side.
     #[inline(always)]
-    fn lanes<'a, const K: usize, const L: usize>(
+    fn lanes<'a, const K: usize, const L: usize, const UPPER: bool>(
         pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
     ) -> Square<K> {
         let add = |g: &mut Square<K>, x: &[f64; K], y: &[f64; K]| {
             for i in 0..K {
-                for j in 0..K {
+                for j in if UPPER { i } else { 0 }..K {
                     g[i][j] += x[i] * y[j];
                 }
             }
@@ -102,20 +103,57 @@ fn products<'a, const K: usize>(
         plus(lanes.into_iter().fold([[0.0; K]; K], plus), rest)
     }
     match K {
-        1 => lanes::<K, 8>(pieces),
-        2 => lanes::<K, 4>(pieces),
-        3 | 4 => lanes::<K, 2>(pieces),
-        _ => lanes::<K, 1>(pieces),
+        1 => lanes::<K, 8, UPPER>(pieces),
+        2 => lanes::<K, 4, UPPER>(pieces),
+        3 | 4 => lanes::<K, 2, UPPER>(pieces),
+        _ => lanes::<K, 1, UPPER>(pieces),
     }
 }
 
 /// `xᵀy`.
 pub(super) fn cross<const K: usize>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     debug_assert_eq!(x.len(), y.len());
-    sum((x, y), |(x, y)| products(std::iter::once((x, y))))
+    sum((x, y), |(x, y)| {
+        products::<K, false>(std::iter::once((x, y)))
+    })
 }
 
-/// `q ← s·q + u·c`, returning the new `qᵀq`.
+/// The upper triangle of `xᵀx`, or of a symmetric `xᵀp`.
+pub(super) fn gram<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> Square<K> {
+    sum((x, p.unwrap_or(x)), |(x, p)| {
+        products::<K, true>(std::iter::once((x, p)))
+    })
+}
+
+/// `x ← x·t`.
+pub(super) fn turn<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
+    each::<K, _>(x, |x: &mut [[f64; K]]| turn_rows(x, t));
+}
+
+fn turn_rows<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
+    x.iter_mut().for_each(|x| *x = row_mul(x, t));
+}
+
+/// [`turn`] of `x`, and of `p` alike; returns [`gram`] of the result.
+pub(super) fn transform<const K: usize>(
+    x: &mut [[f64; K]],
+    p: Option<&mut [[f64; K]]>,
+    t: &Square<K>,
+) -> Square<K> {
+    let Some(p) = p else {
+        return sum(x, |x: &mut [[f64; K]]| {
+            turn_rows(x, t);
+            products::<K, true>(std::iter::once((&*x, &*x)))
+        });
+    };
+    sum((x, p), |(x, p): (&mut [[f64; K]], &mut [[f64; K]])| {
+        turn_rows(x, t);
+        turn_rows(p, t);
+        products::<K, true>(std::iter::once((&*x, &*p)))
+    })
+}
+
+/// `q ← s·q + u·c`, returning [`gram`] of the new `q`.
 pub(super) fn update<const K: usize>(
     q: &mut [[f64; K]],
     s: f64,
@@ -126,7 +164,7 @@ pub(super) fn update<const K: usize>(
     sum((q, u), |(q, u): (&mut [[f64; K]], &[[f64; K]])| {
         let tiles = q.chunks_mut(TILE / K).zip(u.chunks(TILE / K));
         // Two loops: each keeps its sums in registers, which one doing both does not.
-        products(tiles.map(|(q, u)| {
+        products::<K, true>(tiles.map(|(q, u)| {
             for (q, u) in q.iter_mut().zip(u) {
                 let d = row_mul(u, c);
                 *q = std::array::from_fn(|j| s * q[j] + d[j]);

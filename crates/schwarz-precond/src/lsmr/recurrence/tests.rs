@@ -2,6 +2,12 @@ use rstest::rstest;
 
 use super::*;
 
+/// A step under no `‖Â‖` estimate, which refuses none.
+fn stepped<const K: usize>(beta: Mat<K>, alpha: Mat<K>) -> BidiagStep<K> {
+    let norm = 0.0;
+    BidiagStep { beta, alpha, norm }
+}
+
 /// `K` columns on a block bidiagonal `A` whose bases are unit vectors, `widths` of them in each block
 /// of `U` and of `V`: after each step the estimates are what `x` gives, and `x` minimizes `‖Aᵀr‖`
 /// over the steps' space.
@@ -40,10 +46,12 @@ fn check<const K: usize>(widths: [[usize; 2]; 5]) {
             .collect()
     };
 
-    let mut recurrence = Recurrence::start(&block(0, 0), &beta);
+    let mut recurrence = Recurrence::start(&stepped(beta, block(0, 0)));
     let mut solution = SolutionState::init(&rows(0));
     for k in 1..5 {
-        let step = recurrence.step(&block(k, k - 1), &block(k, k)).unwrap();
+        let step = recurrence
+            .step(&stepped(block(k, k - 1), block(k, k)))
+            .unwrap();
         solution.update(&rows(k), &step);
         for j in 0..K {
             let x: Vec<f64> = solution.x.iter().map(|x| x[j]).collect();
@@ -91,12 +99,16 @@ fn a_rotation_is_one_at_any_scale(#[case] a: f64, #[case] b: f64, #[case] want: 
 /// The factors of the residual leave the range, the residual does not.
 #[test]
 fn a_residual_is_read_where_its_factors_leave_the_range() {
-    let one = |x: f64| Mat::<1>::new(1, 1, |_, _| x);
+    let one = |x: f64| Mat::<1>::diagonal(1, x);
     let (tiny, d) = (|k: i32| 2f64.powi(-k), 5.0 * f64::from_bits(1 << 45));
     let second = |alpha: [f64; 3], beta: [f64; 2]| {
-        let mut recurrence = Recurrence::start(&one(alpha[0]), &one(1.0));
-        recurrence.step(&one(beta[0]), &one(alpha[1])).unwrap();
-        let step = recurrence.step(&one(beta[1]), &one(alpha[2])).unwrap();
+        let mut recurrence = Recurrence::start(&stepped(one(1.0), one(alpha[0])));
+        recurrence
+            .step(&stepped(one(beta[0]), one(alpha[1])))
+            .unwrap();
+        let step = recurrence
+            .step(&stepped(one(beta[1]), one(alpha[2])))
+            .unwrap();
         step.residual[0]
     };
     let far = second([3.0, 5.0 * d, f64::from_bits(1 << 14)], [4.0, 4.0 * d]);
@@ -108,11 +120,11 @@ fn a_residual_is_read_where_its_factors_leave_the_range() {
     assert!((falling / 7.523163845266061e-37 - 1.0).abs() < 1e-9);
 
     // `β₂` is singular but for its last digits.
-    let unit = |d: f64| Mat::<2>::new(2, 2, |i, j| if i == j { d } else { 0.0 });
+    let unit = |d: f64| Mat::<2>::diagonal(2, d);
     for (alpha, d) in [(tiny(940), tiny(420)), (tiny(980), tiny(440))] {
         let beta = Mat::new(2, 2, |i, j| [[d, 2f64.powi(100)], [0.0, d]][i][j]);
-        let mut recurrence = Recurrence::start(&unit(alpha), &unit(1.0));
-        let step = recurrence.step(&beta, &unit(1.0)).unwrap();
+        let mut recurrence = Recurrence::start(&stepped(unit(1.0), unit(alpha)));
+        let step = recurrence.step(&stepped(beta, unit(1.0))).unwrap();
         assert!(step.residual.iter().all(|r| (r - 1.0).abs() < 1e-15));
     }
 }

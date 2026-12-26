@@ -4,7 +4,7 @@
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
-use super::{cross, update, zip_rows, Square};
+use super::{cross, gram, transform, turn, update, zip_rows, Square};
 
 /// Small integers: every product and sum is exact, so any order gives the same bits.
 fn block<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
@@ -18,6 +18,10 @@ fn plain<const K: usize>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     std::array::from_fn(|i| std::array::from_fn(|j| entry(i, j)))
 }
 
+fn upper<const K: usize>(m: Square<K>) -> Square<K> {
+    std::array::from_fn(|i| std::array::from_fn(|j| if j < i { 0.0 } else { m[i][j] }))
+}
+
 fn check<const K: usize>(rows: usize) {
     let (x, y) = (block::<K>(rows, 1), block::<K>(rows, 5));
     assert_eq!(cross(&x, &y), plain(&x, &y), "{K} columns");
@@ -27,10 +31,26 @@ fn check<const K: usize>(rows: usize) {
         std::array::from_fn(|j| -2.0 * x[j] + (0..K).map(|i| y[i] * c[i][j]).sum::<f64>())
     };
     let expected: Vec<[f64; K]> = x.iter().zip(&y).map(|(x, y)| updated(x, y)).collect();
-    let gram = plain(&expected, &expected);
+    let of_expected = upper(plain(&expected, &expected));
     let mut q = x.clone();
-    assert_eq!(update(&mut q, -2.0, &y, &c), gram, "{K} columns");
+    assert_eq!(update(&mut q, -2.0, &y, &c), of_expected, "{K} columns");
     assert_eq!(q, expected, "{K} columns");
+
+    assert_eq!(gram(&x, None), upper(plain(&x, &x)), "{K} columns");
+    let turned = |x: &[[f64; K]]| -> Vec<[f64; K]> {
+        let entry = |x: &[f64; K], j: usize| (0..K).map(|i| x[i] * c[i][j]).sum();
+        x.iter()
+            .map(|x| std::array::from_fn(|j| entry(x, j)))
+            .collect()
+    };
+    let (xc, yc) = (turned(&x), turned(&y));
+    let (mut q, mut p) = (x.clone(), y.clone());
+    assert_eq!(transform(&mut q, None, &c), upper(plain(&xc, &xc)));
+    turn(&mut p, &c);
+    assert_eq!((&q, &p), (&xc, &yc), "{K} columns");
+    let (mut q, mut p) = (x.clone(), y.clone());
+    let of_pair = transform(&mut q, Some(&mut p), &c);
+    assert_eq!((of_pair, &q, &p), (upper(plain(&xc, &yc)), &xc, &yc));
 
     let mut q = x;
     zip_rows(&mut q, &y, updated);
@@ -60,10 +80,10 @@ fn check_rounding<const K: usize>() {
     let c = std::array::from_fn(|i| y[i]);
     assert_pool_independent(|| {
         let mut q = x.clone();
-        let gram = update(&mut q, 0.3, &y, &c);
-        assert_eq!(gram, cross(&q, &q), "{K} columns");
+        let of_q = update(&mut q, 0.3, &y, &c);
+        assert_eq!(of_q, gram(&q, None), "{K} columns");
         (
-            gram.map(|row| row.map(f64::to_bits)),
+            of_q.map(|row| row.map(f64::to_bits)),
             cross(&x, &y).map(|row| row.map(f64::to_bits)),
         )
     });

@@ -3,6 +3,7 @@ use rstest::rstest;
 
 use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
+use super::super::mat::Mat;
 use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
     lsmr_from_bidiag, mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult,
@@ -17,8 +18,8 @@ use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 /// recurrence claims a converged residual at once; `(0.5, 1)` halves the backward-error estimate
 /// each iteration and holds the residual's; `(1, 0.5)` does the reverse.
 struct ScriptedStream<'a> {
-    v: Vec<f64>,
-    step: BidiagStep,
+    v: Vec<[f64; 1]>,
+    step: BidiagStep<1>,
     audits: std::slice::Iter<'a, (f64, f64)>,
     gradient: f64,
     steps: usize,
@@ -26,11 +27,11 @@ struct ScriptedStream<'a> {
 }
 
 impl Bidiagonalization for ScriptedStream<'_> {
-    fn step(&mut self) -> Result<BidiagStep, SolveError> {
+    fn step(&mut self) -> Result<BidiagStep<1>, SolveError> {
         self.steps += 1;
         Ok(self.step)
     }
-    fn v(&self) -> &[f64] {
+    fn v(&self) -> &[[f64; 1]] {
         &self.v
     }
     fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
@@ -48,11 +49,8 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep, SolveError> {
-        Ok(BidiagStep {
-            alpha: 1.0,
-            beta: 1.0,
-        })
+    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
+        Ok(scripted_step((1.0, 1.0), 1.0))
     }
     fn resume(&mut self, _staged: TrueResidual) {}
     fn hidden_gradient(
@@ -62,6 +60,11 @@ impl Bidiagonalization for ScriptedStream<'_> {
     ) -> Result<Option<(f64, Magnitude)>, SolveError> {
         unreachable!("every scripted pass starts at α₁ = 1")
     }
+}
+
+fn scripted_step((alpha, beta): (f64, f64), norm: f64) -> BidiagStep<1> {
+    let [alpha, beta] = [alpha, beta].map(|x| Mat::diagonal(1, x));
+    BidiagStep { beta, alpha, norm }
 }
 
 /// Counts the handlers a run asks for, one per pass.
@@ -85,24 +88,18 @@ fn run_script(
 ) -> (LsmrResult, Vec<usize>) {
     let audited = std::cell::RefCell::new(Vec::new());
     let stream = ScriptedStream {
-        v: vec![1.0, 2.0],
-        step: BidiagStep {
-            alpha: step.0,
-            beta: step.1,
-        },
+        v: vec![[1.0], [2.0]],
+        step: scripted_step(step, 1f64.hypot(step.1)),
         audits: audits.iter(),
         gradient: 0.0,
         steps: 0,
         audited: &audited,
     };
-    let step1 = BidiagStep {
-        alpha: 1.0,
-        beta: 1.0,
-    };
+    let step1 = scripted_step((1.0, 1.0), 1.0);
     let column = Column {
         b: &[1.0, 1.0],
         b_norm: std::f64::consts::SQRT_2,
-        reference: NormalEqReference::new(None, step1),
+        reference: NormalEqReference::new(None, &step1),
         tolerances: Tolerances::new(1.0, tol),
         x: None,
         iterations: 0,
@@ -243,12 +240,10 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
 #[case::overflowed(f64::INFINITY, 0.5)]
 #[case::nan(f64::NAN, 0.5)]
 fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expected: f64) {
-    let step1 = BidiagStep {
-        alpha: 2.0,
-        beta: 1.0,
-    };
+    let step1 = scripted_step((2.0, 1.0), 2.0);
     assert_eq!(
-        NormalEqReference::new(Some(Magnitude::from(metric)), step1).relative(Magnitude::from(1.0)),
+        NormalEqReference::new(Some(Magnitude::from(metric)), &step1)
+            .relative(Magnitude::from(1.0)),
         expected
     );
 }

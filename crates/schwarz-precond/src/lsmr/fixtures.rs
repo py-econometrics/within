@@ -88,9 +88,10 @@ impl Operator for DiagOp {
         self.0.len()
     }
     fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-        let (x, y) = one_column(x, y);
-        for ((yi, &xi), &di) in y.iter_mut().zip(x).zip(self.0.iter()) {
-            *yi = di * xi;
+        let width = x.width();
+        let rows = (y.into_flat().chunks_mut(width)).zip(x.as_flat().chunks(width));
+        for ((y, x), d) in rows.zip(&self.0) {
+            y.iter_mut().zip(x).for_each(|(y, x)| *y = d * x);
         }
         Ok(())
     }
@@ -154,23 +155,30 @@ impl Operator for DenseOp {
     fn ncols(&self) -> usize {
         self.cols
     }
-    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-        let (x, y) = one_column(x, y);
-        for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
-            *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
-        }
-        Ok(())
-    }
-    fn apply_adjoint_with(&self, u: Pack, x: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
-        let (u, x) = one_column(u, x);
-        for (j, xj) in x.iter_mut().enumerate() {
-            let mut s = 0.0;
-            for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
-                s += row[j] * ui;
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        x.by_column(y, stack, |x, y, _| {
+            for (yi, row) in y.iter_mut().zip(self.data.chunks_exact(self.cols)) {
+                *yi = row.iter().zip(x).map(|(a, b)| a * b).sum();
             }
-            *xj = s;
-        }
-        Ok(())
+            Ok(())
+        })
+    }
+    fn apply_adjoint_with(
+        &self,
+        u: Pack,
+        x: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        u.by_column(x, stack, |u, x, _| {
+            for (j, xj) in x.iter_mut().enumerate() {
+                let mut s = 0.0;
+                for (ui, row) in u.iter().zip(self.data.chunks_exact(self.cols)) {
+                    s += row[j] * ui;
+                }
+                *xj = s;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -203,4 +211,9 @@ impl EscalationHandler for FixedIterations {
     fn should_escalate(&mut self, progress: Progress) -> bool {
         progress.iteration >= self.0
     }
+}
+
+/// Pseudo-random in `[-1, 1)`, different for every `seed`.
+pub(crate) fn noise(seed: usize) -> impl Fn(usize) -> f64 {
+    move |i| crate::lsmr::splitmix64_unit((seed << 32 | i) as u64)
 }

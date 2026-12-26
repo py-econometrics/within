@@ -1,80 +1,40 @@
-//! Bidiagonalization stream feeding the LSMR recurrence.
+//! Golub–Kahan in the `M⁻¹` metric on blocks of `K` columns, feeding the LSMR recurrence.
 //!
-//! Produces a sequence of `(α, β)` scalars and the matching normalized basis
-//! vector `v_k` from the operator (and, optionally, an `M ≈ AᵀA`
-//! preconditioner).
+//! `B = U₁β₁`, `AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ = P̃_{k+1}α_{k+1}ᵀ` with `V_k = M⁻¹P̃_k` and `V_kᵀP̃_k = I`, and
+//! `A V_k − U_kα_k = U_{k+1}β_{k+1}`. A direction that vanishes is dropped, never divided by and
+//! never replaced, so blocks shrink: a replacement would have to be orthogonal to every earlier
+//! block, which a short recurrence cannot give.
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::VecDeque;
 
-use super::finite;
-use super::kernels::{cross, dot, norm, normalize, row_mul, xpby_norm, zip_rows};
+use super::basis::{metric_norm, ortho, Basis, Block, NEGLIGIBLE};
+use super::kernels::{
+    cross, gram, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
+};
 use super::magnitude::{exponent, ldexp, Magnitude};
-use crate::{MemBuffer, MemStack, Operator, SolveError, StackReq};
+use super::mat::Mat;
+use crate::{MemBuffer, MemStack, Operator, SolveError};
 
-/// Why [`alpha_from_vp`] refused a pair.
-#[derive(Debug)]
-enum AlphaError {
-    /// `⟨v, p̃⟩ < −√ε·‖v‖‖p̃‖`: an indefinite `M⁻¹`, or a `v` that drifted from `M⁻¹ p̃`. The
-    /// threshold covers the dot product's own rounding, at most `γₙ |v|ᵀ|p̃| ≤ γₙ ‖v‖‖p̃‖` with
-    /// `γₙ = nu/(1 − nu) ≈ nu` (Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed.,
-    /// §3.1): `√ε ≈ 1.5e-8` admits it up to `n ≈ 1.3e8` terms in the worst case, and far more at
-    /// the typical `√n·u`. The error of `v = M⁻¹p̃` itself, which the threshold also absorbs, is
-    /// not bounded here: the tests bracket the threshold from both sides.
-    NegativeMetric,
-    Invalid(SolveError),
-}
+/// A right-hand side is dropped only as the rounding of the others. A larger remainder counts, however
+/// small: all residuals of a least-squares problem share the part outside the range, and a restart
+/// from them would drop it again.
+const ROUNDING: f64 = 64.0 * f64::EPSILON;
 
-impl From<SolveError> for AlphaError {
-    fn from(err: SolveError) -> Self {
-        Self::Invalid(err)
+/// The size against `‖Â‖` at which a direction of a block `width` wide is dropped. A single one ends
+/// the space, at an exact zero; of several, rounding along one that ended would spoil the others.
+fn tolerance(width: usize) -> f64 {
+    match width {
+        1 => 0.0,
+        _ => NEGLIGIBLE,
     }
 }
 
-impl From<AlphaError> for SolveError {
-    fn from(err: AlphaError) -> Self {
-        match err {
-            AlphaError::NegativeMetric => SolveError::InvalidInput {
-                context: "mlsmr",
-                message: "preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)".to_string(),
-            },
-            AlphaError::Invalid(err) => err,
-        }
-    }
-}
-
-/// `α = √⟨v, p̃⟩`; a `vp` negative within `√ε·‖v‖‖p̃‖` clamps to 0, an indefinite `M⁻¹` raises.
-fn alpha_from_vp(v: &[f64], p_tilde: &[f64]) -> Result<f64, AlphaError> {
-    // A NaN `vp` may be `∞ − ∞` from finite vectors; the norms below reject a NaN entry.
-    let vp = dot(v, p_tilde);
-    if vp.is_normal() && vp > 0.0 {
-        return Ok(vp.sqrt());
-    }
-    // `vp` is a product of two norms, so it vanishes and overflows at magnitudes α itself holds.
-    let norm_v = finite(super::vec_norm(v), "‖v‖")?;
-    let norm_p = finite(super::vec_norm(p_tilde), "‖p̃‖")?;
-    if norm_v == 0.0 || norm_p == 0.0 {
-        return Ok(0.0);
-    }
-    // Even shifts to near `2^500` keep the re-sum below `2^1003` and let `√` halve the total exactly.
-    let shift = |norm: f64| (500 - exponent(norm)) & !1;
-    let (kv, kp) = (shift(norm_v), shift(norm_p));
-    let scaled: f64 = v
-        .iter()
-        .zip(p_tilde)
-        .map(|(&x, &y)| ldexp(x, kv) * ldexp(y, kp))
-        .sum();
-    if scaled < -f64::EPSILON.sqrt() * ldexp(norm_v, kv) * ldexp(norm_p, kp) {
-        return Err(AlphaError::NegativeMetric);
-    }
-    // A normal `vp` rounded fewer times than the re-sum; a subnormal or overflowed one did not.
-    if vp < 0.0 && vp.is_normal() {
-        return Ok(0.0);
-    }
-    Ok(ldexp(scaled.max(0.0).sqrt(), -(kv + kp) / 2))
-}
+/// What a basis' coefficients are, for an error.
+const ALPHA: &str = "α, from an image of the adjoint or the preconditioner";
+const BETA: &str = "β, from an image of the operator";
 
 /// `u = rhs − A x`, returning `‖u‖`.
 fn residual_into<A: Operator + ?Sized>(
@@ -110,8 +70,8 @@ impl<const K: usize> Window<K> {
         }
     }
 
-    /// Keeps `(v, p)`, in the oldest block's storage once `cap` are held.
-    fn push(&mut self, v: &[[f64; K]], p: &[[f64; K]]) {
+    /// Keeps `(v, p·t)`, in the oldest block's storage once `cap` are held.
+    fn push(&mut self, v: &[[f64; K]], p: &[[f64; K]], t: &Square<K>) {
         if self.cap == 0 {
             return;
         }
@@ -121,16 +81,29 @@ impl<const K: usize> Window<K> {
         }
         if let Some([kept_v, kept_p]) = self.blocks.back_mut() {
             v.clone_into(kept_v);
-            p.clone_into(kept_p);
+            kept_p.resize(p.len(), [0.0; K]);
+            zip_rows(kept_p, p, |_, p| row_mul(p, t));
         }
     }
 }
 
-/// One step of the bidiagonal sequence: the freshly computed `(α_{k+1}, β_{k+1})` scalars.
+/// One step of the process, or its start, whose `β₁` are the coefficients of `B` in `U₁`.
 #[derive(Clone, Copy)]
-pub(super) struct BidiagStep {
-    pub(super) alpha: f64,
-    pub(super) beta: f64,
+pub(super) struct BidiagStep<const K: usize> {
+    pub(super) beta: Mat<K>,
+    /// A column per direction of `V_{k+1}`.
+    pub(super) alpha: Mat<K>,
+    /// The `‖Â‖` estimate: the largest column norm of the bidiagonal matrix so far, a lower bound on
+    /// `‖Â‖₂`, so the trigger cannot read a backward error smaller than the stream's own. Not the
+    /// norm floor `ν`, which bounds `‖A‖₂` from below.
+    pub(super) norm: f64,
+}
+
+impl BidiagStep<1> {
+    /// At a start, `‖Âᵀb‖ = α₁β₁`, which may not be a double.
+    pub(super) fn gradient(&self) -> Magnitude {
+        Magnitude::product(self.alpha.a[0][0], self.beta.a[0][0])
+    }
 }
 
 /// `Aᵀ rhs = 2ᵏ·g` for the `g` that [`adjoint_image`] leaves.
@@ -184,15 +157,15 @@ fn adjoint_image<A: Operator + ?Sized>(
     Ok(AdjointImage { k, g_norm: norm(g) })
 }
 
-/// Stream feeding LSMR `(α, β)` pairs and the matching normalized `v_k`.
+/// Stream feeding LSMR one column's `(α, β)` and the matching normalized `v_k`.
 ///
 /// A stream that measures a true residual gives up the scratch holding it, so it is [`Staged`]
 /// until a start or a resume hands the vector back: only a stream holding none can step.
 pub(super) trait Bidiagonalization: Sized {
     /// Advance one step. After the call, `v()` is the normalized `v_{k+1}`.
-    fn step(&mut self) -> Result<BidiagStep, SolveError>;
+    fn step(&mut self) -> Result<BidiagStep<1>, SolveError>;
     /// Most recent normalized basis vector.
-    fn v(&self) -> &[f64];
+    fn v(&self) -> &[[f64; 1]];
     /// `rhs − A x` and its norm, one `A` apply, on scratch the stream gives up while staged.
     fn stage(self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self>, SolveError>;
     /// `‖Aᵀr‖` for the residual this stream staged, on scratch that spares it; [`Staged`] asks.
@@ -202,7 +175,7 @@ pub(super) trait Bidiagonalization: Sized {
     fn norm_floor(&mut self) -> Result<f64, SolveError>;
     /// Start a fresh sequence from the residual this stream staged, `β₁` its norm: the run's first
     /// start or a restart after a refuted audit; [`Staged`] asks.
-    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep, SolveError>;
+    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep<1>, SolveError>;
     /// Take back the scratch the staged residual holds, to step on past it; [`Staged`] asks.
     fn resume(&mut self, staged: TrueResidual);
     /// After `α₁ = 0`, a gradient the metric hid: `‖Aᵀ rhs‖ / ‖rhs‖` and `‖Aᵀ b‖`, or none where
@@ -217,7 +190,7 @@ pub(super) trait Bidiagonalization: Sized {
 /// `rhs − A x` and its norm, held together: [`stage`](Bidiagonalization::stage) measures both, and a
 /// cold start holds `b` with the norm its caller measured.
 pub(super) struct TrueResidual {
-    r: Vec<f64>,
+    r: Vec<[f64; 1]>,
     norm: f64,
 }
 
@@ -265,7 +238,7 @@ impl<B: Bidiagonalization> Staged<B> {
 
     /// A fresh sequence started from the staged residual, at the run's start or a restart: the
     /// stream and its first step `(α₁, β₁)`.
-    pub(super) fn start(self) -> Result<(B, BidiagStep), SolveError> {
+    pub(super) fn start(self) -> Result<(B, BidiagStep<1>), SolveError> {
         let mut stream = self.stream;
         let step1 = stream.start(self.residual)?;
         Ok((stream, step1))
@@ -273,56 +246,25 @@ impl<B: Bidiagonalization> Staged<B> {
 
     /// The residual `rhs − A x`, spending the stream.
     pub(super) fn into_residual(self) -> Vec<f64> {
-        self.residual.r
+        self.residual.r.into_flattened()
     }
 }
 
 impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
-    for ModifiedGolubKahan<'_, A, M>
+    for ModifiedGolubKahan<'_, A, M, 1>
 {
-    fn step(&mut self) -> Result<BidiagStep, SolveError> {
-        let scale = -(self.alpha * self.u_norm_inv);
-        let bufs = &mut self.bufs;
-        self.operator.apply_with(
-            (&bufs.v).into(),
-            (&mut bufs.av).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
-        let beta = finite(xpby_norm(&self.bufs.av, scale, &mut self.bufs.u), "β")?;
-        if beta == 0.0 {
-            // Lucky breakdown: zero `v` and its paired `p̃` so the update contributes nothing.
-            self.bufs.v.fill(0.0);
-            self.bufs.p_tilde.fill(0.0);
-            self.alpha = 0.0;
-            return Ok(BidiagStep { alpha: 0.0, beta });
-        }
-        // `Aᵀu` scales with `‖A‖β`; only a `β` far from 1 carries it off `p̃`'s own `‖A‖` scale.
-        self.u_norm_inv = if RAW_U_NORMS.contains(&beta) {
-            1.0 / beta
-        } else {
-            normalize(&mut self.bufs.u, beta);
-            1.0
-        };
-
-        self.update_p_tilde(beta)?;
-        let alpha_new = self.reorthonormalize_v()?;
-
-        self.alpha = alpha_new;
-
-        Ok(BidiagStep {
-            alpha: alpha_new,
-            beta,
-        })
+    fn step(&mut self) -> Result<BidiagStep<1>, SolveError> {
+        self.step_block()
     }
 
-    fn v(&self) -> &[f64] {
+    fn v(&self) -> &[[f64; 1]] {
         &self.bufs.v
     }
 
     fn stage(mut self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
         let mut r = std::mem::take(&mut self.bufs.av);
         let stack = MemStack::new(&mut self.bufs.stack);
-        let norm = residual_into(self.operator, x, rhs, &mut r, stack)?;
+        let norm = residual_into(self.operator, x, rhs, r.as_flattened_mut(), stack)?;
         Ok(Staged::new(self, TrueResidual { r, norm }))
     }
 
@@ -334,10 +276,10 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         // The stream needs `u`, and the staged `r` must stay exact for `start` and `into_residual`.
         let image = adjoint_image(
             self.operator,
-            &staged.r,
+            staged.r.as_flattened(),
             staged.norm,
             None,
-            &mut bufs.atu,
+            bufs.atu.as_flattened_mut(),
             MemStack::new(&mut bufs.stack),
         )?;
         Ok(image.norm())
@@ -350,28 +292,9 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         }
     }
 
-    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep, SolveError> {
-        let TrueResidual { r, norm: beta } = staged;
-        self.bufs.av = std::mem::replace(&mut self.bufs.u, r);
-        normalize(&mut self.bufs.u, beta);
-        let bufs = &mut self.bufs;
-        self.operator.apply_adjoint_with(
-            (&bufs.u).into(),
-            (&mut bufs.p_tilde).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
-        self.preconditioner.apply_with(
-            (&bufs.p_tilde).into(),
-            (&mut bufs.v).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
-        let alpha = alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde)?;
-        normalize(&mut self.bufs.v, alpha);
-        self.bufs.window.blocks.clear();
-        self.bufs.keep(alpha);
-        self.alpha = alpha;
-        self.u_norm_inv = 1.0; // u was normalized
-        Ok(BidiagStep { alpha, beta })
+    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
+        self.bufs.av = std::mem::replace(&mut self.bufs.u, staged.r);
+        self.start_block([[staged.norm * staged.norm]])
     }
 
     fn resume(&mut self, staged: TrueResidual) {
@@ -384,7 +307,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
         b_norm: f64,
     ) -> Result<Option<(f64, Magnitude)>, SolveError> {
         // At `α₁ = 0` the stream holds `p̃ = Aᵀu` for the unit `u`, so `‖p̃‖ = ‖Aᵀ rhs‖ / ‖rhs‖`.
-        let gradient_per_unit_residual = norm(&self.bufs.p_tilde);
+        let gradient_per_unit_residual = norm(self.bufs.p.as_flattened());
         if gradient_per_unit_residual == 0.0 {
             return Ok(None);
         }
@@ -394,8 +317,8 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
             self.operator,
             b,
             b_norm,
-            Some(&mut bufs.u),
-            &mut bufs.atu,
+            Some(bufs.u.as_flattened_mut()),
+            bufs.atu.as_flattened_mut(),
             stack,
         )?;
         Ok(Some((gradient_per_unit_residual, b_image.norm())))
@@ -403,62 +326,37 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Bidiagonalization
 }
 
 /// Workspaces used by [`ModifiedGolubKahan`].
-struct ModifiedGolubKahanBuffers {
-    /// `u` left unnormalized between steps while `β_{k+1}` stays inside [`RAW_U_NORMS`].
-    u: Vec<f64>,
-    /// `ṽ` in DOF space (length n). **Normalized** at the end of each step.
-    v: Vec<f64>,
-    /// `p̃` recurrence vector (length n), stored scaled by `α`: `v_normalized = M⁻¹ p̃ / α`.
-    p_tilde: Vec<f64>,
-    /// Scratch for `A · v` (length m); empty while a [`TrueResidual`] holds it.
-    av: Vec<f64>,
-    /// Scratch for `Aᵀ · u` (length n).
-    atu: Vec<f64>,
+struct ModifiedGolubKahanBuffers<const K: usize> {
+    /// `U_k = u·tu`, a transform of `m` rows saved.
+    u: Vec<[f64; K]>,
+    /// `V_k`, orthonormal in the metric.
+    v: Vec<[f64; K]>,
+    /// `P̃_k = p·t`, for the `t` of `right`.
+    p: Vec<[f64; K]>,
+    /// Scratch for `A V` (`m` rows); empty while a [`TrueResidual`] holds it.
+    av: Vec<[f64; K]>,
+    /// Scratch for `Aᵀu`.
+    atu: Vec<[f64; K]>,
     /// Windowed reorthogonalization; it holds no blocks where it is disabled.
-    window: Window<1>,
+    window: Window<K>,
     /// What one apply of the operator or the preconditioner takes; the run applies one at a time.
     stack: MemBuffer,
 }
 
-impl ModifiedGolubKahanBuffers {
-    fn new(m: usize, n: usize, local_size: usize, stack: StackReq) -> Self {
-        Self {
-            stack: MemBuffer::new(stack),
-            u: vec![0.0; m],
-            v: vec![0.0; n],
-            p_tilde: vec![0.0; n],
-            av: vec![0.0; m],
-            atu: vec![0.0; n],
-            window: Window {
-                blocks: VecDeque::new(),
-                cap: local_size.min(m.min(n)),
-            },
-        }
-    }
-
-    /// Hands the window the normalized `v` and `p̃ / α`. At `α = 0` it gets them unscaled, but the pass
-    /// ends there and the next one starts with an empty window.
-    fn keep(&mut self, alpha: f64) {
-        let (v, p) = (self.v.as_chunks::<1>().0, self.p_tilde.as_chunks::<1>().0);
-        self.window.push(v, p);
-        if let Some([_, p]) = self.window.blocks.back_mut() {
-            normalize(p.as_flattened_mut(), alpha);
-        }
-    }
-}
-
-/// `‖u‖` left unnormalized to skip a pass over `m`; `‖Aᵀu‖ ≤ 1e64 ‖A‖` caps raw `‖A‖` at `1e244`.
+/// Norms of `u`'s columns left as they are; `‖Aᵀu‖ ≤ 1e64 ‖A‖` caps raw `‖A‖` at `1e244`.
 const RAW_U_NORMS: std::ops::RangeInclusive<f64> = 1e-64..=1e64;
 
-/// Modified Golub-Kahan with `M ≈ AᵀA`, storing `p̃` scaled by `α` so a step costs one `M⁻¹`.
-pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Sized> {
+/// Modified Golub-Kahan with `M ≈ AᵀA`, storing `P̃` untransformed so a step costs one `M⁻¹`.
+pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
+{
     operator: &'a A,
     preconditioner: &'a M,
-    bufs: ModifiedGolubKahanBuffers,
-    /// Last `α` emitted; needed by the next step to scale `p_tilde`.
-    alpha: f64,
-    /// `1/‖u‖` as stored: `1/β_k`, or 1 once `u` was normalized in place.
-    u_norm_inv: f64,
+    bufs: ModifiedGolubKahanBuffers<K>,
+    tu: Mat<K>,
+    /// Its coefficients are `α_kᵀ`.
+    right: Basis<K>,
+    /// As [`BidiagStep::norm`].
+    norm: f64,
     /// The operator's norm floor, kept across restarts once an audit asked for it.
     floor: Option<f64>,
 }
@@ -466,7 +364,7 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
 /// A start vector staged before its first step, which is all it offers besides its norm and
 /// the start's metric reference: a stream without its first step cannot be stepped.
 pub(super) struct StagedStart<'a, A: Operator + ?Sized, M: Operator + ?Sized>(
-    Staged<ModifiedGolubKahan<'a, A, M>>,
+    Staged<ModifiedGolubKahan<'a, A, M, 1>>,
 );
 
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
@@ -480,7 +378,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
     ) -> Self {
         let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
         let mut r = std::mem::take(&mut stream.bufs.av);
-        r.copy_from_slice(b);
+        r.copy_from_slice(b.as_chunks().0);
         Self(Staged::new(stream, TrueResidual { r, norm: b_norm }))
     }
 
@@ -503,7 +401,9 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
 
     /// The run's first sequence, begun from the staged vector with `β₁` its norm: the stream and its
     /// first step `(α₁, β₁)`.
-    pub(super) fn start(self) -> Result<(ModifiedGolubKahan<'a, A, M>, BidiagStep), SolveError> {
+    pub(super) fn start(
+        self,
+    ) -> Result<(ModifiedGolubKahan<'a, A, M, 1>, BidiagStep<1>), SolveError> {
         self.0.start()
     }
 
@@ -515,9 +415,16 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
     ) -> Result<Magnitude, SolveError> {
         let stream = &mut self.0.stream;
         let bufs = &mut stream.bufs;
-        let (g, mv) = (&mut bufs.atu, &mut bufs.v);
+        let (g, mv) = (bufs.atu.as_flattened_mut(), bufs.v.as_flattened_mut());
         let stack = MemStack::new(&mut bufs.stack);
-        let image = adjoint_image(stream.operator, rhs, rhs_norm, Some(&mut bufs.u), g, stack)?;
+        let image = adjoint_image(
+            stream.operator,
+            rhs,
+            rhs_norm,
+            Some(bufs.u.as_flattened_mut()),
+            g,
+            stack,
+        )?;
         if !image.g_norm.is_finite() {
             return Ok(Magnitude::from(image.g_norm));
         }
@@ -528,88 +435,135 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> StagedStart<'a, A, M> {
             1.0
         };
         normalize(g, scale);
-        stream.preconditioner.apply_with(
-            (&*g).into(),
-            (&mut *mv).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
-        let alpha = alpha_from_vp(mv, g)?;
+        let (g, mv) = (g.as_chunks_mut().0, mv.as_chunks_mut().0);
+        let mut apply = |g: &[[f64; 1]], mv: &mut [[f64; 1]]| {
+            let stack = MemStack::new(&mut bufs.stack);
+            (stream.preconditioner).apply_with(g.into(), mv.into(), stack)
+        };
+        apply(g, mv)?;
+        let alpha = metric_norm(Block::new(mv, Some((g, &mut apply)), ALPHA))?;
         Ok(Magnitude::product(ldexp(1.0, image.k), scale) * Magnitude::from(alpha))
     }
 }
 
-impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> ModifiedGolubKahan<'a, A, M> {
+impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
+    ModifiedGolubKahan<'a, A, M, K>
+{
     fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
         let (m, n) = (operator.nrows(), operator.ncols());
+        let rows = |n: usize| vec![[0.0; K]; n];
         Self {
             operator,
             preconditioner,
-            bufs: ModifiedGolubKahanBuffers::new(
-                m,
-                n,
-                local_size,
-                operator.scratch(1).or(preconditioner.scratch(1)),
-            ),
-            alpha: 0.0,
-            u_norm_inv: 1.0,
+            bufs: ModifiedGolubKahanBuffers {
+                stack: MemBuffer::new(operator.scratch(K).or(preconditioner.scratch(K))),
+                u: rows(m),
+                v: rows(n),
+                p: rows(n),
+                av: rows(m),
+                atu: rows(n),
+                window: Window {
+                    blocks: VecDeque::new(),
+                    cap: local_size.min(m.min(n)),
+                },
+            },
+            tu: Mat::zeros(0, 0),
+            right: Basis::empty(),
+            norm: 0.0,
             floor: None,
         }
     }
 
-    /// Scaling by `β / α_k` cancels the stored `α_k`; requires `α_k > 0`.
-    fn update_p_tilde(&mut self, beta: f64) -> Result<(), SolveError> {
-        let bufs = &mut self.bufs;
-        self.operator.apply_adjoint_with(
-            (&bufs.u).into(),
-            (&mut bufs.atu).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
-        debug_assert!(
-            self.alpha > 0.0,
-            "self.alpha must be > 0; lsmr_from_bidiag's loop guard prevents step() after alpha=0",
-        );
-        let mut p_coeff = beta / self.alpha;
-        if !p_coeff.is_normal() {
-            // `β/α` can leave the range while `p̃ / α`, whose `M⁻¹` image is `v`, does not, so
-            // divide first (`dlascl`).
-            normalize(&mut bufs.p_tilde, self.alpha);
-            p_coeff = beta;
-        }
-        let (p, atu) = (bufs.p_tilde.as_chunks_mut::<1>().0, bufs.atu.as_chunks().0);
-        zip_rows(p, atu, |[p], [atu]| [self.u_norm_inv * atu - p_coeff * p]);
-        Ok(())
+    /// `U₁β₁ = B` for the `B` in `u`, whose Gram matrix is `g`, and `V₁`.
+    fn start_block(&mut self, g: Square<K>) -> Result<BidiagStep<K>, SolveError> {
+        let u = &mut self.bufs.u;
+        let basis = ortho(Block::new(u, None, BETA), K, g, None, ROUNDING)?;
+        turn(u, &basis.t().a);
+        let beta = basis.coeff;
+        (self.tu, self.norm) = (Mat::diagonal(beta.r, 1.0), 0.0);
+        self.bufs.window.blocks.clear();
+        self.apply_adjoint()?;
+        std::mem::swap(&mut self.bufs.p, &mut self.bufs.atu);
+        self.next_v(beta)
     }
 
-    /// Recover `ṽ = M⁻¹ p̃`, MGS both in lockstep, normalize; returns `α_{k+1}`.
-    fn reorthonormalize_v(&mut self) -> Result<f64, SolveError> {
+    /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
+    fn step_block(&mut self) -> Result<BidiagStep<K>, SolveError> {
         let bufs = &mut self.bufs;
-        self.preconditioner.apply_with(
-            (&bufs.p_tilde).into(),
-            (&mut bufs.v).into(),
-            MemStack::new(&mut bufs.stack),
-        )?;
+        let stack = MemStack::new(&mut bufs.stack);
+        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
+        let alpha = self.right.coeff.t();
+        let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
+        let g = update(&mut bufs.av, 1.0, &bufs.u, &minus);
+        let image = Block::new(&mut bufs.av, None, BETA);
+        let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
+        std::mem::swap(&mut bufs.u, &mut bufs.av);
+        let beta = left.coeff;
+        self.tu = left.t();
+        self.observe(alpha.over(&beta).norms());
+        if beta.r == 0 {
+            self.right = Basis::empty();
+            return Ok(self.at(beta));
+        }
+        self.apply_adjoint()?;
+        let mut carried = self.right.t_mul(&beta.t());
+        let norms = carried.norms();
+        if !norms[..beta.r].iter().all(|norm| norm.is_normal()) {
+            // `t·βᵀ` can leave the range while `P̃_k`, whose `M⁻¹` image is `V_k`, does not.
+            turn(&mut self.bufs.p, &self.right.t().a);
+            carried = beta.t();
+        }
+        let (tu, bufs) = (&self.tu.a, &mut self.bufs);
+        zip_rows(&mut bufs.p, &bufs.atu, |p, atu| {
+            let (p, atu) = (row_mul(p, &carried.a), row_mul(atu, tu));
+            std::array::from_fn(|j| atu[j] - p[j])
+        });
+        self.next_v(beta)
+    }
 
-        let (v, p) = (bufs.v.as_chunks_mut().0, bufs.p_tilde.as_chunks_mut().0);
-        bufs.window.reorthogonalize(v, p);
+    /// `atu ← Aᵀu`, which scales with `‖A‖‖u‖`: only a `‖u‖` far from 1 carries it off `P̃`'s scale.
+    fn apply_adjoint(&mut self) -> Result<(), SolveError> {
+        let bufs = &mut self.bufs;
+        let (width, norms) = (self.tu.c, self.tu.norms());
+        if !norms[..width].iter().all(|n| RAW_U_NORMS.contains(n)) {
+            turn(&mut bufs.u, &self.tu.a);
+            self.tu = Mat::diagonal(width, 1.0);
+        }
+        let stack = MemStack::new(&mut bufs.stack);
+        (self.operator).apply_adjoint_with((&bufs.u[..]).into(), (&mut bufs.atu[..]).into(), stack)
+    }
 
-        let alpha_new = match alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde) {
-            // MGS updates `v` and `p̃` apart, so near breakdown `v` drifts from `M⁻¹ p̃`.
-            Err(AlphaError::NegativeMetric) if !self.bufs.window.blocks.is_empty() => {
-                let bufs = &mut self.bufs;
-                self.preconditioner.apply_with(
-                    (&bufs.p_tilde).into(),
-                    (&mut bufs.v).into(),
-                    MemStack::new(&mut bufs.stack),
-                )?;
-                alpha_from_vp(&self.bufs.v, &self.bufs.p_tilde)?
-            }
-            alpha => alpha?,
+    /// `V_{k+1}` and `α_{k+1}` from the `P̃_{k+1}α_{k+1}ᵀ` in `p`.
+    fn next_v(&mut self, beta: Mat<K>) -> Result<BidiagStep<K>, SolveError> {
+        let ModifiedGolubKahanBuffers {
+            v,
+            p,
+            window,
+            stack,
+            ..
+        } = &mut self.bufs;
+        let mut image = |p: &[[f64; K]], v: &mut [[f64; K]]| {
+            (self.preconditioner).apply_with(p.into(), v.into(), MemStack::new(stack))
         };
+        image(p, v)?;
+        window.reorthogonalize(v, p);
+        let g = gram(v, Some(p));
+        let block = Block::new(v, Some((p, &mut image)), ALPHA);
+        self.right = ortho(block, beta.r, g, Some(self.norm), tolerance(beta.r))?;
+        let t = self.right.t();
+        turn(v, &t.a);
+        window.push(v, p, &t.a);
+        Ok(self.at(beta))
+    }
 
-        normalize(&mut self.bufs.v, alpha_new);
+    fn observe(&mut self, norms: [f64; K]) {
+        self.norm = norms.into_iter().fold(self.norm, f64::max);
+    }
 
-        self.bufs.keep(alpha_new);
-
-        Ok(alpha_new)
+    fn at(&mut self, beta: Mat<K>) -> BidiagStep<K> {
+        let alpha = self.right.coeff.t();
+        self.observe(alpha.norms());
+        let norm = self.norm;
+        BidiagStep { beta, alpha, norm }
     }
 }

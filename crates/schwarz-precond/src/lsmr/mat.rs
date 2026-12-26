@@ -42,6 +42,11 @@ impl<const K: usize> Mat<K> {
         Self { r, c, a }
     }
 
+    /// `d` on the diagonal.
+    pub(super) fn diagonal(n: usize, d: f64) -> Self {
+        Self::new(n, n, |i, j| if i == j { d } else { 0.0 })
+    }
+
     pub(super) fn t(&self) -> Self {
         Self::new(self.c, self.r, |i, j| self.a[j][i])
     }
@@ -166,7 +171,7 @@ impl<const K: usize> Rotation<K> {
 }
 
 /// The norm of each column of `rows`; squares that leave the range are avoided.
-fn norms<const K: usize>(rows: &[[f64; K]]) -> [f64; K] {
+pub(super) fn norms<const K: usize>(rows: &[[f64; K]]) -> [f64; K] {
     let add = |sq: [f64; K], row: &[f64; K]| std::array::from_fn(|j| sq[j] + row[j] * row[j]);
     let sq = rows.iter().fold([0.0; K], add);
     std::array::from_fn(|j| match sq[j].is_normal() {
