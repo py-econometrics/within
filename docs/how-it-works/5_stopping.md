@@ -175,9 +175,9 @@ reported as converged.
 
 | Step | Where |
 |---|---|
-| The pass loop: calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`Column::pass`, `Column::finish`, `MAX_RESTARTS`) |
+| The pass loop: calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`pass`, `Column::passes`, `MAX_RESTARTS`) |
 | A pass's trigger: its legs, the early audit, recalibration | `crates/schwarz-precond/src/lsmr/trigger.rs` (`Trigger`, `CALIBRATION_LEVEL`, `MAX_CALIBRATIONS`) |
-| Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`ConvergenceState`, `Tolerances`) |
+| Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`Recurrence`, `Tolerances`) |
 | Measured residual, unpreconditioned gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
 | $\nu$ for $A_r$: the largest column norm | `crates/within/src/system.rs` (`Design::reduce`), read by `crates/within/src/system/operator.rs` (`norm_floor`) |
 | Stop reasons and `converged` | `crates/schwarz-precond/src/lsmr.rs` (`LsmrStopReason`, `LsmrResult::converged`) |

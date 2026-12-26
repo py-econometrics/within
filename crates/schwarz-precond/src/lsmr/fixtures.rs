@@ -218,6 +218,14 @@ pub(crate) fn noise(seed: usize) -> impl Fn(usize) -> f64 {
     move |i| crate::lsmr::splitmix64_unit((seed as u64) << 32 | i as u64)
 }
 
+/// Noise in columns whose scales fall by `decay` each.
+pub(crate) fn scaled(rows: usize, cols: usize, decay: f64, seed: usize) -> DenseOp {
+    let entry = noise(seed);
+    let data = (0..rows * cols).map(|i| entry(i) * decay.powi((i % cols) as i32));
+    let data = data.collect();
+    DenseOp { rows, cols, data }
+}
+
 /// Rows of [`noise`].
 pub(crate) fn noise_rows<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
     let entry = noise(seed);

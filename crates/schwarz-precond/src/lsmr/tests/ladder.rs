@@ -146,7 +146,7 @@ fn test_mlsmr_options_are_send_and_sync() {
 #[test]
 fn test_mlsmr_converged_solve_is_never_escalated() {
     let opts = MlsmrOptions {
-        escalation: Some(&FixedIterations(1)),
+        escalation: Some(&FixedIterations(0)),
         ..Default::default()
     };
     let m = IdentityOp { n: 3 };

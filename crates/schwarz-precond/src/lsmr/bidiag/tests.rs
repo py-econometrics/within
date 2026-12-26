@@ -5,8 +5,8 @@ use rstest::rstest;
 
 use super::*;
 use crate::lsmr::fixtures::{
-    jacobi, lsmr, noise, noise_rows, normal_equation_residual, one_column, vandermonde_ls, DenseOp,
-    DiagOp,
+    jacobi, lsmr, noise, noise_rows, normal_equation_residual, one_column, scaled, vandermonde_ls,
+    DenseOp, DiagOp,
 };
 use crate::lsmr::kernels::dot;
 use crate::lsmr::recurrence::{Recurrence, SolutionState};
@@ -20,7 +20,7 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp, 1>, BidiagStep<1>), SolveError> {
-    let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
+    let staged = Staged::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
     staged.start()
 }
 
@@ -79,7 +79,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     let n_iters = 10;
 
     // Run the bidiagonalization directly so we can capture v_k after each
-    // step. Mirrors the body of `Column::pass` minus the recurrence.
+    // step. Mirrors the body of `pass` minus the recurrence.
     let collect_vs = |window_size: usize| -> Vec<Vec<f64>> {
         let identity = IdentityOp { n: op.cols };
         let (mut bidiag, _) = cold_stream(&op, &identity, &b, window_size).expect("init");
@@ -226,7 +226,12 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     let image = image.expect("adjoint");
     assert!(image.k != 0, "the fixture reaches the scaled apply");
     assert_eq!((measured / image.norm()).to_f64(), 1.0);
-    let staged: Vec<u64> = staged.into_residual().iter().map(|v| v.to_bits()).collect();
+    let staged: Vec<u64> = staged
+        .into_residual(b[..].into())
+        .0
+        .iter()
+        .map(|v| v.to_bits())
+        .collect();
     assert_eq!(staged, b.map(f64::to_bits));
 }
 
@@ -318,11 +323,6 @@ fn a_finite_subnormal_image_is_kept_above_unit_norm() {
     assert_eq!(op.adjoint_applies.into_inner(), 1);
 }
 
-fn dense(rows: usize, cols: usize) -> DenseOp {
-    let data = (0..rows * cols).map(noise(1)).collect();
-    DenseOp { rows, cols, data }
-}
-
 /// Runs a block until its estimates reach `1e-12`, its space ends or the recurrence refuses it, at
 /// most 100 steps, and checks that `x` solves every column to `solved·‖Â‖‖b‖`. Returns the width of
 /// `U₁` and the steps.
@@ -340,20 +340,20 @@ fn run_block<const K: usize>(
     let mut recurrence = Recurrence::start(&step);
     let mut solution = SolutionState::init(&stream.bufs.v);
     while step.alpha.c > 0 && steps < 100 {
-        step = stream.step_block().unwrap();
+        step = stream.step().unwrap();
         let Ok(taken) = recurrence.step(&step) else {
             break;
         };
         steps += 1;
         solution.update(&stream.bufs.v, &taken);
-        let mut columns = taken.normar.iter().zip(&taken.residual);
+        let mut columns = recurrence.normar.iter().zip(&recurrence.residual);
         if columns.all(|(normar, residual)| *normar <= 1e-12 * step.norm * residual) {
             break;
         }
     }
-    let x = solution.correction().as_chunks::<K>().0;
     for j in 0..K {
-        let [x, b] = [x, b].map(|rows| rows.iter().map(|row| row[j]).collect::<Vec<_>>());
+        let x = solution.correction(j);
+        let b: Vec<f64> = b.iter().map(|b| b[j]).collect();
         let backward = normal_equation_residual(op, &x, &b) / (step.norm * vec_norm(&b));
         assert!(backward <= solved, "column {j}: {backward:e} after {steps}");
     }
@@ -364,7 +364,7 @@ fn run_block<const K: usize>(
 /// the block would never see what tells them apart.
 #[rstest]
 fn right_hand_sides_share_the_directions_they_can(#[values(0, 3)] window: usize) {
-    let op = dense(60, 20);
+    let op = scaled(60, 20, 1.0, 1);
     let b: Vec<[f64; 6]> = noise_rows::<3>(60, 2)
         .iter()
         .map(|&[x, y, z]| [x, y, x, 2.0 * x - 3.0 * y, 1e6 * y - 0.5 * x, x + 1e-11 * z])
@@ -428,7 +428,7 @@ fn an_overflowing_ratio_keeps_the_next_direction() {
     let mut stream = ModifiedGolubKahan::<_, _, 1>::new(&op, &IdentityOp { n: 2 }, 0);
     stream.bufs.u = vec![[two(-1030)], [1.0]];
     let first = stream.start_block([[1.0]]).unwrap();
-    let second = stream.step_block().unwrap();
+    let second = stream.step().unwrap();
     let got = [first.alpha, second.beta, second.alpha].map(|m| m.a[0][0]);
     assert_eq!(got, [-230, 800, 630].map(two));
     assert_eq!([first.norm, second.norm], [-230, 800].map(two));
@@ -437,7 +437,7 @@ fn an_overflowing_ratio_keeps_the_next_direction() {
 /// Every row twice: the second column, `(r, −r)`, is orthogonal to the range, its `Aᵀu` rounding.
 #[test]
 fn a_column_without_a_gradient_starts_no_direction() {
-    let mut op = dense(30, 20);
+    let mut op = scaled(30, 20, 1.0, 1);
     (op.rows, op.data) = (60, op.data.repeat(2));
     let b = noise_rows::<2>(30, 2);
     let mut stream = ModifiedGolubKahan::<_, _, 2>::new(&op, &IdentityOp { n: 20 }, 0);

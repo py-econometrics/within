@@ -44,6 +44,16 @@ pub(super) fn zip_rows<const K: usize>(
     });
 }
 
+/// `x ← [columns]`, zero for a column there is none of.
+pub(super) fn interleave<const K: usize>(x: &mut [[f64; K]], columns: [Option<&[f64]>; K]) {
+    let threads = threads(x.len() * K, PAR_ENTRIES);
+    threads.for_each_chunk(x, CHUNK / K, |start, rows: &mut [[f64; K]]| {
+        for (i, x) in rows.iter_mut().enumerate() {
+            *x = columns.map(|column| column.map_or(0.0, |column| column[start + i]));
+        }
+    });
+}
+
 /// `x · m`.
 #[inline(always)]
 pub(super) fn row_mul<const K: usize>(x: &[f64; K], m: &Square<K>) -> [f64; K] {
