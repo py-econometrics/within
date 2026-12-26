@@ -67,8 +67,8 @@ impl Trigger {
     /// the tolerance, so no early audit. A `ratio` of 0 (the restart's `α₁` underflowing) sets the
     /// level to 0, which turns the backward-error leg off for that pass.
     ///
-    /// A block's pass triggers at the early level: its estimate misses what deflation dropped, so one
-    /// that reads better than the truth there has no level to reach, and ends the pass.
+    /// A block's pass triggers at the early level: its estimate misses what deflation dropped, and
+    /// where that reads better than the truth no level tells when to stop.
     pub(super) fn new(tolerances: Tolerances, ratio: Option<f64>, width: usize) -> Self {
         let tol = tolerances.rel_tol();
         let (level, early) = match ratio {

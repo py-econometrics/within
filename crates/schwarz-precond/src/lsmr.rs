@@ -433,7 +433,7 @@ struct Column<'a> {
     reference: Option<Magnitude>,
     tolerances: Tolerances,
     start: Option<&'a [f64]>,
-    /// The `x` a pass starts from, the `start` or one measured; a warm stream measures `b − A x`, not `b`.
+    /// What a pass starts from, `start` or a measured `x`; a warm stream measures `b − A x`, not `b`.
     x: Option<Cow<'a, [f64]>>,
     maxiter: usize,
     iterations: usize,
@@ -640,8 +640,8 @@ impl<'a> Column<'a> {
         (estimate / reference).to_f64()
     }
 
-    /// Solves by itself what a block leaves of the column. Where that ends in a false convergence, as
-    /// the metric may hardly show what the block left, the column has its budget's rest from its start.
+    /// Solves alone what a block leaves of the column. The metric may hardly show the error left: a
+    /// false convergence sends the column back to its `start`, with the rest of its budget.
     fn finish(
         mut self,
         operator: &dyn Operator,

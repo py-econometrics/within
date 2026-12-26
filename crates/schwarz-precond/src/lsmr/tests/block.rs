@@ -11,15 +11,16 @@ use crate::{Operator, SolveError};
 
 const TOL: f64 = 1e-10;
 
-/// 60 rows on 20 columns whose scales span three decades.
+/// Noise in columns whose scales fall by `decay` each.
+fn scaled(rows: usize, cols: usize, decay: f64, seed: usize) -> DenseOp {
+    let entry = noise(seed);
+    let data = (0..rows * cols).map(|i| entry(i) * decay.powi((i % cols) as i32));
+    let data = data.collect();
+    DenseOp { rows, cols, data }
+}
+
 fn dense() -> DenseOp {
-    let entry = noise(1);
-    let scaled = |i: usize| entry(i) * 0.7f64.powi((i % 20) as i32);
-    DenseOp {
-        rows: 60,
-        cols: 20,
-        data: (0..60 * 20).map(scaled).collect(),
-    }
+    scaled(60, 20, 0.7, 1)
 }
 
 fn columns(count: usize) -> Vec<Vec<f64>> {
@@ -34,14 +35,6 @@ fn cold(b: &[f64]) -> RightHandSide<'_> {
         start: None,
         maxiter: 200,
     }
-}
-
-fn solve(
-    op: &dyn Operator,
-    columns: Vec<RightHandSide<'_>>,
-    m: &dyn Operator,
-) -> Result<Vec<LsmrResult>, SolveError> {
-    block_mlsmr(op, columns, m, TOL, None)
 }
 
 fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
@@ -75,7 +68,7 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
             ..cold(b)
         })
         .collect();
-    let results = solve(&op, rhs.clone(), &m).unwrap();
+    let results = block_mlsmr(&op, rhs.clone(), &m, TOL, None).unwrap();
     assert_eq!(results.len(), count);
     for ((b, rhs), result) in bs.iter().zip(&rhs).zip(&results) {
         assert_solved(&op, b, result);
@@ -83,7 +76,7 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
         assert!(result.iterations < alone.iterations || count == 1);
     }
     assert_pool_independent(|| {
-        let results = solve(&op, rhs.clone(), &m).unwrap();
+        let results = block_mlsmr(&op, rhs.clone(), &m, TOL, None).unwrap();
         let bits = results.iter().flat_map(|r| &r.x).map(|x| x.to_bits());
         bits.collect::<Vec<_>>()
     });
@@ -106,7 +99,7 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
         ..cold(&ax)
     };
     let rhs = [cold(&b), cold(&zero), exact, cold(&twice), cold(&nearly)];
-    let results = solve(&op, rhs.to_vec(), &m).unwrap();
+    let results = block_mlsmr(&op, rhs.to_vec(), &m, TOL, None).unwrap();
     let stops = [1, 2].map(|j| results[j].stop_reason);
     assert_eq!(
         stops,
@@ -133,7 +126,7 @@ fn an_error_of_the_block_is_no_columns() {
             maxiter: alone.iterations,
         }
     });
-    let results = solve(&op, rhs.collect(), &m).unwrap();
+    let results = block_mlsmr(&op, rhs.collect(), &m, TOL, None).unwrap();
     assert!(results.iter().all(LsmrResult::converged));
 }
 
@@ -157,23 +150,20 @@ fn a_refuted_column_goes_on_alone() {
 
 /// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry: the column goes back to
 /// its start, and keeps the block's `x` where the budget does not reach.
-#[rstest]
-#[case(10, true, [0.0, 1.0])]
-#[case(1, false, [1.0, 1.0])]
-fn a_column_the_block_misleads_starts_over(
-    #[case] maxiter: usize,
-    #[case] converged: bool,
-    #[case] x: [f64; 2],
-) {
+#[test]
+fn a_column_the_block_misleads_starts_over() {
     let (op, m) = (IdentityOp { n: 2 }, DiagOp(vec![0.0, 1.0]));
-    let rhs = RightHandSide {
-        maxiter,
-        ..cold(&[0.0, 1.0])
-    };
-    let mut column = Column::new(&op, &m, rhs, TOL).unwrap();
-    (column.iterations, column.x) = (1, Some(vec![1.0, 1.0].into()));
-    let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
-    assert_eq!((result.converged(), &result.x[..]), (converged, &x[..]));
+    for (maxiter, converged, x) in [(10, true, [0.0, 1.0]), (1, false, [1.0, 1.0])] {
+        let b = [0.0, 1.0];
+        let rhs = RightHandSide {
+            maxiter,
+            ..cold(&b)
+        };
+        let mut column = Column::new(&op, &m, rhs, TOL).unwrap();
+        (column.iterations, column.x) = (1, Some(vec![1.0, 1.0].into()));
+        let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
+        assert_eq!((result.converged(), &result.x[..]), (converged, &x[..]));
+    }
 }
 
 /// Each column keeps to its own budget, and reports relative to its own `‖Âᵀb‖`.
@@ -185,7 +175,7 @@ fn budgets_are_the_columns_own() {
     let mut rhs = bs.iter().map(|b| cold(b)).collect::<Vec<_>>();
     (rhs[0].maxiter, rhs[1].maxiter) = (0, 2);
     rhs[0].start = Some(&[0.5; 20]);
-    let results = solve(&op, rhs, &m).unwrap();
+    let results = block_mlsmr(&op, rhs, &m, TOL, None).unwrap();
     for (j, spent) in [(0, 0), (1, 2)] {
         assert_eq!(results[j].stop_reason, LsmrStopReason::MaxIterations);
         assert_eq!(results[j].iterations, spent);
@@ -215,9 +205,9 @@ fn an_error_that_is_no_overflow_surfaces() {
     let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
     let mut rhs = vec![cold(&[1.2, 0.0, 1.0]), cold(&[0.0, 1.2, 1.0])];
     rhs.iter_mut().for_each(|rhs| rhs.maxiter = 0);
-    let one = solve(&op, rhs[..1].to_vec(), &m);
+    let one = block_mlsmr(&op, rhs[..1].to_vec(), &m, TOL, None);
     assert!(one.is_ok());
-    let both = solve(&op, rhs, &m);
+    let both = block_mlsmr(&op, rhs, &m, TOL, None);
     assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
 }
 
@@ -225,15 +215,9 @@ fn an_error_that_is_no_overflow_surfaces() {
 /// leave with most of their budget.
 #[test]
 fn a_block_out_of_space_leaves_its_columns_their_budget() {
-    let entry = noise(3);
-    let scaled = |i: usize| entry(i) * 0.03f64.powi((i % 8) as i32);
-    let op = DenseOp {
-        rows: 8,
-        cols: 8,
-        data: (0..8 * 8).map(scaled).collect(),
-    };
+    let op = scaled(8, 8, 0.03, 3);
     let bs = [20, 21, 22, 23].map(|seed| (0..8).map(noise(seed)).collect::<Vec<_>>());
     let rhs = bs.iter().map(|b| cold(b)).collect();
-    let results = solve(&op, rhs, &IdentityOp { n: 8 }).unwrap();
+    let results = block_mlsmr(&op, rhs, &IdentityOp { n: 8 }, TOL, None).unwrap();
     assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
 }
