@@ -2,7 +2,7 @@
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
-use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, DenseOp, DiagOp};
+use crate::lsmr::fixtures::{jacobi, noise, normal_equation_residual, residual, DenseOp, DiagOp};
 use crate::lsmr::{
     block_mlsmr, mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, RightHandSide,
@@ -47,8 +47,8 @@ fn solve(
 fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
     assert!(result.converged(), "{:?}", result.stop_reason);
     let r = result.true_residual.as_ref().expect("an audited stop");
-    let ax = crate::lsmr::fixtures::residual(op, &result.x, b);
-    assert_eq!(r, &ax, "the residual is not the column's own");
+    let own = residual(op, &result.x, b);
+    assert_eq!(r, &own, "the residual is not the column's own");
     let gradient = normal_equation_residual(op, &result.x, b);
     assert!(gradient <= 10.0 * TOL * vec_norm(b), "{gradient:e}");
 }
@@ -58,7 +58,7 @@ fn nearly_solved(op: &DenseOp, b: &[f64], small: f64) -> Vec<f64> {
     let m = jacobi(op);
     let solved = mlsmr(op, b, &m, 1e-15, 200, None, MlsmrOptions::default()).unwrap();
     let x: Vec<f64> = solved.x.iter().map(|x| x - small).collect();
-    crate::lsmr::fixtures::residual(op, &x, b)
+    residual(op, &x, b)
 }
 
 /// Cold and warm columns side by side, in blocks of any width and more than one, in fewer steps
@@ -198,4 +198,21 @@ fn an_error_that_is_no_overflow_surfaces() {
     assert!(one.is_ok());
     let both = solve(&op, rhs, &m);
     assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
+}
+
+/// Two steps use the space up, and what deflation dropped the estimate does not show: the columns
+/// leave with most of their budget.
+#[test]
+fn a_block_out_of_space_leaves_its_columns_their_budget() {
+    let entry = noise(3);
+    let scaled = |i: usize| entry(i) * 0.03f64.powi((i % 8) as i32);
+    let op = DenseOp {
+        rows: 8,
+        cols: 8,
+        data: (0..8 * 8).map(scaled).collect(),
+    };
+    let bs = [20, 21, 22, 23].map(|seed| (0..8).map(noise(seed)).collect::<Vec<_>>());
+    let rhs = bs.iter().map(|b| cold(b)).collect();
+    let results = solve(&op, rhs, &IdentityOp { n: 8 }).unwrap();
+    assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
 }

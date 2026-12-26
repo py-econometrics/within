@@ -61,8 +61,8 @@ fn check<const K: usize>(widths: [[usize; 2]; 5]) {
             let r: Vec<f64> = (0..m).map(|i| b(i) - ax(i)).collect();
             let g = transposed(&r);
             let b_norm = beta.norms()[j];
-            assert!((step.residual[j] * b_norm - norm(&r)).abs() < 1e-12 * b_norm);
-            assert!((step.normar[j] * b_norm - norm(&g)).abs() < 1e-11 * b_norm);
+            assert!((recurrence.residual[j] * b_norm - norm(&r)).abs() < 1e-12 * b_norm);
+            assert!((recurrence.normar[j] * b_norm - norm(&g)).abs() < 1e-11 * b_norm);
             // `AᵀA` times the gradient vanishes on the space.
             let ag: Vec<f64> = (0..m)
                 .map(|i| (0..n).map(|l| a[i][l] * g[l]).sum())
@@ -104,7 +104,8 @@ fn a_residual_is_read_where_its_factors_leave_the_range() {
         let one = |b, a| stepped(Mat::<1>::diagonal(1, b), Mat::diagonal(1, a));
         let mut recurrence = Recurrence::start(&one(1.0, alpha[0]));
         recurrence.step(&one(beta[0], alpha[1])).unwrap();
-        recurrence.step(&one(beta[1], alpha[2])).unwrap().residual[0]
+        recurrence.step(&one(beta[1], alpha[2])).unwrap();
+        recurrence.residual[0]
     };
     let far = second([3.0, 5.0 * d, f64::from_bits(1 << 14)], [4.0, 4.0 * d]);
     assert!((far - 0.64).abs() < 1e-15);
@@ -119,7 +120,7 @@ fn a_residual_is_read_where_its_factors_leave_the_range() {
     for (alpha, d) in [(tiny(940), tiny(420)), (tiny(980), tiny(440))] {
         let beta = Mat::new(2, 2, |i, j| [[d, 2f64.powi(100)], [0.0, d]][i][j]);
         let mut recurrence = Recurrence::start(&stepped(unit(1.0), unit(alpha)));
-        let step = recurrence.step(&stepped(beta, unit(1.0))).unwrap();
-        assert!(step.residual.iter().all(|r| (r - 1.0).abs() < 1e-15));
+        recurrence.step(&stepped(beta, unit(1.0))).unwrap();
+        assert!(recurrence.residual.iter().all(|r| (r - 1.0).abs() < 1e-15));
     }
 }

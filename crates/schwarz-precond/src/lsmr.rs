@@ -22,6 +22,7 @@ use std::ops::ControlFlow;
 use inflight::pack::{with_width, Packing};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
+use basis::tolerance;
 use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
@@ -305,7 +306,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 /// One column of [`block_mlsmr`].
 #[derive(Clone, Debug)]
 pub struct RightHandSide<'a> {
-    /// The right-hand side; an owned one gives its storage to [`LsmrResult::true_residual`].
+    /// The right-hand side; an owned one can give its storage to [`LsmrResult::true_residual`].
     pub b: Cow<'a, [f64]>,
     /// Where to start; `None` is zero.
     pub start: Option<&'a [f64]>,
@@ -329,16 +330,13 @@ pub fn block_mlsmr(
     tol: f64,
     local_size: Option<usize>,
 ) -> Result<Vec<LsmrResult>, SolveError> {
-    let mut columns = (columns.into_iter())
-        .map(|rhs| Column::new(operator, preconditioner, rhs, tol))
-        .collect::<Result<Vec<_>, _>>()?;
+    let new = |_, rhs, _| Column::new(operator, preconditioner, rhs, tol);
+    let columns = Threads::All.schedule(1).map(columns, new);
+    let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
-    let mut blocks = Vec::new();
-    for (width, _) in Packing::even().packs(rest.len()) {
-        let block;
-        (block, rest) = rest.split_at_mut(width);
-        blocks.push(block);
-    }
+    let packs = Packing::even().packs(rest.len());
+    let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
+    let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, local_size),
@@ -376,13 +374,6 @@ fn together<const K: usize>(
         columns_of.map(|column| &*column.b),
         columns_of.map(|column| column.x.as_deref()),
     )?;
-    let (_, _, first) = step1.normalized();
-    let references = step1.references().into_iter().zip(first.norms());
-    for (column, ((norm, gradient), first)) in columns.iter_mut().zip(references) {
-        if step1.reads(first) {
-            column.refer(norm, gradient);
-        }
-    }
     pass(columns, stream, &step1, None)?;
     Ok(())
 }
@@ -469,43 +460,56 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     let mut recurrence = Recurrence::start(step1);
     let mut solution = SolutionState::init(bidiag.v());
     // The recurrence's `‖r‖` and `‖Âᵀr‖` are for `b / β₁`.
-    let (rhs_norm, _, first) = step1.normalized();
-    let first = first.norms();
-    let (mut residual, mut normar) = ([1.0; K], first);
-    let trigger = |column: &Column<'_>| Trigger::new(column.tolerances, column.ratio);
-    let mut triggers = columns.each_ref().map(trigger);
-    let mut open = first.map(|first| step1.reads(first));
-    let mut x_now = Vec::new();
-    let (mut spent, mut escalated) = (0, false);
+    let (rhs_norm, first) = (step1.beta.norms(), recurrence.normar);
+    // A column is in the pass while it has a trigger. A block drops directions this small beside its
+    // largest, which leaves only a projection of a gradient below: such a column stays out.
+    let mut triggers: [_; K] = std::array::from_fn(|j| {
+        (first[j] > tolerance(K) * step1.norm).then(|| {
+            columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
+            Trigger::new(columns[j].tolerances, columns[j].ratio, K)
+        })
+    });
+    let mut spent = 0;
     loop {
-        for j in (0..K).filter(|&j| open[j]) {
+        for j in 0..K {
+            if triggers[j].is_none() {
+                continue;
+            }
             let column = &mut columns[j];
             let iterations = column.iterations + spent;
-            let stop_reason = match iterations < column.maxiter {
-                false => LsmrStopReason::MaxIterations,
-                true if escalated => LsmrStopReason::Escalated,
-                true => continue,
+            let progress = Progress {
+                iteration: iterations,
+                normal_eq_residual: recurrence.normar[j] / first[j],
+            };
+            let rule = rule.as_mut().filter(|_| spent > 0);
+            let escalated = rule.is_some_and(|rule| rule.should_escalate(progress));
+            let stop_reason = if iterations >= column.maxiter {
+                LsmrStopReason::MaxIterations
+            } else if escalated {
+                LsmrStopReason::Escalated
+            } else {
+                continue;
             };
             let x = column.iterate(solution.last_correction(j));
             finite_entries(&x)?;
+            triggers[j] = None;
+            let gradient = Magnitude::product(rhs_norm[j], recurrence.normar[j]);
             column.done = Some(LsmrResult {
                 x,
                 iterations,
-                residual_norm: rhs_norm[j] * residual[j],
-                normal_eq_residual: column.relative(Magnitude::product(rhs_norm[j], normar[j])),
+                residual_norm: rhs_norm[j] * recurrence.residual[j],
+                normal_eq_residual: column.relative(gradient),
                 stop_reason,
                 true_residual: None,
             });
         }
-        open = std::array::from_fn(|j| open[j] && columns[j].done.is_none());
-        if !open.contains(&true) {
-            break;
+        if triggers.iter().all(Option::is_none) {
+            return Ok(None);
         }
         let step = bidiag.step()?;
         let ended = match recurrence.step(&step) {
             Ok(taken) => {
                 solution.update(bidiag.v(), &taken);
-                (residual, normar) = (taken.residual, taken.normar);
                 false
             }
             // An underflowed pivot leaves the `x` so far to measure.
@@ -514,45 +518,42 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
         for j in 0..K {
-            if !open[j] {
+            let Some(trigger) = &mut triggers[j] else {
                 continue;
-            }
+            };
             let column = &mut columns[j];
+            let (residual, normar) = (recurrence.residual[j], recurrence.normar[j]);
             let next = if ended {
                 Next::ExitAudit
             } else {
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
-                let estimate = backward_error(normar[j].into(), step.norm, residual[j]);
-                triggers[j].ask(rhs_norm[j] * residual[j], estimate)
+                let estimate = backward_error(normar.into(), step.norm, residual);
+                trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
                 Next::Continue => continue,
-                Next::Audit(asked) => {
-                    let x = solution.correction(j, std::mem::take(&mut x_now));
-                    (x, Some(asked))
-                }
+                Next::Audit(asked) => (solution.correction(j), Some(asked)),
                 Next::ExitAudit => (solution.last_correction(j), None),
             };
             let audited = column.audit(bidiag, column.iterate(x))?;
             let verdict = audited.verdict.as_ref();
-            if asked.is_some_and(|asked| !triggers[j].ends_pass(asked, verdict)) {
-                (bidiag, x_now) = (audited.staged.resume(), audited.x);
+            if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
+                bidiag = audited.staged.resume();
                 continue;
             }
             finite_entries(&audited.x)?;
-            open[j] = false;
+            triggers[j] = None;
             let iterations = column.iterations + spent;
             if let Some(Verdict::Certified(stop_reason)) = audited.verdict {
                 let residual_norm = audited.staged.norm();
-                let gradient = Magnitude::product(rhs_norm[j], normar[j]);
                 let r;
                 (r, bidiag) = audited.staged.into_residual(std::mem::take(&mut column.b));
                 column.done = Some(LsmrResult {
                     x: audited.x,
                     iterations,
                     residual_norm,
-                    normal_eq_residual: column.relative(gradient),
+                    normal_eq_residual: column.relative(Magnitude::product(rhs_norm[j], normar)),
                     stop_reason,
                     true_residual: Some(r),
                 });
@@ -566,14 +567,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 }
             }
         }
-        if let (Some(rule), [true]) = (rule.as_deref_mut(), &open[..]) {
-            escalated = rule.should_escalate(Progress {
-                iteration: columns[0].iterations + spent,
-                normal_eq_residual: normar[0] / first[0],
-            });
-        }
     }
-    Ok(None)
 }
 
 impl<'a> Column<'a> {
@@ -689,10 +683,7 @@ impl<'a> Column<'a> {
         if self.x.is_some() && self.b_norm > 0.0 && self.reference.is_none() {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
         }
-        let norm = staged.norm();
         let (bidiag, step1) = staged.start()?;
-        let [(_, gradient)] = step1.references();
-        self.refer(norm, gradient);
         self.passes(bidiag, step1, escalation)
     }
 
@@ -740,8 +731,7 @@ impl<'a> Column<'a> {
             }
             // The estimate is the refuted claim; the first step from the staged residual
             // measures `x`.
-            let [(_, gradient)] = step1.references();
-            normal_eq_residual = self.relative(gradient);
+            normal_eq_residual = self.relative(step1.gradient());
         }
         Ok(ControlFlow::Break(LsmrResult {
             x,

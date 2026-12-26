@@ -79,7 +79,7 @@ fn local_reorth_keeps_the_window_vectors_orthogonal() {
     let n_iters = 10;
 
     // Run the bidiagonalization directly so we can capture v_k after each
-    // step. Mirrors the body of `Column::pass` minus the recurrence.
+    // step. Mirrors the body of `pass` minus the recurrence.
     let collect_vs = |window_size: usize| -> Vec<Vec<f64>> {
         let identity = IdentityOp { n: op.cols };
         let (mut bidiag, _) = cold_stream(&op, &identity, &b, window_size).expect("init");
@@ -351,13 +351,13 @@ fn run_block<const K: usize>(
         };
         steps += 1;
         solution.update(&stream.bufs.v, &taken);
-        let mut columns = taken.normar.iter().zip(&taken.residual);
+        let mut columns = recurrence.normar.iter().zip(&recurrence.residual);
         if columns.all(|(normar, residual)| *normar <= 1e-12 * step.norm * residual) {
             break;
         }
     }
     for j in 0..K {
-        let x = solution.correction(j, Vec::new());
+        let x = solution.correction(j);
         let b: Vec<f64> = b.iter().map(|b| b[j]).collect();
         let backward = normal_equation_residual(op, &x, &b) / (step.norm * vec_norm(&b));
         assert!(backward <= solved, "column {j}: {backward:e} after {steps}");

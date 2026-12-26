@@ -33,9 +33,12 @@ pub(super) struct Recurrence<const K: usize> {
     /// at most the exponent of `α₁` and of any pivot of `start`'s QR so far.
     f: Mat<K>,
     low: i32,
+    /// `‖r_j‖` and `‖Âᵀr_j‖` for a `b_j` of norm 1, after the last step taken.
+    pub(super) residual: [f64; K],
+    pub(super) normar: [f64; K],
 }
 
-/// What a step hands [`SolutionState::update`], and each column's estimates after it.
+/// What a step hands [`SolutionState::update`].
 pub(super) struct Step<const K: usize> {
     /// `h̄ ← h − h̄·s`.
     s: Mat<K>,
@@ -43,16 +46,18 @@ pub(super) struct Step<const K: usize> {
     z: Mat<K>,
     /// `h ← v_{k+1} − h·t`.
     t: Mat<K>,
-    /// `‖r_j‖` and `‖Âᵀr_j‖` for a `b_j` of norm 1.
-    pub(super) residual: [f64; K],
-    pub(super) normar: [f64; K],
 }
 
 impl<const K: usize> Recurrence<K> {
-    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`.
-    pub(super) fn start(step1: &BidiagStep<K>) -> Self {
+    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`; a zero `b` stays zero.
+    pub(super) fn start(BidiagStep { alpha, beta, .. }: &BidiagStep<K>) -> Self {
         let none = Mat::zeros(0, 0);
-        let ((rhs_norm, phibar, zetabar), alpha) = (step1.normalized(), &step1.alpha);
+        let rhs_norm = beta.norms();
+        let phibar = Mat::new(beta.r, K, |i, j| match rhs_norm[j] {
+            0.0 => 0.0,
+            norm => beta.a[i][j] / norm,
+        });
+        let zetabar = alpha.t().mul(&phibar);
         Self {
             rhs_norm: rhs_norm.map(|b| (ldexp(b, -exponent(b)), exponent(b))),
             abar: *alpha,
@@ -63,6 +68,8 @@ impl<const K: usize> Recurrence<K> {
             gbar: Mat::zeros(alpha.c, 0).over(&none).qr().0,
             f: Mat::zeros(0, alpha.c),
             low: alpha.unit().1,
+            residual: [1.0; K],
+            normar: zetabar.norms(),
         }
     }
 
@@ -121,8 +128,6 @@ impl<const K: usize> Recurrence<K> {
             s: shrink.scaled(k),
             z: Mat::new(s, K, in_units_of_b),
             t,
-            residual: gap.over(&phibar).norms(),
-            normar: zetabar.norms(),
         };
         *self = Self {
             abar,
@@ -133,6 +138,8 @@ impl<const K: usize> Recurrence<K> {
             gbar,
             f,
             low,
+            residual: gap.over(&phibar).norms(),
+            normar: zetabar.norms(),
             ..*self
         };
         Ok(step)
@@ -157,7 +164,7 @@ impl<const K: usize> SolutionState<K> {
     }
 
     /// One `(x, h, h̄)` step to `v = v_{k+1}`.
-    pub(super) fn update(&mut self, v: &[[f64; K]], Step { s, z, t, .. }: &Step<K>) {
+    pub(super) fn update(&mut self, v: &[[f64; K]], Step { s, z, t }: &Step<K>) {
         debug_assert_eq!(v.len(), self.x.len());
         let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
         each::<K, _>(all, |(h_bar, h, x, v)| {
@@ -171,18 +178,16 @@ impl<const K: usize> SolutionState<K> {
         });
     }
 
-    /// Column `j` of the correction so far, in the storage of `into`.
-    pub(super) fn correction(&self, j: usize, mut into: Vec<f64>) -> Vec<f64> {
-        into.clear();
-        into.extend(self.x.iter().map(|x| x[j]));
-        into
+    /// Column `j` of the correction so far.
+    pub(super) fn correction(&self, j: usize) -> Vec<f64> {
+        self.x.iter().map(|x| x[j]).collect()
     }
 
     /// Column `j` of the correction, the last asked for of it: one column gives its storage.
     pub(super) fn last_correction(&mut self, j: usize) -> Vec<f64> {
         match K {
             1 => std::mem::take(&mut self.x).into_flattened(),
-            _ => self.correction(j, Vec::new()),
+            _ => self.correction(j),
         }
     }
 }

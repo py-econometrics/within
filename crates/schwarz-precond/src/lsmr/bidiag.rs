@@ -91,29 +91,10 @@ pub(super) struct BidiagStep<const K: usize> {
     pub(super) norm: f64,
 }
 
-impl<const K: usize> BidiagStep<K> {
-    /// Of a start: the columns' `‖b‖`, and for columns `b` of norm 1 their coefficients in `U₁` and
-    /// those of `Âᵀb` in `V₁`. A zero `b` stays zero.
-    pub(super) fn normalized(&self) -> ([f64; K], Mat<K>, Mat<K>) {
-        let (norms, beta) = (self.beta.norms(), &self.beta);
-        let unit = Mat::new(beta.r, K, |i, j| match norms[j] {
-            0.0 => 0.0,
-            norm => beta.a[i][j] / norm,
-        });
-        (norms, unit, self.alpha.t().mul(&unit))
-    }
-
-    /// Of a start: the columns' `‖b‖` and `‖Âᵀb‖`, which may not be a double.
-    pub(super) fn references(&self) -> [(f64, Magnitude); K] {
-        let (norms, _, gradients) = self.normalized();
-        let gradients = gradients.norms();
-        std::array::from_fn(|j| (norms[j], Magnitude::product(gradients[j], norms[j])))
-    }
-
-    /// Of a start: whether `first`, a column's `‖Âᵀb‖` for a `b` of norm 1, is its own. A block drops
-    /// directions this small beside its largest, which leaves only a projection of a gradient below.
-    pub(super) fn reads(&self, first: f64) -> bool {
-        first > tolerance(K) * self.norm
+impl BidiagStep<1> {
+    /// At a start, `‖Âᵀb‖ = α₁β₁`, which may not be a double.
+    pub(super) fn gradient(&self) -> Magnitude {
+        Magnitude::product(self.alpha.a[0][0], self.beta.a[0][0])
     }
 }
 

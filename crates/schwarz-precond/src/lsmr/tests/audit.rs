@@ -110,9 +110,7 @@ fn run_script(
         audited: &audited,
     };
     let step1 = scripted_step((1.0, 1.0), 1.0);
-    let mut column = scripted_column(tol, maxiter);
-    column.refer(1.0, Magnitude::from(1.0));
-    let r = column
+    let r = scripted_column(tol, maxiter)
         .passes(stream, step1, escalation)
         .expect("scripted run");
     (r, audited.into_inner())
@@ -250,8 +248,7 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
 fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expected: f64) {
     let mut column = scripted_column(1e-4, 1);
     column.reference = Some(Magnitude::from(metric));
-    let [(norm, gradient)] = scripted_step((2.0, 1.0), 2.0).references();
-    column.refer(norm, gradient);
+    column.refer(1.0, scripted_step((2.0, 1.0), 2.0).gradient());
     assert_eq!(column.relative(Magnitude::from(1.0)), expected);
 }
 
