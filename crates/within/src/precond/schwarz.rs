@@ -21,7 +21,7 @@ use crate::design::ChannelPair;
 use crate::linalg::GramBasisWorkspace;
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
-use pairs::{factor_config, form, pair_blocks, FormedPair};
+use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
 mod pairs;
@@ -44,6 +44,9 @@ pub(super) fn build(
     Ok((Some(map), warnings))
 }
 
+/// A pair block's subdomain, `None` without a component to act on, and its warnings.
+type Built = Result<(Option<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError>;
+
 /// One subdomain per pair block of `S` with a component to act on, and one over its level blocks.
 fn build_subdomains(
     design: &ReducedDesign<'_>,
@@ -51,26 +54,43 @@ fn build_subdomains(
 ) -> Result<(Vec<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
+    let formed = |block: PairBlock<'_>| {
+        let (pair, mut warnings) = (block.pair, Vec::new());
+        let formed = form(block, approx, scaling, |clamps| {
+            warnings = unscalable(pair, clamps, on_failure)?;
+            Ok(())
+        })?;
+        Ok((formed, warnings))
+    };
     let blocks = pair_blocks(design);
-    let mut domains: Vec<Option<Subdomain<BlockSolver>>> = blocks.iter().map(|_| None).collect();
-    let mut warnings: Vec<Vec<BuildWarning>> = vec![Vec::new(); blocks.len()];
-    let mut queue: Vec<_> = domains.iter_mut().zip(&mut warnings).zip(blocks).collect();
+    let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
+    let mut queue: Vec<_> = built.iter_mut().zip(blocks).collect();
     // The largest block forms first, so its factor, the longest, runs beside the others' forming.
     queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
-    // One block forms at a time, so only one block's forming transients are held at once.
+    // A block's forming transients grow with its cells, up to a few words per observation, so only
+    // one large block forms at a time, on every thread. approx-chol sums a small one's cells on one
+    // thread, so those form side by side: one per thread has no more cells than observations.
+    let small = design.n_obs() / Threads::All.tasks();
+    let (small, large): (Vec<_>, Vec<_>) =
+        (queue.into_iter()).partition(|(_, block)| block.n_cells() <= small);
     rayon::scope(|scope| {
-        for ((domain_slot, pair_warnings), block) in queue {
-            let pair = block.pair;
-            let formed = form(block, approx, scaling, |clamps| {
-                *pair_warnings = unscalable(pair, clamps, on_failure)?;
-                Ok(())
-            })?;
-            scope.spawn(move |_| *domain_slot = domain(formed));
+        for (slot, block) in small {
+            scope
+                .spawn(move |_| *slot = formed(block).map(|(pair, warned)| (domain(pair), warned)));
         }
-        Ok::<(), BuildError>(())
-    })?;
-    let mut domains: Vec<Subdomain<BlockSolver>> = domains.into_iter().flatten().collect();
-    let warnings = warnings.into_iter().flatten().collect();
+        for (slot, block) in large {
+            match formed(block) {
+                Ok((pair, warned)) => scope.spawn(move |_| *slot = Ok((domain(pair), warned))),
+                Err(error) => *slot = Err(error),
+            }
+        }
+    });
+    let (mut domains, mut warnings) = (Vec::new(), Vec::new());
+    for built in built {
+        let (domain, warned) = built?;
+        domains.extend(domain);
+        warnings.extend(warned);
+    }
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
     // Built inside the closure: its gathered entries are freed once the level subdomain is.

@@ -190,9 +190,10 @@ For one pair, in order:
    kept pair), switch back, and keep each floating component's solution orthogonal to its null
    vector.
 
-Pairs form one at a time, the largest first, each on all of the build's threads, and each formed
-pair factors in the background while the next forms, so one pair's forming transients are held
-at a time. Within a pair, components share the build's threads equally, and the solve's threads
+Large pairs form one at a time, the largest first, each on all of the build's threads, and each
+formed pair factors in the background while the next forms, so one large pair's forming transients
+are held at a time. Pairs with few cells, at most the observations over the threads, form and
+factor side by side. Within a pair, components share the build's threads equally, and the solve's threads
 by size.
 
 ![The local solve of one pair, step by step](../images/local_solve_pipeline.svg)
