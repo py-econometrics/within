@@ -55,34 +55,27 @@ fn build_subdomains(
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let formed = |block: PairBlock<'_>| {
-        let (pair, mut warnings) = (block.pair, Vec::new());
-        let formed = form(block, approx, scaling, |clamps| {
-            warnings = unscalable(pair, clamps, on_failure)?;
-            Ok(())
-        })?;
-        Ok((formed, warnings))
+        let pair = block.pair;
+        form(block, approx, scaling, |clamps| {
+            unscalable(pair, clamps, on_failure)
+        })
     };
+    let factored = |(pair, warned)| (domain(pair), warned);
     let blocks = pair_blocks(design);
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
-    let mut queue: Vec<_> = built.iter_mut().zip(blocks).collect();
-    // The largest block forms first, so its factor, the longest, runs beside the others' forming.
-    queue.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
-    // A block's forming transients grow with its cells, up to a few words per observation, so only
-    // one large block forms at a time, on every thread. approx-chol sums a small one's cells on one
-    // thread, so those form side by side: one per thread has no more cells than observations.
-    let small = design.n_obs() / Threads::All.tasks();
-    let (small, large): (Vec<_>, Vec<_>) =
-        (queue.into_iter()).partition(|(_, block)| block.n_cells() <= small);
+    let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
+    small.sort_by_key(|(_, block)| block.n_cells());
+    let cells: Vec<usize> = small.iter().map(|(_, block)| block.n_cells()).collect();
+    let mut large = small.split_off(n_small(&cells, design.n_obs(), Threads::All.tasks()));
+    // The largest forms first, so its factor, the longest, runs beside the others' forming.
+    large.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
     rayon::scope(|scope| {
         for (slot, block) in small {
-            scope
-                .spawn(move |_| *slot = formed(block).map(|(pair, warned)| (domain(pair), warned)));
+            scope.spawn(move |_| *slot = formed(block).map(factored));
         }
         for (slot, block) in large {
-            match formed(block) {
-                Ok((pair, warned)) => scope.spawn(move |_| *slot = Ok((domain(pair), warned))),
-                Err(error) => *slot = Err(error),
-            }
+            let pair = formed(block);
+            scope.spawn(move |_| *slot = pair.map(factored));
         }
     });
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
@@ -99,6 +92,21 @@ fn build_subdomains(
     }));
 
     Ok((domains, warnings))
+}
+
+/// How many blocks, of `cells` cells each in ascending order, form side by side. What forming one
+/// holds beside its result grows with its cells, up to a few words per observation: the small ones
+/// that form at once, one per thread, have together no more cells than observations, and the others
+/// form one at a time.
+fn n_small(cells: &[usize], n_obs: usize, threads: usize) -> usize {
+    let at_once = |end: usize| {
+        let largest = &cells[end.saturating_sub(threads)..end];
+        largest
+            .iter()
+            .fold(0, |sum: usize, &n| sum.saturating_add(n))
+    };
+    let ends = 1..=cells.len();
+    ends.take_while(|&end| at_once(end) <= n_obs).count()
 }
 
 /// The warnings `pair`'s unscalable components raise, from its reduction's `clamps`, or under

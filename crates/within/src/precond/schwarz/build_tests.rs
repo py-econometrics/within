@@ -3,7 +3,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{build, build_subdomains, pair_blocks};
+use super::{build, build_subdomains, n_small, pair_blocks};
 use crate::config::{
     ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, ScalingConfig, ScalingFailure,
     SchurMode, DEFAULT_DENSE_SCHUR_THRESHOLD,
@@ -184,11 +184,10 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
     let design = design.reduce(None).unwrap();
     let blocks = pair_blocks(&design);
     let pairs: Vec<_> = blocks.iter().map(|block| block.pair).collect();
-    let small = |threads| {
-        let small = blocks.iter().filter(|b| b.n_cells() <= N / threads);
-        small.count()
-    };
-    assert!(0 < small(8) && small(8) < small(2) && small(2) < blocks.len());
+    let mut cells: Vec<_> = blocks.iter().map(|block| block.n_cells()).collect();
+    cells.sort_unstable();
+    let small = |threads| n_small(&cells, N, threads);
+    assert!(0 < small(8) && small(8) < small(2) && small(2) < cells.len());
 
     let config = |on_failure| LocalSolverConfig {
         scaling: ScalingConfig {
@@ -201,21 +200,10 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
     let (_, warned) = inflight::parallel::testing::assert_pool_independent(|| {
         let (domains, warnings) =
             build_subdomains(&design, &config(ScalingFailure::Warn)).expect("domains");
-        let solved = domains.iter().map(|domain| {
-            let mut x: Vec<f64> = (0..domain.dofs.len())
-                .map(|i| (i % 7) as f64 - 3.0)
-                .collect();
-            let mut buffer = MemBuffer::new(domain.solver.scratch(1, Threads::ONE));
-            let solver = &domain.solver;
-            solver
-                .solve_local((&mut x).into(), Threads::ONE, MemStack::new(&mut buffer))
-                .expect("local solve");
-            let bits: Vec<u64> = x.iter().map(|x| x.to_bits()).collect();
-            (domain.dofs.clone(), bits)
-        });
-        let pair = |BuildWarning::UnscalableComponent { pair, .. }: &BuildWarning| *pair;
-        let warned = warnings.iter().map(pair);
-        (solved.collect::<Vec<_>>(), warned.collect::<Vec<_>>())
+        let warned: Vec<_> = (warnings.iter())
+            .map(|BuildWarning::UnscalableComponent { pair, .. }| *pair)
+            .collect();
+        (postcard::to_stdvec(&domains).expect("serialize"), warned)
     });
     let order: Vec<_> = (warned.iter())
         .map(|warned| pairs.iter().position(|pair| pair == warned))
@@ -231,4 +219,20 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
         }
     });
     assert_eq!(failed, warned[0]);
+}
+
+/// The bound is on the cells of the blocks that form at once, not on each block's.
+#[test]
+fn blocks_form_side_by_side_while_those_at_once_fit_the_observations() {
+    // Ten pairs of five factors of 300 levels fit together, however many threads there are.
+    for threads in [1, 4, 11, 12, 64] {
+        assert_eq!(n_small(&[90_000; 10], 1_000_000, threads), 10);
+    }
+    assert_eq!(n_small(&[1, 2, 3, 4], 6, 64), 3);
+    // On two threads 3 and 4 would form at once.
+    assert_eq!(n_small(&[1, 2, 3, 4], 6, 2), 3);
+    assert_eq!(n_small(&[1, 2, 3, 4], 7, 2), 4);
+    assert_eq!(n_small(&[7, usize::MAX], 6, 1), 0);
+    assert_eq!(n_small(&[6, usize::MAX], usize::MAX - 1, 2), 1);
+    assert_eq!(n_small(&[], 6, 4), 0);
 }
