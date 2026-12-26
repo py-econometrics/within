@@ -1,0 +1,32 @@
+[package]
+name = "withinr"
+version = "0.4.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "document"
+path = "document.rs"
+
+# Detach from the repo root workspace to avoid nested-workspace Cargo errors.
+[workspace]
+
+[dependencies]
+# `result_list`: errors reach R as values, see `BridgeError` in src/convert.rs.
+extendr-api = { version = "0.9", features = ["result_list"] }
+ndarray = "0.17"
+rayon = "1.12"
+
+# The core, as released on crates.io: the package must build from its own
+# directory (r-universe, CRAN), so a path dependency into the monorepo is not
+# an option. `.cargo/config.toml` can patch it to the checkout's
+# `crates/within`; see withinr/README.md.
+within = "0.5"
+
+[profile.release]
+lto = true
+codegen-units = 1
