@@ -1,7 +1,7 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
 use rstest::rstest;
 
-use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
+use super::super::bidiag::{BidiagStep, Bidiagonalization, Restart, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
 use super::super::recurrence::{Tolerances, Verdict};
@@ -26,7 +26,7 @@ struct ScriptedStream<'a> {
     audited: &'a std::cell::RefCell<Vec<usize>>,
 }
 
-impl Bidiagonalization for ScriptedStream<'_> {
+impl Bidiagonalization<1> for ScriptedStream<'_> {
     fn step(&mut self) -> Result<BidiagStep<1>, SolveError> {
         self.steps += 1;
         Ok(self.step)
@@ -34,7 +34,7 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn v(&self) -> &[[f64; 1]] {
         &self.v
     }
-    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
+    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self, 1>, SolveError> {
         self.audited.borrow_mut().push(self.steps);
         let &(residual, gradient) = self.audits.next().expect("a scripted audit");
         self.gradient = gradient;
@@ -42,17 +42,20 @@ impl Bidiagonalization for ScriptedStream<'_> {
     }
     fn unpreconditioned_gradient(
         &mut self,
-        _staged: &TrueResidual,
+        _staged: &TrueResidual<1>,
     ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
+    fn resume(&mut self, _staged: TrueResidual<1>) {}
+}
+
+impl Restart for ScriptedStream<'_> {
+    fn start(&mut self, _staged: TrueResidual<1>) -> Result<BidiagStep<1>, SolveError> {
         Ok(scripted_step((1.0, 1.0), 1.0))
     }
-    fn resume(&mut self, _staged: TrueResidual) {}
     fn hidden_gradient(
         &mut self,
         _b: &[f64],

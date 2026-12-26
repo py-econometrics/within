@@ -16,7 +16,7 @@ use std::borrow::Cow;
 use std::ops::ControlFlow;
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
-use bidiag::{BidiagStep, Bidiagonalization, Staged, StagedStart};
+use bidiag::{BidiagStep, Restart, Staged};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
@@ -330,10 +330,11 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 
     // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
     let staged = match start {
-        None => (b_norm > 0.0)
-            .then(|| StagedStart::cold(operator, preconditioner, b, b_norm, local_size)),
+        None => {
+            (b_norm > 0.0).then(|| Staged::cold(operator, preconditioner, b, b_norm, local_size))
+        }
         Some(x0) => {
-            let staged = StagedStart::warm(operator, preconditioner, x0, b, local_size)?;
+            let staged = Staged::warm(operator, preconditioner, x0, b, local_size)?;
             // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
             let norm = finite(staged.norm(), "warm-start residual norm")?;
             (norm > 0.0).then_some(staged)
@@ -448,7 +449,7 @@ impl NormalEqReference {
 
 /// Runs LSMR on the correction to the column's start, restarting from any tolerance stop `b − A x`
 /// refutes.
-fn lsmr_from_bidiag<B: Bidiagonalization>(
+fn lsmr_from_bidiag<B: Restart>(
     mut bidiag: B,
     mut step1: BidiagStep<1>,
     mut column: Column<'_>,
@@ -482,7 +483,7 @@ struct Column<'a> {
 
 impl Column<'_> {
     /// One pass from `step1`, whose `α₁` is not zero: the column's result, or where its next starts.
-    fn pass<B: Bidiagonalization>(
+    fn pass<B: Restart>(
         &mut self,
         mut bidiag: B,
         step1: BidiagStep<1>,
@@ -571,7 +572,7 @@ impl Column<'_> {
 
     /// What the audit that ended a pass makes of the column, given the pass's last `estimate` of
     /// the relative normal-equation residual and its `‖Â‖` estimate.
-    fn finish<B: Bidiagonalization>(
+    fn finish<B: Restart>(
         &mut self,
         Audited { x, staged, verdict }: Audited<B>,
         estimate: f64,
@@ -613,7 +614,7 @@ impl Column<'_> {
 
     /// Ends at a start where `α₁ = 0`: a metric reporting no gradient at all may be hiding one
     /// outside itself.
-    fn without_gradient<B: Bidiagonalization>(
+    fn without_gradient<B: Restart>(
         self,
         mut bidiag: B,
         residual_norm: f64,
@@ -651,11 +652,7 @@ impl Column<'_> {
     }
 
     /// One `A` apply measures `r`; `Aᵀr` and the norm floor are measured if `r` alone falls short.
-    fn audit<B: Bidiagonalization>(
-        &self,
-        stream: B,
-        x: Vec<f64>,
-    ) -> Result<Audited<B>, SolveError> {
+    fn audit<B: Restart>(&self, stream: B, x: Vec<f64>) -> Result<Audited<B>, SolveError> {
         let mut staged = stream.stage(&x, self.b)?;
         let verdict =
             (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
@@ -676,7 +673,7 @@ impl Column<'_> {
 /// is finite.
 struct Audited<B> {
     x: Vec<f64>,
-    staged: Staged<B>,
+    staged: Staged<B, 1>,
     verdict: Option<Verdict>,
 }
 

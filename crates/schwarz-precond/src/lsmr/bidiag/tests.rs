@@ -20,7 +20,7 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp, 1>, BidiagStep<1>), SolveError> {
-    let staged = StagedStart::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
+    let staged = Staged::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
     staged.start()
 }
 
@@ -340,7 +340,7 @@ fn run_block<const K: usize>(
     let mut recurrence = Recurrence::start(&step);
     let mut solution = SolutionState::init(&stream.bufs.v);
     while step.alpha.c > 0 && steps < 100 {
-        step = stream.step_block().unwrap();
+        step = stream.step().unwrap();
         let Ok(taken) = recurrence.step(&step) else {
             break;
         };
@@ -428,7 +428,7 @@ fn an_overflowing_ratio_keeps_the_next_direction() {
     let mut stream = ModifiedGolubKahan::<_, _, 1>::new(&op, &IdentityOp { n: 2 }, 0);
     stream.bufs.u = vec![[two(-1030)], [1.0]];
     let first = stream.start_block([[1.0]]).unwrap();
-    let second = stream.step_block().unwrap();
+    let second = stream.step().unwrap();
     let got = [first.alpha, second.beta, second.alpha].map(|m| m.a[0][0]);
     assert_eq!(got, [-230, 800, 630].map(two));
     assert_eq!([first.norm, second.norm], [-230, 800].map(two));
