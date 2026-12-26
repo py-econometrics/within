@@ -49,16 +49,15 @@ pub(super) struct Step<const K: usize> {
 }
 
 impl<const K: usize> Recurrence<K> {
-    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`, none of whose columns is zero.
-    pub(super) fn start(BidiagStep { alpha, beta, .. }: &BidiagStep<K>) -> Self {
+    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`.
+    pub(super) fn start(step1: &BidiagStep<K>) -> Self {
         let none = Mat::zeros(0, 0);
-        let rhs_norm = beta.norms();
-        let phibar = Mat::new(beta.r, K, |i, j| beta.a[i][j] / rhs_norm[j]);
+        let ((rhs_norm, phibar, zetabar), alpha) = (step1.normalized(), &step1.alpha);
         Self {
             rhs_norm: rhs_norm.map(|b| (ldexp(b, -exponent(b)), exponent(b))),
             abar: *alpha,
             phibar,
-            zetabar: alpha.t().mul(&phibar),
+            zetabar,
             rho: none.unit(),
             rhobar: none.unit(),
             gbar: Mat::zeros(alpha.c, 0).over(&none).qr().0,
@@ -172,13 +171,19 @@ impl<const K: usize> SolutionState<K> {
         });
     }
 
-    /// The correction so far, the pass going on.
-    pub(super) fn correction(&self) -> &[f64] {
-        self.x.as_flattened()
+    /// Column `j` of the correction so far, in the storage of `into`.
+    pub(super) fn correction(&self, j: usize, mut into: Vec<f64>) -> Vec<f64> {
+        into.clear();
+        into.extend(self.x.iter().map(|x| x[j]));
+        into
     }
 
-    pub(super) fn into_correction(self) -> Vec<f64> {
-        self.x.into_flattened()
+    /// Column `j` of the correction, the last asked for of it: one column gives its storage.
+    pub(super) fn last_correction(&mut self, j: usize) -> Vec<f64> {
+        match K {
+            1 => std::mem::take(&mut self.x).into_flattened(),
+            _ => self.correction(j, Vec::new()),
+        }
     }
 }
 

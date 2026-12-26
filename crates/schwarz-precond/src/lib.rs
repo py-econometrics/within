@@ -124,7 +124,7 @@ pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
 pub use inflight::parallel::Threads;
 pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
-    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
-    MlsmrOptions, Progress, Staleness, StalenessError,
+    block_mlsmr, mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
+    LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
 pub use schwarz::SchwarzPreconditioner;

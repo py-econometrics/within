@@ -1,13 +1,13 @@
 //! The true-residual check of tolerance stops, and the restarts it triggers.
 use rstest::rstest;
 
-use super::super::bidiag::{BidiagStep, Bidiagonalization, Staged, TrueResidual};
+use super::super::bidiag::{BidiagStep, Bidiagonalization, Restart, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
 use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
-    lsmr_from_bidiag, mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult,
-    LsmrStopReason, MlsmrOptions, NormalEqReference,
+    mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
+    RightHandSide,
 };
 use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
 use crate::lsmr::IdentityOp;
@@ -26,7 +26,7 @@ struct ScriptedStream<'a> {
     audited: &'a std::cell::RefCell<Vec<usize>>,
 }
 
-impl Bidiagonalization for ScriptedStream<'_> {
+impl Bidiagonalization<1> for ScriptedStream<'_> {
     fn step(&mut self) -> Result<BidiagStep<1>, SolveError> {
         self.steps += 1;
         Ok(self.step)
@@ -34,7 +34,7 @@ impl Bidiagonalization for ScriptedStream<'_> {
     fn v(&self) -> &[[f64; 1]] {
         &self.v
     }
-    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self>, SolveError> {
+    fn stage(mut self, _x: &[f64], _rhs: &[f64]) -> Result<Staged<Self, 1>, SolveError> {
         self.audited.borrow_mut().push(self.steps);
         let &(residual, gradient) = self.audits.next().expect("a scripted audit");
         self.gradient = gradient;
@@ -42,17 +42,20 @@ impl Bidiagonalization for ScriptedStream<'_> {
     }
     fn unpreconditioned_gradient(
         &mut self,
-        _staged: &TrueResidual,
+        _staged: &TrueResidual<1>,
     ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
+    fn resume(&mut self, _staged: TrueResidual<1>) {}
+}
+
+impl Restart for ScriptedStream<'_> {
+    fn start(&mut self, _staged: TrueResidual<1>) -> Result<BidiagStep<1>, SolveError> {
         Ok(scripted_step((1.0, 1.0), 1.0))
     }
-    fn resume(&mut self, _staged: TrueResidual) {}
     fn hidden_gradient(
         &mut self,
         _b: &[f64],
@@ -78,6 +81,19 @@ impl EscalationPolicy for CountingPolicy {
     }
 }
 
+/// A column with `‖b‖ = 1` for its tolerance, not started yet.
+fn scripted_column(tol: f64, maxiter: usize) -> Column<'static> {
+    let rhs = RightHandSide {
+        b: vec![1.0, 1.0].into(),
+        start: None,
+        maxiter,
+    };
+    let identity = IdentityOp { n: 2 };
+    let mut column = Column::new(&identity, &identity, rhs, tol).expect("valid");
+    column.tolerances = Tolerances::new(1.0, tol);
+    column
+}
+
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
 fn run_script(
     step: (f64, f64),
@@ -96,17 +112,11 @@ fn run_script(
         audited: &audited,
     };
     let step1 = scripted_step((1.0, 1.0), 1.0);
-    let column = Column {
-        b: &[1.0, 1.0],
-        b_norm: std::f64::consts::SQRT_2,
-        reference: NormalEqReference::new(None, &step1),
-        tolerances: Tolerances::new(1.0, tol),
-        x: None,
-        iterations: 0,
-        restarts: 0,
-        ratio: None,
-    };
-    let r = lsmr_from_bidiag(stream, step1, column, maxiter, escalation).expect("scripted run");
+    let mut column = scripted_column(tol, maxiter);
+    column.refer(1.0, Magnitude::from(1.0));
+    let r = column
+        .passes(stream, step1, escalation)
+        .expect("scripted run");
     (r, audited.into_inner())
 }
 
@@ -240,12 +250,11 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
 #[case::overflowed(f64::INFINITY, 0.5)]
 #[case::nan(f64::NAN, 0.5)]
 fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expected: f64) {
-    let step1 = scripted_step((2.0, 1.0), 2.0);
-    assert_eq!(
-        NormalEqReference::new(Some(Magnitude::from(metric)), &step1)
-            .relative(Magnitude::from(1.0)),
-        expected
-    );
+    let mut column = scripted_column(1e-4, 1);
+    column.reference = Some(Magnitude::from(metric));
+    let [(norm, gradient)] = scripted_step((2.0, 1.0), 2.0).references();
+    column.refer(norm, gradient);
+    assert_eq!(column.relative(Magnitude::from(1.0)), expected);
 }
 
 /// `tol = 1e-10` against `‖b‖ = 1`: `‖r‖` certifies alone, or `‖Aᵀr‖ / (ν‖r‖)` does. A floor below
