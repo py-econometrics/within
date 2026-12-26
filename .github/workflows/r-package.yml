@@ -17,11 +17,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
         rust: [stable]
         include:
           - os: ubuntu-latest
             rust: 1.88.0
+          # Not stable: Rust 1.101 turned on native thread-local storage for
+          # windows-gnu (rust-lang/rust#159021), which needs Binutils >= 2.44.
+          # Linked by Rtools 45, the package builds and R exits at the first
+          # native call. Back to stable once Rtools links it correctly; the
+          # step below prints the linker's version.
+          - os: windows-latest
+            rust: 1.100.1
     env:
       R_KEEP_PKG_SOURCE: yes
     steps:
@@ -34,6 +41,10 @@ jobs:
           toolchain: ${{ matrix.rust }}
           components: rustfmt, clippy
           targets: ${{ runner.os == 'Windows' && 'x86_64-pc-windows-gnu' || '' }}
+      - name: Show the linker (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: ld --version | head -n 1
       - name: Install shell checker (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends devscripts

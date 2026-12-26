@@ -21,6 +21,12 @@ Prerequisites: R >= 4.2 with build tools (Rtools on Windows) and Rust/cargo >=
 PATH="$PWD/.pixi/envs/default/bin:$PATH"`). Run the commands below from the
 repository root.
 
+On Windows, build with Rust 1.100 for now. Rust 1.101 turned on native
+thread-local storage for the `windows-gnu` target
+([rust#159021](https://github.com/rust-lang/rust/pull/159021)), which needs
+Binutils 2.44 or newer. Linked by Rtools 45, the package builds, and R exits at
+the first call into it.
+
 ```sh
 R CMD INSTALL withinr        # release build; cargo downloads the dependencies
 ```
