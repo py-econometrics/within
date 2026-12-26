@@ -494,8 +494,6 @@ impl Column<'_> {
         let mut recurrence = Recurrence::start(&step1);
         let mut solution = SolutionState::init(bidiag.v());
         let ([[alpha1]], [[beta1]]) = (step1.alpha.a, step1.beta.a);
-        // The recurrence's `‖r‖` and `‖Âᵀr‖` for `b / β₁`.
-        let (mut residual, mut normar) = (1.0, alpha1);
         let mut trigger = Trigger::new(&self.tolerances, self.ratio);
         let mut x_now = Vec::new();
         let mut metric_norm;
@@ -508,7 +506,8 @@ impl Column<'_> {
                 let next = match recurrence.step(&step) {
                     Ok(step) => {
                         solution.update(bidiag.v(), &step);
-                        ([residual], [normar]) = (step.residual, step.normar);
+                        // The recurrence's `‖r‖` and `‖Âᵀr‖` are for `b / β₁`.
+                        let ([residual], [normar]) = (recurrence.residual, recurrence.normar);
                         // The tolerance test catches breakdown when the estimates collapse.
                         // `‖b‖` cancels from the backward error in the metric.
                         let estimate =
@@ -545,7 +544,7 @@ impl Column<'_> {
                 if let Some(rule) = escalation.as_deref_mut() {
                     let progress = Progress {
                         iteration: self.iterations,
-                        normal_eq_residual: normar / alpha1,
+                        normal_eq_residual: recurrence.normar[0] / alpha1,
                     };
                     // A rule firing on the last permitted iteration leaves nothing to hand off.
                     if rule.should_escalate(progress) && self.iterations < maxiter {
@@ -559,13 +558,14 @@ impl Column<'_> {
             return Ok(ControlFlow::Break(LsmrResult {
                 x,
                 iterations: self.iterations,
-                residual_norm: beta1 * residual,
-                normal_eq_residual: (self.reference).relative(Magnitude::product(beta1, normar)),
+                residual_norm: beta1 * recurrence.residual[0],
+                normal_eq_residual: (self.reference)
+                    .relative(Magnitude::product(beta1, recurrence.normar[0])),
                 stop_reason,
                 true_residual: None,
             }));
         };
-        let estimate = (self.reference).relative(Magnitude::product(beta1, normar));
+        let estimate = (self.reference).relative(Magnitude::product(beta1, recurrence.normar[0]));
         self.finish(audited, estimate, metric_norm, maxiter)
     }
 

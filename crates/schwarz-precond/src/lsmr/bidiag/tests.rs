@@ -346,7 +346,7 @@ fn run_block<const K: usize>(
         };
         steps += 1;
         solution.update(&stream.bufs.v, &taken);
-        let mut columns = taken.normar.iter().zip(&taken.residual);
+        let mut columns = recurrence.normar.iter().zip(&recurrence.residual);
         if columns.all(|(normar, residual)| *normar <= 1e-12 * step.norm * residual) {
             break;
         }
