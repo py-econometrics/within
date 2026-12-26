@@ -339,13 +339,17 @@ pub fn block_mlsmr(
         (block, rest) = rest.split_at_mut(width);
         blocks.push(block);
     }
-    Threads::All.for_each_item(&mut blocks[..], |_, block| {
-        // An error ends the block: one of a column's own comes back where that column goes on alone.
-        let _ = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
+    Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+        let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options),
             _ => Ok(()),
         });
-    });
+        match solved {
+            // An overflow of the block need not be one of its columns, which go on alone.
+            Err(SolveError::NonFinite { .. }) => Ok(()),
+            solved => solved,
+        }
+    })?;
     let alone = |_, column: Column<'_>, _| column.alone(operator, preconditioner, options);
     let results = Threads::All.schedule(1).map(columns, alone);
     results.into_iter().collect()
@@ -553,14 +557,17 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             } else {
                 bidiag = audited.staged.resume();
                 if audited.verdict.is_some() {
-                    (column.iterations, column.x) = (iterations, Some(Cow::Owned(audited.x)));
+                    // A step the recurrence refused moved nothing.
+                    column.iterations = iterations - usize::from(ended);
+                    column.x = Some(Cow::Owned(audited.x));
                 }
             }
         }
-        // Columns solved together stall as the slowest of them does.
+        // Columns solved together stall as the slowest does that may go on.
         let slowest = (0..K)
-            .filter(|&j| open[j])
-            .map(|j| (normar[j] / first[j], columns[j].iterations + spent))
+            .map(|j| (j, columns[j].iterations + spent))
+            .filter(|&(j, iterations)| open[j] && iterations < columns[j].maxiter)
+            .map(|(j, iterations)| (normar[j] / first[j], iterations))
             .max_by(|a, b| a.0.total_cmp(&b.0));
         if let (Some(rule), Some((normal_eq_residual, iteration))) = (rule.as_deref_mut(), slowest)
         {

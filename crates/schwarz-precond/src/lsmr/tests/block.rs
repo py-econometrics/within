@@ -218,3 +218,43 @@ fn the_slowest_column_hands_the_block_off() {
         assert_solved(&op, b, result);
     }
 }
+
+/// A step the block refuses costs its columns no iteration: beside the second's scale the first's
+/// direction is too small.
+#[test]
+fn a_refused_step_is_not_charged() {
+    let op = DiagOp(vec![1.0, 1.0, 1e10]);
+    let m = IdentityOp { n: 3 };
+    let mut rhs = vec![cold(&[1.0, 0.0, 0.0]), cold(&[0.0, 1.0, 1e-10])];
+    rhs[0].maxiter = 1;
+    let results = block_mlsmr(&op, rhs, &m, 1e-12, MlsmrOptions::default()).unwrap();
+    assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
+}
+
+/// Together the columns show the metric indefinite, which each alone would hide.
+#[test]
+fn an_error_that_is_no_overflow_surfaces() {
+    let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
+    let mut rhs = vec![cold(&[1.2, 0.0, 1.0]), cold(&[0.0, 1.2, 1.0])];
+    rhs.iter_mut().for_each(|rhs| rhs.maxiter = 0);
+    let one = solve(&op, rhs[..1].to_vec(), &m);
+    assert!(one.is_ok());
+    let both = solve(&op, rhs, &m);
+    assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
+}
+
+/// The first column is above the level after its only iteration, the others below.
+#[test]
+fn a_column_out_of_budget_holds_up_no_hand_off() {
+    let op = dense();
+    let bs = columns(3);
+    let mut rhs: Vec<_> = bs.iter().map(|b| cold(b)).collect();
+    rhs[0].maxiter = 1;
+    let options = MlsmrOptions {
+        escalation: Some(&Below(0.35)),
+        local_size: None,
+    };
+    let handed = block_mlsmr(&op, rhs, &jacobi(&op), TOL, options).unwrap();
+    assert!(handed[0].normal_eq_residual > 0.35);
+    assert!(handed.iter().all(|handed| handed.iterations == 1));
+}
