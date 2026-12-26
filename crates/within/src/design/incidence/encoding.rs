@@ -9,8 +9,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
 use std::sync::Arc;
 
-use super::LevelSegments;
-
 /// Mapping between caller-visible factor labels and compact numerical positions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FactorEncoding {
@@ -100,18 +98,28 @@ impl<'a> EncodedFactor<'a> {
 }
 
 impl EncodedFactor<'static> {
-    /// Encode sorted labels with gaps, whatever their range: a level starts where the label changes.
+    /// Encode sorted labels with gaps, whatever their range: the level goes up by one where the
+    /// label changes, and each chunk looks its first one up.
     fn sorted_gaps(labels: &[u32]) -> Self {
-        // The end is an offset too; pushed later, it would double the full list.
-        let offsets: Vec<usize> = (0..labels.len() + 1)
-            .into_par_iter()
-            .filter(|&i| i == 0 || labels.get(i) != Some(&labels[i - 1]))
-            .collect();
-        let starts = &offsets[..offsets.len() - 1];
-        let caller_labels = starts.par_iter().map(|&start| labels[start]).collect();
+        let changes = labels.par_windows(2).filter(|pair| pair[0] != pair[1]);
+        let distinct_labels = rayon::iter::once(labels[0]).chain(changes.map(|pair| pair[1]));
+        let encoding = FactorEncoding::integer(distinct_labels.collect());
+        let mut positions = vec![0u32; labels.len()];
+        positions
+            .par_chunks_mut(LABEL_CHUNK)
+            .zip(labels.par_chunks(LABEL_CHUNK))
+            .for_each(|(positions, labels)| {
+                let mut previous = labels[0];
+                let mut level = encoding.position(previous).expect("a listed label") as u32;
+                for (position, &label) in positions.iter_mut().zip(labels) {
+                    level += u32::from(label != previous);
+                    previous = label;
+                    *position = level;
+                }
+            });
         Self {
-            encoding: FactorEncoding::integer(caller_labels),
-            levels: Cow::Owned(LevelSegments::new(offsets).levels()),
+            encoding,
+            levels: Cow::Owned(positions),
         }
     }
 
@@ -364,7 +372,7 @@ mod tests {
         assert_eq!(*levels, [0, 1, 2]);
     }
 
-    /// Runs of one row, of several and of more than a task's rows, with gaps up to `u32::MAX`.
+    /// Runs of one row, of several and across chunks, with gaps up to `u32::MAX`.
     #[test]
     fn encode_labels_numbers_the_runs_of_sorted_labels() {
         let runs = [
