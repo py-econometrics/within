@@ -75,7 +75,7 @@ pub(super) struct PairBlock<'p> {
 }
 
 impl<'p> PairBlock<'p> {
-    /// The vertices of its operator, which the build queues it by.
+    /// The vertices of its operator, which order the blocks that form one at a time.
     pub(super) fn n_vertices(&self) -> usize {
         match &self.shape {
             BlockShape::Kept { rows, cols } => rows.len() + cols.len(),
@@ -83,7 +83,8 @@ impl<'p> PairBlock<'p> {
         }
     }
 
-    /// The cells of `G`'s block, stored or not: its rows' levels times its columns'.
+    /// The cells of `G`'s block, stored or not, which decide whether it forms beside others: its
+    /// rows' levels times its columns'.
     pub(super) fn n_cells(&self) -> usize {
         let levels = |channel: Channel| self.design.layout().term(channel.term).n_levels();
         levels(self.pair.rows).saturating_mul(levels(self.pair.cols))

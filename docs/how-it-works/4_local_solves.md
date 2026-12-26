@@ -192,9 +192,9 @@ For one pair, in order:
 
 Large pairs form one at a time, the largest first, and each formed pair factors in the background
 while the next forms, so only one large pair's forming transients are held at a time. Small pairs
-form and factor side by side: they are the pairs with the fewest cells, as many as keep the ones
-forming at once, one per thread, at no more cells together than there are observations. Within a
-pair, components share the build's threads equally, and the solve's threads by size.
+form and factor side by side, beside the large ones. They are the pairs with the fewest cells: as
+many as keep one per thread at no more cells together than there are observations. Within a pair,
+components share the build's threads equally, and the solve's threads by size.
 
 ![The local solve of one pair, step by step](../images/local_solve_pipeline.svg)
 

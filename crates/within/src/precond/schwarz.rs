@@ -94,10 +94,10 @@ fn build_subdomains(
     Ok((domains, warnings))
 }
 
-/// How many blocks, of `cells` cells each in ascending order, form side by side. What forming one
-/// holds beside its result grows with its cells, up to a few words per observation: the small ones
-/// that form at once, one per thread, have together no more cells than observations, and the others
-/// form one at a time.
+/// How many blocks, of `cells` cells each in ascending order, form side by side; the others form one
+/// at a time beside them. What forming a block holds beside its result grows with its cells, up to a
+/// few words per observation, so one small block per thread has together no more cells than
+/// observations. A thread waiting on another inside a block may start one more.
 fn n_small(cells: &[usize], n_obs: usize, threads: usize) -> usize {
     let at_once = |end: usize| {
         let largest = &cells[end.saturating_sub(threads)..end];
