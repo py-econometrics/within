@@ -1,4 +1,8 @@
 //! LSMR for `min ‖b − A x‖₂`; [`mlsmr`] with [`IdentityOp`] is unpreconditioned.
+//!
+//! [`block_mlsmr`] shares a Krylov space among several columns. A block only gets its columns further
+//! for less: each is certified by its own audits, and one that the block does not finish goes on alone
+//! as [`mlsmr`] would from where the block left it. One [`pass`] serves both.
 
 mod basis;
 mod bidiag;
@@ -14,9 +18,11 @@ mod trigger;
 
 use std::borrow::Cow;
 
-use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError};
+use inflight::pack::{with_width, Packing};
+
+use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
-use bidiag::{BidiagStep, Bidiagonalization, Restart, Staged};
+use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
@@ -296,14 +302,76 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
     Column::new(operator, preconditioner, rhs, tol)?.alone(operator, preconditioner, options)
 }
 
-/// One column to solve.
-struct RightHandSide<'a> {
+/// One column of [`block_mlsmr`].
+#[derive(Clone, Debug)]
+pub struct RightHandSide<'a> {
     /// The right-hand side; an owned one can give its storage to [`LsmrResult::true_residual`].
-    b: Cow<'a, [f64]>,
+    pub b: Cow<'a, [f64]>,
     /// Where to start; `None` is zero.
-    start: Option<&'a [f64]>,
-    /// Iterations to spend at most.
-    maxiter: usize,
+    pub start: Option<&'a [f64]>,
+    /// Iterations to spend at most, those of a block it shares included.
+    pub maxiter: usize,
+}
+
+/// [`mlsmr`] on any number of columns, each result audited as `mlsmr`'s is.
+///
+/// Columns share Krylov spaces, which on a hard problem takes fewer iterations than one space each.
+/// So a column's `x` depends on the others, within `tol`, but not on the number of threads.
+/// `local_size` is [`MlsmrOptions::local_size`], in blocks of columns. An error of one column is the
+/// call's.
+pub fn block_mlsmr(
+    operator: &dyn Operator,
+    columns: Vec<RightHandSide<'_>>,
+    preconditioner: &dyn Operator,
+    tol: f64,
+    local_size: Option<usize>,
+) -> Result<Vec<LsmrResult>, SolveError> {
+    let new = |_, rhs, _| Column::new(operator, preconditioner, rhs, tol);
+    let columns = Threads::All.schedule(1).map(columns, new);
+    let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
+    let mut rest = &mut columns[..];
+    let packs = Packing::even().packs(rest.len());
+    let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
+    let mut blocks = split.collect::<Vec<_>>();
+    Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+        let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
+            [block] if K > 1 => together(operator, preconditioner, block, local_size),
+            _ => Ok(()),
+        });
+        match solved {
+            // An overflow of the block need not be one of its columns, which go on alone.
+            Err(SolveError::NonFinite { .. }) => Ok(()),
+            solved => solved,
+        }
+    })?;
+    let options = MlsmrOptions {
+        escalation: None,
+        local_size,
+    };
+    let finish = |_, column: Column<'_>, _| column.finish(operator, preconditioner, options);
+    let results = Threads::All.schedule(1).map(columns, finish);
+    results.into_iter().collect()
+}
+
+/// One pass of the block, on the columns whose gradient it reads.
+fn together<const K: usize>(
+    operator: &dyn Operator,
+    preconditioner: &dyn Operator,
+    columns: &mut [Column<'_>; K],
+    local_size: Option<usize>,
+) -> Result<(), SolveError> {
+    let local_size = local_size.unwrap_or(0);
+    let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
+    for column in columns.iter_mut().filter(|column| column.x.is_some()) {
+        column.reference = Some(stream.metric_reference(&column.b, column.b_norm)?);
+    }
+    let columns_of = columns.each_ref();
+    let step1 = stream.start_columns(
+        columns_of.map(|column| &*column.b),
+        columns_of.map(|column| column.x.as_deref()),
+    )?;
+    pass(columns, stream, &step1, None, None)?;
+    Ok(())
 }
 
 /// Power-iteration steps behind [`Operator::norm_floor`]'s default.
@@ -363,7 +431,8 @@ struct Column<'a> {
     /// `‖Âᵀb‖`, for reporting; the first start's `‖Âᵀr‖` where that is unusable.
     reference: Option<Magnitude>,
     tolerances: Tolerances,
-    /// What a pass starts from, the start or a measured `x`; a warm stream measures `b − A x`, not `b`.
+    start: Option<&'a [f64]>,
+    /// What a pass starts from, `start` or a measured `x`; a warm stream measures `b − A x`, not `b`.
     x: Option<Cow<'a, [f64]>>,
     maxiter: usize,
     iterations: usize,
@@ -540,6 +609,7 @@ impl<'a> Column<'a> {
             b_norm,
             reference: None,
             tolerances: Tolerances::new(b_norm, tol),
+            start,
             x: start.map(Cow::Borrowed),
             maxiter,
             iterations: 0,
@@ -563,6 +633,38 @@ impl<'a> Column<'a> {
         let reference = self.reference.expect("set at the first start");
         debug_assert!(reference.is_normal(), "a zero α₁ returns before any report");
         (estimate / reference).to_f64()
+    }
+
+    /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where
+    /// that ends in a false convergence or an overflow, the column goes back to its `start`, with the
+    /// rest of its budget.
+    fn finish(
+        mut self,
+        operator: &dyn Operator,
+        preconditioner: &dyn Operator,
+        options: MlsmrOptions<'_>,
+    ) -> Result<LsmrResult, SolveError> {
+        if let Some(done) = self.done {
+            return Ok(done);
+        }
+        let from_block = self.iterations > 0;
+        let result = self.alone(operator, preconditioner, options);
+        let misled = match &result {
+            Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
+            Err(error) => matches!(error, SolveError::NonFinite { .. }),
+        };
+        if !(from_block && misled) {
+            return result;
+        }
+        self.x = self.start.map(Cow::Borrowed);
+        let again = self.alone(operator, preconditioner, options)?;
+        Ok(match result {
+            Ok(result) if !again.converged() => LsmrResult {
+                iterations: again.iterations,
+                ..result
+            },
+            _ => again,
+        })
     }
 
     /// Solves the column by itself, from its `x`.

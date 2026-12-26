@@ -49,11 +49,14 @@ pub(super) struct Step<const K: usize> {
 }
 
 impl<const K: usize> Recurrence<K> {
-    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`, none of whose columns is zero.
+    /// From `α₁` and the coefficients `β₁` of `b` in `u₁`; a zero `b` stays zero.
     pub(super) fn start(BidiagStep { alpha, beta, .. }: &BidiagStep<K>) -> Self {
         let none = Mat::zeros(0, 0);
         let rhs_norm = beta.norms();
-        let phibar = Mat::new(beta.r, K, |i, j| beta.a[i][j] / rhs_norm[j]);
+        let phibar = Mat::new(beta.r, K, |i, j| match rhs_norm[j] {
+            0.0 => 0.0,
+            norm => beta.a[i][j] / norm,
+        });
         let zetabar = alpha.t().mul(&phibar);
         Self {
             rhs_norm: rhs_norm.map(|b| (ldexp(b, -exponent(b)), exponent(b))),

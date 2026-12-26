@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 
 use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
 use super::kernels::{
-    cross, gram, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
+    cross, gram, interleave, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
 };
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::mat::Mat;
@@ -451,7 +451,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     ModifiedGolubKahan<'a, A, M, K>
 {
-    fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
+    pub(super) fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
         let (m, n) = (operator.nrows(), operator.ncols());
         let rows = |n: usize| vec![[0.0; K]; n];
         // An apply of the block, or an audit's of one column.
@@ -476,6 +476,26 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
             norm: 0.0,
             floor: None,
         }
+    }
+
+    /// The process on the columns `b − A x₀`, zero for an `x₀` there is none of.
+    pub(super) fn start_columns(
+        &mut self,
+        b: [&[f64]; K],
+        x0: [Option<&[f64]>; K],
+    ) -> Result<BidiagStep<K>, SolveError> {
+        let bufs = &mut self.bufs;
+        interleave(&mut bufs.u, b.map(Some));
+        if x0.iter().all(Option::is_none) {
+            let g = gram(&bufs.u, None);
+            return self.start_block(g);
+        }
+        interleave(&mut bufs.v, x0);
+        let stack = MemStack::new(&mut bufs.stack);
+        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
+        let g = update(&mut bufs.av, -1.0, &bufs.u, &Mat::diagonal(K, 1.0).a);
+        std::mem::swap(&mut bufs.u, &mut bufs.av);
+        self.start_block(g)
     }
 
     /// `‖Âᵀ rhs‖ = ‖Aᵀ rhs‖·√(ĝᵀM⁻¹ĝ)` for unit `ĝ ∥ Aᵀ rhs`, on the scratch of a stream not
