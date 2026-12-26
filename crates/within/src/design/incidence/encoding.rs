@@ -372,14 +372,14 @@ mod tests {
         assert_eq!(*levels, [0, 1, 2]);
     }
 
-    /// Runs of one row, of several and across chunks, with gaps up to `u32::MAX`.
+    /// Runs of one row, up to a chunk's end and across several chunks, with gaps up to `u32::MAX`.
     #[test]
     fn encode_labels_numbers_the_runs_of_sorted_labels() {
         let runs = [
             (3, 1),
-            (4, 200_000),
+            (4, LABEL_CHUNK - 1),
             (9, 5),
-            (70_000, 30_000),
+            (70_000, 2 * LABEL_CHUNK),
             (u32::MAX, 1),
         ];
         let labels: Vec<u32> = (runs.iter())
