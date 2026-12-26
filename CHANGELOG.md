@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
+
 ### Changed
 
 - `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
