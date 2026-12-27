@@ -2,13 +2,14 @@
 //! user's parametrization, fitted-value invariance under the internal
 //! reparametrization, and deterministic rank-drop reporting.
 
+use rstest::rstest;
 use within::{
     Channel, CoefficientAddress, Effect, LsmrOptions, PreconditionerConfig, SolveResult, Solver,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::additive;
+use common::{additive, assert_converged};
 
 const TOL: f64 = 1e-6;
 
@@ -348,4 +349,45 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
         let fitted = r.x[l] + r.x[3 + l] * z1[i] + r.x[6 + l] * z2[i] + r.x[9 + l] * z3[i];
         assert_close(y[i] - r.demeaned[i], fitted, &format!("fitted value {i}"));
     }
+}
+
+/// Workers who move between firms next to each other on one line, both terms with a slope on the
+/// year, or nearly: slow variants of a shift between the two took hundreds of iterations.
+#[rstest]
+#[case::equal(|_, z| z)]
+#[case::nearly_equal(|i, z| z + 1e-3 * (i as f64).sin())]
+#[case::in_other_units(|i, z| 7.0 - 12.0 * (z + 1e-3 * (i as f64).sin()))]
+fn a_covariate_two_terms_share_converges_fast(#[case] of_firm: fn(usize, f64) -> f64) {
+    let n = 16_000;
+    let mix = |i: usize| i.wrapping_mul(2_654_435_761) >> 9;
+    let worker: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
+    let firm: Vec<u32> = (0..n).map(|i| (i / 16 + mix(i) % 4) as u32).collect();
+    let year: Vec<f64> = (0..n).map(|i| (2000 + i % 8) as f64).collect();
+    let firms: Vec<f64> = (0..n).map(|i| of_firm(i, year[i])).collect();
+    let y: Vec<f64> = (0..n).map(|i| (i * 40_503 % 1_009) as f64).collect();
+    let effects = vec![
+        Effect::new(&worker, true, [&year[..]]).expect("workers"),
+        Effect::new(&firm, true, [&firms[..]]).expect("firms"),
+    ];
+    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    assert_converged(&r);
+    assert!(r.iterations <= 40, "{}", r.iterations);
+}
+
+/// A row where the shared covariate is at its mean couples nothing: rounding must not join slopes the
+/// data keep apart.
+#[test]
+fn a_shared_covariate_at_its_mean_couples_nothing() {
+    let z = [0.0, 2.0, 1.0, 1.0, 2.0, 0.0, 1.0, 1.0].map(|k| k * 0.1 + 0.3);
+    let effect = |levels| Effect::new(levels, true, [&z[..]]).expect("effect");
+    let effects = vec![
+        effect(&[0, 2, 1, 2, 1, 1, 0, 1]),
+        effect(&[0, 2, 0, 2, 2, 1, 2, 1]),
+    ];
+    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let y = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.0, 1.0];
+    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    assert_converged(&r);
+    assert!(r.iterations <= 10, "{}", r.iterations);
 }

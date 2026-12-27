@@ -182,7 +182,7 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
         .map(|(levels, z)| Effect::new(levels, false, [&z[..]]).expect("slope effect"));
     let design = Design::new(effects).expect("valid design");
     let design = design.reduce(None).unwrap();
-    let blocks = pair_blocks(&design);
+    let blocks = pair_blocks(&design, &[]);
     let pairs: Vec<_> = blocks.iter().map(|block| block.pair).collect();
     let mut cells: Vec<_> = blocks.iter().map(|block| block.n_cells()).collect();
     cells.sort_unstable();

@@ -15,7 +15,7 @@ use rayon::prelude::*;
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
-use crate::system::{ChannelBlock, ReducedDesign};
+use crate::system::{ChannelBlock, ReducedDesign, SharedSlope};
 use crate::{BuildError, BuildWarning};
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
@@ -104,6 +104,7 @@ impl<'p> PairBlock<'p> {
 
 /// Which operator a pair block is, `G`'s block or its complement, and where its vertices sit
 /// among the unknowns.
+#[derive(Clone)]
 enum BlockShape {
     /// Both channels kept: `G`'s block itself, its vertices the rows' slots, then the columns'.
     Kept {
@@ -147,8 +148,12 @@ impl<'p> ChannelSide<'p> {
 }
 
 /// The local operators: every pair of kept channels of different terms, then every kept channel
-/// with each of `e`'s. Same-term channels are orthogonal, so their block is 0.
-pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
+/// with each of `e`'s, then the slopes that share a covariate, over it. Same-term channels are
+/// orthogonal, so their block is 0.
+pub(super) fn pair_blocks<'d>(
+    design: &'d ReducedDesign<'_>,
+    shared: &'d [(&'d SharedSlope, Vec<Vec<f64>>)],
+) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
     let sides = |channels: Vec<Channel>| -> Vec<ChannelSide<'d>> {
         let sides = channels.into_par_iter();
@@ -184,6 +189,24 @@ pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d
             let kept = at.clone();
             blocks.push(block(rows, cols, BlockShape::Complement { kept, side }));
         }
+    }
+    for (shared, columns) in shared {
+        let [rows, cols] = shared.slopes;
+        let pair = ChannelPair { rows, cols };
+        let on_pair = blocks.iter().find(|block| block.pair == pair);
+        let shape = &on_pair.expect("two terms' slopes have a block").shape;
+        let shape = shape.clone();
+        let side = |channel: Channel, column: usize| {
+            let block = design.channel_block(channel);
+            FactorWidth1::valued(block.n_levels, block.levels, &columns[column])
+                .expect("levels index their term")
+        };
+        blocks.push(PairBlock {
+            pair,
+            design,
+            sides: [side(rows, 0), side(cols, columns.len() - 1)],
+            shape,
+        });
     }
     blocks
 }

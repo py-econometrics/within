@@ -5,6 +5,8 @@
 //! holds two channels of one level, so one more subdomain holds `S`'s level blocks of the kept
 //! terms with more than one channel, each inverted exactly. Overlap is handled by
 //! partition-of-unity weights, which [`SchwarzPreconditioner`] holds.
+//!
+//! Two terms' slopes on nearly one covariate get one more subdomain ([`shared`]).
 
 use std::ops::Range;
 
@@ -25,6 +27,7 @@ use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
 mod pairs;
+mod shared;
 
 /// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
 pub(super) type SchwarzMap = SchwarzPreconditioner<BlockSolver>;
@@ -61,7 +64,9 @@ fn build_subdomains(
         })
     };
     let factored = |(pair, warned)| (domain(pair), warned);
-    let blocks = pair_blocks(design);
+    let shared = design.shared_slopes();
+    let blocks = pair_blocks(design, &shared);
+    let n_ordinary = blocks.len() - shared.len();
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
     small.sort_by_key(|(_, block)| block.n_cells());
@@ -79,10 +84,19 @@ fn build_subdomains(
         }
     });
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
+    let over_shared = built.split_off(n_ordinary);
     for built in built {
         let (domain, warned) = built?;
         domains.extend(domain);
         warnings.extend(warned);
+    }
+    for ((slope, _), built) in shared.iter().zip(over_shared) {
+        // It is only there for speed: it must not fail the build, or warn.
+        if let Ok((Some(domain), warned)) = built {
+            if warned.is_empty() {
+                domains.push(shared::subdomain(design, slope, domain));
+            }
+        }
     }
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
@@ -90,6 +104,9 @@ fn build_subdomains(
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
+    if !shared.is_empty() {
+        shared::balance(&mut domains, design.unknowns().len());
+    }
 
     Ok((domains, warnings))
 }
@@ -180,6 +197,7 @@ fn level_domain(
 pub(super) enum BlockSolver {
     Pair { inverse: Box<ApproxInverse> },
     Levels(LevelInverses),
+    Shared(shared::SharedSolver),
 }
 
 /// The level blocks' inverses: block `b` on local slots `offsets[b]..offsets[b + 1]`, its `k × k`
@@ -290,11 +308,24 @@ impl LevelInverses {
 /// How the level blocks split more columns than they solve at once.
 const PACKING: Packing = Packing::exact();
 
+fn solve_pair(
+    inverse: &ApproxInverse,
+    x: &mut PackMut,
+    threads: Threads,
+    stack: &mut MemStack,
+) -> Result<(), LocalSolveError> {
+    (inverse.apply_with(x, threads, stack)).map_err(|e| LocalSolveError::BackendFailed {
+        context: "BlockSolver::solve_local",
+        message: e.to_string(),
+    })
+}
+
 impl LocalSolver for BlockSolver {
     fn n_local(&self) -> usize {
         match self {
             Self::Pair { inverse } => inverse.n(),
             Self::Levels(levels) => levels.n_local(),
+            Self::Shared(shared) => shared.lift.len(),
         }
     }
 
@@ -306,6 +337,7 @@ impl LocalSolver for BlockSolver {
                     StackReq::new::<f64>(levels.widest * width)
                 })
             }
+            Self::Shared(shared) => shared.scratch(width, threads),
         }
     }
 
@@ -316,12 +348,8 @@ impl LocalSolver for BlockSolver {
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
         match self {
-            Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(|e| {
-                LocalSolveError::BackendFailed {
-                    context: "BlockSolver::solve_local",
-                    message: e.to_string(),
-                }
-            }),
+            Self::Pair { inverse } => solve_pair(inverse, &mut x, threads, stack),
+            Self::Shared(shared) => shared.solve(x, threads, stack),
             Self::Levels(levels) => by_packs(&mut x, PACKING, stack, |x, stack| {
                 with_width!(x.width(), K => levels.solve::<K>(x.into_rows(), stack));
                 Ok(())
@@ -332,6 +360,7 @@ impl LocalSolver for BlockSolver {
     fn inner_parallelism_work_estimate(&self) -> usize {
         match self {
             Self::Pair { inverse } => inverse.n_steps(),
+            Self::Shared(shared) => shared.inverse.n_steps(),
             // Its blocks run one after another on the thread that applies it, whatever its size.
             Self::Levels(_) => 0,
         }

@@ -10,6 +10,7 @@ mod blocks;
 mod level_blocks;
 mod operator;
 mod response;
+mod shared;
 mod term;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,7 @@ mod weights;
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::Fit;
+pub(crate) use shared::SharedSlope;
 use weights::RowWeights;
 
 use std::sync::Arc;
@@ -59,6 +61,8 @@ pub(crate) struct ReducedDesign<'a> {
     floor: f64,
     /// The columns where `diagonal` is 0.
     absorbed: Vec<usize>,
+    /// Two terms' slopes on nearly one covariate, compared before `R` replaces them.
+    shared: Vec<SharedSlope>,
 }
 
 impl<'a> Design<'a> {
@@ -67,6 +71,7 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
+        let shared = shared::shared_slopes(incidence.layout(), &slopes, &weights);
         let slopes: Vec<Result<OrthogonalSlopes, BuildError>> = slopes
             .into_par_iter()
             .enumerate()
@@ -104,6 +109,9 @@ impl<'a> Design<'a> {
             diagonal,
             floor,
             absorbed,
+            shared: (shared.into_iter())
+                .map(|sides| SharedSlope::new(&split, sides))
+                .collect(),
             split,
         })
     }
@@ -185,6 +193,12 @@ impl<'a> ReducedDesign<'a> {
     /// Channel `channel`'s block of `D̃`: row `i` holds `z_c(i)`, 1 for the intercept, at its level.
     pub(crate) fn channel_block(&self, channel: Channel) -> ChannelBlock<'_> {
         self.split.term(channel.term).channel(channel.column)
+    }
+
+    /// The slopes of two terms on nearly one covariate, each pair with its [`SharedSlope::columns`].
+    pub(crate) fn shared_slopes(&self) -> Vec<(&SharedSlope, Vec<Vec<f64>>)> {
+        let shared = self.shared.iter();
+        shared.map(|s| (s, s.columns(&self.split))).collect()
     }
 
     /// `√w` per row, in the rows' order; `None` unweighted.

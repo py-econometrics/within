@@ -457,3 +457,34 @@ fn wide_slope_terms_stay_orthonormal(
     assert!(design.unidentified().next().is_none());
     assert_level_grams_orthonormal(&design, 0, 1e-12);
 }
+
+/// Origin, units and a little noise leave a covariate shared, and rows without weight have no say.
+#[rstest]
+#[case::equal(|_, z| z, [true, true], 1)]
+#[case::other_origin_and_units(|_, z| 7.0 - 12e140 * z, [true, true], 1)]
+#[case::other_units_from_zero(|_, z| -3.0 * z, [false, false], 1)]
+#[case::other_origin_without_intercepts(|_, z| z - 2005.0, [false, false], 0)]
+#[case::a_little_noise(|i, z| z + 0.3 * ((i * i) as f64).sin(), [true, true], 1)]
+#[case::much_noise(|i, z| z + 3.0 * ((i * i) as f64).sin(), [true, true], 0)]
+#[case::far_weightless_row(|i, z| if i == 0 { 1e100 } else { z }, [true, true], 1)]
+#[case::constant(|_, _| 3.0, [true, true], 0)]
+fn slopes_on_nearly_one_covariate_are_shared(
+    #[case] other: fn(usize, f64) -> f64,
+    #[case] intercepts: [bool; 2],
+    #[case] expected: usize,
+) {
+    let levels = |k: usize| -> Vec<u32> { (0..60).map(|i| (i % k) as u32).collect() };
+    let (f, g) = (levels(3), levels(4));
+    let x: Vec<f64> = (0..60).map(|i| (2000 + (i * 7) % 12) as f64).collect();
+    let y: Vec<f64> = x.iter().enumerate().map(|(i, &z)| other(i, z)).collect();
+    let weights: Vec<f64> = (0..60).map(|i| (i % 9) as f64).collect();
+    let effects = [
+        Effect::new(&f, intercepts[0], [&x[..]]).unwrap(),
+        Effect::new(&g, intercepts[1], [&y[..]]).unwrap(),
+    ];
+    let design = Design::new(effects)
+        .unwrap()
+        .reduce(Some(&weights))
+        .unwrap();
+    assert_eq!(design.shared_slopes().len(), expected);
+}
