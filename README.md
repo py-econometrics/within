@@ -183,6 +183,14 @@ Accuracy is relative to the largest response: in a weighted solve, a placeholder
 
 If `converged` is `False`, check whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value; more iterations do not help.
 
+## R bindings
+
+The [`withinr`](withinr/) package exposes the Rust solver through generated
+[extendr](https://extendr.rs/) bindings. It supports weighted demeaning,
+batch responses, varying slopes, and reusable solvers and preconditioners.
+See [withinr/README.md](withinr/README.md) for the API, the build, and how to
+make an offline source package for CRAN.
+
 ## Rust API
 
 ```rust
@@ -307,6 +315,7 @@ crates/
   within/            Core fixed-effects solver (design, system, precond, solver)
   within-py/         PyO3 bridge (cdylib → within._within)
 python/within/       Python package re-exporting the Rust extension
+withinr/             R package: extendr bridge (src/rust) plus the R API (R/)
 benchmarks/          Python benchmark framework
 ```
 
@@ -323,6 +332,29 @@ pixi run python -m benchmarks run all    # Python benchmarks
 ```
 
 Rust changes require rebuilding before running Python code (`pixi run develop`).
+
+### R bindings
+
+`withinr/` is a standard [extendr](https://extendr.rs/) package scaffolded with
+[rextendr](https://extendr.github.io/rextendr/). The scaffold, the generated
+`.Call` wrappers, `NAMESPACE` and `man/` are committed, so there is no
+preparation step. You need R >= 4.2 with build tools and cargo >= 1.88 on
+`PATH`; the development commands also need the R packages `pkgload`,
+`roxygen2` and `rextendr`.
+
+```bash
+R CMD INSTALL withinr                                # Build (release) and install
+Rscript -e 'pkgload::load_all("withinr"); source("withinr/tests/run_tests.R")'   # Debug build + R tests
+Rscript -e 'roxygen2::roxygenise("withinr")'         # After changing an #[extendr] signature or roxygen docs
+pixi run -e r test-r                                 # R against Python, in pixi's own R
+```
+
+`roxygenise()` compiles the crate, which makes extendr rewrite
+`R/extendr-wrappers.R`, and then updates `NAMESPACE` and `man/`; commit all
+three. The package compiles the `within` crate as released on crates.io, not
+the checkout's `crates/within`. See [withinr/README.md](withinr/README.md) for
+building against the checkout, moving to a newer release, and vendoring for
+CRAN.
 
 ## License
 

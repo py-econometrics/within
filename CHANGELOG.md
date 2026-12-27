@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
+- R bindings in `withinr`, built with extendr, mirror the Python API: `Effect()`, `Design()`, `Solver()` and every `PreconditionerConfig` variant. Built preconditioners cannot be saved yet (#84).
 
 ### Changed
 
