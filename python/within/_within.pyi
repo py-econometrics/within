@@ -217,7 +217,8 @@ class BatchSolveResult:
         iterations: Total LSMR iterations for each RHS.
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
-        time_solve: Wall-clock solve time for each RHS, in seconds.
+        time_solve: Wall-clock time of the solves each RHS was in, in seconds; columns
+            solved together share it.
         time_setup: Wall-clock time for the shared setup phase (design, solver
             and preconditioner construction), in seconds. From
             :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
@@ -351,8 +352,10 @@ def solve_batch(
 ) -> BatchSolveResult:
     """Solve fixed-effects normal equations for multiple response vectors.
 
-    Equivalent to calling :func:`solve` on each column of ``Y`` but amortises
-    the setup phase (preconditioner construction).
+    Solves each column of ``Y`` to the tolerance :func:`solve` meets, with one setup
+    phase (preconditioner construction) for all. Columns solved together share Krylov
+    spaces, which takes hard problems fewer iterations. So a column's result depends
+    on the others, within ``tol``, but not on ``threads``.
 
     Args:
         design: A persistent :class:`Design`, a ``(n_obs, n_factors)``
@@ -444,7 +447,7 @@ class Solver:
         options: LsmrOptions | None = None,
         threads: int | None = None,
     ) -> BatchSolveResult:
-        """Solve for multiple response vectors in parallel; ``Y`` as in :func:`solve_batch`."""
+        """Solve for multiple response vectors, as :func:`solve_batch` does."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

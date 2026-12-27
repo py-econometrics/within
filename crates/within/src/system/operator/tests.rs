@@ -392,9 +392,8 @@ mod slope_design_tests {
         let x: Vec<f64> = (0..design.unknowns().len()).map(|j| noise(5 + j)).collect();
         let r: Vec<f64> = (0..n).map(|i| noise(7 * i + 1)).collect();
         let y: Vec<f64> = (0..n).map(|i| 3.0 + noise(11 * i + 2)).collect();
-        let response = design.response(&y).unwrap();
-        let b = response.rhs().to_vec();
-        let demeaned = response.fit(x.clone(), None).unwrap().demeaned;
+        let b = design.reduce(&y).unwrap();
+        let demeaned = design.fit(&y, &x, None).unwrap().demeaned;
         // `b` is weighted already; the residual `y − D β` is not.
         let weighted: Vec<f64> = (demeaned.iter().zip(&weights))
             .map(|(r, w)| w.sqrt() * r)
@@ -415,9 +414,8 @@ mod slope_design_tests {
             let (mut ax, mut atr) = (vec![0.0; n], vec![0.0; x.len()]);
             matrix.apply(&x, &mut ax).unwrap();
             matrix.apply_adjoint(&r, &mut atr).unwrap();
-            let response = design.response(&y).unwrap();
-            let rhs = response.rhs().to_vec();
-            let fit = response.fit(x.clone(), None).unwrap();
+            let rhs = design.reduce(&y).unwrap();
+            let fit = design.fit(&y, &x, None).unwrap();
             (ax.iter()
                 .chain(&atr)
                 .chain(&rhs)

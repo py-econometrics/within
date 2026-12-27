@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrResult, LsmrStopReason};
+use schwarz_precond::{LsmrResult, RightHandSide};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -176,7 +176,7 @@ pub struct BatchSolveResult {
     /// Per-RHS relative normal-equation residual, usually the recurrence's estimate; see
     /// [`SolveResult::residual`] for the exits that report a measured value.
     pub residual: Vec<f64>,
-    /// Per-RHS solve times in seconds.
+    /// Per-RHS wall-clock seconds in LSMR; columns solved together share them.
     pub time_solve: Vec<f64>,
     /// Setup seconds in this call: deferred Adaptive build, `Solver::new` via [`solve_batch`]; else 0.
     pub time_setup: f64,
@@ -228,7 +228,8 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Seconds one RHS spent being prepared, building rungs it was first to stall on, and in LSMR.
+/// Wall-clock seconds one RHS spent being prepared, building rungs it was first to stall on, and in
+/// LSMR; columns solved together share them.
 #[derive(Clone, Copy, Default)]
 struct Seconds {
     /// Validation, gather and weighting recur per solve, so they count as setup.
@@ -250,65 +251,93 @@ struct RhsSolution {
     seconds: Seconds,
 }
 
-impl<'a> Solver<'a> {
-    /// One RHS up the ladder from `rung`: each stall resumes it from its iterate on the rung above.
-    fn climb<'s>(
-        &'s self,
-        mut rung: Current<'s>,
-        y: &[f64],
-        lsmr: &LsmrOptions,
-    ) -> Result<RhsSolution, WithinError> {
-        let started = Instant::now();
-        let rhs = self.design.response(y)?;
-        let mut seconds = Seconds {
-            prepare: started.elapsed().as_secs_f64(),
-            ..Seconds::default()
-        };
-        // The whole ladder shares the caller's budget; each rung resumes from the last one's x.
-        let mut x: Option<Vec<f64>> = None;
-        let mut spent = 0;
-        let a = SystemMatrix::new(&self.design);
-        loop {
-            let started = Instant::now();
-            let result = rung.run(&a, rhs.rhs(), lsmr, spent, x.as_deref())?;
-            seconds.lsmr += started.elapsed().as_secs_f64();
-            spent += result.iterations;
-            if result.stop_reason == LsmrStopReason::Escalated {
-                let (above, built) = self.ladder.above(&self.design, &rung)?;
-                seconds.build += built.as_secs_f64();
-                rung = above;
-                x = Some(result.x);
-                continue;
-            }
-            let converged = result.converged();
-            let LsmrResult {
-                x,
-                true_residual,
-                normal_eq_residual,
-                ..
-            } = result;
-            return Ok(RhsSolution {
-                fit: rhs.fit(x, true_residual)?,
-                converged,
-                iterations: spent,
-                // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
-                // `SolveResult::residual`.
-                residual: normal_eq_residual,
-                seconds,
-            });
-        }
-    }
+/// One RHS on its way up the ladder.
+#[derive(Default)]
+struct Column<'y> {
+    y: &'y [f64],
+    /// Its right-hand side and its iterate, from the rung below.
+    b: Option<Vec<f64>>,
+    x: Option<Vec<f64>>,
+    iterations: usize,
+    seconds: Seconds,
+    /// `None` while it is open.
+    solution: Option<RhsSolution>,
+}
 
-    /// Every RHS climbs on its own from the rung the call starts on; each rung is built once.
+impl<'a> Solver<'a> {
+    /// Every RHS up the ladder from the rung the call starts on, a rung at a time.
     fn solve_all(
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<Vec<RhsSolution>, WithinError> {
-        // Read once: a column must not start on a rung a sibling built during this call.
-        let start = self.ladder.current()?;
-        ys.par_iter().map(|&y| self.climb(start, y, lsmr)).collect()
+        let mut rung = self.ladder.current()?;
+        let column = |&y| Column {
+            y,
+            ..Column::default()
+        };
+        let mut columns: Vec<_> = ys.iter().map(column).collect();
+        let mut open: Vec<_> = columns.iter_mut().collect();
+        while !open.is_empty() {
+            let group = rung.together(open.len());
+            open.par_chunks_mut(group)
+                .try_for_each(|group| self.run(&rung, group, lsmr))?;
+            open.retain(|column| column.solution.is_none());
+            if let Some(first) = open.first_mut() {
+                let (above, built) = self.ladder.above(&self.design, &rung)?;
+                first.seconds.build += built.as_secs_f64();
+                rung = above;
+            }
+        }
+        let solution = |column: Column<'_>| column.solution.expect("no column is open");
+        Ok(columns.into_iter().map(solution).collect())
+    }
+
+    /// `columns` on `rung`, from their iterates on the one below: each ends here or stays open.
+    fn run(
+        &self,
+        rung: &Current<'_>,
+        columns: &mut [&mut Column<'_>],
+        lsmr: &LsmrOptions,
+    ) -> Result<(), WithinError> {
+        let started = Instant::now();
+        let rhs = columns.par_iter_mut().map(|column| {
+            let b = match column.b.take() {
+                Some(b) => b,
+                None => self.design.reduce(column.y)?,
+            };
+            Ok(RightHandSide {
+                b: b.into(),
+                start: column.x.as_deref(),
+                // The whole ladder shares the caller's budget.
+                maxiter: lsmr.maxiter - column.iterations,
+            })
+        });
+        let rhs = rhs.collect::<Result<_, WithinError>>()?;
+        let prepared = started.elapsed();
+        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr)?;
+        let solved = started.elapsed() - prepared;
+        let finish = |(column, (result, b)): (&mut &mut Column<'_>, (LsmrResult, Option<_>))| {
+            column.iterations += result.iterations;
+            column.seconds.prepare += prepared.as_secs_f64();
+            column.seconds.lsmr += solved.as_secs_f64();
+            if b.is_some() {
+                (column.b, column.x) = (b, Some(result.x));
+                return Ok(());
+            }
+            column.solution = Some(RhsSolution {
+                converged: result.converged(),
+                iterations: column.iterations,
+                // Usually the recurrence's estimate, at no extra cost; a measured value on the
+                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+                // `SolveResult::residual`.
+                residual: result.normal_eq_residual,
+                fit: (self.design).fit(column.y, &result.x, result.true_residual)?,
+                seconds: column.seconds,
+            });
+            Ok(())
+        };
+        columns.par_iter_mut().zip(results).try_for_each(finish)
     }
 
     /// Construct a solver.
@@ -400,7 +429,10 @@ impl<'a> Solver<'a> {
         })
     }
 
-    /// Solve for multiple RHS vectors in parallel.
+    /// Solve for multiple RHS vectors, each to the tolerance [`Solver::solve`] meets.
+    ///
+    /// Columns solved together share Krylov spaces, which takes hard problems fewer iterations. So a
+    /// column's result depends on the others, within the tolerance, but not on the thread count.
     pub fn solve_batch<'o>(
         &self,
         ys: &[&[f64]],
@@ -502,8 +534,7 @@ pub fn solve<'a, 'o>(
 
 /// Solve fixed-effects least squares for multiple response vectors.
 ///
-/// Same as [`solve`] but solves all RHS vectors in parallel (via rayon),
-/// reusing the preconditioner across all solves.
+/// Same as [`solve`] with one preconditioner for all; see [`Solver::solve_batch`].
 pub fn solve_batch<'a, 'o>(
     design: impl IntoDesign<'a>,
     ys: &[&[f64]],

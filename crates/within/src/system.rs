@@ -17,7 +17,7 @@ mod weights;
 
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
-pub(crate) use response::{Fit, Response};
+pub(crate) use response::Fit;
 use weights::RowWeights;
 
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use rayon::prelude::*;
 
 use crate::design::{Channel, CoefficientPosition};
 use crate::design::{CoefficientLayout, Design, Incidence, Unknowns};
-use crate::{BuildError, WithinError};
+use crate::{BuildError, SolveError, WithinError};
 use basis::OrthogonalSlopes;
 pub(crate) use term::ChannelBlock;
 use term::TermBlock;
@@ -192,10 +192,19 @@ impl<'a> ReducedDesign<'a> {
         self.split.weights.sqrt()
     }
 
-    /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
-    /// partialled out twice, the second pass removing what the first left in rounding.
-    pub(crate) fn response<'r>(&'r self, y: &'r [f64]) -> Result<Response<'r>, WithinError> {
-        Response::new(&self.split, y)
+    /// `b = (I − P_e) W^{1/2} P y`, the right-hand side of a response.
+    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+        self.split.reduce(y)
+    }
+
+    /// The fit of `y` at the solution `x`, given the measured `b − A_r x` if there is one.
+    pub(crate) fn fit(
+        &self,
+        y: &[f64],
+        x: &[f64],
+        measured: Option<Vec<f64>>,
+    ) -> Result<Fit, SolveError> {
+        self.split.fit(y, x, measured)
     }
 
     /// Directions the data cannot identify, ascending in `(term, level, column)`: the intercepts of

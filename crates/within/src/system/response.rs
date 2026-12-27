@@ -2,79 +2,11 @@
 //! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
-use std::borrow::Cow;
-
 use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::SplitDesign;
 use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
-
-/// One response in the internal observation order of `design`, with its reduced image `b`.
-pub(crate) struct Response<'r> {
-    design: &'r SplitDesign<'r>,
-    y: Cow<'r, [f64]>,
-    rhs: Vec<f64>,
-}
-
-impl<'r> Response<'r> {
-    /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
-    /// partialled out twice, the second pass removing what the first left in rounding.
-    pub(super) fn new(design: &'r SplitDesign<'r>, y: &'r [f64]) -> Result<Self, WithinError> {
-        // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
-        if y.len() != design.n_obs() {
-            return Err(WithinError::ResponseLengthMismatch {
-                expected: design.n_obs(),
-                got: y.len(),
-            });
-        }
-        if let Some((index, &value)) = y.iter().enumerate().find(|&(_, &v)| !v.is_finite()) {
-            return Err(WithinError::InvalidResponse { index, value });
-        }
-        let y = design.incidence.order().permute_in(y);
-        let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
-        // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
-        let e = design.incidence.term(design.eliminated());
-        let mut rows = e.levels().windows(2).zip(y.windows(2));
-        if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
-            rhs.fill(0.0);
-        } else {
-            design.partial_out(&mut rhs);
-        }
-        Ok(Response { design, y, rhs })
-    }
-
-    /// `b = (I − P_e) W^{1/2} P y`.
-    pub(crate) fn rhs(&self) -> &[f64] {
-        &self.rhs
-    }
-
-    /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
-    pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Result<Fit, SolveError> {
-        let design = self.design;
-        let x_e = recover(design, &self.y, &x);
-        let demeaned = match measured {
-            Some(mut residual) if !design.weights.erases_rows() => {
-                design.weights.unscale(&mut residual);
-                residual
-            }
-            _ => demean(design, &self.y, &x, &x_e),
-        };
-        let mut beta = design.place(&x, &x_e);
-        design.back_transform(&mut beta);
-        if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
-            return Err(SolveError::NonFinite {
-                context: "back-transform",
-                message: format!("coefficient {index} in the caller's units ({value})"),
-            });
-        }
-        Ok(Fit {
-            x: beta,
-            demeaned: design.incidence.order().permute_out(demeaned),
-        })
-    }
-}
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
@@ -83,6 +15,63 @@ pub(crate) struct Fit {
 }
 
 impl SplitDesign<'_> {
+    /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
+    /// partialled out twice, the second pass removing what the first left in rounding.
+    pub(super) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+        // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
+        if y.len() != self.n_obs() {
+            return Err(WithinError::ResponseLengthMismatch {
+                expected: self.n_obs(),
+                got: y.len(),
+            });
+        }
+        if let Some((index, &value)) = y.iter().enumerate().find(|&(_, &v)| !v.is_finite()) {
+            return Err(WithinError::InvalidResponse { index, value });
+        }
+        let y = self.incidence.order().permute_in(y);
+        let mut rhs = self.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
+        // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
+        let e = self.incidence.term(self.eliminated());
+        let mut rows = e.levels().windows(2).zip(y.windows(2));
+        if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
+            rhs.fill(0.0);
+        } else {
+            self.partial_out(&mut rhs);
+        }
+        Ok(rhs)
+    }
+
+    /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
+    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    pub(super) fn fit(
+        &self,
+        y: &[f64],
+        x: &[f64],
+        measured: Option<Vec<f64>>,
+    ) -> Result<Fit, SolveError> {
+        let y = self.incidence.order().permute_in(y);
+        let x_e = recover(self, &y, x);
+        let demeaned = match measured {
+            Some(mut residual) if !self.weights.erases_rows() => {
+                self.weights.unscale(&mut residual);
+                residual
+            }
+            _ => demean(self, &y, x, &x_e),
+        };
+        let mut beta = self.place(x, &x_e);
+        self.back_transform(&mut beta);
+        if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
+            return Err(SolveError::NonFinite {
+                context: "back-transform",
+                message: format!("coefficient {index} in the caller's units ({value})"),
+            });
+        }
+        Ok(Fit {
+            x: beta,
+            demeaned: self.incidence.order().permute_out(demeaned),
+        })
+    }
+
     /// `[x; x_e]` in the layout's coefficient order: each kept channel's slots, then `e`'s from
     /// the level-major `x_e`.
     fn place(&self, x: &[f64], x_e: &[f64]) -> Vec<f64> {

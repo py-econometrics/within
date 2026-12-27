@@ -113,8 +113,8 @@ $A_r^\top(b - A_r x) = A_k^\top (I - P_e) r = A_k^\top r = 0$. ∎
 **Consequence.** The fit $D\beta$, and so $\tilde y$, is the same whichever reduced solution
 LSMR returns, and $\tilde y = W^{-1/2}(b - A_r x)$ wherever $w_i > 0$.
 
-**Relied on by.** `crates/within/src/system/response.rs`: `Response::new` forms $b$,
-`recover` forms $x_e$, `Response::fit` reads $\tilde y$ off the measured $b - A_r x$.
+**Relied on by.** `crates/within/src/system/response.rs`: `reduce` forms $b$,
+`recover` forms $x_e$, `fit` reads $\tilde y$ off the measured $b - A_r x$.
 
 ---
 

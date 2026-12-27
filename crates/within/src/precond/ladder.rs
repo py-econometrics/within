@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, SolveError,
+    block_mlsmr, mlsmr, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions,
+    Operator, RightHandSide, SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
@@ -36,27 +37,42 @@ pub(crate) struct Current<'l> {
     stall: Option<&'l Staleness>,
 }
 
+/// A column's result and, where it stalled, its `b` back for the rung above.
+type Ran = (LsmrResult, Option<Vec<f64>>);
+
 impl Current<'_> {
-    /// LSMR on `a` from `start` within what `spent` leaves of `lsmr.maxiter`, on this rung's map
-    /// (`I` without one), handing off on its stall.
+    /// LSMR on `a` with this rung's map (`I` without one).
     pub(crate) fn run(
         &self,
         a: &SystemMatrix<'_>,
-        b: &[f64],
+        columns: Vec<RightHandSide<'_>>,
         lsmr: &LsmrOptions,
-        spent: usize,
-        start: Option<&[f64]>,
-    ) -> Result<LsmrResult, SolveError> {
+    ) -> Result<Vec<Ran>, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {
             Some((_, map)) => map,
             None => &identity,
         };
+        let Some(stall) = self.stall else {
+            let results = block_mlsmr(a, columns, m, lsmr.tol, lsmr.local_size)?;
+            return Ok(results.into_iter().map(|result| (result, None)).collect());
+        };
         let options = MlsmrOptions {
-            escalation: self.stall.map(|s| s as &dyn EscalationPolicy),
+            escalation: Some(stall as &dyn EscalationPolicy),
             local_size: lsmr.local_size,
         };
-        mlsmr(a, b, m, lsmr.tol, lsmr.maxiter - spent, start, options)
+        let alone = |RightHandSide { b, start, maxiter }| {
+            let result = mlsmr(a, &b, m, lsmr.tol, maxiter, start, options)?;
+            let stalled = result.stop_reason == LsmrStopReason::Escalated;
+            Ok((result, stalled.then(|| b.into_owned())))
+        };
+        columns.into_iter().map(alone).collect()
+    }
+
+    /// How many of `columns` to [run](Self::run) at once: a stall is a column's own, so a rung that
+    /// can hand off takes each alone, and the last one all together.
+    pub(crate) fn together(&self, columns: usize) -> usize {
+        self.stall.map_or(columns, |_| 1)
     }
 }
 
