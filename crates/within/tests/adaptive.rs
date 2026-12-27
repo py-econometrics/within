@@ -257,7 +257,7 @@ fn a_column_that_never_stalls_has_solves_bits() {
     assert!(mixed.has_escalated() && !single.has_escalated());
     assert!(alone.iterations > 0);
     assert_eq!(batch.iterations[1], alone.iterations);
-    assert_eq!(batch.x[batch.n_dofs..][..batch.n_dofs], alone.x);
+    assert_eq!(batch.x(1), alone.x);
 }
 
 /// Concurrent first solves all beat a diagonal-only solve, whichever of them wins the build.

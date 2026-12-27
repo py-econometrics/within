@@ -360,6 +360,11 @@ fn together<const K: usize>(
     columns: &mut [Column<'_>; K],
     local_size: Option<usize>,
 ) -> Result<(), SolveError> {
+    // Zero start vectors need no stream.
+    let zero = |column: &Column<'_>| column.x.is_none() && column.b_norm == 0.0;
+    if columns.iter().all(zero) {
+        return Ok(());
+    }
     let local_size = local_size.unwrap_or(0);
     let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
     for column in columns.iter_mut().filter(|column| column.x.is_some()) {

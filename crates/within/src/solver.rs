@@ -2,11 +2,11 @@
 //! multiple solves on the same design) and the one-shot [`solve`] / [`solve_batch`]
 //! convenience wrappers built on top of it.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrResult, RightHandSide};
+use schwarz_precond::RightHandSide;
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -228,13 +228,11 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Wall-clock seconds one RHS spent being prepared, building rungs it was first to stall on, and in
-/// LSMR; columns solved together share them.
+/// Wall-clock seconds one RHS spent being prepared and in LSMR; columns solved together share them.
 #[derive(Clone, Copy, Default)]
 struct Seconds {
     /// Validation, gather and weighting recur per solve, so they count as setup.
     prepare: f64,
-    build: f64,
     lsmr: f64,
 }
 
@@ -256,8 +254,7 @@ struct RhsSolution {
 struct Column<'y> {
     y: &'y [f64],
     /// Its right-hand side and its iterate, from the rung below.
-    b: Option<Vec<f64>>,
-    x: Option<Vec<f64>>,
+    stalled: Option<(Vec<f64>, Vec<f64>)>,
     iterations: usize,
     seconds: Seconds,
     /// `None` while it is open.
@@ -265,13 +262,15 @@ struct Column<'y> {
 }
 
 impl<'a> Solver<'a> {
-    /// Every RHS up the ladder from the rung the call starts on, a rung at a time.
+    /// Every RHS up the ladder from the rung the call starts on, a rung at a time; and what building
+    /// rungs took.
     fn solve_all(
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
-    ) -> Result<Vec<RhsSolution>, WithinError> {
+    ) -> Result<(Vec<RhsSolution>, Duration), WithinError> {
         let mut rung = self.ladder.current()?;
+        let mut build = Duration::ZERO;
         let column = |&y| Column {
             y,
             ..Column::default()
@@ -283,14 +282,14 @@ impl<'a> Solver<'a> {
             open.par_chunks_mut(group)
                 .try_for_each(|group| self.run(&rung, group, lsmr))?;
             open.retain(|column| column.solution.is_none());
-            if let Some(first) = open.first_mut() {
+            if !open.is_empty() {
                 let (above, built) = self.ladder.above(&self.design, &rung)?;
-                first.seconds.build += built.as_secs_f64();
+                build += built;
                 rung = above;
             }
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
-        Ok(columns.into_iter().map(solution).collect())
+        Ok((columns.into_iter().map(solution).collect(), build))
     }
 
     /// `columns` on `rung`, from their iterates on the one below: each ends here or stays open.
@@ -302,13 +301,13 @@ impl<'a> Solver<'a> {
     ) -> Result<(), WithinError> {
         let started = Instant::now();
         let rhs = columns.par_iter_mut().map(|column| {
-            let b = match column.b.take() {
-                Some(b) => b,
-                None => self.design.reduce(column.y)?,
+            let (b, start) = match &mut column.stalled {
+                Some((b, x)) => (std::mem::take(b), Some(&x[..])),
+                None => (self.design.reduce(column.y)?, None),
             };
             Ok(RightHandSide {
                 b: b.into(),
-                start: column.x.as_deref(),
+                start,
                 // The whole ladder shares the caller's budget.
                 maxiter: lsmr.maxiter - column.iterations,
             })
@@ -317,12 +316,13 @@ impl<'a> Solver<'a> {
         let prepared = started.elapsed();
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr)?;
         let solved = started.elapsed() - prepared;
-        let finish = |(column, (result, b)): (&mut &mut Column<'_>, (LsmrResult, Option<_>))| {
+        let ran = columns.par_iter_mut().zip(results);
+        ran.try_for_each(|(column, (result, b))| {
             column.iterations += result.iterations;
             column.seconds.prepare += prepared.as_secs_f64();
             column.seconds.lsmr += solved.as_secs_f64();
-            if b.is_some() {
-                (column.b, column.x) = (b, Some(result.x));
+            if let Some(b) = b {
+                column.stalled = Some((b, result.x));
                 return Ok(());
             }
             column.solution = Some(RhsSolution {
@@ -336,8 +336,7 @@ impl<'a> Solver<'a> {
                 seconds: column.seconds,
             });
             Ok(())
-        };
-        columns.par_iter_mut().zip(results).try_for_each(finish)
+        })
     }
 
     /// Construct a solver.
@@ -406,7 +405,7 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
 
         let t_start = Instant::now();
-        let solutions = self.solve_all(&[y], lsmr)?;
+        let (solutions, build) = self.solve_all(&[y], lsmr)?;
         let solution = solutions
             .into_iter()
             .next()
@@ -424,7 +423,7 @@ impl<'a> Solver<'a> {
             residual: solution.residual,
             time_total: t_start.elapsed().as_secs_f64(),
             // A deferred Schwarz build happens between two runs: it is setup, not solve.
-            time_setup: solution.seconds.prepare + solution.seconds.build,
+            time_setup: solution.seconds.prepare + build.as_secs_f64(),
             time_solve: solution.seconds.lsmr,
         })
     }
@@ -432,7 +431,8 @@ impl<'a> Solver<'a> {
     /// Solve for multiple RHS vectors, each to the tolerance [`Solver::solve`] meets.
     ///
     /// Columns solved together share Krylov spaces, which takes hard problems fewer iterations. So a
-    /// column's result depends on the others, within the tolerance, but not on the thread count.
+    /// column's result depends on the others, within the tolerance, but not on the thread count. A
+    /// shared iteration counts against `maxiter` of each column in it.
     pub fn solve_batch<'o>(
         &self,
         ys: &[&[f64]],
@@ -443,8 +443,7 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
         let n_rhs = ys.len();
 
-        let solutions = self.solve_all(ys, lsmr)?;
-        let build_secs = solutions.iter().map(|s| s.seconds.build).sum();
+        let (solutions, build) = self.solve_all(ys, lsmr)?;
 
         let mut x = Vec::with_capacity(self.design.layout().n_dofs() * n_rhs);
         let mut demeaned = Vec::with_capacity(self.design.n_obs() * n_rhs);
@@ -474,7 +473,7 @@ impl<'a> Solver<'a> {
             residual,
             time_solve,
             // The deferred build is the batch's only setup, so this is zero when it built nothing.
-            time_setup: build_secs,
+            time_setup: build.as_secs_f64(),
             time_total: t_start.elapsed().as_secs_f64(),
             n_dofs: self.design.layout().n_dofs(),
             n_obs: self.design.n_obs(),

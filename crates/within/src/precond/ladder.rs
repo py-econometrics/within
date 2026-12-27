@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    block_mlsmr, mlsmr, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions,
-    Operator, RightHandSide, SolveError,
+    block_mlsmr, mlsmr, IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Operator,
+    RightHandSide, SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
@@ -31,7 +31,6 @@ pub(crate) struct Ladder {
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
-#[derive(Clone, Copy)]
 pub(crate) struct Current<'l> {
     top: Option<(usize, &'l Preconditioner)>,
     stall: Option<&'l Staleness>,
@@ -58,7 +57,7 @@ impl Current<'_> {
             return Ok(results.into_iter().map(|result| (result, None)).collect());
         };
         let options = MlsmrOptions {
-            escalation: Some(stall as &dyn EscalationPolicy),
+            escalation: Some(stall),
             local_size: lsmr.local_size,
         };
         let alone = |RightHandSide { b, start, maxiter }| {

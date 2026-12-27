@@ -152,7 +152,8 @@ pub enum PreconditionerConfig {
     Schwarz(Schwarz),
     /// Diagonal/Jacobi; a zero diagonal takes the pseudo-inverse, pinning that coordinate to 0.
     Diagonal,
-    /// Diagonal first; Schwarz is built at, and used from, the first `stall`.
+    /// Diagonal first; Schwarz is built at, and used from, the first `stall`: in a batch once every
+    /// column has stalled or ended.
     Adaptive {
         /// The contraction stall on the diagonal that hands the solve to Schwarz.
         stall: Staleness,
@@ -208,8 +209,9 @@ pub struct LsmrOptions {
     pub tol: f64,
     /// Maximum LSMR iterations before declaring non-convergence.
     pub maxiter: usize,
-    /// Window of past `v` vectors for windowed MGS; `None` disables. Costs up to
-    /// `2 · local_size` doubles per kept unknown, preconditioned or not.
+    /// Window of past `v` vectors for windowed MGS, or of blocks of them where columns of a batch are
+    /// solved together; `None` disables. Costs up to `2 · local_size` doubles per kept unknown and
+    /// column, preconditioned or not.
     pub local_size: Option<usize>,
 }
 

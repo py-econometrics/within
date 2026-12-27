@@ -88,7 +88,9 @@ class LsmrOptions:
             for ill-conditioned problems where rounding causes the
             bidiagonalization to lose orthogonality and convergence to
             stall. Memory cost is up to ``2 * local_size`` doubles
-            per kept unknown (see :class:`Preconditioner`), preconditioned or not.
+            per kept unknown (see :class:`Preconditioner`) and column,
+            preconditioned or not. Columns of a batch solved together
+            count blocks of vectors.
     """
 
     @property

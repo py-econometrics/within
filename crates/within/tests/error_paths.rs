@@ -115,7 +115,7 @@ fn test_non_finite_response_rejected() {
         other => panic!("Expected InvalidResponse via Solver::solve(), got: {other:?}"),
     }
 
-    // solve_batch funnels every column through Solver::solve; the bad value is in the 2nd RHS.
+    // solve_batch checks every column; the bad value is in the 2nd RHS.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
     match solve_batch(cats.view(), &[&good[..], &bad[..]], None, &params, &precond).unwrap_err() {

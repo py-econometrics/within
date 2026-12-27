@@ -26,7 +26,7 @@ use rayon::prelude::*;
 
 use crate::design::{Channel, CoefficientPosition};
 use crate::design::{CoefficientLayout, Design, Incidence, Unknowns};
-use crate::{BuildError, SolveError, WithinError};
+use crate::BuildError;
 use basis::OrthogonalSlopes;
 pub(crate) use term::ChannelBlock;
 use term::TermBlock;
@@ -190,21 +190,6 @@ impl<'a> ReducedDesign<'a> {
     /// `√w` per row, in the rows' order; `None` unweighted.
     pub(crate) fn sqrt_weights(&self) -> Option<&[f64]> {
         self.split.weights.sqrt()
-    }
-
-    /// `b = (I − P_e) W^{1/2} P y`, the right-hand side of a response.
-    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
-        self.split.reduce(y)
-    }
-
-    /// The fit of `y` at the solution `x`, given the measured `b − A_r x` if there is one.
-    pub(crate) fn fit(
-        &self,
-        y: &[f64],
-        x: &[f64],
-        measured: Option<Vec<f64>>,
-    ) -> Result<Fit, SolveError> {
-        self.split.fit(y, x, measured)
     }
 
     /// Directions the data cannot identify, ascending in `(term, level, column)`: the intercepts of

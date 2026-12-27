@@ -74,6 +74,11 @@ current iterate** on it: nothing done on the diagonal is thrown away. The ladder
 **settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
 over both rungs.
 
+In a batch each response runs on the diagonal by itself. Once all have stalled or ended, Schwarz is
+built and the stalled ones go on **together**: they share Krylov spaces (block LSMR), which takes a
+hard problem fewer iterations. Under a preconditioner chosen directly, all are solved together from
+the start.
+
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 
 In the example, the diagonal rung is $\mathrm{diag}(S) = (0.5,\ 0.5,\ 1.5,\ 1.5)$ on F1, F2,
