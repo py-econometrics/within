@@ -23,6 +23,7 @@ use inflight::pack::{with_width, Packing};
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
 use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
+pub(crate) use kernels::map_add;
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
@@ -305,7 +306,7 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 /// One column of [`block_mlsmr`].
 #[derive(Clone, Debug)]
 pub struct RightHandSide<'a> {
-    /// The right-hand side; an owned one can give its storage to [`LsmrResult::true_residual`].
+    /// The right-hand side.
     pub b: Cow<'a, [f64]>,
     /// Where to start; `None` is zero.
     pub start: Option<&'a [f64]>,
@@ -548,7 +549,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             if let Some(Verdict::Certified(stop_reason)) = audited.verdict {
                 let residual_norm = audited.staged.norm();
                 let r;
-                (r, bidiag) = audited.staged.into_residual(std::mem::take(&mut column.b));
+                (r, bidiag) = audited.staged.into_residual();
+                column.b = Cow::default();
                 column.done = Some(LsmrResult {
                     x: audited.x,
                     iterations,

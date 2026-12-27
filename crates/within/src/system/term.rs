@@ -54,20 +54,20 @@ pub(crate) trait TermRow: Sync + Copy {
     /// `f(c, r_c(i))` for each column `c`, in order.
     fn row(&self, i: usize, f: impl FnMut(usize, f64));
 
-    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`, in columns `at`.
+    /// `fit = Σ_k scale(i) · v_k · r(i)`, `i = start + k`, in columns `at` of `fit`.
     #[inline(always)]
     fn moments<const K: usize>(
         &self,
         at: impl Columns<K>,
         start: usize,
-        v: &[f64],
+        v: impl Iterator<Item = [f64; K]>,
         scale: impl Fn(usize) -> f64,
         fit: &mut [f64],
     ) {
         (0..self.width()).for_each(|c| *at.row_mut(fit, c) = [0.0; K]);
-        for (k, v) in at.rows(v).enumerate() {
+        for (k, v) in v.enumerate() {
             let i = start + k;
-            let sv = scaled(scale(i), v);
+            let sv = scaled(scale(i), &v);
             self.row(i, |c, r| axpy(at.row_mut(fit, c), r, &sv));
         }
     }
@@ -104,14 +104,14 @@ impl<const I: bool, const S: usize> TermRow for Row<'_, I, S> {
         &self,
         at: impl Columns<K>,
         start: usize,
-        v: &[f64],
+        v: impl Iterator<Item = [f64; K]>,
         scale: impl Fn(usize) -> f64,
         fit: &mut [f64],
     ) {
         let mut sums = [[0.0; K]; FUSED_WIDTH];
-        for (k, v) in at.rows(v).enumerate() {
+        for (k, v) in v.enumerate() {
             let i = start + k;
-            let sv = scaled(scale(i), v);
+            let sv = scaled(scale(i), &v);
             self.row(i, |c, r| axpy(&mut sums[c], r, &sv));
         }
         (0..self.width()).for_each(|c| *at.row_mut(fit, c) = sums[c]);

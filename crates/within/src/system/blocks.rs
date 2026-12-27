@@ -10,7 +10,7 @@ use schwarz_precond::{MemBuffer, MemStack, Pack, PackMut, StackReq};
 
 use super::term::{axpy, scaled, Row, Rows, TermBlock, TermRow};
 use super::SplitDesign;
-use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, Whole};
+use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, RowMap, Whole};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
 pub(super) trait KeptTerms: Sync {
@@ -232,7 +232,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     }
 
     /// `fit = G_l⁻¹ fit`, unrescued as in [`sum_projected`](Self::sum_projected): an overflowed
-    /// moment stays non-finite, which only [`refold`](Self::refold) from the segment repairs.
+    /// moment stays non-finite, which only [`refold`](ProjectMap::refold) repairs.
     #[inline(always)]
     fn solve<const K: usize>(&self, at: impl Columns<K>, level: usize, fit: &mut [f64]) {
         for (c, &g) in self.inverse(level).iter().enumerate() {
@@ -257,32 +257,17 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         std::array::from_fn(|c| v_i[c] - s * f[c])
     }
 
-    /// Column `at` of `fit` from `v` scaled to a unit peak, so its moments stay finite.
-    #[cold]
-    fn refold(&self, at: Group<1>, level: usize, start: usize, v: &[f64], fit: &mut [f64]) {
-        let peak = at.rows(v).fold(0.0f64, |m, [x]| m.max(x.abs()));
-        // A segment with no finite value has no scale; its fit stays non-finite.
-        if peak == 0.0 || !peak.is_finite() {
-            return;
-        }
-        let exponent = (peak.log2().floor() as i32).clamp(-1022, 1022);
-        let scale = 2f64.powi(-exponent);
-        (self.eliminated).moments(at, start, v, |i| self.scale(i) * scale, fit);
-        self.solve(at, level, fit);
-        let unscale = 2f64.powi(exponent);
-        (0..self.width()).for_each(|c| at.row_mut(fit, c)[0] *= unscale);
-    }
-
     /// What [`map_projected`](Self::map_projected) and [`sum_projected`](Self::sum_projected)
     /// take from a stack for a sum of length `n` in each of `columns` columns.
     pub(super) fn scratch(&self, n: usize, columns: usize) -> StackReq {
         self.segments.scratch(n, self.width(), columns)
     }
 
-    /// `y = (I − P_e) A_k x`, rescued, each column as it is alone.
+    /// `y ← f(y) + (I − P_e) A_k x`, rescued.
     pub(super) fn map_projected<const SEVERAL: bool>(
         &self,
         y: PackMut,
+        f: RowMap,
         stack: &mut MemStack,
         x: Pack,
     ) where
@@ -292,7 +277,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             rows: self,
             x: Some(x.as_flat()),
         };
-        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, &pass, None);
+        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, f, &pass, None);
     }
 
     /// `out = A_kᵀ (I − P_e) v`, unrescued, each column as it is alone.
@@ -326,7 +311,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         };
         for fits in &mut fits {
             let (v, stack) = (PackMut::new(v, 1), MemStack::new(&mut buffer));
-            (self.segments).map_fitted::<false>(v, width, stack, &pass, Some(fits));
+            (self.segments).map_fitted::<false>(v, width, stack, &|_| (), &pass, Some(fits));
         }
         let [mut first, second] = fits;
         for (f, s) in first.iter_mut().zip(&second) {
@@ -549,6 +534,31 @@ struct ProjectMap<'a, 's, T, R, W> {
     x: Option<&'a [f64]>,
 }
 
+impl<T: KeptTerms, R: TermRow, W: RowScale> ProjectMap<'_, '_, T, R, W> {
+    /// Column `at` of `fit` from the level's `A_k x`, or `segment`, scaled to a unit peak, so its
+    /// moments stay finite.
+    #[cold]
+    fn refold(&self, at: Group<1>, level: usize, segment: &[f64], fit: &mut [f64]) {
+        let (rows, range) = (self.rows, self.rows.segments.rows(level));
+        let v = |i| match self.x {
+            Some(x) => rows.dot(at, i, x),
+            None => *at.row(segment, i - range.start),
+        };
+        let peak = range.clone().fold(0.0f64, |m, i| m.max(v(i)[0].abs()));
+        // A segment with no finite value has no scale; its fit stays non-finite.
+        if peak == 0.0 || !peak.is_finite() {
+            return;
+        }
+        let exponent = (peak.log2().floor() as i32).clamp(-1022, 1022);
+        let scale = 2f64.powi(-exponent);
+        let v = range.clone().map(v);
+        (rows.eliminated).moments(at, range.start, v, |i| rows.scale(i) * scale, fit);
+        rows.solve(at, level, fit);
+        let unscale = 2f64.powi(exponent);
+        (0..rows.width()).for_each(|c| at.row_mut(fit, c)[0] *= unscale);
+    }
+}
+
 impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, '_, T, R, W> {
     #[inline]
     fn moments<const K: usize>(
@@ -560,12 +570,18 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, 
     ) {
         // Copied: read through `self`, each row reloads `rows` after a store to `segment`.
         let rows = *self.rows;
-        if let Some(x) = self.x {
-            for (k, y) in at.rows_mut(segment).enumerate() {
-                *y = rows.dot(at, start + k, x);
-            }
-        }
-        (rows.eliminated).moments(at, start, segment, |i| rows.scale(i), m);
+        let scale = |i| rows.scale(i);
+        let Some(x) = self.x else {
+            let v = at.rows(segment).copied();
+            return (rows.eliminated).moments(at, start, v, scale, m);
+        };
+        // The fit is of `A_k x` alone: what a row held is no part of the projection.
+        let v = at.rows_mut(segment).enumerate().map(|(k, y)| {
+            let v = rows.dot(at, start + k, x);
+            axpy(y, 1.0, &v);
+            v
+        });
+        (rows.eliminated).moments(at, start, v, scale, m);
     }
 
     #[inline]
@@ -573,7 +589,6 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, 
         &self,
         at: impl Columns<K>,
         level: usize,
-        start: usize,
         segment: &[f64],
         m: &mut [f64],
     ) {
@@ -586,7 +601,7 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, 
         // A column whose moments overflowed is refolded by itself.
         for at in (0..K).map(|c| at.column(c)) {
             if (0..rows.width()).any(|c| !at.row(m, c)[0].is_finite()) {
-                rows.refold(at, level, start, segment, m);
+                self.refold(at, level, segment, m);
             }
         }
     }
@@ -615,6 +630,7 @@ impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedSum for ProjectSum<'_, 
     #[inline]
     fn moments<const K: usize>(&self, at: impl Columns<K>, rows: Range<usize>, m: &mut [f64]) {
         let (split, v) = (self.rows, &self.v[at.values(&rows)]);
+        let v = at.rows(v).copied();
         (split.eliminated).moments(at, rows.start, v, |i| split.scale(i), m);
     }
 

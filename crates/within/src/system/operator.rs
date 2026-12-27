@@ -9,6 +9,7 @@ use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
 use super::term::TermRow;
 use super::ReducedDesign;
+use crate::design::RowMap;
 
 /// `A_r = (I − P_e) A_k`: the system matrix LSMR iterates on.
 pub(crate) struct SystemMatrix<'p> {
@@ -24,10 +25,12 @@ impl<'p> SystemMatrix<'p> {
     }
 }
 
-/// `y = A_r x`: per level, its segment of `A_k x` with `P_l` removed.
+/// `y ← f(y) + A_r x`: per level, its segment of `A_k x` with `P_l` removed.
+/// `f(y) + A_k x` is summed first, for speed, so it has to stay finite: LSMR keeps it far from overflow.
 struct Forward<'a> {
     x: Pack<'a>,
     y: PackMut<'a>,
+    f: RowMap<'a>,
     stack: &'a mut MemStack,
 }
 
@@ -37,7 +40,7 @@ impl ReducedKernel for Forward<'_> {
         self,
         rows: &SplitRows<'_, T, R, W>,
     ) {
-        rows.map_projected::<SEVERAL>(self.y, self.stack, self.x);
+        rows.map_projected::<SEVERAL>(self.y, self.f, self.stack, self.x);
     }
 }
 
@@ -80,6 +83,11 @@ impl Operator for SystemMatrix<'_> {
         self.design.split.dynamic().scratch(self.ncols(), width)
     }
 
+    /// In place.
+    fn update_scratch(&self, width: usize) -> StackReq {
+        self.scratch(width)
+    }
+
     /// The largest column norm less its summed slack, kept since `diag(S)` was built: never above
     /// `‖A_r‖₂` while the rounding stays inside the slack (pinned near `e`'s span by the operator
     /// tests), and within 1.07× of it on the bench designs.
@@ -93,9 +101,20 @@ impl Operator for SystemMatrix<'_> {
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
+        // The additive identity: `−0.0 + v` has `v`'s bits.
+        self.update_with(x, y, &|y| y.into_flat().fill(-0.0), stack)
+    }
+
+    fn update_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        f: RowMap,
+        stack: &mut MemStack,
+    ) -> Result<(), schwarz_precond::SolveError> {
         assert_eq!((x.rows(), y.rows()), (self.ncols(), self.nrows()));
         assert_eq!(x.width(), y.width(), "one width on both sides");
-        let forward = Forward { x, y, stack };
+        let forward = Forward { x, y, f, stack };
         with_split(&self.design.split, &self.kept, x.width(), forward);
         Ok(())
     }

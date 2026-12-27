@@ -1,12 +1,12 @@
 //! The kernels on a block against the plain loops they stand for, at every shape of the sums: an
-//! empty block, a tail shorter than the lanes, several tiles, chunks and threads.
+//! empty block, a tail shorter than the lanes, chunks and threads.
 
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
 use crate::lsmr::fixtures::noise_rows;
 
-use super::{cross, gram, transform, turn, update, zip_rows, Square};
+use super::{cross, gram, transform, turn, zip_rows, Square};
 
 /// Small integers: every product and sum is exact, so any order gives the same bits.
 fn block<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
@@ -33,10 +33,6 @@ fn check<const K: usize>(rows: usize) {
         std::array::from_fn(|j| -2.0 * x[j] + (0..K).map(|i| y[i] * c[i][j]).sum::<f64>())
     };
     let expected: Vec<[f64; K]> = x.iter().zip(&y).map(|(x, y)| updated(x, y)).collect();
-    let of_expected = upper(plain(&expected, &expected));
-    let mut q = x.clone();
-    assert_eq!(update(&mut q, -2.0, &y, &c), of_expected, "{K} columns");
-    assert_eq!(q, expected, "{K} columns");
 
     assert_eq!(gram(&x, None), upper(plain(&x, &x)), "{K} columns");
     let turned = |x: &[[f64; K]]| -> Vec<[f64; K]> {
@@ -71,23 +67,21 @@ fn a_block_gets_what_the_plain_loops_give(#[values(0, 1, 7, 515, 4099, 10_001)] 
     check::<8>(rows);
 }
 
-/// On entries whose sums round, no bit depends on the threads, nor on the tiles of [`update`].
+/// On entries whose sums round, no bit depends on the threads.
 fn check_rounding<const K: usize>() {
     let [x, y] = [1, 5].map(|seed| noise_rows::<K>(70_001usize.div_ceil(K), seed));
     let c = std::array::from_fn(|i| y[i]);
     assert_pool_independent(|| {
         let mut q = x.clone();
-        let of_q = update(&mut q, 0.3, &y, &c);
-        assert_eq!(of_q, gram(&q, None), "{K} columns");
         let mut p = y.clone();
         let of_pair = transform(&mut q, Some(&mut p), &c);
         assert_eq!(of_pair, gram(&q, Some(&p)), "{K} columns");
-        [of_q, of_pair, cross(&x, &y)].map(|g| g.map(|row| row.map(f64::to_bits)))
+        [of_pair, cross(&x, &y)].map(|g| g.map(|row| row.map(f64::to_bits)))
     });
 }
 
 #[test]
-fn no_bit_of_a_sum_depends_on_threads_or_tiles() {
+fn no_bit_of_a_sum_depends_on_threads() {
     check_rounding::<1>();
     check_rounding::<2>();
     check_rounding::<3>();

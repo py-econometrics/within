@@ -4,7 +4,9 @@
 #[cfg(test)]
 mod tests;
 
-use inflight::parallel::{Blocks, Split, Threads};
+use inflight::parallel::{Blocks, Chunks, Split, Threads};
+
+use crate::PackMut;
 
 /// The entries of a `K × K` matrix, `[i][j]`.
 pub(super) type Square<const K: usize> = [[f64; K]; K];
@@ -16,8 +18,6 @@ const CHUNK: usize = 4096;
 const PAR_ENTRIES: usize = 10_000;
 /// Below this many a sum does, whose tree forks more often.
 const SUM_PAR_ENTRIES: usize = 1 << 16;
-/// Entries [`update`] works on between its two loops, which stay in L1.
-const TILE: usize = 512;
 
 fn threads(entries: usize, least: usize) -> Threads {
     match entries >= least {
@@ -79,18 +79,16 @@ fn plus<const K: usize>(mut a: Square<K>, b: Square<K>) -> Square<K> {
     a
 }
 
-/// `Σ xᵀy` over the pieces `(x, y)` of a chunk. All but the last are to hold a whole number of
-/// lanes, or its cut into pieces changes the rounding. `UPPER` leaves the entries below the diagonal
-/// zero, which for `K = 8` is what lets the sums stay in registers.
+/// `xᵀy` of a chunk. `UPPER` leaves the entries below the diagonal zero, which for `K = 8` is what
+/// lets the sums stay in registers.
 #[inline(always)]
-fn products<'a, const K: usize, const UPPER: bool>(
-    pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
-) -> Square<K> {
+fn products<const K: usize, const UPPER: bool>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     // One sum per entry is a single add chain, bound by the adder's latency where the entries are
     // few: `L` rows are summed side by side.
     #[inline(always)]
-    fn lanes<'a, const K: usize, const L: usize, const UPPER: bool>(
-        pieces: impl Iterator<Item = (&'a [[f64; K]], &'a [[f64; K]])>,
+    fn lanes<const K: usize, const L: usize, const UPPER: bool>(
+        x: &[[f64; K]],
+        y: &[[f64; K]],
     ) -> Square<K> {
         let add = |g: &mut Square<K>, x: &[f64; K], y: &[f64; K]| {
             for i in 0..K {
@@ -100,39 +98,33 @@ fn products<'a, const K: usize, const UPPER: bool>(
             }
         };
         let (mut lanes, mut rest) = ([[[0.0; K]; K]; L], [[0.0; K]; K]);
-        for (x, y) in pieces {
-            let ((x, x_rest), (y, y_rest)) = (x.as_chunks::<L>(), y.as_chunks::<L>());
-            for (x, y) in x.iter().zip(y) {
-                for l in 0..L {
-                    add(&mut lanes[l], &x[l], &y[l]);
-                }
+        let ((x, x_rest), (y, y_rest)) = (x.as_chunks::<L>(), y.as_chunks::<L>());
+        for (x, y) in x.iter().zip(y) {
+            for l in 0..L {
+                add(&mut lanes[l], &x[l], &y[l]);
             }
-            let tail = x_rest.iter().zip(y_rest);
-            tail.for_each(|(x, y)| add(&mut rest, x, y));
         }
+        let tail = x_rest.iter().zip(y_rest);
+        tail.for_each(|(x, y)| add(&mut rest, x, y));
         plus(lanes.into_iter().fold([[0.0; K]; K], plus), rest)
     }
     match K {
-        1 => lanes::<K, 8, UPPER>(pieces),
-        2 => lanes::<K, 4, UPPER>(pieces),
-        3 | 4 => lanes::<K, 2, UPPER>(pieces),
-        _ => lanes::<K, 1, UPPER>(pieces),
+        1 => lanes::<K, 8, UPPER>(x, y),
+        2 => lanes::<K, 4, UPPER>(x, y),
+        3 | 4 => lanes::<K, 2, UPPER>(x, y),
+        _ => lanes::<K, 1, UPPER>(x, y),
     }
 }
 
 /// `xᵀy`.
 pub(super) fn cross<const K: usize>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     debug_assert_eq!(x.len(), y.len());
-    sum((x, y), |(x, y)| {
-        products::<K, false>(std::iter::once((x, y)))
-    })
+    sum((x, y), |(x, y)| products::<K, false>(x, y))
 }
 
 /// The upper triangle of `xᵀx`, or of a symmetric `xᵀp`.
 pub(super) fn gram<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> Square<K> {
-    sum((x, p.unwrap_or(x)), |(x, p)| {
-        products::<K, true>(std::iter::once((x, p)))
-    })
+    sum((x, p.unwrap_or(x)), |(x, p)| products::<K, true>(x, p))
 }
 
 /// `x ← x·t`.
@@ -140,7 +132,8 @@ pub(super) fn turn<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
     each::<K, _>(x, |x: &mut [[f64; K]]| turn_rows(x, t));
 }
 
-fn turn_rows<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
+/// [`turn`] on the calling thread.
+pub(super) fn turn_rows<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
     x.iter_mut().for_each(|x| *x = row_mul(x, t));
 }
 
@@ -153,35 +146,26 @@ pub(super) fn transform<const K: usize>(
     let Some(p) = p else {
         return sum(x, |x: &mut [[f64; K]]| {
             turn_rows(x, t);
-            products::<K, true>(std::iter::once((&*x, &*x)))
+            products::<K, true>(x, x)
         });
     };
     sum((x, p), |(x, p): (&mut [[f64; K]], &mut [[f64; K]])| {
         turn_rows(x, t);
         turn_rows(p, t);
-        products::<K, true>(std::iter::once((&*x, &*p)))
+        products::<K, true>(x, p)
     })
 }
 
-/// `q ← s·q + u·c`, returning [`gram`] of the new `q`.
-pub(super) fn update<const K: usize>(
-    q: &mut [[f64; K]],
-    s: f64,
-    u: &[[f64; K]],
-    c: &Square<K>,
-) -> Square<K> {
-    debug_assert_eq!(q.len(), u.len());
-    sum((q, u), |(q, u): (&mut [[f64; K]], &[[f64; K]])| {
-        let tiles = q.chunks_mut(TILE / K).zip(u.chunks(TILE / K));
-        // Two loops: each keeps its sums in registers, which one doing both does not.
-        products::<K, true>(tiles.map(|(q, u)| {
-            for (q, u) in q.iter_mut().zip(u) {
-                let d = row_mul(u, c);
-                *q = std::array::from_fn(|j| s * q[j] + d[j]);
-            }
-            (&*q, &*q)
-        }))
-    })
+/// `y ← f(y) + x`, for an `f` on runs of rows; leaves `x`.
+pub(crate) fn map_add(y: PackMut, f: &(dyn Fn(PackMut) + Sync), x: &mut [f64]) {
+    let (n, width) = (y.rows(), y.width());
+    let threads = threads(n * width, PAR_ENTRIES);
+    let rows = (Chunks::equal(y.into_flat(), n), Chunks::equal(x, n));
+    threads.for_each_chunk(rows, (CHUNK / width).max(1), |_, (y, x)| {
+        let (y, x) = (y.into_values(), x.into_values());
+        f(PackMut::new(y, width));
+        y.iter_mut().zip(x).for_each(|(y, x)| *y += *x);
+    });
 }
 
 /// `⟨x, y⟩`.
@@ -189,19 +173,9 @@ pub(super) fn dot(x: &[f64], y: &[f64]) -> f64 {
     cross(x.as_chunks::<1>().0, y.as_chunks::<1>().0)[0][0]
 }
 
+/// `‖v‖`; an over/underflowed or subnormal `‖v‖²` pays the max-scaled pass.
 pub(super) fn norm(v: &[f64]) -> f64 {
-    norm_from_sq(v, dot(v, v))
-}
-
-/// `y ← x + s·y`, returning `‖y‖`.
-pub(super) fn xpby_norm(x: &[f64], s: f64, y: &mut [f64]) -> f64 {
-    let (rows, x) = (y.as_chunks_mut::<1>().0, x.as_chunks::<1>().0);
-    let [[sq]] = update(rows, s, x, &[[1.0]]);
-    norm_from_sq(y, sq)
-}
-
-/// `‖v‖` from an unscaled `‖v‖²`; an over/underflowed or subnormal sum pays the max-scaled pass.
-fn norm_from_sq(v: &[f64], sq: f64) -> f64 {
+    let sq = dot(v, v);
     match sq.is_normal() {
         true => sq.sqrt(),
         false => super::vec_norm(v),

@@ -176,6 +176,9 @@ macro_rules! for_columns {
     };
 }
 
+/// A map of each row by itself, on a run of rows.
+pub(crate) type RowMap<'a> = &'a (dyn Fn(PackMut) + Sync);
+
 /// A map that fits each level from its segment's moments: [`moments`](Self::moments) over runs of a
 /// level's rows add up to the level's, [`fit`](Self::fit) turns them into its fit, and
 /// [`apply`](Self::apply) runs on runs of its rows with it. Each is on columns `at` of its blocks,
@@ -189,12 +192,11 @@ pub(crate) trait FittedMap: Sync {
         segment: &mut [f64],
         m: &mut [f64],
     );
-    /// Level `level`'s moments `m` into its fit; `segment` is all its rows, from `start`.
+    /// Level `level`'s moments `m` into its fit; `segment` is all its rows.
     fn fit<const K: usize>(
         &self,
         at: impl Columns<K>,
         level: usize,
-        start: usize,
         segment: &[f64],
         m: &mut [f64],
     );
@@ -433,14 +435,15 @@ impl LevelSegments {
         }
     }
 
-    /// `pass` on each level's segment of `v`, its moments `len` rows; each level's fit into `fits`,
-    /// level-major, if given. A long level's rows run in pieces at once, its moments before its fit
-    /// before its applies.
+    /// `pass` on each level's segment of `f(v)`, its moments `len` rows; each level's fit into `fits`,
+    /// level-major, if given. `f` runs once on each run of rows, before `pass` does. A long level's
+    /// rows run in pieces at once, its moments before its fit before its applies.
     pub(crate) fn map_fitted<const SEVERAL: bool>(
         &self,
         v: PackMut,
         len: usize,
         stack: &mut MemStack,
+        f: RowMap,
         pass: &impl FittedMap,
         mut fits: Option<&mut [f64]>,
     ) {
@@ -456,13 +459,14 @@ impl LevelSegments {
                 let (level, row) = (self.runs.levels[run], self.runs.rows[run]);
                 if self.long(level) {
                     let segment = segment.into_values();
+                    f(PackMut::new(segment, columns));
                     for_columns!(SEVERAL, columns, at => pass.moments(at, row, segment, m));
                 }
             });
             self.join_pieces(&mut scratch, len, |level, m| {
                 let rows = self.rows(level);
                 for_columns!(SEVERAL, columns, at => {
-                    pass.fit(at, level, rows.start, &v[at.values(&rows)], m)
+                    pass.fit(at, level, &v[at.values(&rows)], m)
                 });
                 if let Some(fits) = fits.as_deref_mut() {
                     fits[level * len..(level + 1) * len].copy_from_slice(m);
@@ -479,6 +483,9 @@ impl LevelSegments {
         Threads::All.for_each_item(parts, |run, (rows, m, outs)| {
             let (first, row) = (self.runs.levels[run], self.runs.rows[run]);
             let (rows, outs) = (rows.into_values(), outs.into_values());
+            if !self.long(first) {
+                f(PackMut::new(rows, columns));
+            }
             for_columns!(SEVERAL, columns, at => {
                 if self.long(first) {
                     pass.apply(at, row, rows, m);
@@ -489,7 +496,7 @@ impl LevelSegments {
                         let (segment, tail) = mem::take(&mut rows).split_at_mut(n * columns);
                         let m = outs.next().unwrap_or(&mut *m);
                         pass.moments(at, start, segment, m);
-                        pass.fit(at, level, start, segment, m);
+                        pass.fit(at, level, segment, m);
                         pass.apply(at, start, segment, m);
                         rows = tail;
                     }

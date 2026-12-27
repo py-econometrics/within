@@ -227,7 +227,7 @@ fn a_scaled_gradient_keeps_the_staged_residual(#[case] d: Vec<f64>, #[case] b: [
     assert!(image.k != 0, "the fixture reaches the scaled apply");
     assert_eq!((measured / image.norm()).to_f64(), 1.0);
     let staged: Vec<u64> = staged
-        .into_residual(b[..].into())
+        .into_residual()
         .0
         .iter()
         .map(|v| v.to_bits())
