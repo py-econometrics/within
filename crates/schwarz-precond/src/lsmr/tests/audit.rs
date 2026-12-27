@@ -42,18 +42,17 @@ impl Bidiagonalization<1> for ScriptedStream<'_> {
     }
     fn unpreconditioned_gradient(
         &mut self,
-        _staged: &TrueResidual<1>,
+        _staged: &TrueResidual,
     ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }
-    fn resume(&mut self, _staged: TrueResidual<1>) {}
 }
 
 impl Restart for ScriptedStream<'_> {
-    fn start(&mut self, _staged: TrueResidual<1>) -> Result<BidiagStep<1>, SolveError> {
+    fn start(&mut self, _staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
         Ok(scripted_step((1.0, 1.0), 1.0))
     }
     fn hidden_gradient(

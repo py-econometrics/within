@@ -61,7 +61,7 @@ fn dense_reduced(design: &crate::system::ReducedDesign<'_>) -> (Vec<Vec<f64>>, V
 fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     use crate::system::SystemMatrix;
     use inflight::pack::assert_columns_alone;
-    use schwarz_precond::Operator;
+    use schwarz_precond::{MemBuffer, MemStack, Operator, Pack, PackMut};
     let (columns, own) = dense_reduced(design);
     let energies: Vec<f64> = columns
         .iter()
@@ -137,6 +137,27 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         assert_columns_alone(k, n, n_kept, scratch, |r, x, s| {
             matrix.apply_adjoint_with(r, x, s)
         });
+    }
+    // `f(y) + A_r x` for any `y` and an `f` that mixes columns, at the same widths and at one.
+    for k in [1, 3, 8, 17] {
+        let draw = |len: usize, seed: usize| (0..len).map(|i| noise(seed + i)).collect::<Vec<_>>();
+        let x = draw(n_kept * k, 1_000);
+        let f = |rows: PackMut| {
+            for row in rows.into_flat().chunks_exact_mut(k) {
+                row.reverse();
+                row.iter_mut().for_each(|y| *y = 2.0 * *y + 1.0);
+            }
+        };
+        let (mut y, mut ax) = (draw(n * k, 3_000), vec![0.0; n * k]);
+        let mut buffer = MemBuffer::new(matrix.update_scratch(k));
+        let x = Pack::new(&x, k);
+        let stack = MemStack::new(&mut buffer);
+        (matrix.apply_with(x, PackMut::new(&mut ax, k), stack)).unwrap();
+        let mut expect = y.clone();
+        f(PackMut::new(&mut expect, k));
+        expect.iter_mut().zip(&ax).for_each(|(e, ax)| *e += ax);
+        (matrix.update_with(x, PackMut::new(&mut y, k), &f, stack)).unwrap();
+        close(&y, &expect);
     }
 }
 
@@ -566,10 +587,10 @@ mod slope_design_tests {
             .unwrap();
         let matrix = SystemMatrix::new(&design);
         for k in [3, 12] {
+            let scale = |c: usize| if c == k - 2 { f64::MAX / 2.0 } else { 1.0 };
             let column = |c: usize| -> Vec<f64> {
-                let scale = if c == k - 2 { f64::MAX / 2.0 } else { 1.0 };
                 (0..5)
-                    .map(|j| scale * (1.0 + noise(10 * c + j)) / 2.0)
+                    .map(|j| scale(c) * (1.0 + noise(10 * c + j)) / 2.0)
                     .collect()
             };
             let x: Vec<f64> = (0..5 * k).map(|at| column(at % k)[at / k]).collect();
@@ -579,6 +600,14 @@ mod slope_design_tests {
             matrix
                 .apply_with(Pack::new(&x, k), PackMut::new(&mut y, k), stack)
                 .unwrap();
+            // Among rows that hold something, too: that is no part of the fit.
+            let mut sum = vec![1.0; n * k];
+            matrix
+                .update_with(Pack::new(&x, k), PackMut::new(&mut sum, k), &|_| (), stack)
+                .unwrap();
+            for (at, (sum, y)) in sum.iter().zip(&y).enumerate() {
+                assert!((sum - y - 1.0).abs() < 1e-12 * scale(at % k));
+            }
             for c in 0..k {
                 let mut alone = vec![0.0; n];
                 matrix.apply(&column(c), &mut alone).unwrap();

@@ -8,16 +8,15 @@
 #[cfg(test)]
 mod tests;
 
-use std::borrow::Cow;
 use std::collections::VecDeque;
 
 use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
 use super::kernels::{
-    cross, gram, interleave, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
+    cross, gram, interleave, norm, normalize, row_mul, turn, turn_rows, zip_rows, Square,
 };
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::mat::Mat;
-use crate::{MemBuffer, MemStack, Operator, SolveError};
+use crate::{MemBuffer, MemStack, Operator, PackMut, SolveError};
 
 /// A right-hand side is dropped only where its remainder is as small as the rounding of the others. A
 /// larger one counts: of two residuals that agree outside the range, where a solve leaves them, the
@@ -27,18 +26,6 @@ const ROUNDING: f64 = 64.0 * f64::EPSILON;
 /// What a basis' coefficients are, for an error.
 const ALPHA: &str = "α, from an image of the adjoint or the preconditioner";
 const BETA: &str = "β, from an image of the operator";
-
-/// `u = rhs − A x`, returning `‖u‖`.
-fn residual_into<A: Operator + ?Sized>(
-    operator: &A,
-    x: &[f64],
-    rhs: &[f64],
-    u: &mut [f64],
-    stack: &mut MemStack,
-) -> Result<f64, SolveError> {
-    operator.apply_with(x.into(), (&mut *u).into(), stack)?;
-    Ok(xpby_norm(rhs, -1.0, u))
-}
 
 /// The last blocks `(V_j, P̃_j)`: windowed MGS in the `M⁻¹` semi-inner product. With `V_j = M⁻¹P̃_j`,
 /// the coefficient of `P̃_j` in `p̃` is `P̃_jᵀM⁻¹p̃ = P̃_jᵀv`, which needs no `M` and holds for a singular
@@ -151,32 +138,27 @@ fn adjoint_image<A: Operator + ?Sized>(
 
 /// Stream feeding LSMR its columns' `(α, β)` and the matching orthonormal `V_k`.
 ///
-/// A stream that measures one column's true residual gives up the scratch holding it, so it is
-/// [`Staged`] until a start or a resume hands the vector back: only a stream holding none can step.
+/// A stream that measured one column's true residual is [`Staged`] with it until a start spends the
+/// residual, a resume drops it, or the caller keeps it.
 pub(super) trait Bidiagonalization<const K: usize>: Sized {
     /// Advance one step. After the call, `v()` is the orthonormal `V_{k+1}`.
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError>;
     /// Most recent orthonormal block.
     fn v(&self) -> &[[f64; K]];
-    /// One column's `rhs − A x` and its norm, one `A` apply, on scratch the stream gives up while
-    /// staged.
+    /// One column's `rhs − A x` and its norm, one `A` apply.
     fn stage(self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self, K>, SolveError>;
     /// `‖Aᵀr‖` for the residual this stream staged, on scratch that spares it; [`Staged`] asks.
-    fn unpreconditioned_gradient(
-        &mut self,
-        staged: &TrueResidual<K>,
-    ) -> Result<Magnitude, SolveError>;
+    fn unpreconditioned_gradient(&mut self, staged: &TrueResidual)
+        -> Result<Magnitude, SolveError>;
     /// The operator's [`norm_floor`](crate::Operator::norm_floor), `ν ≤ ‖A‖₂`, asked for once.
     fn norm_floor(&mut self) -> Result<f64, SolveError>;
-    /// Take back the scratch the staged residual holds, to step on past it; [`Staged`] asks.
-    fn resume(&mut self, staged: TrueResidual<K>);
 }
 
 /// A stream of one column, which can start over.
 pub(super) trait Restart: Bidiagonalization<1> {
     /// Start a fresh sequence from the residual this stream staged, `β₁` its norm: the run's first
     /// start or a restart after a refuted audit; [`Staged`] asks.
-    fn start(&mut self, staged: TrueResidual<1>) -> Result<BidiagStep<1>, SolveError>;
+    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep<1>, SolveError>;
     /// After `α₁ = 0`, a gradient the metric hid: `‖Aᵀ rhs‖ / ‖rhs‖` and `‖Aᵀ b‖`, or none where
     /// `‖Aᵀ rhs‖` is measured exactly zero, which certifies the start.
     fn hidden_gradient(
@@ -188,17 +170,12 @@ pub(super) trait Restart: Bidiagonalization<1> {
 
 /// `rhs − A x` and its norm, held together: [`stage`](Bidiagonalization::stage) measures both, and a
 /// cold start holds `b` with the norm its caller measured.
-pub(super) struct TrueResidual<const K: usize> {
-    /// The residual is the first of its `K` columns' worth of entries, all in one piece.
-    r: Vec<[f64; K]>,
+pub(super) struct TrueResidual {
+    r: Vec<[f64; 1]>,
     norm: f64,
 }
 
-impl<const K: usize> TrueResidual<K> {
-    fn r(&self) -> &[f64] {
-        &self.r.as_flattened()[..self.r.len()]
-    }
-
+impl TrueResidual {
     /// A residual of norm `norm` and no entries, for a stream that only scripts its measurements.
     #[cfg(test)]
     pub(super) fn scripted(norm: f64) -> Self {
@@ -213,12 +190,12 @@ impl<const K: usize> TrueResidual<K> {
 /// the residual back spends it.
 pub(super) struct Staged<B, const K: usize> {
     stream: B,
-    residual: TrueResidual<K>,
+    residual: TrueResidual,
 }
 
 impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
     /// `stream`, holding the `residual` it measured.
-    pub(super) fn new(stream: B, residual: TrueResidual<K>) -> Self {
+    pub(super) fn new(stream: B, residual: TrueResidual) -> Self {
         Self { stream, residual }
     }
 
@@ -235,23 +212,12 @@ impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
 
     /// The stream, to step on past the staged residual.
     pub(super) fn resume(self) -> B {
-        let mut stream = self.stream;
-        stream.resume(self.residual);
-        stream
+        self.stream
     }
 
-    /// The residual `rhs − A x`, and the stream to step on for the others of several columns. An owned
-    /// `rhs` gives the residual its storage; a stream of one column gives its own, and is spent.
-    pub(super) fn into_residual(self, rhs: Cow<'_, [f64]>) -> (Vec<f64>, B) {
-        if K == 1 {
-            return (self.residual.r.into_flattened(), self.stream);
-        }
-        let mut r = match rhs {
-            Cow::Owned(rhs) => rhs,
-            Cow::Borrowed(_) => Vec::new(),
-        };
-        self.residual.r().clone_into(&mut r);
-        (r, self.resume())
+    /// The residual `rhs − A x`, and the stream to step on for the others of several columns.
+    pub(super) fn into_residual(self) -> (Vec<f64>, B) {
+        (self.residual.r.into_flattened(), self.stream)
     }
 }
 
@@ -271,14 +237,14 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
     /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError> {
         let bufs = &mut self.bufs;
-        let stack = MemStack::new(&mut bufs.stack);
-        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
         let alpha = self.right.coeff.t();
         let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
-        let g = update(&mut bufs.av, 1.0, &bufs.u, &minus);
-        let image = Block::new(&mut bufs.av, None, BETA);
+        let carry = |u: PackMut| turn_rows(u.into_rows(), &minus);
+        let (u, stack) = ((&mut bufs.u[..]).into(), MemStack::new(&mut bufs.stack));
+        (self.operator).update_with((&bufs.v[..]).into(), u, &carry, stack)?;
+        let g = gram(&bufs.u, None);
+        let image = Block::new(&mut bufs.u, None, BETA);
         let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
-        std::mem::swap(&mut bufs.u, &mut bufs.av);
         let beta = left.coeff;
         self.tu = left.t();
         self.observe(alpha.over(&beta).norms());
@@ -307,23 +273,24 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
     }
 
     fn stage(mut self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self, K>, SolveError> {
-        let mut r = std::mem::take(&mut self.bufs.av);
+        let mut r = vec![[0.0]; rhs.len()];
         let stack = MemStack::new(&mut self.bufs.stack);
-        let column = &mut r.as_flattened_mut()[..rhs.len()];
-        let norm = residual_into(self.operator, x, rhs, column, stack)?;
+        (self.operator).apply_with(x.into(), (&mut r[..]).into(), stack)?;
+        zip_rows(&mut r, rhs.as_chunks().0, |[ax], [b]| [b - ax]);
+        let norm = norm(r.as_flattened());
         Ok(Staged::new(self, TrueResidual { r, norm }))
     }
 
     fn unpreconditioned_gradient(
         &mut self,
-        staged: &TrueResidual<K>,
+        staged: &TrueResidual,
     ) -> Result<Magnitude, SolveError> {
         let bufs = &mut self.bufs;
         let n = bufs.atu.len();
         // The stream needs `u`, and the staged `r` must stay exact for `start` and `into_residual`.
         let image = adjoint_image(
             self.operator,
-            staged.r(),
+            staged.r.as_flattened(),
             staged.norm,
             None,
             &mut bufs.atu.as_flattened_mut()[..n],
@@ -338,15 +305,11 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
             None => Ok(*self.floor.insert(self.operator.norm_floor()?)),
         }
     }
-
-    fn resume(&mut self, staged: TrueResidual<K>) {
-        self.bufs.av = staged.r;
-    }
 }
 
 impl<A: Operator + ?Sized, M: Operator + ?Sized> Restart for ModifiedGolubKahan<'_, A, M, 1> {
-    fn start(&mut self, staged: TrueResidual<1>) -> Result<BidiagStep<1>, SolveError> {
-        self.bufs.av = std::mem::replace(&mut self.bufs.u, staged.r);
+    fn start(&mut self, staged: TrueResidual) -> Result<BidiagStep<1>, SolveError> {
+        self.bufs.u = staged.r;
         self.start_block([[staged.norm * staged.norm]])
     }
 
@@ -382,8 +345,6 @@ struct ModifiedGolubKahanBuffers<const K: usize> {
     v: Vec<[f64; K]>,
     /// `P̃_k = p·t`, for the `t` of `right`.
     p: Vec<[f64; K]>,
-    /// Scratch for `A V` (`m` rows); empty while a [`TrueResidual`] holds it.
-    av: Vec<[f64; K]>,
     /// Scratch for `Aᵀu`.
     atu: Vec<[f64; K]>,
     /// Windowed reorthogonalization; it holds no blocks where it is disabled.
@@ -420,9 +381,8 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
         b_norm: f64,
         local_size: usize,
     ) -> Self {
-        let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
-        let mut r = std::mem::take(&mut stream.bufs.av);
-        r.copy_from_slice(b.as_chunks().0);
+        let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
+        let r = b.as_chunks().0.to_vec();
         Self::new(stream, TrueResidual { r, norm: b_norm })
     }
 
@@ -460,11 +420,10 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
             operator,
             preconditioner,
             bufs: ModifiedGolubKahanBuffers {
-                stack: MemBuffer::new(scratch(K).or(scratch(1))),
+                stack: MemBuffer::new(scratch(K).or(scratch(1)).or(operator.update_scratch(K))),
                 u: rows(m),
                 v: rows(n),
                 p: rows(n),
-                av: rows(m),
                 atu: rows(n),
                 window: Window {
                     blocks: VecDeque::new(),
@@ -486,15 +445,13 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     ) -> Result<BidiagStep<K>, SolveError> {
         let bufs = &mut self.bufs;
         interleave(&mut bufs.u, b.map(Some));
-        if x0.iter().all(Option::is_none) {
-            let g = gram(&bufs.u, None);
-            return self.start_block(g);
+        if x0.iter().any(Option::is_some) {
+            interleave(&mut bufs.v, x0);
+            turn(&mut bufs.v, &Mat::diagonal(K, -1.0).a);
+            let (u, stack) = ((&mut bufs.u[..]).into(), MemStack::new(&mut bufs.stack));
+            (self.operator).update_with((&bufs.v[..]).into(), u, &|_| (), stack)?;
         }
-        interleave(&mut bufs.v, x0);
-        let stack = MemStack::new(&mut bufs.stack);
-        (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
-        let g = update(&mut bufs.av, -1.0, &bufs.u, &Mat::diagonal(K, 1.0).a);
-        std::mem::swap(&mut bufs.u, &mut bufs.av);
+        let g = gram(&bufs.u, None);
         self.start_block(g)
     }
 

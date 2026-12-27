@@ -81,6 +81,31 @@ pub trait Operator: Send + Sync {
         y: PackMut,
         stack: &mut MemStack,
     ) -> Result<(), error::SolveError>;
+    /// Computes `Y ← f(Y) + A X` for an `f` that maps each row by itself: it is called on disjoint
+    /// runs of rows that together are `Y`, in any order and at once, each before `A X` is added
+    /// there. After an error `Y` holds anything. `stack` holds at least
+    /// [`update_scratch`](Self::update_scratch) of `x`'s width.
+    ///
+    /// The default takes `A X` from the stack: an operator that works in place saves [`mlsmr`] and
+    /// [`block_mlsmr`] a vector of `nrows` a column.
+    fn update_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        f: &(dyn Fn(PackMut) + Sync),
+        stack: &mut MemStack,
+    ) -> Result<(), error::SolveError> {
+        let (n, width) = (y.rows(), y.width());
+        let (mut ax, stack) = stack.make_with(n * width, |_| 0.0);
+        self.apply_with(x, PackMut::new(&mut ax, width), stack)?;
+        lsmr::map_add(y, f, &mut ax);
+        Ok(())
+    }
+    /// What one [`update_with`](Self::update_with) of `width` columns takes from its stack; to be
+    /// stated with it.
+    fn update_scratch(&self, width: usize) -> StackReq {
+        StackReq::new::<f64>(self.nrows() * width).and(self.scratch(width))
+    }
     /// [`apply_with`](Self::apply_with) on one column, with a stack allocated for this call.
     fn apply(&self, x: &[f64], y: &mut [f64]) -> Result<(), error::SolveError> {
         let mut buffer = MemBuffer::new(self.scratch(1));
