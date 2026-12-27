@@ -107,8 +107,8 @@ proptest! {
     }
 
     /// `solve_batch` must agree column-for-column with independent `solve` calls
-    /// on the same design: batching only shares the preconditioner, it must not
-    /// change the fit of any single RHS.
+    /// on the same design: what columns share must not change the fit of any
+    /// single RHS beyond the tolerance.
     #[test]
     fn prop_batch_matches_columnwise_solve(
         (cats, ys) in random_fe_problem_strategy().prop_flat_map(|(cats, y0)| {

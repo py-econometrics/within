@@ -2,25 +2,23 @@
 //! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
-use std::borrow::Cow;
-
 use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
-use super::SplitDesign;
+use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
 
-/// One response in the internal observation order of `design`, with its reduced image `b`.
-pub(crate) struct Response<'r> {
-    design: &'r SplitDesign<'r>,
-    y: Cow<'r, [f64]>,
-    rhs: Vec<f64>,
+/// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
+pub(crate) struct Fit {
+    pub(crate) x: Vec<f64>,
+    pub(crate) demeaned: Vec<f64>,
 }
 
-impl<'r> Response<'r> {
+impl ReducedDesign<'_> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
     /// partialled out twice, the second pass removing what the first left in rounding.
-    pub(super) fn new(design: &'r SplitDesign<'r>, y: &'r [f64]) -> Result<Self, WithinError> {
+    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+        let design = &self.split;
         // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
         if y.len() != design.n_obs() {
             return Err(WithinError::ResponseLengthMismatch {
@@ -32,36 +30,36 @@ impl<'r> Response<'r> {
             return Err(WithinError::InvalidResponse { index, value });
         }
         let y = design.incidence.order().permute_in(y);
-        let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
         // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
         let e = design.incidence.term(design.eliminated());
         let mut rows = e.levels().windows(2).zip(y.windows(2));
         if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
-            rhs.fill(0.0);
-        } else {
-            design.partial_out(&mut rhs);
+            return Ok(vec![0.0; y.len()]);
         }
-        Ok(Response { design, y, rhs })
-    }
-
-    /// `b = (I − P_e) W^{1/2} P y`.
-    pub(crate) fn rhs(&self) -> &[f64] {
-        &self.rhs
+        let mut rhs = (design.weights.scaled(&y)).unwrap_or_else(|| y.into_owned());
+        design.partial_out(&mut rhs);
+        Ok(rhs)
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
     /// weight erased a row. An error where a coefficient is not finite in the caller's units.
-    pub(crate) fn fit(self, x: Vec<f64>, measured: Option<Vec<f64>>) -> Result<Fit, SolveError> {
-        let design = self.design;
-        let x_e = recover(design, &self.y, &x);
+    pub(crate) fn fit(
+        &self,
+        y: &[f64],
+        x: &[f64],
+        measured: Option<Vec<f64>>,
+    ) -> Result<Fit, SolveError> {
+        let design = &self.split;
+        let y = design.incidence.order().permute_in(y);
+        let x_e = recover(design, &y, x);
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
                 design.weights.unscale(&mut residual);
                 residual
             }
-            _ => demean(design, &self.y, &x, &x_e),
+            _ => demean(design, &y, x, &x_e),
         };
-        let mut beta = design.place(&x, &x_e);
+        let mut beta = design.place(x, &x_e);
         design.back_transform(&mut beta);
         if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
             return Err(SolveError::NonFinite {
@@ -74,12 +72,6 @@ impl<'r> Response<'r> {
             demeaned: design.incidence.order().permute_out(demeaned),
         })
     }
-}
-
-/// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
-pub(crate) struct Fit {
-    pub(crate) x: Vec<f64>,
-    pub(crate) demeaned: Vec<f64>,
 }
 
 impl SplitDesign<'_> {
