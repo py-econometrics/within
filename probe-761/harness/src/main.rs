@@ -1,6 +1,6 @@
 //! Prototype for within#761 only, from inflight#91's harness.
 //!
-//! `harness-761 <time|stop> <case> <threads> <precond> [stop_at_ms]`, one JSON line on stdout.
+//! `harness-761 <time|stop|gaps> <case> <threads> <precond> [stop_at_ms]`, one JSON line on stdout.
 //! - case: `difficult:<rows>:<columns>`, `random:..`, `slopes:..` at tol 1e-6, or
 //!   `hard:<panel>:<batch|single>` read from `$HARD` at tol 1e-8; precond `schwarz` or `default`.
 //! - `time`: design, setup and solve, each with wall time, instructions and peak bytes, and a
@@ -8,6 +8,8 @@
 //!   hears the call through a log whose sink formats every record and drops it.
 //! - `stop` (proto): a flag raised `stop_at_ms` after the setup starts; the time from the raise to
 //!   the call's return, and the phase it was raised in.
+//! - `gaps` (proto, 1 thread): never stopped; the longest times between two checks, each with where
+//!   the first and the second were asked. The longest is the longest a stop can wait.
 #![allow(unsafe_code)]
 
 mod peak;
@@ -91,7 +93,11 @@ fn hard(panel: &str, single: bool) -> Problem {
     let n = levels[0].len();
     Problem {
         slopes: vec![slopes("wslope"), slopes("fslope"), vec![]],
-        ys: f64s("ys".into()).expect("ys").chunks(n).map(<[f64]>::to_vec).collect(),
+        ys: f64s("ys".into())
+            .expect("ys")
+            .chunks(n)
+            .map(<[f64]>::to_vec)
+            .collect(),
         weights: f64s("weights".into()),
         levels,
         single,
@@ -121,7 +127,11 @@ fn problem(case: &str) -> Problem {
     ];
     let mut slopes = vec![Vec::new(), Vec::new(), Vec::new()];
     if kind == "slopes" {
-        slopes[0].push((0..n).map(|i| (i % years) as f64 + (i / years % 7) as f64).collect());
+        slopes[0].push(
+            (0..n)
+                .map(|i| (i % years) as f64 + (i / years % 7) as f64)
+                .collect(),
+        );
     }
     let ys = (0..k).map(|_| (0..n).map(|_| rng.random_range(-1.0..1.0)).collect());
     Problem {
@@ -199,12 +209,14 @@ fn print(head: &str, (values, iterations, converged): Solved, log_bytes: u64, ph
 
 #[cfg(feature = "proto")]
 mod proto {
+    use std::backtrace::Backtrace;
+    use std::ops::ControlFlow;
     use std::sync::atomic::{AtomicU64, AtomicU8, Ordering::SeqCst};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use inflight::log::{Log, Record, Sink};
-    use inflight::{Control, Flag, Interrupting, Interruption, Level, Listen};
+    use inflight::{Control, Flag, Interrupt, Interrupting, Interruption, Level, Listen};
     use within::{Solver, Step};
 
     use super::*;
@@ -251,6 +263,63 @@ mod proto {
         print(head, r, sink.0.load(SeqCst), [pd, ps, pv]);
     }
 
+    struct Gaps(
+        Mutex<(Instant, Backtrace, Vec<(f64, f64, String)>)>,
+        Instant,
+    );
+
+    impl Gaps {
+        fn asked(&self) {
+            let mut last = self.0.lock().unwrap();
+            let gap = last.0.elapsed().as_secs_f64() * 1e3;
+            let here = Backtrace::force_capture();
+            if gap > 5.0 {
+                let at = (last.0 - self.1).as_secs_f64() * 1e3;
+                let sites = format!("{}  ->  {}", site(&last.1), site(&here));
+                last.2.push((gap, at, sites));
+            }
+            last.1 = here;
+            last.0 = Instant::now();
+        }
+    }
+
+    impl Interrupt for Gaps {
+        fn check(&self) -> ControlFlow<Interruption> {
+            self.asked();
+            ControlFlow::Continue(())
+        }
+    }
+
+    /// The innermost lines of within's and schwarz-precond's own code.
+    fn site(trace: &Backtrace) -> String {
+        let text = trace.to_string();
+        let ours = text
+            .lines()
+            .filter_map(|l| l.split_once("crates/").map(|(_, l)| l));
+        let skip = |l: &&str| !l.contains("harness") && !l.contains("watch.rs");
+        ours.filter(skip).take(4).collect::<Vec<_>>().join(" < ")
+    }
+
+    pub fn gaps(p: &Problem, precond: &str, head: &str) {
+        let (cfg, d) = (config(precond), design(p));
+        let start = Instant::now();
+        let gaps = Gaps(
+            Mutex::new((start, Backtrace::force_capture(), vec![])),
+            start,
+        );
+        let control = Control::new(&gaps, &());
+        let solver = Solver::new_with(d, p.weights.as_deref(), &cfg, control).expect("setup");
+        let one = |y: &[f64], o: &LsmrOptions| solver.solve_with(y, o, control);
+        solve_all(p, one, |ys, o| solver.solve_batch_with(ys, o, control)).expect("solve");
+        gaps.asked();
+        println!("{{{head}}} {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
+        let mut found = gaps.0.into_inner().unwrap().2;
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (gap, at, sites) in found.iter().take(30) {
+            println!("{gap:7.1} ms at {at:6.0}: {sites}");
+        }
+    }
+
     pub fn stop(p: &Problem, precond: &str, head: &str, at_ms: f64) {
         // 0 setup, 1 solve, 2 returned.
         static RUNNING: AtomicU8 = AtomicU8::new(0);
@@ -286,7 +355,11 @@ mod proto {
         };
         raiser.join().unwrap();
         let (raise_at, ph) = raised.lock().unwrap().expect("raised");
-        let latency = if stopped { (returned - raise_at).as_secs_f64() * 1e3 } else { -1.0 };
+        let latency = if stopped {
+            (returned - raise_at).as_secs_f64() * 1e3
+        } else {
+            -1.0
+        };
         println!(
             "{{{head},\"stop_at_ms\":{at_ms:.1},\"phase\":\"{}\",\"stopped\":{stopped},\"latency_ms\":{latency:.3},\"total_ms\":{:.1}}}",
             ["setup", "solve", "returned"][ph as usize],
@@ -312,6 +385,7 @@ fn main() {
     match mode.as_str() {
         "time" => proto::time(&p, precond, &head),
         "stop" => proto::stop(&p, precond, &head, args[5].parse().unwrap()),
+        "gaps" => proto::gaps(&p, precond, &head),
         other => panic!("mode {other}"),
     }
     #[cfg(not(feature = "proto"))]
@@ -321,8 +395,12 @@ fn main() {
         let (d, pd) = phase(|| design(&p));
         let (solver, ps) = phase(|| within::Solver::new(d, w, &cfg).expect("setup"));
         let (r, pv) = phase(|| {
-            solve_all(&p, |y, o| solver.solve(y, o), |ys, o| solver.solve_batch(ys, o))
-                .expect("solve")
+            solve_all(
+                &p,
+                |y, o| solver.solve(y, o),
+                |ys, o| solver.solve_batch(ys, o),
+            )
+            .expect("solve")
         });
         print(&head, r, 0, [pd, ps, pv]);
     }

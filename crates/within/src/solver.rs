@@ -434,11 +434,11 @@ impl<'a> Solver<'a> {
         scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
         let started = Instant::now();
+        let check = &|| scope.check();
         let rhs = columns.par_iter_mut().map(|column| {
-            scope.check()?;
             let (b, start) = match &mut column.stalled {
                 Some((b, x)) => (std::mem::take(b), Some(&x[..])),
-                None => (self.design.reduce(column.y)?, None),
+                None => (self.design.reduce(column.y, check)?, None),
             };
             Ok(RightHandSide {
                 b: b.into(),
@@ -449,7 +449,7 @@ impl<'a> Solver<'a> {
         });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
         let prepared = started.elapsed();
-        let a = SystemMatrix::new(&self.design);
+        let a = SystemMatrix::new(&self.design, check);
         let results = scope.nest_inline(|control| rung.run(&a, rhs, lsmr, control))?;
         let solved = started.elapsed() - prepared;
         let ran = columns.par_iter_mut().zip(results);
@@ -462,7 +462,6 @@ impl<'a> Solver<'a> {
                 return Ok(());
             }
             scope.check()?;
-            let check = || scope.check();
             column.solution = Some(RhsSolution {
                 converged: result.converged(),
                 reason: result.stop_reason,
@@ -472,7 +471,7 @@ impl<'a> Solver<'a> {
                 // `α₁ = 0` and final refuted-audit exits, NaN without one. See
                 // `SolveResult::residual`.
                 residual: result.normal_eq_residual,
-                fit: (self.design).fit(column.y, &result.x, result.true_residual, &check)?,
+                fit: (self.design).fit(column.y, &result.x, result.true_residual, check)?,
                 seconds: column.seconds,
             });
             Ok(())

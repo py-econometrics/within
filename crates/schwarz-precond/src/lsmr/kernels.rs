@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
 use inflight::parallel::{Blocks, Split, Threads};
 
 /// The entries of a `K × K` matrix, `[i][j]`.
@@ -18,6 +20,15 @@ const PAR_ENTRIES: usize = 10_000;
 const SUM_PAR_ENTRIES: usize = 1 << 16;
 /// Entries [`update`] works on between its two loops, which stay in L1.
 const TILE: usize = 512;
+/// Chunks between two asks of a [`Stop`], well under a millisecond of work.
+const ASKS: usize = 32;
+
+/// Asked every [`ASKS`] chunks of a pass over the rows: once it says yes the rest are skipped, and
+/// what the pass leaves and returns is partial.
+pub(super) type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// Goes through with the pass.
+const NEVER: Stop<'static> = &|| false;
 
 fn threads(entries: usize, least: usize) -> Threads {
     match entries >= least {
@@ -28,8 +39,20 @@ fn threads(entries: usize, least: usize) -> Threads {
 
 /// `f(rows)` over the rows of `input`, which hold `K` entries each.
 pub(super) fn each<const K: usize, P: Split>(input: P, f: impl Fn(P) + Sync) {
+    each_until::<K, _>(input, NEVER, |_, rows| f(rows));
+}
+
+/// `f(start, rows)`, as [`each`], under `stop`.
+fn each_until<const K: usize, P: Split>(input: P, stop: Stop, f: impl Fn(usize, P) + Sync) {
     let threads = threads(input.n_items() * K, PAR_ENTRIES);
-    threads.for_each_chunk(input, CHUNK / K, |_, rows| f(rows));
+    threads.for_each_chunk(input, CHUNK / K, |mut start, mut rows| {
+        while rows.n_items() > 0 && !stop() {
+            let n = rows.n_items().min(ASKS * CHUNK / K);
+            let (some, rest) = rows.split_at(n);
+            f(start, some);
+            (start, rows) = (start + n, rest);
+        }
+    });
 }
 
 /// `x ← f(x, y)`, row by row.
@@ -45,9 +68,12 @@ pub(super) fn zip_rows<const K: usize>(
 }
 
 /// `x ← [columns]`, zero for a column there is none of.
-pub(super) fn interleave<const K: usize>(x: &mut [[f64; K]], columns: [Option<&[f64]>; K]) {
-    let threads = threads(x.len() * K, PAR_ENTRIES);
-    threads.for_each_chunk(x, CHUNK / K, |start, rows: &mut [[f64; K]]| {
+pub(super) fn interleave<const K: usize>(
+    x: &mut [[f64; K]],
+    columns: [Option<&[f64]>; K],
+    stop: Stop,
+) {
+    each_until::<K, _>(x, stop, |start, rows: &mut [[f64; K]]| {
         for (i, x) in rows.iter_mut().enumerate() {
             *x = columns.map(|column| column.map_or(0.0, |column| column[start + i]));
         }
@@ -67,10 +93,24 @@ pub(super) fn row_mul<const K: usize>(x: &[f64; K], m: &Square<K>) -> [f64; K] {
 }
 
 /// `Σ part(rows)` over the rows of `input`.
-fn sum<const K: usize, P: Split>(input: P, part: impl Fn(P) -> Square<K> + Sync) -> Square<K> {
+fn sum<const K: usize, P: Split>(
+    input: P,
+    stop: Stop,
+    part: impl Fn(P) -> Square<K> + Sync,
+) -> Square<K> {
     let threads = threads(input.n_items() * K, SUM_PAR_ENTRIES);
     let blocks = Blocks::new(input, CHUNK / K);
-    threads.fold_tree(blocks, |(_, rows)| part(rows), plus)
+    let stopped = AtomicBool::new(false);
+    let leaf = |(start, rows)| {
+        if start % (ASKS * (CHUNK / K)) == 0 && stop() {
+            stopped.store(true, Relaxed);
+        }
+        match stopped.load(Relaxed) {
+            true => [[0.0; K]; K],
+            false => part(rows),
+        }
+    };
+    threads.fold_tree(blocks, leaf, plus)
 }
 
 fn plus<const K: usize>(mut a: Square<K>, b: Square<K>) -> Square<K> {
@@ -123,21 +163,35 @@ fn products<'a, const K: usize, const UPPER: bool>(
 /// `xᵀy`.
 pub(super) fn cross<const K: usize>(x: &[[f64; K]], y: &[[f64; K]]) -> Square<K> {
     debug_assert_eq!(x.len(), y.len());
-    sum((x, y), |(x, y)| {
+    sum((x, y), NEVER, |(x, y)| {
         products::<K, false>(std::iter::once((x, y)))
     })
 }
 
 /// The upper triangle of `xᵀx`, or of a symmetric `xᵀp`.
 pub(super) fn gram<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> Square<K> {
-    sum((x, p.unwrap_or(x)), |(x, p)| {
+    gram_until(x, p, NEVER)
+}
+
+/// [`gram`] under `stop`.
+pub(super) fn gram_until<const K: usize>(
+    x: &[[f64; K]],
+    p: Option<&[[f64; K]]>,
+    stop: Stop,
+) -> Square<K> {
+    sum((x, p.unwrap_or(x)), stop, |(x, p)| {
         products::<K, true>(std::iter::once((x, p)))
     })
 }
 
 /// `x ← x·t`.
 pub(super) fn turn<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
-    each::<K, _>(x, |x: &mut [[f64; K]]| turn_rows(x, t));
+    turn_until(x, t, NEVER);
+}
+
+/// [`turn`] under `stop`.
+pub(super) fn turn_until<const K: usize>(x: &mut [[f64; K]], t: &Square<K>, stop: Stop) {
+    each_until::<K, _>(x, stop, |_, x: &mut [[f64; K]]| turn_rows(x, t));
 }
 
 fn turn_rows<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
@@ -151,27 +205,32 @@ pub(super) fn transform<const K: usize>(
     t: &Square<K>,
 ) -> Square<K> {
     let Some(p) = p else {
-        return sum(x, |x: &mut [[f64; K]]| {
+        return sum(x, NEVER, |x: &mut [[f64; K]]| {
             turn_rows(x, t);
             products::<K, true>(std::iter::once((&*x, &*x)))
         });
     };
-    sum((x, p), |(x, p): (&mut [[f64; K]], &mut [[f64; K]])| {
-        turn_rows(x, t);
-        turn_rows(p, t);
-        products::<K, true>(std::iter::once((&*x, &*p)))
-    })
+    sum(
+        (x, p),
+        NEVER,
+        |(x, p): (&mut [[f64; K]], &mut [[f64; K]])| {
+            turn_rows(x, t);
+            turn_rows(p, t);
+            products::<K, true>(std::iter::once((&*x, &*p)))
+        },
+    )
 }
 
-/// `q ← s·q + u·c`, returning [`gram`] of the new `q`.
+/// `q ← s·q + u·c`, returning [`gram`] of the new `q`, under `stop`.
 pub(super) fn update<const K: usize>(
     q: &mut [[f64; K]],
     s: f64,
     u: &[[f64; K]],
     c: &Square<K>,
+    stop: Stop,
 ) -> Square<K> {
     debug_assert_eq!(q.len(), u.len());
-    sum((q, u), |(q, u): (&mut [[f64; K]], &[[f64; K]])| {
+    sum((q, u), stop, |(q, u): (&mut [[f64; K]], &[[f64; K]])| {
         let tiles = q.chunks_mut(TILE / K).zip(u.chunks(TILE / K));
         // Two loops: each keeps its sums in registers, which one doing both does not.
         products::<K, true>(tiles.map(|(q, u)| {
@@ -196,7 +255,7 @@ pub(super) fn norm(v: &[f64]) -> f64 {
 /// `y ← x + s·y`, returning `‖y‖`.
 pub(super) fn xpby_norm(x: &[f64], s: f64, y: &mut [f64]) -> f64 {
     let (rows, x) = (y.as_chunks_mut::<1>().0, x.as_chunks::<1>().0);
-    let [[sq]] = update(rows, s, x, &[[1.0]]);
+    let [[sq]] = update(rows, s, x, &[[1.0]], NEVER);
     norm_from_sq(y, sq)
 }
 

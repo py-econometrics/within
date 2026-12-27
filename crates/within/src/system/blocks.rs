@@ -5,11 +5,12 @@
 
 use std::ops::Range;
 
+use inflight::Interruption;
 use rayon::prelude::*;
 use schwarz_precond::{MemBuffer, MemStack, Pack, PackMut, StackReq};
 
 use super::term::{axpy, scaled, Row, Rows, TermBlock, TermRow};
-use super::SplitDesign;
+use super::{Check, SplitDesign};
 use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, Whole};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
@@ -279,12 +280,14 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.segments.scratch(n, self.width(), columns)
     }
 
-    /// `y = (I − P_e) A_k x`, rescued, each column as it is alone.
+    /// `y = (I − P_e) A_k x`, rescued, each column as it is alone; partial once `stop` says yes, as
+    /// [`sum_projected`](Self::sum_projected)'s `out` is.
     pub(super) fn map_projected<const SEVERAL: bool>(
         &self,
         y: PackMut,
         stack: &mut MemStack,
         x: Pack,
+        stop: &(dyn Fn() -> bool + Sync),
     ) where
         T: Copy,
     {
@@ -292,7 +295,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             rows: self,
             x: Some(x.as_flat()),
         };
-        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, &pass, None);
+        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, &pass, None, stop);
     }
 
     /// `out = A_kᵀ (I − P_e) v`, unrescued, each column as it is alone.
@@ -301,6 +304,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         out: PackMut,
         stack: &mut MemStack,
         v: Pack,
+        stop: &(dyn Fn() -> bool + Sync),
     ) where
         T: Copy,
     {
@@ -308,12 +312,12 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             rows: self,
             v: v.as_flat(),
         };
-        (self.segments).sum_fitted::<SEVERAL>(out, self.width(), stack, &pass);
+        (self.segments).sum_fitted::<SEVERAL>(out, self.width(), stack, &pass, stop);
     }
 
     /// `v ← (I − P_e) v` twice, rescued, the second pass removing what the first left in
     /// rounding. Returns `G_ee⁻¹ A_eᵀ v`, both passes' fits summed, level-major.
-    fn partial_out(&self, v: &mut [f64]) -> Vec<f64>
+    fn partial_out(&self, v: &mut [f64], stop: &(dyn Fn() -> bool + Sync)) -> Vec<f64>
     where
         T: Copy,
     {
@@ -326,7 +330,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         };
         for fits in &mut fits {
             let (v, stack) = (PackMut::new(v, 1), MemStack::new(&mut buffer));
-            (self.segments).map_fitted::<false>(v, width, stack, &pass, Some(fits));
+            (self.segments).map_fitted::<false>(v, width, stack, &pass, Some(fits), stop);
         }
         let [mut first, second] = fits;
         for (f, s) in first.iter_mut().zip(&second) {
@@ -699,10 +703,17 @@ impl<'s> SplitDesign<'s> {
         (terms, pair_base)
     }
 
-    /// [`SplitRows::partial_out`] at `e`'s shape.
-    pub(super) fn partial_out(&self, v: &mut [f64]) -> Vec<f64> {
-        let kept = DynamicKept::new(self);
-        at_eliminated!(self, row => self.split(&kept, row, self.weights.sqrt()).partial_out(v))
+    /// [`SplitRows::partial_out`] at `e`'s shape, `check` asked inside its passes.
+    pub(super) fn partial_out(
+        &self,
+        v: &mut [f64],
+        check: Check,
+    ) -> Result<Vec<f64>, Interruption> {
+        let (kept, stop) = (DynamicKept::new(self), || check().is_err());
+        let fits = at_eliminated!(self, row => {
+            self.split(&kept, row, self.weights.sqrt()).partial_out(v, &stop)
+        });
+        check().map(|()| fits)
     }
 
     /// `A` split around `e` at any shape.

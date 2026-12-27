@@ -1,12 +1,17 @@
 //! The kernels on a block against the plain loops they stand for, at every shape of the sums: an
 //! empty block, a tail shorter than the lanes, several tiles, chunks and threads.
 
-use inflight::parallel::testing::assert_pool_independent;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+use inflight::parallel::testing::{assert_pool_independent, in_pool};
 use rstest::rstest;
 
 use crate::lsmr::fixtures::noise_rows;
 
-use super::{cross, gram, transform, turn, update, zip_rows, Square};
+use super::{
+    cross, gram, gram_until, transform, turn, turn_until, update, zip_rows, Square, Stop, ASKS,
+    CHUNK, NEVER,
+};
 
 /// Small integers: every product and sum is exact, so any order gives the same bits.
 fn block<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
@@ -35,7 +40,11 @@ fn check<const K: usize>(rows: usize) {
     let expected: Vec<[f64; K]> = x.iter().zip(&y).map(|(x, y)| updated(x, y)).collect();
     let of_expected = upper(plain(&expected, &expected));
     let mut q = x.clone();
-    assert_eq!(update(&mut q, -2.0, &y, &c), of_expected, "{K} columns");
+    assert_eq!(
+        update(&mut q, -2.0, &y, &c, NEVER),
+        of_expected,
+        "{K} columns"
+    );
     assert_eq!(q, expected, "{K} columns");
 
     assert_eq!(gram(&x, None), upper(plain(&x, &x)), "{K} columns");
@@ -77,7 +86,7 @@ fn check_rounding<const K: usize>() {
     let c = std::array::from_fn(|i| y[i]);
     assert_pool_independent(|| {
         let mut q = x.clone();
-        let of_q = update(&mut q, 0.3, &y, &c);
+        let of_q = update(&mut q, 0.3, &y, &c, NEVER);
         assert_eq!(of_q, gram(&q, None), "{K} columns");
         let mut p = y.clone();
         let of_pair = transform(&mut q, Some(&mut p), &c);
@@ -96,4 +105,19 @@ fn no_bit_of_a_sum_depends_on_threads_or_tiles() {
     check_rounding::<6>();
     check_rounding::<7>();
     check_rounding::<8>();
+}
+
+#[test]
+fn a_stopped_pass_skips_the_rows_after_it() {
+    let rows = 40 * CHUNK;
+    let (asks, stop_at) = (AtomicUsize::new(0), 1);
+    let stop: Stop = &|| asks.fetch_add(1, Relaxed) >= stop_at;
+    let (mut x, t) = (vec![[1.0]; rows], [[2.0]]);
+    let turned = |x: &[[f64; 1]]| x.iter().filter(|x| x[0] == 2.0).count();
+    // On one thread the first ask goes through and the second does not.
+    in_pool(1, || turn_until(&mut x, &t, stop));
+    assert_eq!(turned(&x), ASKS * CHUNK);
+    asks.store(0, Relaxed);
+    let [[ones]] = in_pool(1, || gram_until(&vec![[1.0]; rows], None, stop));
+    assert_eq!(ones, (ASKS * CHUNK) as f64);
 }

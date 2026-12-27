@@ -4,7 +4,7 @@
 
 use super::blocks::{DynamicKept, Unweighted};
 use super::term::TermRow;
-use super::{ReducedDesign, SplitDesign};
+use super::{Check, ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
 use inflight::Interruption;
@@ -17,8 +17,9 @@ pub(crate) struct Fit {
 
 impl ReducedDesign<'_> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
-    /// partialled out twice, the second pass removing what the first left in rounding.
-    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+    /// partialled out twice, the second pass removing what the first left in rounding. `check` is
+    /// asked between the steps and inside the passes.
+    pub(crate) fn reduce(&self, y: &[f64], check: Check) -> Result<Vec<f64>, WithinError> {
         let design = &self.split;
         // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
         if y.len() != design.n_obs() {
@@ -30,7 +31,9 @@ impl ReducedDesign<'_> {
         if let Some((index, &value)) = y.iter().enumerate().find(|&(_, &v)| !v.is_finite()) {
             return Err(WithinError::InvalidResponse { index, value });
         }
+        check()?;
         let y = design.incidence.order().permute_in(y);
+        check()?;
         // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
         let e = design.incidence.term(design.eliminated());
         let mut rows = e.levels().windows(2).zip(y.windows(2));
@@ -38,23 +41,23 @@ impl ReducedDesign<'_> {
             return Ok(vec![0.0; y.len()]);
         }
         let mut rhs = (design.weights.scaled(&y)).unwrap_or_else(|| y.into_owned());
-        design.partial_out(&mut rhs);
+        design.partial_out(&mut rhs, check)?;
         Ok(rhs)
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row, asking `check` between the three. An error where a coefficient is not
+    /// weight erased a row, asking `check` as [`reduce`](Self::reduce) does. An error where a coefficient is not
     /// finite in the caller's units.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
-        check: &dyn Fn() -> Result<(), Interruption>,
+        check: Check,
     ) -> Result<Fit, SolveError> {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
-        let x_e = recover(design, &y, x);
+        let x_e = recover(design, &y, x, check)?;
         check()?;
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
@@ -110,8 +113,15 @@ impl SplitDesign<'_> {
 
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
-fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    design.partial_out(&mut design.dynamic().residual(y, x))
+fn recover(
+    design: &SplitDesign<'_>,
+    y: &[f64],
+    x: &[f64],
+    check: Check,
+) -> Result<Vec<f64>, Interruption> {
+    let mut residual = design.dynamic().residual(y, x);
+    check()?;
+    design.partial_out(&mut residual, check)
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.

@@ -131,7 +131,7 @@ fn a_refuted_column_goes_on_alone() {
     let m = DiagOp((0..20).map(|i| 0.03f64.powi(i % 3)).collect());
     let bs = columns(3);
     let mut block = [0, 1, 2].map(|j| Column::new(&op, &m, cold(&bs[j]), TOL).unwrap());
-    together(&op, &m, &mut block, None).unwrap();
+    together(&op, &m, &mut block, None, crate::lsmr::bidiag::Asked(None)).unwrap();
     for (b, column) in bs.iter().zip(block).take(2) {
         assert!(column.done.is_none() && column.iterations > 0);
         let left = normal_equation_residual(&op, column.x.as_ref().unwrap(), b);

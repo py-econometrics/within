@@ -21,3 +21,5 @@ rand = "0.10"
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+# `gaps` names lines; the code is the same without.
+debug = "line-tables-only"

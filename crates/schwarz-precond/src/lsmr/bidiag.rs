@@ -13,10 +13,12 @@ use std::collections::VecDeque;
 
 use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
 use super::kernels::{
-    cross, gram, interleave, norm, normalize, row_mul, turn, update, xpby_norm, zip_rows, Square,
+    cross, gram, gram_until, interleave, norm, normalize, row_mul, turn, turn_until, update,
+    xpby_norm, zip_rows, Square, Stop,
 };
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::mat::Mat;
+use super::watch::Hears;
 use crate::{MemBuffer, MemStack, Operator, SolveError};
 
 /// A right-hand side is dropped only where its remainder is as small as the rounding of the others. A
@@ -270,12 +272,13 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
 {
     /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError> {
+        let asked = self.asked;
         let bufs = &mut self.bufs;
         let stack = MemStack::new(&mut bufs.stack);
         (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
         let alpha = self.right.coeff.t();
         let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
-        let g = update(&mut bufs.av, 1.0, &bufs.u, &minus);
+        let g = asked.pass(|stop| update(&mut bufs.av, 1.0, &bufs.u, &minus, stop))?;
         let image = Block::new(&mut bufs.av, None, BETA);
         let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
         std::mem::swap(&mut bufs.u, &mut bufs.av);
@@ -392,6 +395,20 @@ struct ModifiedGolubKahanBuffers<const K: usize> {
     stack: MemBuffer,
 }
 
+/// What a stream asks inside its passes over the rows of `u`, the long ones; nothing in a run
+/// without a scope.
+#[derive(Clone, Copy)]
+pub(super) struct Asked<'a>(pub(super) Option<&'a dyn Hears>);
+
+impl Asked<'_> {
+    /// `pass` under a stop, or the interruption that left it partial.
+    fn pass<R>(self, pass: impl FnOnce(Stop) -> R) -> Result<R, SolveError> {
+        let check = || self.0.map_or(Ok(()), Hears::check);
+        let result = pass(&|| check().is_err());
+        check().map(|()| result)
+    }
+}
+
 /// Norms of `u`'s columns left as they are; `‖Aᵀu‖ ≤ 1e64 ‖A‖` caps raw `‖A‖` at `1e244`.
 const RAW_U_NORMS: std::ops::RangeInclusive<f64> = 1e-64..=1e64;
 
@@ -408,6 +425,7 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     norm: f64,
     /// The operator's norm floor, kept across restarts once an audit asked for it.
     floor: Option<f64>,
+    asked: Asked<'a>,
 }
 
 /// A run's start, staged before its first step.
@@ -419,8 +437,9 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
         b: &[f64],
         b_norm: f64,
         local_size: usize,
+        asked: Asked<'a>,
     ) -> Self {
-        let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
+        let mut stream = ModifiedGolubKahan::new(operator, preconditioner, local_size, asked);
         let mut r = std::mem::take(&mut stream.bufs.av);
         r.copy_from_slice(b.as_chunks().0);
         Self::new(stream, TrueResidual { r, norm: b_norm })
@@ -433,8 +452,9 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
         x0: &[f64],
         b: &[f64],
         local_size: usize,
+        asked: Asked<'a>,
     ) -> Result<Self, SolveError> {
-        let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
+        let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size, asked);
         stream.stage(x0, b)
     }
 
@@ -451,7 +471,12 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     ModifiedGolubKahan<'a, A, M, K>
 {
-    pub(super) fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
+    pub(super) fn new(
+        operator: &'a A,
+        preconditioner: &'a M,
+        local_size: usize,
+        asked: Asked<'a>,
+    ) -> Self {
         let (m, n) = (operator.nrows(), operator.ncols());
         let rows = |n: usize| vec![[0.0; K]; n];
         // An apply of the block, or an audit's of one column.
@@ -459,6 +484,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         Self {
             operator,
             preconditioner,
+            asked,
             bufs: ModifiedGolubKahanBuffers {
                 stack: MemBuffer::new(scratch(K).or(scratch(1))),
                 u: rows(m),
@@ -484,16 +510,18 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         b: [&[f64]; K],
         x0: [Option<&[f64]>; K],
     ) -> Result<BidiagStep<K>, SolveError> {
+        let asked = self.asked;
         let bufs = &mut self.bufs;
-        interleave(&mut bufs.u, b.map(Some));
+        asked.pass(|stop| interleave(&mut bufs.u, b.map(Some), stop))?;
         if x0.iter().all(Option::is_none) {
-            let g = gram(&bufs.u, None);
+            let g = asked.pass(|stop| gram_until(&bufs.u, None, stop))?;
             return self.start_block(g);
         }
-        interleave(&mut bufs.v, x0);
+        asked.pass(|stop| interleave(&mut bufs.v, x0, stop))?;
         let stack = MemStack::new(&mut bufs.stack);
         (self.operator).apply_with((&bufs.v[..]).into(), (&mut bufs.av[..]).into(), stack)?;
-        let g = update(&mut bufs.av, -1.0, &bufs.u, &Mat::diagonal(K, 1.0).a);
+        let one = Mat::diagonal(K, 1.0).a;
+        let g = asked.pass(|stop| update(&mut bufs.av, -1.0, &bufs.u, &one, stop))?;
         std::mem::swap(&mut bufs.u, &mut bufs.av);
         self.start_block(g)
     }
@@ -542,7 +570,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     fn start_block(&mut self, g: Square<K>) -> Result<BidiagStep<K>, SolveError> {
         let u = &mut self.bufs.u;
         let basis = ortho(Block::new(u, None, BETA), K, g, None, ROUNDING)?;
-        turn(u, &basis.t().a);
+        (self.asked).pass(|stop| turn_until(u, &basis.t().a, stop))?;
         let beta = basis.coeff;
         (self.tu, self.norm) = (Mat::diagonal(beta.r, 1.0), 0.0);
         self.bufs.window.blocks.clear();
@@ -556,7 +584,8 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         let bufs = &mut self.bufs;
         let (width, norms) = (self.tu.c, self.tu.norms());
         if !norms[..width].iter().all(|n| RAW_U_NORMS.contains(n)) {
-            turn(&mut bufs.u, &self.tu.a);
+            let tu = &self.tu.a;
+            (self.asked).pass(|stop| turn_until(&mut bufs.u, tu, stop))?;
             self.tu = Mat::diagonal(width, 1.0);
         }
         let stack = MemStack::new(&mut bufs.stack);

@@ -435,7 +435,8 @@ impl LevelSegments {
 
     /// `pass` on each level's segment of `v`, its moments `len` rows; each level's fit into `fits`,
     /// level-major, if given. A long level's rows run in pieces at once, its moments before its fit
-    /// before its applies.
+    /// before its applies. `stop` is asked before each run of about [`TASK_ROWS`] rows: once it says
+    /// yes, the rest are skipped and `v` is partial.
     pub(crate) fn map_fitted<const SEVERAL: bool>(
         &self,
         v: PackMut,
@@ -443,6 +444,7 @@ impl LevelSegments {
         stack: &mut MemStack,
         pass: &impl FittedMap,
         mut fits: Option<&mut [f64]>,
+        stop: &(dyn Fn() -> bool + Sync),
     ) {
         let (columns, v) = (v.width(), v.into_flat());
         let len = len * columns;
@@ -454,7 +456,7 @@ impl LevelSegments {
             );
             Threads::All.for_each_item(parts, |run, (segment, m)| {
                 let (level, row) = (self.runs.levels[run], self.runs.rows[run]);
-                if self.long(level) {
+                if self.long(level) && !stop() {
                     let segment = segment.into_values();
                     for_columns!(SEVERAL, columns, at => pass.moments(at, row, segment, m));
                 }
@@ -477,6 +479,9 @@ impl LevelSegments {
             Pieces::new(Chunks::equal(outs, self.n_levels()), &self.runs.levels),
         );
         Threads::All.for_each_item(parts, |run, (rows, m, outs)| {
+            if stop() {
+                return;
+            }
             let (first, row) = (self.runs.levels[run], self.runs.rows[run]);
             let (rows, outs) = (rows.into_values(), outs.into_values());
             for_columns!(SEVERAL, columns, at => {
@@ -499,13 +504,15 @@ impl LevelSegments {
     }
 
     /// `out = Σ_l` `pass` on each level, its applies into their leaf's zeroed `acc`; long levels
-    /// as in [`map_fitted`](Self::map_fitted), the leaves added up as in [`sum`](Self::sum).
+    /// and `stop` as in [`map_fitted`](Self::map_fitted), the leaves added up as in
+    /// [`sum`](Self::sum).
     pub(crate) fn sum_fitted<const SEVERAL: bool>(
         &self,
         out: PackMut,
         len: usize,
         stack: &mut MemStack,
         pass: &impl FittedSum,
+        stop: &(dyn Fn() -> bool + Sync),
     ) {
         // The leaves of one column, so each column's sum is its own at any count.
         let (columns, per_leaf) = (out.width(), self.per_leaf(out.rows()));
@@ -519,7 +526,7 @@ impl LevelSegments {
             let moments = Chunks::equal(&mut fits, self.n_runs());
             Threads::All.for_each_item(moments, |run, m| {
                 let level = self.runs.levels[run];
-                if self.long(level) {
+                if self.long(level) && !stop() {
                     for_columns!(SEVERAL, columns, at => pass.moments(at, self.run_rows(run), m));
                 }
             });
@@ -537,6 +544,9 @@ impl LevelSegments {
                 first.fill(0.0);
                 let runs = start..start + fits.n_items();
                 for (run, m) in runs.zip(fits.into_values().chunks_exact_mut(len)) {
+                    if stop() {
+                        break;
+                    }
                     let levels = self.runs.levels[run]..self.runs.levels[run + 1];
                     let long = self.long(levels.start);
                     for_columns!(SEVERAL, columns, at => {

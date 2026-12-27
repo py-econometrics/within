@@ -84,7 +84,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .fold(0.0f64, |m, (&dense, _)| m.max(dense));
     let all_rows_rounding =
         design.n_obs() as f64 * f64::EPSILON * own.iter().fold(0.0f64, |m, &o| m.max(o));
-    let floor = SystemMatrix::new(design).norm_floor().unwrap();
+    let floor = SystemMatrix::new(design, &|| Ok(())).norm_floor().unwrap();
     assert!(
         floor * floor <= largest * (1.0 + 1e-10)
             && floor * floor >= largest - all_rows_rounding - 1e-10 * largest,
@@ -100,7 +100,9 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
     };
     let x: Vec<f64> = (0..n_kept).map(|j| noise(7_000 + j)).collect();
     let mut got = vec![0.0; n];
-    SystemMatrix::new(design).apply(&x, &mut got).unwrap();
+    SystemMatrix::new(design, &|| Ok(()))
+        .apply(&x, &mut got)
+        .unwrap();
     let mut expect = vec![0.0; n];
     for (column, &xj) in columns.iter().zip(&x) {
         for (e, a) in expect.iter_mut().zip(column) {
@@ -111,7 +113,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
 
     let r: Vec<f64> = (0..n).map(|i| noise(9_000 + i)).collect();
     let mut got = vec![0.0; n_kept];
-    SystemMatrix::new(design)
+    SystemMatrix::new(design, &|| Ok(()))
         .apply_adjoint(&r, &mut got)
         .unwrap();
     assert!(design.absorbed.iter().all(|&j| got[j] == 0.0));
@@ -129,7 +131,7 @@ fn assert_matches_dense(design: &crate::system::ReducedDesign<'_>) {
         .collect();
     close(&got, &expect);
 
-    let matrix = SystemMatrix::new(design);
+    let matrix = SystemMatrix::new(design, &|| Ok(()));
     let scratch = |width| matrix.scratch(width);
     // Within a kernel's width, at it, and past it with one column left over.
     for k in [3, 8, 17] {
@@ -163,9 +165,11 @@ mod design_tests {
             .unwrap();
         assert_eq!(design.unknowns().len(), 0);
         let mut y = vec![1.0; 5];
-        SystemMatrix::new(&design).apply(&[], &mut y).unwrap();
+        SystemMatrix::new(&design, &|| Ok(()))
+            .apply(&[], &mut y)
+            .unwrap();
         assert_eq!(y, [0.0; 5]);
-        SystemMatrix::new(&design)
+        SystemMatrix::new(&design, &|| Ok(()))
             .apply_adjoint(&[1.0; 5], &mut [])
             .unwrap();
     }
@@ -392,7 +396,7 @@ mod slope_design_tests {
         let x: Vec<f64> = (0..design.unknowns().len()).map(|j| noise(5 + j)).collect();
         let r: Vec<f64> = (0..n).map(|i| noise(7 * i + 1)).collect();
         let y: Vec<f64> = (0..n).map(|i| 3.0 + noise(11 * i + 2)).collect();
-        let b = design.reduce(&y).unwrap();
+        let b = design.reduce(&y, &|| Ok(())).unwrap();
         let demeaned = design.fit(&y, &x, None, &|| Ok(())).unwrap().demeaned;
         // `b` is weighted already; the residual `y − D β` is not.
         let weighted: Vec<f64> = (demeaned.iter().zip(&weights))
@@ -410,11 +414,11 @@ mod slope_design_tests {
             }
         }
         inflight::parallel::testing::assert_pool_independent(|| {
-            let matrix = SystemMatrix::new(&design);
+            let matrix = SystemMatrix::new(&design, &|| Ok(()));
             let (mut ax, mut atr) = (vec![0.0; n], vec![0.0; x.len()]);
             matrix.apply(&x, &mut ax).unwrap();
             matrix.apply_adjoint(&r, &mut atr).unwrap();
-            let rhs = design.reduce(&y).unwrap();
+            let rhs = design.reduce(&y, &|| Ok(())).unwrap();
             let fit = design.fit(&y, &x, None, &|| Ok(())).unwrap();
             (ax.iter()
                 .chain(&atr)
@@ -479,7 +483,7 @@ mod slope_design_tests {
             all_rows_rounding < energy && energy < 2.0 * all_rows_rounding && energy > dense,
             "energy {energy:e}, all-rows rounding {all_rows_rounding:e}, dense energy {dense:e}"
         );
-        let floor = SystemMatrix::new(&design).norm_floor().unwrap();
+        let floor = SystemMatrix::new(&design, &|| Ok(())).norm_floor().unwrap();
         assert!(
             0.0 < floor && floor * floor <= dense,
             "norm floor² {:e} vs ‖A_r‖₂² {dense:e}",
@@ -533,7 +537,7 @@ mod slope_design_tests {
         let r: Vec<f64> = (0..design.n_obs()).map(|i| noise(29 * i + 5)).collect();
         inflight::parallel::testing::assert_pool_independent(|| {
             let mut dtr = vec![0.0; design.unknowns().len()];
-            SystemMatrix::new(&design)
+            SystemMatrix::new(&design, &|| Ok(()))
                 .apply_adjoint(&r, &mut dtr)
                 .unwrap();
             dtr.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
@@ -549,7 +553,7 @@ mod slope_design_tests {
         let design = Design::from_levels_for_test(vec![e, f])
             .reduce(None)
             .unwrap();
-        let matrix = SystemMatrix::new(&design);
+        let matrix = SystemMatrix::new(&design, &|| Ok(()));
         let apply = |r: Pack, x: PackMut, s: &mut MemStack| matrix.apply_adjoint_with(r, x, s);
         assert_columns_alone(3, n as usize, 20_000, |k| matrix.scratch(k), apply);
     }
@@ -564,7 +568,7 @@ mod slope_design_tests {
         let design = Design::from_levels_for_test(vec![e, f])
             .reduce(None)
             .unwrap();
-        let matrix = SystemMatrix::new(&design);
+        let matrix = SystemMatrix::new(&design, &|| Ok(()));
         for k in [3, 12] {
             let column = |c: usize| -> Vec<f64> {
                 let scale = if c == k - 2 { f64::MAX / 2.0 } else { 1.0 };
@@ -610,9 +614,11 @@ mod slope_design_tests {
         let r: Vec<f64> = (0..n).map(|i| noise(29 * i + 5)).collect();
 
         let mut dx = vec![0.0; n];
-        SystemMatrix::new(&design).apply(&x, &mut dx).unwrap();
+        SystemMatrix::new(&design, &|| Ok(()))
+            .apply(&x, &mut dx)
+            .unwrap();
         let mut dtr = vec![0.0; design.unknowns().len()];
-        SystemMatrix::new(&design)
+        SystemMatrix::new(&design, &|| Ok(()))
             .apply_adjoint(&r, &mut dtr)
             .unwrap();
 
@@ -667,11 +673,11 @@ mod weighted_adjoint_proptests {
                 .collect();
 
             let mut dx = vec![0.0f64; n_rows];
-            SystemMatrix::new(&design).apply(&x, &mut dx).unwrap();
+            SystemMatrix::new(&design, &|| Ok(())).apply(&x, &mut dx).unwrap();
             let lhs: f64 = dx.iter().zip(&r).map(|(dxi, ri)| dxi * ri).sum();
 
             let mut dtr = vec![0.0f64; n_dofs];
-            SystemMatrix::new(&design).apply_adjoint(&r, &mut dtr).unwrap();
+            SystemMatrix::new(&design, &|| Ok(())).apply_adjoint(&r, &mut dtr).unwrap();
             let rhs: f64 = x.iter().zip(dtr.iter()).map(|(xi, wi)| xi * wi).sum();
 
             prop_assert!(

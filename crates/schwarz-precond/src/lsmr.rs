@@ -23,7 +23,7 @@ use inflight::pack::{with_width, Packing};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
-use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
+use bidiag::{Asked, BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
@@ -420,6 +420,7 @@ fn blocks(
     watch: &dyn Hears,
 ) -> Result<Vec<LsmrResult>, SolveError> {
     let new = |at, rhs, _| {
+        watch.check()?;
         Ok::<_, SolveError>(Column::new(operator, preconditioner, rhs, tol)?.heard(watch, at))
     };
     let columns = Threads::All.schedule(1).map(columns, new);
@@ -430,7 +431,9 @@ fn blocks(
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
-            [block] if K > 1 => together(operator, preconditioner, block, local_size),
+            [block] if K > 1 => {
+                together(operator, preconditioner, block, local_size, Asked(Some(watch)))
+            }
             _ => Ok(()),
         });
         match solved {
@@ -454,6 +457,7 @@ fn together<const K: usize>(
     preconditioner: &dyn Operator,
     columns: &mut [Column<'_>; K],
     local_size: Option<usize>,
+    asked: Asked<'_>,
 ) -> Result<(), SolveError> {
     // Zero start vectors need no stream.
     let zero = |column: &Column<'_>| column.x.is_none() && column.b_norm == 0.0;
@@ -461,7 +465,8 @@ fn together<const K: usize>(
         return Ok(());
     }
     let local_size = local_size.unwrap_or(0);
-    let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
+    let mut stream =
+        ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size, asked);
     for column in columns.iter_mut().filter(|column| column.x.is_some()) {
         column.reference = Some(stream.metric_reference(&column.b, column.b_norm)?);
     }
@@ -806,12 +811,22 @@ impl<'a> Column<'a> {
         }: MlsmrOptions<'_>,
     ) -> Result<LsmrResult, SolveError> {
         let local_size = local_size.unwrap_or(0);
+        let asked = Asked(self.heard.map(|(watch, _)| watch));
         // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
         let staged = match &self.x {
-            None => (self.b_norm > 0.0)
-                .then(|| Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size)),
+            None => (self.b_norm > 0.0).then(|| {
+                Staged::cold(
+                    operator,
+                    preconditioner,
+                    &self.b,
+                    self.b_norm,
+                    local_size,
+                    asked,
+                )
+            }),
             Some(x0) => {
-                let staged = Staged::warm(operator, preconditioner, x0, &self.b, local_size)?;
+                let staged =
+                    Staged::warm(operator, preconditioner, x0, &self.b, local_size, asked)?;
                 // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
                 let norm = finite(staged.norm(), "warm-start residual norm")?;
                 (norm > 0.0).then_some(staged)

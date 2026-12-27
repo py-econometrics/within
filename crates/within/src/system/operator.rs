@@ -8,19 +8,25 @@ use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 
 use super::blocks::{with_split, KeptSide, KeptTerms, ReducedKernel, RowScale, SplitRows};
 use super::term::TermRow;
-use super::ReducedDesign;
+use super::{Check, ReducedDesign};
 
-/// `A_r = (I − P_e) A_k`: the system matrix LSMR iterates on.
+/// `A_r = (I − P_e) A_k`: the system matrix LSMR iterates on. A product asks `check` inside its pass
+/// over the rows, so on many rows or columns it need not end before a stop does.
 pub(crate) struct SystemMatrix<'p> {
     design: &'p ReducedDesign<'p>,
     /// `A_k` at the shapes it runs at.
     kept: KeptSide<'p>,
+    check: Check<'p>,
 }
 
 impl<'p> SystemMatrix<'p> {
-    pub(crate) fn new(design: &'p ReducedDesign<'p>) -> Self {
+    pub(crate) fn new(design: &'p ReducedDesign<'p>, check: Check<'p>) -> Self {
         let kept = KeptSide::new(&design.split);
-        Self { design, kept }
+        Self {
+            design,
+            kept,
+            check,
+        }
     }
 }
 
@@ -29,6 +35,7 @@ struct Forward<'a> {
     x: Pack<'a>,
     y: PackMut<'a>,
     stack: &'a mut MemStack,
+    stop: &'a (dyn Fn() -> bool + Sync),
 }
 
 impl ReducedKernel for Forward<'_> {
@@ -37,7 +44,7 @@ impl ReducedKernel for Forward<'_> {
         self,
         rows: &SplitRows<'_, T, R, W>,
     ) {
-        rows.map_projected::<SEVERAL>(self.y, self.stack, self.x);
+        rows.map_projected::<SEVERAL>(self.y, self.stack, self.x, self.stop);
     }
 }
 
@@ -49,6 +56,7 @@ struct Adjoint<'a> {
     v: Pack<'a>,
     x: PackMut<'a>,
     stack: &'a mut MemStack,
+    stop: &'a (dyn Fn() -> bool + Sync),
 }
 
 impl ReducedKernel for Adjoint<'_> {
@@ -57,7 +65,7 @@ impl ReducedKernel for Adjoint<'_> {
         mut self,
         rows: &SplitRows<'_, T, R, W>,
     ) {
-        rows.sum_projected::<SEVERAL>(self.x.rb_mut(), self.stack, self.v);
+        rows.sum_projected::<SEVERAL>(self.x.rb_mut(), self.stack, self.v, self.stop);
         let (columns, x) = (self.x.width(), self.x.into_flat());
         for &j in self.absorbed {
             x[j * columns..(j + 1) * columns].fill(0.0);
@@ -95,9 +103,10 @@ impl Operator for SystemMatrix<'_> {
     ) -> Result<(), schwarz_precond::SolveError> {
         assert_eq!((x.rows(), y.rows()), (self.ncols(), self.nrows()));
         assert_eq!(x.width(), y.width(), "one width on both sides");
-        let forward = Forward { x, y, stack };
+        let stop = &|| (self.check)().is_err();
+        let forward = Forward { x, y, stack, stop };
         with_split(&self.design.split, &self.kept, x.width(), forward);
-        Ok(())
+        Ok((self.check)()?)
     }
 
     fn apply_adjoint_with(
@@ -113,8 +122,9 @@ impl Operator for SystemMatrix<'_> {
             v,
             x,
             stack,
+            stop: &|| (self.check)().is_err(),
         };
         with_split(&self.design.split, &self.kept, v.width(), adjoint);
-        Ok(())
+        Ok((self.check)()?)
     }
 }

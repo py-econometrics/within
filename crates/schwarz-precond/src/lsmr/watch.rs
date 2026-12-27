@@ -53,6 +53,8 @@ impl<O: Operator + ?Sized> Operator for Checked<'_, O> {
 
 /// What hears a run's columns.
 pub(super) trait Hears: Sync {
+    /// A safe point inside a pass over a stream's rows.
+    fn check(&self) -> Result<(), SolveError>;
     /// Column `at`'s backward error as the tolerance reads it, estimated.
     fn read(&self, at: usize, estimate: f64);
     /// An audit of column `at` measured `‖r‖ = residual`.
@@ -95,6 +97,10 @@ impl<'s> Watch<'s> {
 }
 
 impl Hears for Watch<'_> {
+    fn check(&self) -> Result<(), SolveError> {
+        Ok(self.scope.check()?)
+    }
+
     fn read(&self, at: usize, estimate: f64) {
         self.readings[at].store(estimate.to_bits(), Relaxed);
         let readings = self

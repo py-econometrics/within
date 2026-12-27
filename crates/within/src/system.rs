@@ -15,6 +15,9 @@ mod term;
 mod tests;
 mod weights;
 
+/// Asked at a safe point: an error ends the call there.
+pub(crate) type Check<'a> = &'a (dyn Fn() -> Result<(), inflight::Interruption> + Sync);
+
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::Fit;
@@ -74,7 +77,7 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce_checked(
         self,
         weights: Option<&[f64]>,
-        check: &(dyn Fn() -> Result<(), inflight::Interruption> + Sync),
+        check: Check,
     ) -> Result<ReducedDesign<'a>, BuildError> {
         let Design {
             incidence, slopes, ..
