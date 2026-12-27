@@ -8,15 +8,31 @@ use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{
-    ApproxInverse, Clamp, Complement, Config, Control, FormedComplement, ScalingPolicy, Sgdd,
-    Threads,
+    ApproxInverse, Build, Clamp, Complement, Config, FormedComplement, ScalingPolicy, Sgdd, Threads,
 };
 use rayon::prelude::*;
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
 use crate::system::{ChannelBlock, ReducedDesign};
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Step};
+use inflight::{Control, Interrupting, Scope};
+
+/// approx-chol's error as within's: its interruption carried out as within's own.
+fn failed(e: approx_chol::BuildError) -> BuildError {
+    match e.interruption() {
+        Some(reason) => BuildError::Interrupted(reason),
+        None => BuildError::LocalSolverBuild(e.to_string()),
+    }
+}
+
+/// `call` of approx-chol's inside `scope`.
+fn nested<R>(
+    scope: &Scope<'_, Step>,
+    call: impl FnOnce(Control<'_, Build>) -> Result<R, approx_chol::BuildError>,
+) -> Result<R, BuildError> {
+    scope.nest(call).map_err(failed)
+}
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
 /// with `e`'s.
@@ -196,25 +212,26 @@ pub(super) fn form(
     block: PairBlock<'_>,
     approx: Config,
     scaling: ScalingPolicy,
+    scope: &Scope<'_, Step>,
     admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<Vec<BuildWarning>, BuildError>,
 ) -> Result<(FormedPair, Vec<BuildWarning>), BuildError> {
-    let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
     let factor = block.factor();
     let shape = block.shape;
     let (stage, warnings) = match &shape {
         BlockShape::Kept { .. } => {
-            let reduced =
-                Sgdd::reduce(factor, scaling, Threads::All, Control::default()).map_err(failed)?;
+            let reduced = nested(scope, |control| {
+                Sgdd::reduce(factor, scaling, Threads::All, control)
+            })?;
             let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             (Stage::Kept(reduced, approx), warnings)
         }
         BlockShape::Complement { side, .. } => {
-            let reduced =
-                Complement::reduce_onto(factor, *side, scaling, Threads::All, Control::default())
-                    .map_err(failed)?;
+            let reduced = nested(scope, |control| {
+                Complement::reduce_onto(factor, *side, scaling, Threads::All, control)
+            })?;
             let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
-            let formed = reduced.form(approx, Threads::All, Control::default());
-            (Stage::Complement(formed.map_err(failed)?), warnings)
+            let formed = nested(scope, |control| reduced.form(approx, Threads::All, control))?;
+            (Stage::Complement(formed), warnings)
         }
     };
     Ok((FormedPair { shape, stage }, warnings))
@@ -235,16 +252,19 @@ enum Stage {
 
 impl FormedPair {
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
-    /// the unknown at each of its vertices.
-    pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
-        let inverse = match self.stage {
-            Stage::Kept(reduced, approx) => {
-                reduced.factor(approx, Threads::All, Control::default())
-            }
-            Stage::Complement(formed) => formed.factor(Threads::All, Control::default()),
-        }
-        .expect("a default control never interrupts");
+    /// the unknown at each of its vertices, which `scope` counts as they are factored.
+    pub(super) fn factor(
+        self,
+        scope: &Scope<'_, Step>,
+    ) -> Result<(ApproxInverse, impl Fn(usize) -> usize), BuildError> {
+        // The scope's own work, so the scope counts its vertices.
+        let inverse = scope
+            .nest_inline(|control| match self.stage {
+                Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All, control),
+                Stage::Complement(formed) => formed.factor(Threads::All, control),
+            })
+            .map_err(failed)?;
         let shape = self.shape;
-        (inverse, move |vertex| shape.unknown(vertex))
+        Ok((inverse, move |vertex| shape.unknown(vertex)))
     }
 }

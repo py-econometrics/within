@@ -7,6 +7,7 @@ use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
+use inflight::Interruption;
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
@@ -42,16 +43,19 @@ impl ReducedDesign<'_> {
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    /// weight erased a row, asking `check` between the three. An error where a coefficient is not
+    /// finite in the caller's units.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
+        check: &dyn Fn() -> Result<(), Interruption>,
     ) -> Result<Fit, SolveError> {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
         let x_e = recover(design, &y, x);
+        check()?;
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
                 design.weights.unscale(&mut residual);
@@ -59,6 +63,7 @@ impl ReducedDesign<'_> {
             }
             _ => demean(design, &y, x, &x_e),
         };
+        check()?;
         let mut beta = design.place(x, &x_e);
         design.back_transform(&mut beta);
         if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {

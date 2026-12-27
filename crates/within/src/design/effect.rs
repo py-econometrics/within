@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use crate::BuildError;
 
@@ -8,6 +9,7 @@ pub struct Effect<'a> {
     pub(super) levels: Cow<'a, [u32]>,
     pub(super) intercept: bool,
     pub(super) slopes: Vec<Cow<'a, [f64]>>,
+    pub(super) name: Option<Arc<str>>,
 }
 
 impl<'a> Effect<'a> {
@@ -42,7 +44,17 @@ impl<'a> Effect<'a> {
             levels: Cow::Borrowed(levels),
             intercept,
             slopes,
+            name: None,
         })
+    }
+
+    /// The same effect, named `name` where a log reports its term.
+    #[must_use]
+    pub fn named(self, name: impl Into<Arc<str>>) -> Self {
+        Self {
+            name: Some(name.into()),
+            ..self
+        }
     }
 }
 

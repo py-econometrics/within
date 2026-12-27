@@ -345,7 +345,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `out_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
     /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where it
     /// exceeds the [`rounding_slack`] of the level's rows and `own = ‖a_{j,l}‖²`.
-    pub(super) fn column_energies(&self, out: &mut [f64]) {
+    #[allow(clippy::too_many_lines)]
+    pub(super) fn column_energies(&self, out: &mut [f64], interrupted: &(dyn Fn() -> bool + Sync)) {
         let n = out.len() / 2;
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, 3 * n));
         // Per level, `own[j] = ‖a_{j,l}‖²` and `absorbed[j]` gather over its rows; per column `c`,
@@ -408,7 +409,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                 }
             }
         };
-        (self.segments).sum(out, 3 * n, MemStack::new(&mut buffer), &level);
+        // `interrupted` is asked between the sum's tasks: once it says yes, the remaining levels
+        // are skipped and the caller's check ends the call.
+        let stack = MemStack::new(&mut buffer);
+        (self.segments).sum_until(out, 3 * n, stack, &level, &|| interrupted());
     }
 
     /// `S`'s entries between two channels of one kept level, for the kept terms in `terms`: per

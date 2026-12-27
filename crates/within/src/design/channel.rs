@@ -40,6 +40,12 @@ pub struct Coefficient<L> {
     pub level: L,
 }
 
+impl<L: std::fmt::Display> std::fmt::Display for Coefficient<L> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}, level {}", self.channel, self.level)
+    }
+}
+
 /// A coefficient addressed by the caller's own factor label.
 pub type CoefficientAddress = Coefficient<u32>;
 

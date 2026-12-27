@@ -1,0 +1,23 @@
+[package]
+name = "harness-761"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype for within#761 only, never merged: phases timed, stops timed, logs heard, against main."
+
+[workspace]
+
+[features]
+# The prototype's API: a control on each call. Without it, main's API.
+proto = ["dep:inflight"]
+
+[dependencies]
+within = { path = "../../crates/within" }
+inflight = { version = "0.9.3", features = ["rayon"], optional = true }
+rayon = "1.12"
+rand = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

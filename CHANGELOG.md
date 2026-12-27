@@ -10,6 +10,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
+- Python: `within` logs to the `within` logger at its level: at `INFO` the design, the preconditioner and each solve, at `DEBUG` a Schwarz build's domains and a batch's columns, and a clamp or a column that did not converge at `WARNING`. At `INFO` on a console each open step has a tqdm row; tqdm is a dependency. `Effect(name=)` names a term in the log (#761).
+- Python: `timeout=` on `solve`, `solve_batch`, `Solver` and its solves raises `TimeoutError` past its seconds, and Ctrl-C stops a call of more than 32768 response values (#761).
+- `solve_with`, `solve_batch_with`, `Solver::new_with`, and schwarz-precond's `mlsmr_with` and `block_mlsmr_with`, take an inflight `Control`, which interrupts the call (`BuildError::Interrupted`, `SolveError::Interrupted`) and hears it as `Step` and `Note`. With the feature `tracing` the plain entry points report to a subscriber (#761).
 
 ### Changed
 

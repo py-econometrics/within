@@ -573,6 +573,20 @@ impl LevelSegments {
         stack: &mut MemStack,
         f: &(impl Fn(usize, Range<usize>, &mut [f64], &mut [f64]) + Sync),
     ) {
+        self.sum_until(out, len, stack, f, &|| false);
+    }
+
+    /// [`sum`](Self::sum), asking `stop` before each task: once it says yes, a leaf skips its
+    /// remaining tasks and `out` is partial. A task holds at least [`TASK_ROWS`] rows or ends
+    /// the levels, so `stop` is asked once per that many rows, not per level.
+    pub(crate) fn sum_until(
+        &self,
+        out: &mut [f64],
+        len: usize,
+        stack: &mut MemStack,
+        f: &(impl Fn(usize, Range<usize>, &mut [f64], &mut [f64]) + Sync),
+        stop: &(impl Fn() -> bool + Sync),
+    ) {
         let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
         let n_leaves = self.n_leaves(n);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
@@ -586,8 +600,13 @@ impl LevelSegments {
             leaves,
             |((_, tasks), first, scratch)| {
                 first.fill(0.0);
-                for level in self.tasks.levels[tasks.start]..self.tasks.levels[tasks.end] {
-                    f(level, self.rows(level), first, scratch);
+                for task in tasks {
+                    if stop() {
+                        break;
+                    }
+                    for level in self.tasks.levels[task]..self.tasks.levels[task + 1] {
+                        f(level, self.rows(level), first, scratch);
+                    }
                 }
                 first
             },

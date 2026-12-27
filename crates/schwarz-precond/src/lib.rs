@@ -113,6 +113,7 @@ pub mod error;
 mod local_solve;
 mod lsmr;
 mod overlap;
+mod report;
 mod schwarz;
 
 pub use dyn_stack::{MemBuffer, MemStack, StackReq};
@@ -124,7 +125,9 @@ pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
 pub use inflight::parallel::Threads;
 pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
-    block_mlsmr, mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
-    LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
+    block_mlsmr, block_mlsmr_with, mlsmr, mlsmr_with, EscalationHandler, EscalationPolicy,
+    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness,
+    StalenessError,
 };
+pub use report::{Lsmr, LsmrEvent};
 pub use schwarz::SchwarzPreconditioner;

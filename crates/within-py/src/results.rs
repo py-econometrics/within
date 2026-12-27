@@ -7,6 +7,9 @@ use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
+use crate::budget::ThreadBudget;
+use crate::convert::IntoPyErr;
+
 use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
 
 use crate::convert::value_err;
@@ -42,14 +45,7 @@ pub struct PyBatchSolveResult {
 }
 
 /// A per-level design direction the data cannot identify.
-#[pyclass(
-    frozen,
-    get_all,
-    eq,
-    hash,
-    skip_from_py_object,
-    module = "within._within"
-)]
+#[pyclass(frozen, get_all, eq, hash, module = "within._within")]
 #[pyo3(name = "UnidentifiedDirection")]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PyUnidentifiedDirection {
@@ -69,7 +65,7 @@ impl PyUnidentifiedDirection {
 }
 
 /// Translates a ``(term, level, column)`` address to its flat ``SolveResult.x`` index.
-#[pyclass(frozen, skip_from_py_object, module = "within._within")]
+#[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "CoefficientLayout")]
 #[derive(Clone)]
 pub struct PyCoefficientLayout {
@@ -188,6 +184,41 @@ pub(crate) fn into_py_batch_result(
         time_solve: result.time_solve,
         time_setup: result.time_setup,
         time_total: result.time_total,
+    })
+}
+
+/// Response values (rows × columns) past which a call runs beside the main thread, where a signal
+/// interrupts it. Measured, two terms, one column, one thread: that thread costs 25–30 µs a call,
+/// 50% of a call at 1000 rows, 1.6% at 30,000, 0.5% at 100,000; below this, a signal waits for the
+/// call's end.
+const BESIDE_ABOVE: usize = 1 << 15;
+
+/// Run native work on `values` response values with the GIL released, on the call's thread budget.
+/// The log goes to the `within` logger at its level, with bars at INFO on a console; a `timeout`
+/// interrupts the work at its next check, and, past [`BESIDE_ABOVE`] values, a signal too.
+pub(crate) fn run_logged<T, E, F>(
+    py: Python<'_>,
+    budget: ThreadBudget,
+    timeout: Option<f64>,
+    values: usize,
+    work: F,
+) -> PyResult<T>
+where
+    T: Send,
+    E: IntoPyErr + Send,
+    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
+{
+    if values <= BESIDE_ABOVE {
+        return inflight::logged_here(py, "within", timeout, |control| {
+            budget
+                .run(py, move || work(control))
+                .map_err(IntoPyErr::into_py_err)
+        });
+    }
+    inflight::logged(py, "within", timeout, |control| {
+        budget
+            .install(move || work(control))
+            .map_err(IntoPyErr::into_py_err)
     })
 }
 

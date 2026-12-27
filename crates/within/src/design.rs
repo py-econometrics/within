@@ -29,6 +29,8 @@ pub struct Design<'a> {
     pub(crate) incidence: Arc<Incidence<'a>>,
     /// `X`, per term.
     pub(crate) slopes: Vec<Slopes<'a>>,
+    /// Each term's name, where the caller gave one.
+    pub(crate) names: Arc<[Option<Arc<str>>]>,
 }
 
 /// `X_t`: one term's slope columns in internal row order, borrowed or owned per column.
@@ -57,6 +59,7 @@ impl<'a> Design<'a> {
                     levels,
                     intercept: true,
                     slopes: Vec::new(),
+                    name: None,
                 }
             })
             .collect();
@@ -81,6 +84,7 @@ impl<'a> Design<'a> {
         let mut layout = Vec::with_capacity(effects.len());
         let mut levels = Vec::with_capacity(effects.len());
         let mut slopes = Vec::with_capacity(effects.len());
+        let names = effects.iter().map(|e| e.name.clone()).collect();
         for e in effects {
             let f = FactorEncoding::encode_labels(e.levels);
             let term = TermLayout {
@@ -115,6 +119,7 @@ impl<'a> Design<'a> {
         Ok(Design {
             incidence: Arc::new(incidence),
             slopes,
+            names,
         })
     }
 
@@ -133,6 +138,7 @@ impl<'a> Design<'a> {
                         .collect(),
                 })
                 .collect(),
+            names: self.names,
         }
     }
 

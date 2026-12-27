@@ -15,6 +15,7 @@ mod recurrence;
 #[cfg(test)]
 mod tests;
 mod trigger;
+mod watch;
 
 use std::borrow::Cow;
 
@@ -27,6 +28,7 @@ use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
+use watch::{Checked, Hears, Watch};
 
 /// Euclidean norm of a vector.
 ///
@@ -208,6 +210,18 @@ impl Default for Staleness {
     }
 }
 
+/// In words, as a log line names the rule: "residual ratio above 0.7 for 4 iterations".
+impl std::fmt::Display for Staleness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { window, threshold } = self;
+        let plural = if *window == 1 { "" } else { "s" };
+        write!(
+            f,
+            "residual ratio above {threshold} for {window} iteration{plural}"
+        )
+    }
+}
+
 impl EscalationPolicy for Staleness {
     fn handler(&self) -> Box<dyn EscalationHandler> {
         Box::new(StalenessRun {
@@ -299,7 +313,46 @@ pub fn mlsmr<A: Operator + ?Sized, M: Operator + ?Sized>(
 ) -> Result<LsmrResult, SolveError> {
     let b = Cow::Borrowed(b);
     let rhs = RightHandSide { b, start, maxiter };
-    Column::new(operator, preconditioner, rhs, tol)?.alone(operator, preconditioner, options)
+    plain(|control| mlsmr_with(operator, rhs, preconditioner, tol, options, control))
+}
+
+/// Runs a plain entry point's `call`: its log goes to `tracing` under the target `schwarz_precond`
+/// where the `tracing` feature is on and a subscriber keeps anything of it, else nothing hears it.
+fn plain<R>(call: impl FnOnce(inflight::Control<'_, crate::Lsmr>) -> R) -> R {
+    #[cfg(feature = "tracing")]
+    return call(inflight::Control::listening(&inflight::log::Spans::new(
+        "schwarz_precond",
+    )));
+    #[cfg(not(feature = "tracing"))]
+    call(inflight::Control::default())
+}
+
+/// As [`mlsmr`], under `control`: what may interrupt the run, asked before each product with an
+/// operator, and what hears it, an [`Lsmr`](crate::Lsmr) scope with its convergence, audits,
+/// hand-off and stop.
+///
+/// # Errors
+/// [`mlsmr`]'s, or [`SolveError::Interrupted`].
+pub fn mlsmr_with<A: Operator + ?Sized, M: Operator + ?Sized>(
+    operator: &A,
+    rhs: RightHandSide<'_>,
+    preconditioner: &M,
+    tol: f64,
+    options: MlsmrOptions<'_>,
+    control: inflight::Control<'_, crate::Lsmr>,
+) -> Result<LsmrResult, SolveError> {
+    let root = crate::Lsmr::of(operator, std::slice::from_ref(&rhs), tol);
+    inflight::try_run(control, root, |scope| {
+        let (operator, preconditioner) = (
+            &Checked::new(operator, scope),
+            &Checked::new(preconditioner, scope),
+        );
+        let watch = Watch::new(scope, tol, 1);
+        let mut column = Column::new(operator, preconditioner, rhs, tol)?.heard(&watch, 0);
+        let result = column.alone(operator, preconditioner, options)?;
+        watch.stopped(0, &result);
+        Ok(result)
+    })
 }
 
 /// One column of [`block_mlsmr`].
@@ -326,7 +379,49 @@ pub fn block_mlsmr(
     tol: f64,
     local_size: Option<usize>,
 ) -> Result<Vec<LsmrResult>, SolveError> {
-    let new = |_, rhs, _| Column::new(operator, preconditioner, rhs, tol);
+    plain(|control| block_mlsmr_with(operator, columns, preconditioner, tol, local_size, control))
+}
+
+/// As [`block_mlsmr`], under `control`, as [`mlsmr_with`] is: one [`Lsmr`](crate::Lsmr) scope, whose
+/// convergence is that of the column furthest from `tol`.
+///
+/// # Errors
+/// [`block_mlsmr`]'s, or [`SolveError::Interrupted`].
+pub fn block_mlsmr_with(
+    operator: &dyn Operator,
+    columns: Vec<RightHandSide<'_>>,
+    preconditioner: &dyn Operator,
+    tol: f64,
+    local_size: Option<usize>,
+    control: inflight::Control<'_, crate::Lsmr>,
+) -> Result<Vec<LsmrResult>, SolveError> {
+    let root = crate::Lsmr::of(operator, &columns, tol);
+    inflight::try_run(control, root, |scope| {
+        let (operator, preconditioner) = (
+            &Checked::new(operator, scope),
+            &Checked::new(preconditioner, scope),
+        );
+        let watch = Watch::new(scope, tol, columns.len());
+        let results = blocks(operator, columns, preconditioner, tol, local_size, &watch)?;
+        for (column, result) in results.iter().enumerate() {
+            watch.stopped(column, result);
+        }
+        Ok(results)
+    })
+}
+
+/// [`block_mlsmr`]'s run, heard by `watch`.
+fn blocks(
+    operator: &dyn Operator,
+    columns: Vec<RightHandSide<'_>>,
+    preconditioner: &dyn Operator,
+    tol: f64,
+    local_size: Option<usize>,
+    watch: &dyn Hears,
+) -> Result<Vec<LsmrResult>, SolveError> {
+    let new = |at, rhs, _| {
+        Ok::<_, SolveError>(Column::new(operator, preconditioner, rhs, tol)?.heard(watch, at))
+    };
     let columns = Threads::All.schedule(1).map(columns, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
@@ -442,6 +537,8 @@ struct Column<'a> {
     maxiter: usize,
     iterations: usize,
     done: Option<LsmrResult>,
+    /// What hears it, and as which column; nothing in a run without a scope.
+    heard: Option<(&'a dyn Hears, usize)>,
 }
 
 /// One pass from `step1`, on the correction to the columns' starts. A column it certifies, or whose
@@ -486,6 +583,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             let stop_reason = if iterations >= column.maxiter {
                 LsmrStopReason::MaxIterations
             } else if escalated {
+                column.hears(|watch, _| watch.hand_off(iterations));
                 LsmrStopReason::Escalated
             } else {
                 continue;
@@ -529,6 +627,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
+                column.hears(|watch, at| watch.read(at, trigger.calibrated(estimate)));
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
@@ -537,6 +636,15 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 Next::ExitAudit => (solution.last_correction(j), None),
             };
             let audited = column.audit(bidiag, column.iterate(x))?;
+            column.hears(|watch, at| {
+                let iteration = column.iterations + spent;
+                watch.audited(
+                    at,
+                    iteration,
+                    audited.staged.norm(),
+                    audited.verdict.as_ref(),
+                );
+            });
             let verdict = audited.verdict.as_ref();
             if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
                 bidiag = audited.staged.resume();
@@ -619,7 +727,22 @@ impl<'a> Column<'a> {
             maxiter,
             iterations: 0,
             done: None,
+            heard: None,
         })
+    }
+
+    /// The column, heard by `watch` as its column `at`.
+    fn heard(self, watch: &'a dyn Hears, at: usize) -> Self {
+        Self {
+            heard: Some((watch, at)),
+            ..self
+        }
+    }
+
+    fn hears(&self, report: impl FnOnce(&dyn Hears, usize)) {
+        if let Some((watch, at)) = self.heard {
+            report(watch, at);
+        }
     }
 
     /// Sets at the first start, from its `‖r‖` and `‖Âᵀr‖`, what is still open: the reference, and for
