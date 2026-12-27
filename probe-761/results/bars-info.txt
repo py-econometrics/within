@@ -1,0 +1,53 @@
+INFO within: [   0.01 s] within
+INFO within: [   0.01 s]   setup
+INFO within: [   0.06 s]     design: 10000000 observations, 3 terms, 1043488 coefficients, unweighted
+INFO within: [   0.06 s]     term 0: 1000000 levels, intercept, eliminated
+INFO within: [   0.06 s]     term 1: 43478 levels, intercept
+INFO within: [   0.06 s]     term 2: 10 levels, intercept
+INFO within: [   0.06 s]     0 unidentified directions
+INFO within: [   0.06 s]     preconditioner: diagonal (climbs on residual ratio above 0.7 for 4 iterations) → schwarz
+INFO within: [   0.06 s]   setup done in 50.6 ms
+INFO within: [   0.06 s]   solve: 12 columns, tol = 1e-9, maxiter = 1000
+within [00:00]
+  solve:   0%|                                                             | 0/12 columns [00:00<?]
+within [00:01]
+  solve:   0%|                                                             | 0/12 columns [00:01<?]
+within [00:02]
+  solve:   0%|                                                             | 0/12 columns [00:02<?]
+INFO within: [   2.08 s]     escalation: stalled at iteration 8
+within [00:02]
+  solve:   0%|                                                             | 0/12 columns [00:02<?]
+INFO within: [   2.08 s]       schwarz rung
+INFO within: [   2.34 s]       rung done in 258.8 ms
+INFO within: [   2.34 s]     escalation done in 258.9 ms
+INFO within: [   2.34 s]     12 columns together
+within [00:02]
+  solve:   0%|                                                             | 0/12 columns [00:02<?]
+    12 columns together [00:00]
+within [00:03]
+    12 columns together: estimate 3.5e-5 → tol 1e-9 [00:00]
+  solve:   0%|                                                             | 0/12 columns [00:03<?]
+    12 columns together: estimate 3.1e-6 → tol 1e-9 [00:00]
+    12 columns together: estimate 2.9e-6 → tol 1e-9 [00:00]
+    12 columns together: estimate 5.4e-7 → tol 1e-9 [00:01]
+    12 columns together: estimate 1.5e-7 → tol 1e-9 [00:01]
+    12 columns together: estimate 3.4e-8 → tol 1e-9 [00:01]
+    12 columns together: estimate 9.3e-9 → tol 1e-9 [00:01]
+    12 columns together: estimate 8.9e-9 → tol 1e-9 [00:01]
+within [00:04]
+    12 columns together: estimate 1.3e-8 → tol 1e-9 [00:01]
+  solve:   0%|                                                             | 0/12 columns [00:04<?]
+    12 columns together: estimate 1.3e-8 → tol 1e-9 [00:01]
+    12 columns together: estimate 6.0e-9 → tol 1e-9 [00:02]
+    12 columns together: estimate 4.8e-9 → tol 1e-9 [00:02]
+    12 columns together: estimate 4.1e-9 → tol 1e-9 [00:02]
+    12 columns together: estimate 3.2e-9 → tol 1e-9 [00:02]
+    12 columns together: estimate 1.5e-9 → tol 1e-9 [00:02]
+    12 columns together: estimate 9.9e-10 → tol 1e-9 [00:02]
+within [00:05]
+INFO within: [   5.05 s]     block done in 2.71 s
+INFO within: [   5.05 s]     converged 12 of 12, iterations 14 / 17 / 18, largest normal-eq residual (metric, estimate) 7.25e-7
+within [00:05]
+  solve: 100%|████████████████████████████████████████████████████████| 12/12 columns [00:05<00:00]
+INFO within: [   5.15 s]   solve done in 5.09 s
+INFO within: [   5.15 s] within done in 5.14 s
