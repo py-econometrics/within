@@ -400,3 +400,27 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
     assert_converged(&r);
     assert!(r.iterations <= 10, "{}", r.iterations);
 }
+
+/// A row far lighter than the others of its level leaves their fit alone.
+#[rstest]
+#[case::light_row(true, vec![vec![1.0, 0.0, 0.0]], vec![1e-280, 1e250, 1e250], [0.0, -0.5, 0.5])]
+fn a_level_past_the_float_range_is_solved(
+    #[case] intercept: bool,
+    #[case] slopes: Vec<Vec<f64>>,
+    #[case] weights: Vec<f64>,
+    #[case] residual: [f64; 3],
+    #[values(PreconditionerConfig::Diagonal, additive())] config: PreconditionerConfig,
+) {
+    let level = vec![0; weights.len()];
+    let effects = vec![
+        Effect::new(&level, true, []).expect("effect"),
+        Effect::new(&level, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"),
+    ];
+    let solver = Solver::new(effects, Some(&weights), config).expect("solver");
+    let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
+    let r = solver.solve(y, &LsmrOptions::default()).expect("solve");
+    assert_converged(&r);
+    for (actual, expected) in r.demeaned.iter().zip(&residual) {
+        assert_close(*actual, *expected, "residual");
+    }
+}

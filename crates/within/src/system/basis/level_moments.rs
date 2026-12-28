@@ -89,11 +89,14 @@ impl LevelMean {
     }
 }
 
-/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same rows, `s` the first row, so the
-/// sums scale with the spread.
+/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same `n` rows, `s` the heaviest row, so
+/// `w(s−m)² ≤ Q` for every `w`, `m` the mean and `Q = Σw(z−m)²`: a sum is at most `2n√(wQ)`, finite
+/// where `Q` is. A lighter `s` lies up to `√(Q/w)` away, where the heavier rows' `w(z−s)` overflow.
 #[derive(Clone, Copy)]
 struct ShiftedMeans<const V: usize> {
     w_sum: Sum2,
+    /// `s`'s weight.
+    heaviest: f64,
     shift: [f64; V],
     sum: [Sum2; V],
 }
@@ -101,13 +104,19 @@ struct ShiftedMeans<const V: usize> {
 impl<const V: usize> ShiftedMeans<V> {
     const EMPTY: Self = Self {
         w_sum: Sum2 { hi: 0.0, lo: 0.0 },
+        heaviest: 0.0,
         shift: [0.0; V],
         sum: [Sum2 { hi: 0.0, lo: 0.0 }; V],
     };
 
     fn add(&mut self, w: f64, z: [f64; V]) {
-        if self.w_sum.hi == 0.0 {
-            self.shift = z;
+        if w > self.heaviest {
+            return self.merge(&Self {
+                w_sum: Sum2 { hi: w, lo: 0.0 },
+                heaviest: w,
+                shift: z,
+                ..Self::EMPTY
+            });
         }
         for ((sum, &zj), &shift) in self.sum.iter_mut().zip(&z).zip(&self.shift) {
             let (d, e) = two_sum(zj, -shift);
@@ -120,11 +129,11 @@ impl<const V: usize> ShiftedMeans<V> {
     /// Adds `other`'s rows: `Σw(z − a) = Σw(z − b) + 2W·(b/2 − a/2)`; halved, the shift gap
     /// stays finite across the whole float range.
     fn merge(&mut self, other: &Self) {
-        if other.w_sum.hi == 0.0 {
-            return;
+        if other.heaviest > self.heaviest {
+            let lighter = std::mem::replace(self, *other);
+            return self.merge(&lighter);
         }
-        if self.w_sum.hi == 0.0 {
-            *self = *other;
+        if other.w_sum.hi == 0.0 {
             return;
         }
         let w = other.w_sum;
@@ -149,10 +158,6 @@ impl<const V: usize> ShiftedMeans<V> {
         let (hi, lo) = two_sum(hi, lo + q.lo);
         LevelMean { hi, lo }
     }
-
-    fn overflowed(&self) -> bool {
-        self.sum.iter().any(|s| !s.hi.is_finite())
-    }
 }
 
 /// Columns `first..first + V` of each level's means, in one row pass.
@@ -162,20 +167,11 @@ fn fold_means<const V: usize>(
     first: usize,
     means: &mut [LevelMean],
 ) {
-    let mut levels = rows.fold(
+    let levels = rows.fold(
         ShiftedMeans::<V>::EMPTY,
         |m, _, obs, w| m.add(w, zs.map(|z| z[obs])),
         ShiftedMeans::merge,
     );
-    // A spread near the float range overflows Σw(z−s); a power-of-two weight scale is exact.
-    if levels.iter().any(ShiftedMeans::overflowed) {
-        let scale = 2f64.powi(-64);
-        levels = rows.fold(
-            ShiftedMeans::<V>::EMPTY,
-            |m, _, obs, w| m.add(w * scale, zs.map(|z| z[obs])),
-            ShiftedMeans::merge,
-        );
-    }
     let v = means.len() / rows.n_levels;
     for (level, m) in levels.iter().enumerate() {
         for j in 0..V {

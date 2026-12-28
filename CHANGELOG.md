@@ -34,6 +34,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
+- Weights or slope values that span much of the float range within a level no longer panic under Schwarz, nor get a slope refused as too large whose squares are finite.
 
 ## [0.5.1] - 2026-12-28
 
