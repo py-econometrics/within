@@ -1,15 +1,17 @@
 //! Several columns together: each gets what `mlsmr` promises for it.
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
 
 use super::determinism::fingerprint;
 use crate::lsmr::fixtures::{
     consistent_rhs, jacobi, lsmr, noise, normal_equation_residual, residual, scaled, single,
-    DenseOp, DiagOp,
+    DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
-    mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions,
-    RightHandSide,
+    mlsmr, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
+    LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
 use crate::SolveError;
 
@@ -119,6 +121,54 @@ fn an_error_of_the_block_is_no_columns() {
     assert!(results.iter().all(LsmrResult::converged));
 }
 
+/// The n-th handler asks once, at the n-th of these iterations.
+struct InTurn(&'static [usize], AtomicUsize);
+
+struct Once(usize);
+
+impl EscalationPolicy for InTurn {
+    fn handler(&self) -> Box<dyn EscalationHandler> {
+        let at = self.0.get(self.1.fetch_add(1, Relaxed));
+        Box::new(Once(at.copied().unwrap_or(usize::MAX)))
+    }
+}
+
+impl EscalationHandler for Once {
+    fn should_escalate(&mut self, progress: Progress) -> bool {
+        progress.iteration == self.0
+    }
+}
+
+/// The block goes on until the last of its columns has asked, whenever the others did, and one that
+/// solves itself does not hold it.
+#[test]
+fn a_block_escalates_once_every_column_left_has_asked() {
+    let op = dense();
+    let mut bs = columns(4);
+    bs[3].fill(0.0);
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let policy = InTurn(&[3, 2, 4], AtomicUsize::new(0));
+    let options = MlsmrOptions {
+        escalation: Some(&policy),
+        ..OPTIONS
+    };
+    let results = mlsmr(&op, rhs, &jacobi(&op), options).unwrap();
+    let stops = [0, 1, 2, 3].map(|j| (results[j].stop_reason, results[j].iterations));
+    let escalated = (LsmrStopReason::Escalated, 4);
+    let zero = (LsmrStopReason::ZeroRhs, 0);
+    assert_eq!(stops, [escalated, escalated, escalated, zero]);
+    // The next preconditioner goes on with the columns left.
+    let left: Vec<_> = (results.into_iter())
+        .filter_map(LsmrResult::resume)
+        .collect();
+    assert_eq!(left.len(), 3);
+    let results = mlsmr(&op, left, &jacobi(&op), OPTIONS).unwrap();
+    for (b, result) in bs.iter().zip(&results) {
+        assert_solved(&op, b, result);
+        assert!(result.iterations > 4);
+    }
+}
+
 /// Under a metric that reads low the block's audits refute stops: those columns go on from the `x`
 /// measured.
 #[test]
@@ -158,6 +208,25 @@ fn a_column_the_block_misleads_starts_over() {
             (ends == solved, &ends[..])
         );
     }
+}
+
+/// One that starts over may stall like any other, and is then the next preconditioner's.
+#[test]
+fn a_column_that_starts_over_may_escalate() {
+    let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![0.0, 1.0, 0.5]));
+    let options = MlsmrOptions {
+        escalation: Some(&FixedIterations(1)),
+        ..OPTIONS
+    };
+    let rhs = RightHandSide::new(&[0.0, 1.0, 1.0]);
+    let mut column = Column::new(&op, rhs, TOL).unwrap();
+    (column.iterations, column.measured) = (1, Some(vec![1.0; 3]));
+    let result = column.finish(&op, &m, options).unwrap();
+    assert_eq!(result.stop_reason, LsmrStopReason::Escalated);
+    assert_eq!(
+        result.x[0], 0.0,
+        "from its start, not from where it was misled"
+    );
 }
 
 /// Each column keeps to what earlier calls left of its budget, and reports relative to its own `‖Âᵀb‖`.

@@ -268,6 +268,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Contraction ratio** $\rho_k$: the relative normal-equation residual at iteration $k$ over the
   one at $k - 1$.
 - **Stall:** `window` consecutive contraction ratios above `threshold` (defaults 4 and 0.7).
-- **Escalation:** on the first stall, the Schwarz rung is built once for the solver and every
-  stalled response resumes from its iterate on it. The ladder is then **settled**: later solves
+- **Escalation:** a stalled response resumes from its iterate on the Schwarz rung, built once for the
+  solver when the first one escalates. Responses of a batch that share a Krylov space escalate
+  together, once each of them has stalled or ended. The ladder is then **settled**: later solves
   start on Schwarz. Reported iterations sum over both rungs.

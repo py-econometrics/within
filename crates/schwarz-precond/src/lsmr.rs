@@ -139,15 +139,15 @@ pub struct Progress {
     pub normal_eq_residual: f64,
 }
 
-/// Immutable factory for per-run escalation state.
+/// Immutable factory for escalation state.
 pub trait EscalationPolicy: Send + Sync {
-    /// A handler holding this policy's per-run state.
+    /// A handler for one pass on one right-hand side: each start and each restart asks for a new one.
     fn handler(&self) -> Box<dyn EscalationHandler>;
 }
 
-/// Mutable escalation state for one solve run.
+/// Mutable escalation state for one pass on one right-hand side.
 pub trait EscalationHandler {
-    /// Whether to hand off now.
+    /// Whether to hand off now; asked after each iteration, until it says so.
     fn should_escalate(&mut self, progress: Progress) -> bool;
 }
 
@@ -263,10 +263,10 @@ pub struct MlsmrOptions<'a> {
     /// residual, and of the backward error for the normal equations.
     pub tol: f64,
     /// Iterations to spend at most on each right-hand side, those of a space it shares and those before
-    /// a [`resume`](LsmrResult::resume) included.
+    /// a [`resume`](LsmrResult::resume) included. One that waits for others to escalate spends its own.
     pub maxiter: usize,
-    /// Hands off to a stronger preconditioner mid-run; see [`EscalationPolicy`]. With a policy
-    /// each right-hand side has a space of its own.
+    /// Hands off to a stronger preconditioner mid-run; see [`EscalationPolicy`]. Right-hand sides that
+    /// share a space stop together, once each one left has asked at some iteration.
     pub escalation: Option<&'a dyn EscalationPolicy>,
     /// Local reorthogonalization window, in blocks of vectors where right-hand sides share a space;
     /// `None` disables it.
@@ -378,11 +378,9 @@ pub fn mlsmr<'a>(
     let packs = Packing::even().packs(rest.len());
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
-    // A policy's rule is one column's own.
-    let shared = options.escalation.is_none();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
-            [block] if K > 1 && shared => together(operator, preconditioner, block, options),
+            [block] if K > 1 => together(operator, preconditioner, block, options),
             _ => Ok(()),
         });
         match solved {
@@ -487,6 +485,15 @@ struct Column<'a> {
     done: Option<LsmrResult<'a>>,
 }
 
+/// A column in a pass.
+struct Running {
+    trigger: Trigger,
+    /// A pass reports its drops from its own start, so each has a new one.
+    rule: Option<Box<dyn EscalationHandler>>,
+    /// Whether `rule` has asked, after which it is not asked again.
+    stalled: bool,
+}
+
 /// One pass from `step1`, on the correction to the columns' starts. A column it certifies, or whose
 /// budget or escalation rule ends it, is done. One whose stop is refuted goes on from the `x` measured:
 /// a lone one is returned with its stream and the `‖Â‖` estimate. Any other, as after an error, is left
@@ -498,35 +505,32 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     ratio: Option<f64>,
     options: MlsmrOptions<'_>,
 ) -> Result<Option<(Audited<B, K>, f64)>, SolveError> {
-    // A pass reports its drop from its own ζ̄₀, so a restarted one needs a handler that agrees.
-    let mut rule = options.escalation.map(EscalationPolicy::handler);
     let mut recurrence = Recurrence::start(step1);
     let mut solution = SolutionState::init(bidiag.v());
     // The recurrence's `‖r‖` and `‖Âᵀr‖` are for `b / β₁`.
     let (rhs_norm, first) = (step1.beta.norms(), recurrence.normar);
-    // A column is in the pass while it has a trigger. A block drops directions this small beside its
-    // largest, which leaves only a projection of a gradient below: such a column stays out.
-    let mut triggers: [_; K] = std::array::from_fn(|j| {
+    // A block drops directions this small beside its largest, which leaves only a projection of a
+    // gradient below: such a column stays out.
+    let mut running: [_; K] = std::array::from_fn(|j| {
         (first[j] > tolerance(K) * step1.norm).then(|| {
             columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
-            Trigger::new(columns[j].tolerances, ratio, K)
+            Running {
+                trigger: Trigger::new(columns[j].tolerances, ratio, K),
+                rule: options.escalation.map(EscalationPolicy::handler),
+                stalled: false,
+            }
         })
     });
     let mut spent = 0;
     loop {
+        // One that has not stalled yet still gains, in a space all share, so the block goes on for it.
+        let escalated = running.iter().flatten().all(|running| running.stalled);
         for j in 0..K {
-            if triggers[j].is_none() {
+            if running[j].is_none() {
                 continue;
             }
             let column = &mut columns[j];
-            let iterations = column.iterations + spent;
-            let progress = Progress {
-                iteration: iterations,
-                normal_eq_residual: recurrence.normar[j] / first[j],
-            };
-            let rule = rule.as_mut().filter(|_| spent > 0);
-            let escalated = rule.is_some_and(|rule| rule.should_escalate(progress));
-            let stop_reason = if iterations >= options.maxiter {
+            let stop_reason = if column.iterations + spent >= options.maxiter {
                 LsmrStopReason::MaxIterations
             } else if escalated {
                 LsmrStopReason::Escalated
@@ -535,13 +539,13 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             };
             let x = column.iterate(solution.last_correction(j));
             finite_entries(&x)?;
-            triggers[j] = None;
-            column.iterations = iterations;
+            running[j] = None;
+            column.iterations += spent;
             let residual_norm = rhs_norm[j] * recurrence.residual[j];
             let gradient = column.relative(Magnitude::product(rhs_norm[j], recurrence.normar[j]));
             column.done = Some(column.result(x, residual_norm, gradient, stop_reason));
         }
-        if triggers.iter().all(Option::is_none) {
+        if running.iter().all(Option::is_none) {
             return Ok(None);
         }
         let step = bidiag.step()?;
@@ -556,7 +560,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
         for j in 0..K {
-            let Some(trigger) = &mut triggers[j] else {
+            let Some(Running { trigger, .. }) = &mut running[j] else {
                 continue;
             };
             let column = &mut columns[j];
@@ -581,7 +585,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 continue;
             }
             finite_entries(&audited.x)?;
-            triggers[j] = None;
+            running[j] = None;
             if K == 1 || audited.verdict.is_some() {
                 column.iterations += spent;
             }
@@ -603,6 +607,20 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                     column.measured = Some(audited.x);
                 }
             }
+        }
+        for (j, running) in running.iter_mut().enumerate() {
+            let Some(Running {
+                rule: Some(rule),
+                stalled: stalled @ false,
+                ..
+            }) = running
+            else {
+                continue;
+            };
+            *stalled = rule.should_escalate(Progress {
+                iteration: columns[j].iterations + spent,
+                normal_eq_residual: recurrence.normar[j] / first[j],
+            });
         }
     }
 }
@@ -739,8 +757,10 @@ impl<'a> Column<'a> {
         }
         self.measured = None;
         let again = self.alone(operator, preconditioner, options)?;
+        // Out of budget or misled again, it is no better than the first.
+        let settled = again.converged() || again.stop_reason == LsmrStopReason::Escalated;
         Ok(match result {
-            Ok(result) if !again.converged() => LsmrResult {
+            Ok(result) if !settled => LsmrResult {
                 iterations: again.iterations,
                 ..result
             },
