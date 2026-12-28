@@ -1,4 +1,4 @@
-//! Additive Schwarz preconditioner `M⁻¹ = Σ Rᵢᵀ D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ` as an
+//! Additive Schwarz preconditioner `M⁻¹ = Σ ωᵢ Rᵢᵀ Aᵢ⁻¹ Rᵢ` as an
 //! [`Operator`](crate::Operator).
 
 mod preconditioner;

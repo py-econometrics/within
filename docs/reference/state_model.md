@@ -50,7 +50,7 @@ After both, two lanes:
 | **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$, two copies of each level; eliminating one side leaves $2n_k$ ($n_k$ the kept side's levels); surplus as edges or on a ground vertex (`Auto`) |
 | **LDLᵀ** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
 | **B** | the local solve, block diagonal over components: inverse on grounded, kernel-matched pseudo-inverse in the orthogonal gauge on floating |
-| **M⁻¹** | Schwarz: $\sum_{(q,r)} R_{qr}^\top\Omega_{qr}B_{qr}\Omega_{qr}R_{qr}$, symmetric PSD (A.6); diagonal: $\mathrm{diag}(S)^{+}$; identity |
+| **M⁻¹** | Schwarz: $\sum_i \omega_i R_i^\top B_i R_i$ over the pairs, and with slopes the level blocks and shared covariates (6.8, 6.9), symmetric PSD (A.6); diagonal: $\mathrm{diag}(S)^{+}$; identity |
 
 ## Edges in the preconditioner lane
 
@@ -159,12 +159,15 @@ have. Grounded components (most slope pairs) only shrink it.
   eliminated on one side, exact or with each eliminated star sampled once per sheet, leaving two
   copies of the kept side to factor, while the eliminated side's own factor is kept once, signed.
   The source files the chapters and appendix cite are where they were in 0.8.2.
+- **Changed 2026-12-28** (#775): one partition-of-unity weight per subdomain, max-min fair, no longer
+  $1/\sqrt{c_j}$ per DOF. Checked on about 3,000 small designs against dense matrices: A.6 parts 3 and 4
+  with exact local solves, shared covariates included, and that $1/\sqrt{c_j}$ breaks part 3.
 - **Not re-checked since 2026-07-11** (then against the full system): the scaling iteration's
   internals beyond its certificate, and the cover's surplus handling (`Auto`'s twist band).
 - **Standard, adopted:** FWL and residual invariance; congruences (Sylvester); the grounding
   isomorphism; exact Schur closure and the clique decomposition (AC($k$) §3.1); Gremban cover
   exactness; factor width 2 ⇔ GDD (Boman et al. 2005); additive-Schwarz symmetry and
-  PSD-ness under two-sided partition-of-unity weights.
+  PSD-ness; max-min fair weights (Bertsekas and Gallager 1992).
 - **Open:** elimination theory for matrix-weighted bipartite Laplacians with rank-1 stamps (all
   channels of a pair of terms at once).
 

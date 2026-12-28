@@ -171,21 +171,73 @@ $\Delta_q$ less that channel's share, not all of $S_{qq}$ (chapter 6).
 
 ## A.6 The partition of unity and the additive Schwarz operator
 
-**Setting.** Subdomains $i$ with restrictions $R_i$ (each row of $R_i$ selects one DOF), overlap
-counts $c_j$ (the number of subdomains containing DOF $j$), weights $\omega_j = c_j^{-1/2}$ and
-their diagonals $\Omega_i$ on each subdomain, and local solves $B_i$.
+**Setting.** Subdomains $i$, each with a map $X_i$ from the unknowns to its own, a symmetric positive
+semidefinite local solve $B_i$ and a weight $\omega_i > 0$; $M^{-1} = \sum_i \omega_i X_i^\top B_i X_i$.
+$X_i = R_i$, whose rows each select one DOF, or $T^\top R_i$ for a covariate two terms share (chapter 6,
+6.8). A DOF is **full** if the weights of its subdomains add up to 1, and no DOF's add up to more.
+$\Delta$ is the diagonal of $G$ on the kept DOFs.
 
 **Proposition.**
-1. $\sum_i R_i^\top \Omega_i^2 R_i$ is the identity on covered DOFs ($c_j \ge 1$) and 0 on the rest.
-2. If every $B_i$ is symmetric positive semidefinite, so is
-   $M^{-1} = \sum_i R_i^\top \Omega_i B_i \Omega_i R_i$.
+1. $M^{-1}$ is symmetric positive semidefinite.
+2. Raise all weights together from 0; whenever a DOF is full, its subdomains keep their weight and the
+   others rise on. In the result every subdomain $i$ has a full DOF on which no weight is larger than
+   $\omega_i$. Only one set of weights has that property, the **max-min fair** one: no other can raise a
+   weight without lowering one that is no larger. Its least weight is $1/\max_j c_j$, for $c_j$ the
+   number of subdomains of DOF $j$.
+3. If $B_i = H_i^{+}$ and $X_i S X_i^\top \preceq H_i$ for the subdomains $i \in I$, their terms add at most
+   $\sum_{i \in I} \omega_i$ to $\lambda_{\max}(M^{-1}S)$. If each subdomain holds every DOF with
+   $S_{jj} > 0$ of some kept channel that has one, the sum of all weights is at most the number of kept
+   channels.
+4. Let $B_i = H_i^{+}$ with $X_i = R_i$ for pairs, complements and level blocks, and let the weights of
+   these add up to at least $\tau$ on every DOF with $S_{jj} > 0$. Then the least nonzero eigenvalue of
+   $M^{-1}S$ is at least $\tau/2$ times that of $\Delta^{+}S$.
+5. A subdomain whose weights differ by DOF, $\Omega$ on both sides of $H^{+}$, has no bound as in part 3: its
+   term alone has $\lambda_{\max} \ge \frac{(\Omega v)^\top S_{ii}\, \Omega v}{v^\top H v}$ for every
+   $v \neq 0$ in $\mathrm{range}\, H$, $S_{ii} = R_i S R_i^\top$.
 
 **Proof.**
-1. $R_i^\top \Omega_i^2 R_i$ is diagonal, with $\omega_j^2$ at each DOF $j$ of subdomain $i$.
-   Summed over the $c_j$ subdomains containing $j$: $c_j \cdot c_j^{-1} = 1$.
-2. Each term is $X_i^\top B_i X_i$ with $X_i = \Omega_i R_i$: symmetric, and
-   $v^\top X_i^\top B_i X_i v = (X_i v)^\top B_i (X_i v) \ge 0$. A sum of symmetric PSD
-   matrices is symmetric PSD. ∎
+1. Each term is symmetric, and $v^\top X_i^\top B_i X_i v = (X_i v)^\top B_i (X_i v) \ge 0$. A sum of
+   symmetric PSD matrices is symmetric PSD.
+2. When $i$ stops, a DOF of it has just become full; the other weights there stopped before, at less, or stop
+   now, at the same. Let $\omega$ have the property and let $\omega'$, also adding up to at most 1 on each DOF,
+   have $\omega'_i > \omega_i$. On $i$'s full DOF, $\sum \omega' \le 1 = \sum \omega$, so some subdomain
+   $k$ there has $\omega'_k < \omega_k \le \omega_i$. If $\omega'$ has the property too and
+   $\omega' \ne \omega$, take the subdomain where they differ with the least of the two weights,
+   and let it be $\omega_i < \omega'_i$, else swap names: $\omega'_k < \omega_k \le \omega_i$ contradicts
+   the choice. All weights rise until the first DOF is full, at $1/\max_j c_j$, and no set has a larger least
+   weight, as $c_j$ of them add up to at most 1.
+3. $M^{-1}S$ has the nonzero eigenvalues of $\sum_i \omega_i Y_i^\top Y_i$ with $Y_i = B_i^{1/2} X_i S^{1/2}$. For
+   $i \in I$, $Y_i Y_i^\top = H_i^{+1/2} X_i S X_i^\top H_i^{+1/2} \preceq I$, so its term has norm at most
+   $\omega_i$. Pick such a DOF of each kept channel: every subdomain holds one of them, and the weights on each add
+   up to at most 1.
+4. Each such $H_i$ has $H_i \preceq 2\Delta_i$, $\Delta_i$ being $\Delta$ on its DOFs: a pair block
+   $\begin{pmatrix} \Delta_q & C \\ C^\top & \Delta_r \end{pmatrix}$ because flipping the sign of $C$
+   leaves it PSD, a complement and a level block of $S$ because they are $\Delta_i$ less a PSD part, a
+   term's channels being orthogonal (A.2). Let $x = Su$. If
+   $H_i z = 0$, then $S R_i^\top z = 0$: for pairs and complements as $R_i S R_i^\top \preceq H_i$, for level
+   blocks one block at a time. So $R_i x \perp \ker H_i$, and
+   $(R_i x)^\top H_i^{+} R_i x = \max_y\, 2 y^\top R_i x - y^\top H_i y \ge
+   \max_y\, 2 y^\top R_i x - 2 y^\top \Delta_i y = \tfrac12 (R_i x)^\top \Delta_i^{+} R_i x$, as $x$ is 0
+   where $S_{jj}$ is, and so where $\Delta$ is. Weighted and summed,
+   $x^\top M^{-1} x \ge \frac{\tau}{2} x^\top \Delta^{+} x$ on the range of $S$; with $x = S^{1/2}w$, that is the claim.
+5. $\Omega H^{+} \Omega S_{ii}$ has the nonzero eigenvalues of
+   $Z = H^{+1/2} \Omega S_{ii} \Omega H^{+1/2}$, and $y = H^{1/2} v$ gives $H^{+1/2} y = v$, so
+   $y^\top Z y / y^\top y$ is the quotient claimed. ∎
+
+**In `within`.** Parts 3 and 4 are about exact local solves; `within`'s are approximate (chapter 4), but for the
+level blocks. A singular one's inverse is not $H^{+}$, but agrees with it as a quadratic form on
+$\mathrm{range}\, H$, which is all part 4 uses.
+
+Part 3 covers the pairs and the shared covariates: $G_{qr}$ and a complement leave out part of $e$'s
+Schur term, which is PSD, so both are at least $S$ on their DOFs, and a shared covariate's $H$ meets
+$T^\top S T \preceq H$ (6.8). It does not cover the level blocks, which leave out how levels couple. Every kept
+channel $q$ has a complement subdomain that holds $q$ alone, and all its DOFs with $S_{jj} > 0$ lie in the same
+subdomains. That subdomain's full DOF is one of $q$'s, so all of them are full: $\tau = 1$ without shared
+covariates, and with them, 1 less their weights.
+
+Part 5 is what happens to a pair with $c_q \neq c_r$ under weights $1/\sqrt{c_j}$. Where few rows tell $q$
+from $r$, take $v$ that raises some levels of $q$ and lowers those of $r$ they go with: $v^\top G_{qr} v$ is
+small, but $\Omega v$, which raises and lowers by different amounts, changes the fit unless $e$ absorbs it.
 
 **Relied on by.** The weights in `crates/schwarz-precond/src/overlap.rs` and the apply in
 `crates/schwarz-precond/src/schwarz/preconditioner.rs`.
@@ -292,10 +344,9 @@ a cold start its iterates lie in $\mathcal R$.
    metric vanishes: $N A^\top (b - A x^\ast) = 0$.
 2. Every such minimizer solves the normal equations $A^\top(b - Ax^\ast) = 0$, for every $b$, if and
    only if $\ker N \cap \mathrm{range}\, A^\top = \lbrace 0 \rbrace$.
-3. *(Schwarz.)* Let $A = A_r$, $N = M^{-1} = \sum_i X_i^\top B_i X_i$ as in A.6, with
-   $X_i = \Omega_i R_i$, and suppose that every kept channel $q$ has a subdomain with a channel
-   $c$ of $e$ (a complement, operator $H = \Delta_q - C_{qc}\Delta_c^{+}C_{cq}$), on which
-   $\Omega_i$ is a positive multiple of the identity and $\ker B_i \subseteq \ker H$. Then
+3. *(Schwarz.)* Let $A = A_r$, $N = M^{-1} = \sum_i \omega_i X_i^\top B_i X_i$ as in A.6, and
+   suppose that every kept channel $q$ has a subdomain with a channel $c$ of $e$ (a complement,
+   operator $H = \Delta_q - C_{qc}\Delta_c^{+}C_{cq}$), on which $\ker B_i \subseteq \ker H$. Then
    $\ker M^{-1} \subseteq \ker A_r$, so the condition of part 2 holds.
 
 **Proof.**
@@ -309,10 +360,9 @@ a cold start its iterates lie in $\mathcal R$.
    0, so $x^\ast$ is none. Finally, $A\mathcal R = \mathrm{range}\, A$ iff
    $\mathcal R + \ker A = \mathbb R^m$ iff its orthogonal complement
    $\ker N \cap \mathrm{range}\, A^\top$ is $\lbrace 0 \rbrace$.
-3. $v^\top M^{-1} v = \sum_i (X_i v)^\top B_i (X_i v)$ is a sum of nonnegative terms, so
+3. $v^\top M^{-1} v = \sum_i \omega_i (X_i v)^\top B_i (X_i v)$ is a sum of nonnegative terms, so
    $M^{-1}v = 0$ forces each to vanish and, $B_i$ being PSD, $B_i X_i v = 0$ for every $i$. Take a
-   kept channel $q$ and its complement subdomain: $X_i v$ is a positive multiple of $v_q$ and lies
-   in $\ker B_i \subseteq \ker H$, so $H v_q = 0$. Write $A_q$, $A_c$ for the columns of $q$ and $c$ in $A$ and $P_c$ for the
+   kept channel $q$ and its complement subdomain: $X_i v = v_q$ lies in $\ker B_i \subseteq \ker H$, so $H v_q = 0$. Write $A_q$, $A_c$ for the columns of $q$ and $c$ in $A$ and $P_c$ for the
    projection onto $\mathrm{range}\, A_c$; then $H = A_q^\top (I - P_c) A_q$, and
    $\lVert (I - P_c)A_q v_q \rVert^2 = v_q^\top H v_q = 0$ gives
    $A_q v_q \in \mathrm{range}\, A_c \subseteq \mathrm{range}\, A_e$. Summing over the kept
@@ -321,10 +371,8 @@ a cold start its iterates lie in $\mathcal R$.
 **Consequence.** Part 1 holds whether or not the condition of part 2 does: a stopping test in
 $N$'s metric cannot tell the two cases apart; a measured $A^\top r$ can. Directions of $\ker N$
 inside $\ker A$ are harmless, since they are orthogonal to $\mathrm{range}\, A^\top$. `within`'s
-Schwarz meets part 3's hypotheses: every kept channel pairs with each of $e$'s channels, every
-subdomain holds all DOFs of its two channels, so the overlap count, and with it the weight, is
-the same across a channel, and a local solve keeps its operator's kernel or, clamped or
-grounded, less. Part 3 can fail
+Schwarz meets part 3's hypotheses: every kept channel pairs with each of $e$'s channels, and a local
+solve keeps its operator's kernel or, clamped or grounded, less. Part 3 can fail
 only through a local solve with a kernel its operator lacks, such as a grounded component inside
 the floating band. In chapter 2's example with exact local solves,
 $\ker M^{-1} = \mathrm{span}(1,1,-1,-1)$, which lies in $\ker S = \ker A_r$.

@@ -85,12 +85,8 @@ fn run_nested_rayon_regression_case() {
         for _ in 0..8 {
             let mut z = vec![0.0; n];
             schwarz.apply(&rhs, &mut z).expect("apply succeeds");
-            for (i, (&zi, &ri)) in z.iter().zip(&rhs).enumerate() {
-                assert!(
-                    (zi - ri).abs() <= 1e-12,
-                    "unexpected additive result at index {i}: got {zi}, expected {ri}",
-                );
-            }
+            // Two identities on every DOF, each with weight 1/2.
+            assert_eq!(z, rhs);
         }
     });
 }
@@ -195,21 +191,17 @@ fn wide_range_rhs() -> Vec<f64> {
         .collect()
 }
 
-/// `Σᵢ Rᵢᵀ D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ r`, accumulated by hand in subdomain order.
+/// `Σᵢ ωᵢ Rᵢᵀ Aᵢ⁻¹ Rᵢ r`, accumulated by hand in subdomain order. Every window has a DOF in 8 of them, so
+/// every `ωᵢ` is 1/8.
 #[fixture]
 fn subdomain_order_sum(
     deep_overlap: Vec<Subdomain<UniformDiagLocalSolver>>,
     wide_range_rhs: Vec<f64>,
 ) -> Vec<f64> {
-    let mut counts = vec![0u32; DEEP_OVERLAP_DOFS];
-    for &g in deep_overlap.iter().flat_map(|s| &s.dofs) {
-        counts[g as usize] += 1;
-    }
     let mut sum = vec![0.0; DEEP_OVERLAP_DOFS];
     for Subdomain { dofs, solver } in &deep_overlap {
         for g in dofs.iter().map(|&g| g as usize) {
-            let w = 1.0 / f64::from(counts[g]).sqrt();
-            sum[g] += wide_range_rhs[g] * w * solver.inv_diag * w;
+            sum[g] += wide_range_rhs[g] / 8.0 * solver.inv_diag;
         }
     }
     sum
@@ -331,6 +323,22 @@ fn invalid_subdomains_are_refused(
     let solver = UniformDiagLocalSolver::new(n_local, 1.0);
     let refused = SchwarzPreconditioner::new(vec![Subdomain { dofs, solver }], n_dofs);
     assert_eq!(refused.err(), Some(error));
+}
+
+/// Three subdomains share DOF 1, so weigh 1/3 each, which leaves 2/3 on DOF 0 for the last.
+#[test]
+fn each_subdomain_applies_its_own_weight() {
+    let subdomain = |(dofs, diag): (&[u32], f64)| Subdomain {
+        dofs: dofs.to_vec(),
+        solver: UniformDiagLocalSolver::new(dofs.len(), diag),
+    };
+    let subdomains = [(&[0, 1][..], 1.0), (&[1], 0.5), (&[1], 0.25), (&[0], 0.125)];
+    let schwarz = schwarz_of(subdomains.map(subdomain).into(), 2);
+    let mut z = [f64::NAN; 2];
+    schwarz.apply(&[3.0, 3.0], &mut z).expect("apply succeeds");
+    for (z, expected) in z.iter().zip([1.0 + 16.0, 1.0 + 2.0 + 4.0]) {
+        assert!((z - expected).abs() < 1e-12, "{z} is not {expected}");
+    }
 }
 
 /// Enough DOFs that the prolongation runs in many chunks.
