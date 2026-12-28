@@ -20,6 +20,9 @@ const ROW_CHUNK: usize = 1 << 14;
 /// direction that level identifies.
 const ENTRY_ROUNDING: f64 = 4.0 * f64::EPSILON;
 
+/// The least entry of `X̃_t` but 0: approx-chol takes none below it, whose products may be subnormal.
+const LEAST_ENTRY: f64 = f64::MIN_POSITIVE / f64::EPSILON;
+
 /// Levels per parallel task of a per-level pass.
 const LEVEL_GROUP: usize = 1024;
 
@@ -303,10 +306,10 @@ impl Sweeps {
                         col[r] = dot(w_row, &z_row);
                         largest = largest.max(col[r].abs());
                     }
+                    let least = LEAST_ENTRY.max(ENTRY_ROUNDING * largest);
                     for col in &mut columns {
-                        if col[r].abs() <= ENTRY_ROUNDING * largest {
-                            col[r] = 0.0;
-                        }
+                        // Only a row of weight 0 can leave the float range, and 0 is as good there.
+                        col[r] = if col[r].abs() > least { col[r] } else { 0.0 };
                     }
                 }
             });

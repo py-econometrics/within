@@ -401,9 +401,17 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
     assert!(r.iterations <= 10, "{}", r.iterations);
 }
 
-/// A row far lighter than the others of its level leaves their fit alone.
+/// A row far lighter than the others of its level, a value far smaller, or one without weight far
+/// larger leaves the fit of the others alone.
 #[rstest]
 #[case::light_row(true, vec![vec![1.0, 0.0, 0.0]], vec![1e-280, 1e250, 1e250], [0.0, -0.5, 0.5])]
+#[case::small_value(false, vec![vec![1.0, 1e-300, 0.0]], vec![1.0; 3], [0.0, -0.5, 0.5])]
+#[case::weightless_row(
+    true,
+    vec![vec![0.2, 0.0, 0.0, 1.7e308], vec![0.2, 0.1, 0.0, 1.7e308]],
+    vec![1.0, 1.0, 1.0, 0.0],
+    [0.0; 3]
+)]
 fn a_level_past_the_float_range_is_solved(
     #[case] intercept: bool,
     #[case] slopes: Vec<Vec<f64>>,
