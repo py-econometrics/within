@@ -418,20 +418,88 @@ fn subnormal_level_weights_stay_finite(
     }
 }
 
-/// Workers explain a `y` constant on each of them, but not a firm effect of a few ulps.
+/// `eᵢ` less its fit is orthogonal to every effect, so there is nothing to solve for: alone and in a
+/// batch it comes back as it is, where a step along the rounding of its gradient would have no bound.
 #[rstest]
-#[case::explained(0.0)]
-#[case::signal(0.5)]
-fn a_response_the_largest_term_explains_needs_no_iterations(#[case] signal: f64) {
+fn a_response_orthogonal_to_every_effect_is_its_own_residual(
+    #[values(PreconditionerConfig::Diagonal, PreconditionerConfig::default())]
+    preconditioner: PreconditionerConfig,
+) {
+    let levels: [Vec<u32>; 2] = [vec![0, 1, 0, 0, 2, 3, 3], vec![0, 1, 2, 2, 2, 0, 1]];
+    let slope = [3.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0];
+    let effects: Vec<_> = levels
+        .iter()
+        .map(|l| Effect::new(l, true, [&slope[..]]).expect("effect"))
+        .collect();
+    let solver = Solver::new(effects, None, &preconditioner).expect("build");
+    // Rows 2 and 3 share every level and the slope.
+    let y = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
+    // The squares of the second underflow.
+    for unit in [1.0, 1e-170] {
+        let alone = (solver.solve(&y.map(|y| y * unit), &default_params())).expect("solve");
+        assert!(alone.converged && alone.iterations == 0);
+        let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
+        common::assert_solutions_close(&demeaned, &left, 1e-12);
+    }
+    // Beside one that the effects do explain in part.
+    let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
+    let expected = solver.solve(&other, &default_params()).expect("solve");
+    let batch = (solver.solve_batch(&[&y, &other], &default_params())).expect("batch");
+    assert!(expected.converged && batch.converged.iter().all(|&c| c));
+    for (demeaned, expected) in batch
+        .demeaned
+        .chunks(7)
+        .zip([&left[..], &expected.demeaned])
+    {
+        common::assert_solutions_close(demeaned, expected, 1e-7);
+    }
+}
+
+/// The rounding a constant `y` leaves is told from a gradient at the ends of the range too, where the
+/// weighted sums it is told by under- or overflow unless each is scaled first.
+#[rstest]
+fn a_constant_response_under_large_weights_needs_no_iterations(#[values(1e-170, 1.1e160)] y: f64) {
+    let categories = array![[0u32, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]];
+    let weights: Vec<f64> = (1..=6).map(|i| 1e280 * f64::from(i)).collect();
+    let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
+    let result = solver.solve(&[y; 6], &default_params()).expect("solve");
+    assert!(result.converged && result.iterations == 0);
+    assert!(result.demeaned.iter().all(|r| r.abs() < 1e-12 * y));
+}
+
+/// A small effect beside a large offset is not taken for rounding on levels of many rows, whose sums
+/// round more.
+#[test]
+fn a_small_effect_on_long_levels_is_solved() {
+    let (rows, effect) = (90_000, 0.01);
+    let categories = ndarray::Array2::from_shape_fn((rows, 2), |(i, t)| [i % 3, i % 2][t] as u32);
+    let y: Vec<f64> = (0..rows).map(|i| 1.7e9 + effect * (i % 2) as f64).collect();
+    let solver = Solver::new(categories.view(), None, None).expect("solver");
+    let result = solver.solve(&y, &default_params()).expect("solve");
+    assert!(result.converged);
+    let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
+    assert!(left < 1e-3 * effect, "{left}");
+}
+
+/// Workers explain a `y` constant on each of them, but not a firm effect above the rounding of `y`.
+#[rstest]
+#[case::explained(1.0, 0.0)]
+#[case::explained_near_overflow(1e293, 0.0)]
+#[case::signal(1.0, 4.0)]
+fn a_response_the_largest_term_explains_needs_no_iterations(
+    #[case] unit: f64,
+    #[case] signal: f64,
+) {
     let categories = ndarray::Array2::from_shape_fn((80, 2), |(i, t)| [i / 2, i % 2][t] as u32);
     let weights: Vec<f64> = (0..80).map(|i| 0.1 + (i % 7) as f64 * 0.3).collect();
     let y: Vec<f64> = (0..80)
-        .map(|i| 1e15 + (i / 2) as f64 + signal * (i % 2) as f64)
+        .map(|i| unit * (1e15 + (i / 2) as f64 + signal * (i % 2) as f64))
         .collect();
     let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
     let result = solver.solve(&y, &default_params()).expect("solve");
     assert!(result.converged);
     assert_eq!(result.iterations == 0, signal == 0.0);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
-    assert!(left < 0.25, "{left}");
+    assert!(left < 0.25 * unit, "{left}");
 }
