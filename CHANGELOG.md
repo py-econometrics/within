@@ -35,7 +35,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
 
-## [0.5.1] - Unreleased
+## [0.5.1] - 2026-12-28
 
 ### Changed
 
