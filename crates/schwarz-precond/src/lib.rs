@@ -3,8 +3,8 @@
 //! Provides a one-level additive Schwarz preconditioner generic over local
 //! solvers, plus a Modified LSMR iterative solver for rectangular
 //! least-squares problems. The preconditioner approximates `(AᵀA)^{-1}` by
-//! solving overlapping subproblems and stitching them together with a
-//! partition-of-unity weighting; each local solve runs in parallel.
+//! solving overlapping subproblems and adding up their solutions, each with a weight
+//! that evens out the overlap; each local solve runs in parallel.
 //!
 //! See `examples/` for runnable usage. Reference: Toselli & Widlund (2005).
 //! *Domain Decomposition Methods — Algorithms and Theory*. Springer.
@@ -152,5 +152,4 @@ pub use lsmr::{
     block_mlsmr, mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
     LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
-pub use overlap::overlap_weights;
 pub use schwarz::SchwarzPreconditioner;

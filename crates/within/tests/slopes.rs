@@ -384,6 +384,40 @@ fn a_covariate_two_terms_share_converges_fast(
     assert!(r.iterations <= 40, "{}", r.iterations);
 }
 
+/// Several slopes put one kept term's unknowns in more subdomains than the other's. Where few rows
+/// tell the two terms apart, `1/√c` weights on the unknowns took 69 and 439 iterations.
+#[rstest]
+#[case::mixed(2)]
+#[case::nearly_nested(100)]
+fn several_slopes_on_a_kept_term_converge_fast(#[case] one_in: usize) {
+    let n = 48_000;
+    let mix = |i: usize, salt: u64| {
+        let z = (i as u64 ^ salt << 32).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        ((z ^ z >> 31).wrapping_mul(0x94D0_49BB_1331_11EB) >> 33) as usize
+    };
+    let worker: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
+    let moves = |i: usize| if mix(i, 1) % 3 == 0 { i } else { i / 8 };
+    let firm: Vec<u32> = (0..n).map(|i| (mix(moves(i), 2) % 600) as u32).collect();
+    // Ten firms to a region, but for one row in `one_in`, which is in the next.
+    let region = |i: usize| (firm[i] / 10 + (mix(i, 3) % one_in == 0) as u32).min(59);
+    let region: Vec<u32> = (0..n).map(region).collect();
+    let slopes: [Vec<f64>; 5] = std::array::from_fn(|k| {
+        (0..n)
+            .map(|i| (mix(i, 4 + k as u64) % 1_009) as f64)
+            .collect()
+    });
+    let y: Vec<f64> = (0..n).map(|i| (mix(i, 9) % 1_009) as f64).collect();
+    let effects = vec![
+        Effect::new(&worker, true, []).expect("workers"),
+        Effect::new(&firm, true, slopes.each_ref().map(|z| &z[..])).expect("firms"),
+        Effect::new(&region, true, []).expect("regions"),
+    ];
+    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    assert_converged(&r);
+    assert!(r.iterations <= 40, "{}", r.iterations);
+}
+
 /// A row where the shared covariate is at its mean couples nothing: rounding must not join slopes the
 /// data keep apart.
 #[test]

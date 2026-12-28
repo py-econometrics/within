@@ -267,9 +267,35 @@ The subdomain's operator $H$ couples the two terms over $z_q$, $z_r$, each term'
 scaled to unit norm, and centered once if both have an intercept: factor width 2 again, and for equal ones a
 graph Laplacian up to signs, with the shift as its null vector. $T$ writes a slope on $z$ in the solve
 coordinates, and the local solve is $T B T^\top$, $B \approx H^{+}$. As $T d$ fits what $d$ does over $z$,
-$T^\top S T \preceq H$ up to rounding: no correction overshoots. That needs the shift intact, so $T$ also evens
-out the overlap weights (3.6) within the subdomain. It is only there for speed, and left out where its scaling
-fails (6.5).
+$T^\top S T \preceq H$ up to rounding: solved exactly, no correction overshoots. It is only there for speed, and
+left out where its scaling fails (6.5).
+
+## 6.9 Weights where the overlap is uneven
+
+No pair holds two channels of one level, so where kept terms have several, one more subdomain holds these
+terms' level blocks of $S$, each inverted on its own.
+
+A kept DOF then lies in one subdomain for each channel of the other terms, in the level blocks if its own term
+has several channels, and in one for each covariate its term shares with each other term. In `worker + firm[a, b] + year`, workers
+eliminated, a firm's unknowns lie in 3 subdomains each and a year's in 4. The weights (3.6) have two rules to
+meet:
+
+- **On every kept DOF they add up to 1**, absorbed ones aside, which stay 0. Else the corrections of some terms
+  are too large next to those of others. With exact local solves and no shared covariate, the least nonzero
+  eigenvalue of $M^{-1}S$ is then at least half that of $\Delta^{+}S$, $\Delta$ the diagonal of $G$.
+- **Each subdomain has one.** Weights that differ inside a pair, as $1/\sqrt{c}$ on DOFs in $c$ subdomains,
+  distort its correction. Where few rows tell the pair's two terms apart, raising one and lowering the other
+  hardly changes the fit, so the local solve returns large multiples of that shift. Unevenly weighted, it is no
+  such shift any more, and unless $e$ absorbs it, it overshoots without bound. With one weight each, exact solves of pairs and shared
+  covariates add at most the sum of their weights to the largest eigenvalue of $M^{-1}S$.
+
+Many weights meet both. `within` takes the **max-min fair** ones: the least weight is as large as it can be, then
+the next. The least one matters, as a subdomain's slow directions are corrected in proportion to its weight. All
+weights rise together until some DOF's add up to 1; its subdomains keep theirs, and the others rise on. In the
+example the pairs of a firm channel with the years stop at $1/4$, as does the years' pair with the workers. The
+level blocks and the pairs of a firm channel with the workers share what is left, $3/8$ each. Where every
+DOF lies in $c$ subdomains, all weights are $1/c$
+([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator)).
 
 ---
 
@@ -282,10 +308,14 @@ fails (6.5).
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
 | Dominance scaling, balance, clamp | approx-chol `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
 | The route a frustrated component takes | `crates/within/src/precond/schwarz/pairs.rs` (`factor_config`) |
+| The weights | `crates/schwarz-precond/src/overlap.rs` (`fair_weights`) |
 | A shared covariate's subdomain: finding it, solving it | `crates/within/src/system/shared.rs`, `precond/schwarz/shared.rs` |
 | Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
 
 ## References
+
+**Bertsekas, D. & Gallager, R.** (1992). *Data Networks*, 2nd ed. Prentice Hall. Section 6.5.2: max-min
+fairness, and the weights that rise together.
 
 **Boman, E. G., Chen, D., Parekh, O. & Toledo, S.** (2005). *On factor width and symmetric
 H-matrices*. Linear Algebra and its Applications, 405, 239–248. doi:10.1016/j.laa.2005.03.029.

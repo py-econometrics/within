@@ -5,7 +5,7 @@
 //! over `z` itself, `T` a slope on `z` in the solve coordinates.
 
 use approx_chol::{ApplyError, ApproxInverse};
-use schwarz_precond::{overlap_weights, MemStack, PackMut, StackReq, Subdomain, Threads};
+use schwarz_precond::{MemStack, PackMut, StackReq, Subdomain, Threads};
 use serde::{Deserialize, Serialize};
 
 use super::{BlockSolver, FormedPair};
@@ -67,21 +67,6 @@ pub(super) fn subdomain(
     let inverse = Box::new(inverse);
     let solver = BlockSolver::Shared(SharedSolver { inverse, lift });
     Some(Subdomain { dofs, solver })
-}
-
-/// Rescales every shared covariate's `T` so that the overlap weighs its unknowns alike, as the least
-/// of them: under unequal weights the shift would no longer leave the fit alone.
-pub(super) fn balance(subdomains: &mut [Subdomain<BlockSolver>], n_dofs: usize) {
-    let weights = overlap_weights(subdomains.iter().map(|s| &s.dofs[..]), n_dofs);
-    for Subdomain { dofs, solver } in subdomains {
-        if let BlockSolver::Shared(shared) = solver {
-            let weight = |&dof: &u32| weights[dof as usize];
-            let least = dofs.iter().map(weight).fold(1.0, f64::min);
-            for ((_, t), dof) in shared.lift.iter_mut().zip(&*dofs) {
-                *t *= least / weight(dof);
-            }
-        }
-    }
 }
 
 impl SharedSolver {
@@ -150,24 +135,22 @@ mod tests {
         shared.collect()
     }
 
-    /// Raising one term's slopes on the covariate and lowering the other's leaves the fit alone as the
-    /// overlap weighs it, however many subdomains each unknown is in.
+    /// Raising one term's slopes on the covariate and lowering the other's leaves the fit alone.
     #[rstest]
     #[case::with_the_eliminated_term([&[0][..], &[0], &[]], 1)]
-    #[case::uneven_overlap([&[][..], &[0, 1], &[0]], 1)]
+    #[case::beside_another_slope([&[][..], &[0, 1], &[0]], 1)]
     #[case::three_terms([&[0][..], &[0], &[0]], 3)]
-    fn the_weighted_shift_leaves_the_fit_alone(#[case] slopes: [&[usize]; 3], #[case] n: usize) {
+    fn the_shift_leaves_the_fit_alone(#[case] slopes: [&[usize]; 3], #[case] n: usize) {
         let design = panel(slopes);
         let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
         assert_eq!(shared(&built.0).len(), n);
         let n = design.unknowns().len();
-        let weights = overlap_weights(built.0.iter().map(|s| &s.dofs[..]), n);
         let (_, first) = design.unknowns().blocks().next().expect("a kept term");
         let a = SystemMatrix::new(&design);
         for (dofs, solver) in shared(&built.0) {
             let mut x = vec![0.0; n];
             for (&dof, &(_, t)) in dofs.iter().zip(&solver.lift) {
-                x[dof as usize] = t * weights[dof as usize];
+                x[dof as usize] = t;
             }
             x[first.clone()].iter_mut().for_each(|x| *x = -*x);
             let mut fit = vec![0.0; a.nrows()];

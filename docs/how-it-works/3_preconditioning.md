@@ -18,8 +18,7 @@ Intercept-only, as in chapters 1–2; symbols follow the [glossary](../../GLOSSA
 | $M$ | preconditioner, $M \approx S$ |
 | $\rho_k$ | contraction ratio at iteration $k$ |
 | $G_{qr}$ | pair block: $G$'s principal submatrix on the DOFs of terms $q, r$ |
-| $R_{qr}$, $\Omega_{qr}$ | restriction to a subdomain, its partition-of-unity weights |
-| $c_j$, $\omega_j$ | overlap count and weight of DOF $j$ |
+| $R_{qr}$, $\omega_{qr}$ | restriction to a subdomain, its partition-of-unity weight |
 | $B_{qr}$ | local solve, an approximate inverse of the subdomain's operator |
 
 ---
@@ -218,25 +217,25 @@ up the subdomains' corrections would count it several times. A level that touche
 makes the point: each of its $c$ subdomains returns the same correction, and their sum is $c$
 times too large.
 
-The fix is a **partition of unity**. DOF $j$ in $c_j$ subdomains gets the weight
-$\omega_j = 1/\sqrt{c_j}$ in each, applied on the way in and on the way out, so it counts
-$c_j \cdot \omega_j^2 = 1$ times in total
-([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator)).
-In the example every kept DOF lies in two subdomains, so every weight is $1/\sqrt 2$.
+The fix is a **partition of unity**: each subdomain gets one weight $\omega_{qr}$, and on every kept
+DOF the weights of its subdomains add up to 1. With $T$ terms, every kept DOF lies
+in $T - 1$ subdomains, one for each other term, so every weight is $1/(T - 1)$; in the example, $1/2$.
+With slopes the counts differ, and chapter 6 picks the weights (6.9). There it matters that a
+subdomain has one weight, not one per DOF.
 
 ## 3.7 Additive Schwarz
 
 Putting it together: each subdomain restricts the vector to its DOFs ($R_{qr}$), weights it
-($\Omega_{qr}$), applies its local solve ($B_{qr}$, an approximate inverse of its operator,
-chapter 4), weights again, and adds the result back into the full vector ($R_{qr}^\top$):
+($\omega_{qr}$), applies its local solve ($B_{qr}$, an approximate inverse of its operator,
+chapter 4), and adds the result back into the full vector ($R_{qr}^\top$):
 
 $$
-M^{-1} v = \sum_{\text{pairs } (q,r)} R_{qr}^\top\, \Omega_{qr}\, B_{qr}\, \Omega_{qr}\, R_{qr}\, v .
+M^{-1} v = \sum_{\text{pairs } (q,r)} \omega_{qr}\, R_{qr}^\top\, B_{qr}\, R_{qr}\, v .
 $$
 
 All subdomains work **independently and in parallel**; that is what "additive" means, as
-opposed to MAP's one-after-another. Because the weights sit symmetrically on both sides of each
-$B_{qr}$, $M^{-1}$ is symmetric positive semidefinite whenever the local solves are
+opposed to MAP's one-after-another. $M^{-1}$ is symmetric positive semidefinite whenever the local
+solves are
 ([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator)),
 which is what modified LSMR requires.
 

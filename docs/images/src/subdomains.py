@@ -82,7 +82,7 @@ for p, n, c in (
 
 out.append(
     f'  <text x="{W / 2}" y="268" text-anchor="middle" font-size="11" fill="{ACCENT}" font-weight="600">'
-    "Every kept DOF lies in two subdomains, so every weight is 1/√2.</text>"
+    "Every kept DOF lies in two subdomains, so every weight is 1/2.</text>"
 )
 out.append("</svg>")
 (Path(__file__).resolve().parent.parent / "subdomains.svg").write_text(
