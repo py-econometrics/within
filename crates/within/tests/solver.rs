@@ -341,25 +341,28 @@ fn rounding_on_few_rows_identifies_nothing(
     preconditioner: PreconditionerConfig,
 ) {
     let slopes = slopes.each_ref().map(Vec::as_slice);
-    let effects = levels
-        .each_ref()
-        .map(|l| Effect::new(l, false, slopes).expect("effect"));
-    let solver = Solver::new(effects.to_vec(), Some(&weights), &preconditioner).expect("build");
+    let effects: Vec<_> = levels
+        .iter()
+        .map(|l| Effect::new(l, false, slopes).expect("effect"))
+        .collect();
+    let solver = Solver::new(effects, Some(&weights), &preconditioner).expect("build");
     for one in 0..weights.len() {
         let mut y = vec![0.0; weights.len()];
         y[one] = 1.0;
         let result = solver.solve(&y, &default_params()).expect("solve");
         assert!(result.converged, "row {one}");
         // The residual of a least-squares fit is orthogonal to every column.
-        for (levels, z) in levels.iter().flat_map(|l| slopes.map(|z| (l, z))) {
-            let mut moments = [0.0; 3];
-            for (i, &l) in levels.iter().enumerate() {
-                moments[l as usize] += weights[i] * z[i] * result.demeaned[i];
+        for term in &levels {
+            for z in slopes {
+                let mut moments = [0.0; 3];
+                for (i, &l) in term.iter().enumerate() {
+                    moments[l as usize] += weights[i] * z[i] * result.demeaned[i];
+                }
+                assert!(
+                    moments.iter().all(|m| m.abs() < 1e-6),
+                    "row {one}: {moments:?}"
+                );
             }
-            assert!(
-                moments.iter().all(|m| m.abs() < 1e-6),
-                "row {one}: {moments:?}"
-            );
         }
     }
 }

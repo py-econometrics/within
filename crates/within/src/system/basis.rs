@@ -15,8 +15,8 @@ use level_moments::{LevelMean, LevelMoments};
 /// Rows per parallel task of a sweep's row pass.
 const ROW_CHUNK: usize = 1 << 14;
 
-/// An entry of `X̃_t` within this of its row's largest is what rounding leaves of a 0. Left in, it
-/// is all a column has on that row, and can pass for a direction only that row identifies.
+/// An entry of `X̃_t` within this of its row's largest is what rounding leaves of a 0. Kept, it can
+/// be a column's only entry on a level of `e`, and pass for a direction that level identifies.
 const ENTRY_ROUNDING: f64 = 4.0 * f64::EPSILON;
 
 /// Levels per parallel task of a per-level pass.
@@ -269,7 +269,7 @@ impl Sweeps {
     }
 
     /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep. The `last` one
-    /// makes entries within [`ENTRY_ROUNDING`] 0 and leaves a row the first put at 0 there.
+    /// also clears [`ENTRY_ROUNDING`].
     fn apply(&self, levels: &[u32], slopes: &mut [Vec<f64>], last: bool) {
         let v = self.v;
         let mut columns: Vec<_> = slopes.iter_mut().map(|c| c.chunks_mut(ROW_CHUNK)).collect();
@@ -287,6 +287,7 @@ impl Sweeps {
             .for_each(|(mut columns, levels)| {
                 let mut z_row = vec![0.0; v];
                 for (r, &level) in levels.iter().enumerate() {
+                    // The first sweep made this row 0; centring it again would leave only rounding.
                     if last && columns.iter().all(|col| col[r] == 0.0) {
                         continue;
                     }
@@ -294,11 +295,12 @@ impl Sweeps {
                     for ((zr, col), c) in z_row.iter_mut().zip(&columns).zip(center) {
                         *zr = c.centre(col[r]);
                     }
+                    let mut largest = 0.0f64;
                     for (col, w_row) in columns.iter_mut().zip(w.chunks_exact(v)) {
                         col[r] = dot(w_row, &z_row);
+                        largest = largest.max(col[r].abs());
                     }
                     if last {
-                        let largest = columns.iter().fold(0.0f64, |m, col| m.max(col[r].abs()));
                         for col in &mut columns {
                             if col[r].abs() <= ENTRY_ROUNDING * largest {
                                 col[r] = 0.0;
