@@ -5,7 +5,7 @@
 
 use schwarz_precond::{
     mlsmr, IdentityOp, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack,
-    PackMut, SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
+    PackMut, RightHandSide, SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 
 // ---------------------------------------------------------------------------
@@ -99,16 +99,10 @@ fn main() {
     let a = TridiagOperator { n };
 
     // --- Unpreconditioned LSMR ---
-    let result_plain = mlsmr(
-        &a,
-        &rhs,
-        &IdentityOp { n: a.ncols() },
-        1e-10,
-        200,
-        None,
-        MlsmrOptions::default(),
-    )
-    .expect("unpreconditioned lsmr");
+    let options = MlsmrOptions::new(1e-10, 200);
+    let none = IdentityOp { n: a.ncols() };
+    let result_plain = &mlsmr(&a, vec![RightHandSide::new(&rhs)], &none, options)
+        .expect("unpreconditioned lsmr")[0];
     println!(
         "Unpreconditioned LSMR : converged={}, iterations={:>3}, residual={:.3e}",
         result_plain.converged(),
@@ -118,9 +112,8 @@ fn main() {
 
     // --- Additive Schwarz preconditioned LSMR ---
     let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
-    let options = MlsmrOptions::default();
-    let result_schwarz =
-        mlsmr(&a, &rhs, &precond, 1e-10, 200, None, options).expect("preconditioned lsmr");
+    let result_schwarz = &mlsmr(&a, vec![RightHandSide::new(&rhs)], &precond, options)
+        .expect("preconditioned lsmr")[0];
     println!(
         "Additive Schwarz LSMR : converged={}, iterations={:>3}, residual={:.3e}",
         result_schwarz.converged(),

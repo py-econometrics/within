@@ -45,7 +45,7 @@ fn test_lsmr_large_magnitude_rhs_not_silently_zero() {
 fn test_mlsmr_large_magnitude_rhs_not_silently_zero() {
     let b = vec![1e155, 2e155, 3e155];
     let op = IdentityOp { n: 3 };
-    let result = mlsmr(&op, &b, &op, 1e-10, 100, None, MlsmrOptions::default())
+    let result = single(&op, &b, &op, None, MlsmrOptions::new(1e-10, 100))
         .expect("preconditioned mlsmr solve");
 
     let all_zero = result.x.iter().all(|&xi| xi == 0.0);
@@ -78,14 +78,12 @@ fn test_mlsmr_unpreconditioned() {
 fn test_mlsmr_preconditioned() {
     let b = vec![1.0, 2.0, 3.0, 3.0];
     let preconditioner = DiagOp(vec![0.5, 0.5, 1.0]);
-    let result = mlsmr(
+    let result = single(
         &OverdeterminedOp,
         &b,
         &preconditioner,
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     )
     .expect("preconditioned mlsmr solve");
     assert!(result.converged(), "Preconditioned MLSMR did not converge");
@@ -151,14 +149,12 @@ fn test_mlsmr_rank_deficient_system() {
 fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case] m: &[f64]) {
     let a = IdentityOp { n: m.len() };
     let b = vec![1.0; m.len()];
-    let result = mlsmr(
+    let result = single(
         &a,
         &b,
         &DiagOp(m.to_vec()),
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     )
     .expect("singular-preconditioner solve");
 
@@ -187,7 +183,7 @@ fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
         data: a.to_vec(),
     };
     let b = [1.0, 1.0, 1.0];
-    let result = mlsmr(
+    let result = single(
         &a,
         &b,
         &DenseOp {
@@ -195,10 +191,8 @@ fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
             cols: 2,
             data: m.to_vec(),
         },
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     )
     .expect("singular-preconditioner solve");
 
@@ -240,7 +234,7 @@ fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
         cols: 2,
         data: a.to_vec(),
     };
-    let result = mlsmr(
+    let result = single(
         &a,
         b,
         &DenseOp {
@@ -248,10 +242,8 @@ fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
             cols: 2,
             data: vec![0.5, -0.5, -0.5, 0.5],
         },
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     )
     .expect("singular-preconditioner solve");
 
@@ -367,9 +359,9 @@ fn test_mlsmr_local_reorth_preconditioned() {
 
     let opts = MlsmrOptions {
         local_size: Some(10),
-        ..Default::default()
+        ..MlsmrOptions::new(tol, maxiter)
     };
-    let r10 = mlsmr(&op, &b, &m, tol, maxiter, None, opts).expect("windowed preconditioned solve");
+    let r10 = single(&op, &b, &m, None, opts).expect("windowed preconditioned solve");
     assert!(
         r10.converged(),
         "windowed preconditioned LSMR failed to converge (iters = {})",
@@ -447,14 +439,12 @@ fn a_rescaling_preconditioner_does_not_deflate_the_unpreconditioned_audit_refere
         data: vec![1e6, 0.0, 0.0, 1e-3, 0.0, 0.0],
     };
     let m = DiagOp(vec![1e-12, 1e-16]);
-    let r = mlsmr(
+    let r = single(
         &op,
         &[1.0, 1.0, 1.0],
         &m,
-        1e-10,
-        50,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 50),
     )
     .expect("rescaled solve");
     assert!(r.converged(), "stop_reason: {:?}", r.stop_reason);

@@ -4,12 +4,12 @@ use rstest::rstest;
 
 use super::determinism::fingerprint;
 use crate::lsmr::fixtures::{
-    consistent_rhs, jacobi, lsmr, noise, normal_equation_residual, residual, scaled, DenseOp,
-    DiagOp,
+    consistent_rhs, jacobi, lsmr, noise, normal_equation_residual, residual, scaled, single,
+    DenseOp, DiagOp,
 };
 use crate::lsmr::{
-    block_mlsmr, mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason,
-    MlsmrOptions, RightHandSide,
+    mlsmr, together, vec_norm, Column, IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions,
+    RightHandSide,
 };
 use crate::SolveError;
 
@@ -25,13 +25,7 @@ fn columns(count: usize) -> Vec<Vec<f64>> {
         .collect()
 }
 
-fn cold(b: &[f64]) -> RightHandSide<'_> {
-    RightHandSide {
-        b: b.into(),
-        start: None,
-        maxiter: 200,
-    }
-}
+const OPTIONS: MlsmrOptions<'static> = MlsmrOptions::new(TOL, 200);
 
 fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
     assert!(result.converged(), "{:?}", result.stop_reason);
@@ -45,7 +39,7 @@ fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
 /// The part of `b` outside the range, plus `small` times one inside: a gradient that small.
 fn nearly_solved(op: &DenseOp, b: &[f64], small: f64) -> Vec<f64> {
     let m = jacobi(op);
-    let solved = mlsmr(op, b, &m, 1e-15, 200, None, MlsmrOptions::default()).unwrap();
+    let solved = single(op, b, &m, None, MlsmrOptions::new(1e-15, 200)).unwrap();
     let x: Vec<f64> = solved.x.iter().map(|x| x - small).collect();
     residual(op, &x, b)
 }
@@ -60,19 +54,19 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
     let start = vec![0.5; 20];
     let rhs: Vec<_> = (bs.iter().enumerate())
         .map(|(j, b)| RightHandSide {
-            start: (j % 3 == 1).then_some(&start),
-            ..cold(b)
+            start: (j % 3 == 1).then(|| (&start).into()),
+            ..RightHandSide::new(b)
         })
         .collect();
-    let results = block_mlsmr(&op, rhs.clone(), &m, TOL, None).unwrap();
+    let results = mlsmr(&op, rhs.clone(), &m, OPTIONS).unwrap();
     assert_eq!(results.len(), count);
     for ((b, rhs), result) in bs.iter().zip(&rhs).zip(&results) {
         assert_solved(&op, b, result);
-        let alone = mlsmr(&op, b, &m, TOL, 200, rhs.start, MlsmrOptions::default()).unwrap();
+        let alone = single(&op, b, &m, rhs.start.as_deref(), OPTIONS).unwrap();
         assert!(result.iterations < alone.iterations || count == 1);
     }
     assert_pool_independent(|| {
-        let results = block_mlsmr(&op, rhs.clone(), &m, TOL, None).unwrap();
+        let results = mlsmr(&op, rhs.clone(), &m, OPTIONS).unwrap();
         results.iter().map(fingerprint).collect::<Vec<_>>()
     });
 }
@@ -88,12 +82,15 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
     let ax = consistent_rhs(&op, &[1.0; 20]);
     let (zero, twice) = (vec![0.0; 60], b.iter().map(|b| 2.0 * b).collect::<Vec<_>>());
     let nearly = nearly_solved(&op, &other, 1e-9);
-    let exact = RightHandSide {
-        start: Some(&[1.0; 20]),
-        ..cold(&ax)
-    };
-    let rhs = [cold(&b), cold(&zero), exact, cold(&twice), cold(&nearly)];
-    let results = block_mlsmr(&op, rhs.to_vec(), &m, TOL, None).unwrap();
+    let exact = RightHandSide::new(&ax).with_start(&[1.0; 20]);
+    let rhs = [
+        RightHandSide::new(&b),
+        RightHandSide::new(&zero),
+        exact,
+        RightHandSide::new(&twice),
+        RightHandSide::new(&nearly),
+    ];
+    let results = mlsmr(&op, rhs.to_vec(), &m, OPTIONS).unwrap();
     let stops = [1, 2].map(|j| results[j].stop_reason);
     assert_eq!(
         stops,
@@ -102,7 +99,7 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
     for j in [0, 3, 4] {
         assert_solved(&op, &rhs[j].b, &results[j]);
     }
-    let alone = mlsmr(&op, &nearly, &m, TOL, 200, None, MlsmrOptions::default()).unwrap();
+    let alone = single(&op, &nearly, &m, None, OPTIONS).unwrap();
     assert_eq!(fingerprint(&results[4]), fingerprint(&alone));
 }
 
@@ -114,12 +111,11 @@ fn an_error_of_the_block_is_no_columns() {
     let rhs = columns(3).into_iter().map(huge).map(|b| {
         let alone = lsmr(&op, &b, TOL, 200, None).unwrap();
         RightHandSide {
-            b: b.into(),
-            start: None,
-            maxiter: alone.iterations,
+            before: 200 - alone.iterations,
+            ..RightHandSide::new(b)
         }
     });
-    let results = block_mlsmr(&op, rhs.collect(), &m, TOL, None).unwrap();
+    let results = mlsmr(&op, rhs.collect(), &m, OPTIONS).unwrap();
     assert!(results.iter().all(LsmrResult::converged));
 }
 
@@ -130,13 +126,13 @@ fn a_refuted_column_goes_on_alone() {
     let op = dense();
     let m = DiagOp((0..20).map(|i| 0.03f64.powi(i % 3)).collect());
     let bs = columns(3);
-    let mut block = [0, 1, 2].map(|j| Column::new(&op, &m, cold(&bs[j]), TOL).unwrap());
-    together(&op, &m, &mut block, None).unwrap();
+    let mut block = [0, 1, 2].map(|j| Column::new(&op, RightHandSide::new(&bs[j]), TOL).unwrap());
+    together(&op, &m, &mut block, OPTIONS).unwrap();
     for (b, column) in bs.iter().zip(block).take(2) {
         assert!(column.done.is_none() && column.iterations > 0);
-        let left = normal_equation_residual(&op, column.x.as_ref().unwrap(), b);
+        let left = normal_equation_residual(&op, column.x().unwrap(), b);
         assert!(left < 1e-6 * vec_norm(b), "{left:e}");
-        let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
+        let result = column.finish(&op, &m, OPTIONS).unwrap();
         assert_solved(&op, b, &result);
     }
 }
@@ -153,13 +149,10 @@ fn a_column_the_block_misleads_starts_over() {
         (off, 1, off),
         ([f64::MAX; 2], 10, solved),
     ] {
-        let rhs = RightHandSide {
-            maxiter,
-            ..cold(&b)
-        };
-        let mut column = Column::new(&op, &m, rhs, TOL).unwrap();
-        (column.iterations, column.x) = (1, Some(left.to_vec().into()));
-        let result = column.finish(&op, &m, MlsmrOptions::default()).unwrap();
+        let options = MlsmrOptions::new(TOL, maxiter);
+        let mut column = Column::new(&op, RightHandSide::new(&b), TOL).unwrap();
+        (column.iterations, column.measured) = (1, Some(left.to_vec()));
+        let result = column.finish(&op, &m, options).unwrap();
         assert_eq!(
             (result.converged(), &result.x[..]),
             (ends == solved, &ends[..])
@@ -167,23 +160,23 @@ fn a_column_the_block_misleads_starts_over() {
     }
 }
 
-/// Each column keeps to its own budget, and reports relative to its own `‖Âᵀb‖`.
+/// Each column keeps to what earlier calls left of its budget, and reports relative to its own `‖Âᵀb‖`.
 #[test]
-fn budgets_are_the_columns_own() {
+fn a_column_has_the_budget_it_has_left() {
     let op = dense();
     let m = jacobi(&op);
     let bs = columns(3);
-    let mut rhs = bs.iter().map(|b| cold(b)).collect::<Vec<_>>();
-    (rhs[0].maxiter, rhs[1].maxiter) = (0, 2);
-    rhs[0].start = Some(&[0.5; 20]);
-    let results = block_mlsmr(&op, rhs, &m, TOL, None).unwrap();
-    for (j, spent) in [(0, 0), (1, 2)] {
+    let mut rhs = bs.iter().map(RightHandSide::new).collect::<Vec<_>>();
+    (rhs[0].before, rhs[1].before) = (200, 198);
+    rhs[0].start = Some((&[0.5; 20]).into());
+    let results = mlsmr(&op, rhs, &m, OPTIONS).unwrap();
+    for j in [0, 1] {
         assert_eq!(results[j].stop_reason, LsmrStopReason::MaxIterations);
-        assert_eq!(results[j].iterations, spent);
+        assert_eq!(results[j].iterations, 200);
     }
     assert_solved(&op, &bs[2], &results[2]);
     let start = Some(&[0.5; 20][..]);
-    let alone = mlsmr(&op, &bs[0], &m, TOL, 0, start, MlsmrOptions::default()).unwrap();
+    let alone = single(&op, &bs[0], &m, start, MlsmrOptions::new(TOL, 0)).unwrap();
     let ratio = results[0].normal_eq_residual / alone.normal_eq_residual;
     assert!((ratio - 1.0).abs() < 1e-12, "{ratio}");
 }
@@ -194,9 +187,12 @@ fn budgets_are_the_columns_own() {
 fn a_refused_step_is_not_charged() {
     let op = DiagOp(vec![1.0, 1.0, 1e10]);
     let m = IdentityOp { n: 3 };
-    let mut rhs = vec![cold(&[1.0, 0.0, 0.0]), cold(&[0.0, 1.0, 1e-10])];
-    rhs[0].maxiter = 1;
-    let results = block_mlsmr(&op, rhs, &m, 1e-12, None).unwrap();
+    let mut rhs = vec![
+        RightHandSide::new(&[1.0, 0.0, 0.0]),
+        RightHandSide::new(&[0.0, 1.0, 1e-10]),
+    ];
+    rhs[0].before = 199;
+    let results = mlsmr(&op, rhs, &m, MlsmrOptions::new(1e-12, 200)).unwrap();
     assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
 }
 
@@ -204,11 +200,14 @@ fn a_refused_step_is_not_charged() {
 #[test]
 fn an_error_that_is_no_overflow_surfaces() {
     let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
-    let mut rhs = vec![cold(&[1.2, 0.0, 1.0]), cold(&[0.0, 1.2, 1.0])];
-    rhs.iter_mut().for_each(|rhs| rhs.maxiter = 0);
-    let one = block_mlsmr(&op, rhs[..1].to_vec(), &m, TOL, None);
+    let mut rhs = vec![
+        RightHandSide::new(&[1.2, 0.0, 1.0]),
+        RightHandSide::new(&[0.0, 1.2, 1.0]),
+    ];
+    rhs.iter_mut().for_each(|rhs| rhs.before = 200);
+    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS);
     assert!(one.is_ok());
-    let both = block_mlsmr(&op, rhs, &m, TOL, None);
+    let both = mlsmr(&op, rhs, &m, OPTIONS);
     assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
 }
 
@@ -218,7 +217,22 @@ fn an_error_that_is_no_overflow_surfaces() {
 fn a_block_out_of_space_leaves_its_columns_their_budget() {
     let op = scaled(8, 8, 0.03, 3);
     let bs = [20, 21, 22, 23].map(|seed| (0..8).map(noise(seed)).collect::<Vec<_>>());
-    let rhs = bs.iter().map(|b| cold(b)).collect();
-    let results = block_mlsmr(&op, rhs, &IdentityOp { n: 8 }, TOL, None).unwrap();
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let results = mlsmr(&op, rhs, &IdentityOp { n: 8 }, OPTIONS).unwrap();
     assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
+}
+
+/// No right-hand side is no work, and an error names the one refused.
+#[test]
+fn any_number_of_columns_is_checked_first() {
+    let op = dense();
+    let solve = |rhs| mlsmr(&op, rhs, &IdentityOp { n: 20 }, OPTIONS);
+    assert!(solve(vec![]).unwrap().is_empty());
+    let [good, mut bad] = columns(2).try_into().unwrap();
+    bad[7] = f64::NAN;
+    let error = solve(vec![RightHandSide::new(&good), RightHandSide::new(&bad)]).unwrap_err();
+    assert!(
+        error.to_string().contains("right-hand side 1: entry 7"),
+        "{error}"
+    );
 }

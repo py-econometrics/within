@@ -23,8 +23,8 @@ cargo add schwarz-precond
 
 ```rust
 use schwarz_precond::{
-    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, SchwarzPreconditioner,
-    SolveError, StackReq, Subdomain, Threads,
+    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, RightHandSide,
+    SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 
 // --- Tridiagonal SPD operator: A = tridiag(-1, 3, -1) ---
@@ -81,8 +81,10 @@ fn main() {
         .collect();
 
     let precond = SchwarzPreconditioner::new(subdomains, n).expect("valid subdomains");
-    let result = mlsmr(&a, &b, &precond, 1e-10, 500, None, MlsmrOptions::default())
-        .expect("lsmr should converge");
+    // One result per right-hand side
+    let rhs = vec![RightHandSide::new(&b)];
+    let results = mlsmr(&a, rhs, &precond, MlsmrOptions::new(1e-10, 500)).expect("valid input");
+    let result = &results[0];
 
     println!("converged={} iters={} res={:.3e}",
         result.converged(), result.iterations, result.residual_norm);

@@ -3,7 +3,7 @@
 use rstest::rstest;
 
 use super::super::*;
-use crate::lsmr::fixtures::{lsmr, one_column, DiagOp};
+use crate::lsmr::fixtures::{lsmr, one_column, single, DiagOp};
 use crate::{Operator, SolveError};
 use inflight::parallel::testing::assert_pool_independent;
 
@@ -100,9 +100,7 @@ fn mlsmr_returns_the_same_bits_at_any_thread_count(
     );
     let options = MlsmrOptions {
         local_size,
-        ..MlsmrOptions::default()
+        ..MlsmrOptions::new(1e-14, ITERATIONS)
     };
-    assert_pool_independent(|| {
-        fingerprint(&mlsmr(&op, &b, &m, 1e-14, ITERATIONS, None, options).expect("mlsmr"))
-    });
+    assert_pool_independent(|| fingerprint(&single(&op, &b, &m, None, options).expect("mlsmr")));
 }
