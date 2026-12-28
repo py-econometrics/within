@@ -2,9 +2,11 @@
 //! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
+use std::ops::Range;
+
 use rayon::prelude::*;
 
-use super::blocks::{rounding_slack, DynamicKept, Unweighted};
+use super::blocks::{row_rounding, DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
@@ -44,12 +46,15 @@ impl ReducedDesign<'_> {
     }
 
     /// Whether one sweep of the rows shows, as for nearly every `y`, that `A_kᵀ b` is not rounding: a
-    /// combination `xᵀ A_kᵀ b = b · A_k x`, `x` fixed on one channel and `|x_j| ≤ 1`, exceeds what
-    /// [`annihilates`](super::blocks::SplitRows::annihilates) can allow it, the slack of all rows and
-    /// `‖A_k x‖ ‖(I + |P_e|) |y|‖`, `y = b + A_e x_e`.
+    /// combination `xᵀ A_kᵀ b = b · A_k x`, `x` fixed on one channel and `|x_j| ≤ 1`, exceeds all the
+    /// slack [`annihilates`](super::blocks::SplitRows::annihilates) can allow it, `‖A_k x‖` times
+    /// `‖(I + |P_e|) h‖`.
     fn shows_gradient(&self, b: &[f64], x_e: &[f64]) -> bool {
         let design = &self.split;
-        let Some((channel, at)) = design.unknowns().channels(design.layout()).next() else {
+        let mut channels = design.unknowns().channels(design.layout());
+        let live =
+            |(_, at): &(_, Range<usize>)| self.diagonal[at.clone()].iter().any(|&d| d != 0.0);
+        let Some((channel, at)) = channels.find(live) else {
             return false;
         };
         let hash = |j: usize| (j as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64 as f64;
@@ -70,7 +75,8 @@ impl ReducedDesign<'_> {
         let fitted = fitted.filter(|(_, &g)| g != 0.0).map(|(x, g)| x * x / g);
         let y = (b2 + fitted.sum::<f64>()).sqrt();
         let columns = design.term(design.eliminated()).width();
-        let slack = rounding_slack(b.len(), (1 + columns) as f64 * ax.sqrt() * y);
+        let h = row_rounding(b.len(), y, b2.sqrt());
+        let slack = (1 + columns) as f64 * ax.sqrt() * h;
         // The squares may underflow where the product does not.
         slack.is_normal() && product.abs() > slack
     }

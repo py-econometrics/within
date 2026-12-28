@@ -154,6 +154,13 @@ pub(super) fn rounding_slack(rows: usize, own: f64) -> f64 {
     (rows as f64 + 2.0) * f64::EPSILON * own
 }
 
+/// What rounding leaves of a row of size `y` in `b = (I − P_e) y` and in sums over the `rows` rows of
+/// `b`. The first part does not grow with a level's rows: the second pass over `y` takes out what the
+/// first's sums leave. Half of it is enough on small random designs, a quarter is not.
+pub(super) fn row_rounding(rows: usize, y: f64, b: f64) -> f64 {
+    4.0 * f64::EPSILON * y + rounding_slack(rows, b)
+}
+
 /// `A = W^{1/2} D̃`'s rows split around `e`: `A_k`'s rows, and `P_l` on each of `e`'s segments
 /// from `A_e`'s rows and `G_ee⁻¹`. A fit holds [`width`](Self::width) values.
 #[derive(Clone, Copy)]
@@ -322,31 +329,29 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     }
 
     /// Whether `A_kᵀ b` is only rounding off the columns where `diagonal` is 0, `b = y − A_e x_e` the
-    /// residual of `y`'s fit on `e`. An entry `b_i` is, within the [`rounding_slack`] of its level's
-    /// rows and `((I + |P_e|) |y|)_i`, the size of what it sums; and an entry of `A_kᵀ b` within the
-    /// slacks of the other `b_i`, so a light row that `A_k` explains is not lost in a heavy one's
-    /// cancellation.
+    /// residual of `y`'s fit on `e`. An entry `b_i` is within its slack `((I + |P_e|) h)_i`, `h` what
+    /// [`row_rounding`] leaves of the rows it is made of; and an entry of `A_kᵀ b` within the slacks
+    /// of the other `b_i`, so a light row that `A_k` explains is not lost in a heavy one's rounding.
     pub(super) fn annihilates(&self, b: &[f64], x_e: &[f64], diagonal: &[f64]) -> bool {
         let (n, width) = (diagonal.len(), self.width());
         let rounding = |v: f64, slack: f64| v.abs() <= slack && slack < f64::INFINITY;
         let mut sums = vec![0.0; 2 * n];
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, width));
         let level = |level: usize, rows: Range<usize>, acc: &mut [f64], fit: &mut [f64]| {
-            let y = |i: usize| {
+            let h = |i: usize| {
                 let mut y = b[i];
                 self.row(i, |c, a| y += a * x_e[level * width + c]);
-                y.abs()
+                row_rounding(b.len(), y.abs(), b[i].abs())
             };
             fit.fill(0.0);
             for i in rows.clone() {
-                let y = y(i);
-                self.row(i, |c, a| fit[c] += a.abs() * y);
+                let h = h(i);
+                self.row(i, |c, a| fit[c] += a.abs() * h);
             }
             self.solve(Whole::<1>, level, fit);
             for i in rows.clone() {
-                let mut size = y(i);
-                self.row(i, |c, a| size += a.abs() * fit[c]);
-                let slack = rounding_slack(rows.len(), size);
+                let mut slack = h(i);
+                self.row(i, |c, a| slack += a.abs() * fit[c]);
                 if !rounding(b[i], slack) {
                     self.slots(i, |j, a| {
                         acc[j] += a * b[i];

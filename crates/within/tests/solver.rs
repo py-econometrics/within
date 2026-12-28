@@ -456,20 +456,38 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     }
 }
 
+/// A small effect beside a large offset is not taken for rounding on levels of many rows, whose sums
+/// round more.
+#[test]
+fn a_small_effect_on_long_levels_is_solved() {
+    let (rows, effect) = (90_000, 0.01);
+    let categories = ndarray::Array2::from_shape_fn((rows, 2), |(i, t)| [i % 3, i % 2][t] as u32);
+    let y: Vec<f64> = (0..rows).map(|i| 1.7e9 + effect * (i % 2) as f64).collect();
+    let solver = Solver::new(categories.view(), None, None).expect("solver");
+    let result = solver.solve(&y, &default_params()).expect("solve");
+    assert!(result.converged);
+    let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
+    assert!(left < 1e-3 * effect, "{left}");
+}
+
 /// Workers explain a `y` constant on each of them, but not a firm effect above the rounding of `y`.
 #[rstest]
-#[case::explained(0.0)]
-#[case::signal(4.0)]
-fn a_response_the_largest_term_explains_needs_no_iterations(#[case] signal: f64) {
+#[case::explained(1.0, 0.0)]
+#[case::explained_near_overflow(1e293, 0.0)]
+#[case::signal(1.0, 4.0)]
+fn a_response_the_largest_term_explains_needs_no_iterations(
+    #[case] unit: f64,
+    #[case] signal: f64,
+) {
     let categories = ndarray::Array2::from_shape_fn((80, 2), |(i, t)| [i / 2, i % 2][t] as u32);
     let weights: Vec<f64> = (0..80).map(|i| 0.1 + (i % 7) as f64 * 0.3).collect();
     let y: Vec<f64> = (0..80)
-        .map(|i| 1e15 + (i / 2) as f64 + signal * (i % 2) as f64)
+        .map(|i| unit * (1e15 + (i / 2) as f64 + signal * (i % 2) as f64))
         .collect();
     let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
     let result = solver.solve(&y, &default_params()).expect("solve");
     assert!(result.converged);
     assert_eq!(result.iterations == 0, signal == 0.0);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
-    assert!(left < 0.25, "{left}");
+    assert!(left < 0.25 * unit, "{left}");
 }
