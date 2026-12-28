@@ -15,7 +15,7 @@ use rayon::prelude::*;
 
 use crate::config::{ApproxSchurConfig, LocalSolverConfig, ScalingConfig, SchurMode};
 use crate::design::{Channel, ChannelPair};
-use crate::system::{ChannelBlock, ReducedDesign, SharedCovariate};
+use crate::system::{ChannelBlock, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 
 /// Whether `G` has a pair block, hence a local operator: two terms, each kept channel pairing
@@ -72,49 +72,37 @@ pub(super) struct PairBlock<'p> {
     /// `pair.rows`' side of its factor, then `pair.cols`'.
     sides: [FactorWidth1<'p, f64>; 2],
     shape: BlockShape,
-    /// The covariate it is over, if not over `pair`'s own columns.
-    pub(super) shared: Option<&'p SharedCovariate>,
 }
 
 impl<'p> PairBlock<'p> {
-    /// The block of two terms' sides, at most one of them `e`'s.
-    fn new(design: &'p ReducedDesign<'p>, q: &ChannelSide<'p>, r: &ChannelSide<'p>) -> Self {
-        let in_order = q.channel.term < r.channel.term;
-        let (rows, cols) = if in_order { (q, r) } else { (r, q) };
-        let complement = |kept, side| BlockShape::Complement { kept, side };
-        let shape = match (rows.at.clone(), cols.at.clone()) {
-            (Some(rows), Some(cols)) => BlockShape::Kept { rows, cols },
-            (Some(kept), None) => complement(kept, Side::Left),
-            (None, kept) => complement(kept.expect("only one term is eliminated"), Side::Right),
+    /// The block of two terms over a covariate they share, a column of it each. Its vertices are their
+    /// kept levels, not unknowns.
+    pub(super) fn shared(
+        design: &'p ReducedDesign<'p>,
+        terms: [usize; 2],
+        columns: &'p [Vec<f64>; 2],
+    ) -> Self {
+        let [rows, cols] = terms.map(|term| Channel { term, column: 0 });
+        let levels = |k: usize| 0..design.layout().term(terms[k]).n_levels();
+        let side = |channel, column: usize| {
+            let block = design.channel_block(channel);
+            FactorWidth1::valued(block.n_levels, block.levels, &columns[column])
+                .expect("levels index their term")
         };
-        let (rows, cols, sides) = (rows.channel, cols.channel, [rows.side, cols.side]);
+        let complement = |kept, side| BlockShape::Complement { kept, side };
+        let shape = match terms.map(|term| term == design.eliminated()) {
+            [true, _] => complement(levels(1), Side::Right),
+            [_, true] => complement(levels(0), Side::Left),
+            _ => BlockShape::Kept {
+                rows: levels(0),
+                cols: levels(1),
+            },
+        };
         Self {
             pair: ChannelPair { rows, cols },
             design,
-            sides,
+            sides: [side(rows, 0), side(cols, 1)],
             shape,
-            shared: None,
-        }
-    }
-
-    /// The block of two terms over a covariate they share, `columns` per term.
-    fn over_shared(
-        design: &'p ReducedDesign<'p>,
-        (shared, columns): &'p (&'p SharedCovariate, [Vec<f64>; 2]),
-    ) -> Self {
-        let side = |k: usize| {
-            let (term, column) = (shared.sides[k].0, 0);
-            let channel = Channel { term, column };
-            let mut unknowns = design.unknowns().channels(design.layout());
-            let at = unknowns.find(|(c, _)| *c == channel).map(|(_, at)| at);
-            let mut block = design.channel_block(channel);
-            block.loading = Some(&columns[k]);
-            ChannelSide::new(block, channel, at)
-        };
-        let shared = Some(*shared);
-        Self {
-            shared,
-            ..Self::new(design, &side(0), &side(1))
         }
     }
 
@@ -170,51 +158,64 @@ impl BlockShape {
 }
 
 /// A channel and its side of every pair factor it is in.
+#[derive(Clone, Copy)]
 struct ChannelSide<'p> {
     channel: Channel,
     side: FactorWidth1<'p, f64>,
-    /// Its slots among the unknowns; `None` for one of `e`'s.
-    at: Option<Range<usize>>,
 }
 
 impl<'p> ChannelSide<'p> {
     /// Checks every observation, so made once per channel, not per pair.
-    fn new(block: ChannelBlock<'p>, channel: Channel, at: Option<Range<usize>>) -> Self {
+    fn new(design: &'p ReducedDesign<'_>, channel: Channel) -> Self {
+        let block: ChannelBlock<'p> = design.channel_block(channel);
         let side = match block.loading {
             Some(z) => FactorWidth1::valued(block.n_levels, block.levels, z),
             None => FactorWidth1::new(block.n_levels, block.levels),
         }
         .expect("levels index their term");
-        Self { channel, side, at }
+        Self { channel, side }
     }
 }
 
 /// The local operators: every pair of kept channels of different terms, then every kept channel
-/// with each of `e`'s, then the terms over each covariate they share. Same-term channels are
-/// orthogonal, so their block is 0.
-pub(super) fn pair_blocks<'d>(
-    design: &'d ReducedDesign<'_>,
-    shared: &'d [(&'d SharedCovariate, [Vec<f64>; 2])],
-) -> Vec<PairBlock<'d>> {
+/// with each of `e`'s. Same-term channels are orthogonal, so their block is 0.
+pub(super) fn pair_blocks<'d>(design: &'d ReducedDesign<'_>) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
-    let sides = |channels: Vec<(Channel, Option<Range<usize>>)>| -> Vec<ChannelSide<'d>> {
+    let sides = |channels: Vec<Channel>| -> Vec<ChannelSide<'d>> {
         let sides = channels.into_par_iter();
-        (sides.map(|(c, at)| ChannelSide::new(design.channel_block(c), c, at))).collect()
+        sides.map(|c| ChannelSide::new(design, c)).collect()
     };
-    let kept = design.unknowns().channels(layout);
-    let kept = sides(kept.map(|(c, at)| (c, Some(at))).collect());
-    let eliminated = layout.channels(design.eliminated());
-    let eliminated = sides(eliminated.map(|c| (c, None)).collect());
+    let (channels, at): (Vec<_>, Vec<_>) = design.unknowns().channels(layout).unzip();
+    let kept: Vec<_> = sides(channels).into_iter().zip(at).collect();
+    let eliminated = sides(layout.channels(design.eliminated()).collect());
+    let block = |rows: &ChannelSide<'d>, cols: &ChannelSide<'d>, shape| PairBlock {
+        pair: ChannelPair {
+            rows: rows.channel,
+            cols: cols.channel,
+        },
+        design,
+        sides: [rows.side, cols.side],
+        shape,
+    };
     let mut blocks = Vec::new();
-    for (i, q) in kept.iter().enumerate() {
-        let others = kept[i + 1..].iter();
-        let others = others.filter(|r| r.channel.term != q.channel.term);
-        blocks.extend(others.map(|r| PairBlock::new(design, q, r)));
+    for (i, (q, at_rows)) in kept.iter().enumerate() {
+        for (r, at_cols) in &kept[i + 1..] {
+            if r.channel.term != q.channel.term {
+                let (rows, cols) = (at_rows.clone(), at_cols.clone());
+                blocks.push(block(q, r, BlockShape::Kept { rows, cols }));
+            }
+        }
     }
-    for q in &kept {
-        blocks.extend(eliminated.iter().map(|e| PairBlock::new(design, q, e)));
+    for (q, at) in &kept {
+        for e in &eliminated {
+            let (rows, cols, side) = match e.channel.term < q.channel.term {
+                true => (e, q, Side::Right),
+                false => (q, e, Side::Left),
+            };
+            let kept = at.clone();
+            blocks.push(block(rows, cols, BlockShape::Complement { kept, side }));
+        }
     }
-    blocks.extend(shared.iter().map(|s| PairBlock::over_shared(design, s)));
     blocks
 }
 
@@ -227,10 +228,10 @@ pub(super) fn form(
     approx: Config,
     scaling: ScalingPolicy,
     admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<Vec<BuildWarning>, BuildError>,
-) -> Result<(FormedPair<'_>, Vec<BuildWarning>), BuildError> {
+) -> Result<(FormedPair, Vec<BuildWarning>), BuildError> {
     let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
     let factor = block.factor();
-    let (shape, shared) = (block.shape, block.shared);
+    let shape = block.shape;
     let (stage, warnings) = match &shape {
         BlockShape::Kept { .. } => {
             let reduced =
@@ -247,19 +248,13 @@ pub(super) fn form(
             (Stage::Complement(formed.map_err(failed)?), warnings)
         }
     };
-    let formed = FormedPair {
-        shape,
-        stage,
-        shared,
-    };
-    Ok((formed, warnings))
+    Ok((FormedPair { shape, stage }, warnings))
 }
 
 /// A [`PairBlock`] formed: only its factor left to build.
-pub(super) struct FormedPair<'p> {
+pub(super) struct FormedPair {
     shape: BlockShape,
     stage: Stage,
-    pub(super) shared: Option<&'p SharedCovariate>,
 }
 
 /// What a formed pair has left to factor.
@@ -269,7 +264,7 @@ enum Stage {
     Complement(FormedComplement),
 }
 
-impl FormedPair<'_> {
+impl FormedPair {
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
     /// the unknown at each of its vertices.
     pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {

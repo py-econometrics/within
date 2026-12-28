@@ -8,7 +8,7 @@ use approx_chol::{ApplyError, ApproxInverse};
 use schwarz_precond::{overlap_weights, MemStack, PackMut, StackReq, Subdomain, Threads};
 use serde::{Deserialize, Serialize};
 
-use super::BlockSolver;
+use super::{BlockSolver, FormedPair};
 use crate::system::{ReducedDesign, SharedCovariate};
 
 /// The local solve `T B Tᵀ`.
@@ -38,20 +38,24 @@ impl TryFrom<SharedSolverWire> for SharedSolver {
     }
 }
 
-/// `shared`'s subdomain over the kept unknowns of its terms, around the inverse on its block's vertices.
+/// `shared`'s subdomain over the kept unknowns of its terms, from its block; `None` without a component
+/// to act on.
 pub(super) fn subdomain(
     design: &ReducedDesign<'_>,
     shared: &SharedCovariate,
-    inverse: ApproxInverse,
-) -> Subdomain<BlockSolver> {
+    formed: FormedPair,
+) -> Option<Subdomain<BlockSolver>> {
+    let (inverse, _) = formed.factor();
+    if inverse.components().len() == 0 {
+        return None;
+    }
     let to_u32 = |k: usize| u32::try_from(k).expect("the DOF space fits u32");
     let (mut dofs, mut lift, mut start) = (Vec::new(), Vec::new(), 0);
-    for (term, fit) in &shared.sides {
-        let mut kept = design.unknowns().blocks();
-        let Some((_, block)) = kept.find(|(kept, _)| kept == term) else {
+    for (term, block) in design.unknowns().blocks() {
+        let Some((_, fit)) = shared.sides.iter().find(|side| side.0 == term) else {
             continue;
         };
-        let n_levels = design.layout().term(*term).n_levels();
+        let n_levels = design.layout().term(term).n_levels();
         for (k, (dof, &t)) in block.zip(fit).enumerate() {
             // An absorbed column's coordinate stays 0.
             let t = if design.diagonal()[dof] > 0.0 { t } else { 0.0 };
@@ -62,7 +66,7 @@ pub(super) fn subdomain(
     }
     let inverse = Box::new(inverse);
     let solver = BlockSolver::Shared(SharedSolver { inverse, lift });
-    Subdomain { dofs, solver }
+    Some(Subdomain { dofs, solver })
 }
 
 /// Rescales every shared covariate's `T` so that the overlap weighs its unknowns alike, as the least
@@ -124,18 +128,13 @@ mod tests {
     /// `worker[slopes 0] + firm[slopes 1] + region[slopes 2]`, slope 0 the year, 1 the experience. The
     /// workers are eliminated.
     fn panel(slopes: [&[usize]; 3]) -> ReducedDesign<'static> {
-        let rows = || (0..400u32).flat_map(|w| (0..8u32).map(move |t| (w, t)));
+        type Of<'a> = &'a dyn Fn(u32, u32) -> u32;
+        let rows = |of: Of| -> Vec<u32> { (0..3200).map(|i| of(i / 8, i % 8)).collect() };
         let firm = |w, t| (w / 8 + t / (2 + w % 7)) % 50;
-        let region = |(w, t)| (firm(w, t) / 5 + (w * t) % 11 / 10) % 10;
-        let levels: [Vec<u32>; 3] = [
-            rows().map(|(w, _)| w).collect(),
-            rows().map(|(w, t)| firm(w, t)).collect(),
-            rows().map(region).collect(),
-        ];
-        let covariates: [Vec<f64>; 2] = [
-            rows().map(|(_, t)| f64::from(2000 + t)).collect(),
-            rows().map(|(w, t)| f64::from((w * 31) % 23 + t)).collect(),
-        ];
+        let region = |w, t| (firm(w, t) / 5 + (w * t) % 11 / 10) % 10;
+        let levels = [rows(&|w, _| w), rows(&firm), rows(&region)];
+        let covariates = [rows(&|_, t| 2000 + t), rows(&|w, t| (w * 31) % 23 + t)];
+        let covariates = covariates.map(|z| z.into_iter().map(f64::from).collect::<Vec<_>>());
         let effects = levels.iter().zip(slopes).map(|(levels, slopes)| {
             Effect::new(levels, true, slopes.iter().map(|&j| &covariates[j][..])).expect("effect")
         });
@@ -185,17 +184,11 @@ mod tests {
         #[values((256, 1), (0, 0))] (max_iterations, expected): (usize, usize),
         #[values(ScalingFailure::Error, ScalingFailure::Warn)] on_failure: ScalingFailure,
     ) {
+        let [f, g] = [[0, 0, 0, 1, 1, 1, 1], [0, 1, 1, 0, 1, 0, 1]];
+        let z = [-1.0, 2.0, 3.0, 1.0, 0.0, -3.0, 3.0];
+        let near = [-1.0, 1.75, 3.25, 0.75, 0.25, -3.0, 3.25];
         let effect = |levels, z| Effect::new(levels, true, [z]).expect("effect");
-        let design = Design::new([
-            effect(
-                &[0, 0, 0, 1, 1, 1, 1],
-                &[-1.0, 2.0, 3.0, 1.0, 0.0, -3.0, 3.0][..],
-            ),
-            effect(
-                &[0, 1, 1, 0, 1, 0, 1],
-                &[-1.0, 1.75, 3.25, 0.75, 0.25, -3.0, 3.25][..],
-            ),
-        ]);
+        let design = Design::new([effect(&f, &z[..]), effect(&g, &near)]);
         let design = design.expect("design").reduce(None).expect("reduces");
         let mut config = LocalSolverConfig::default();
         config.scaling.max_iterations = max_iterations;

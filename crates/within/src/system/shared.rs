@@ -4,7 +4,7 @@ use rayon::prelude::*;
 
 use super::blocks::{KeptRow, KeptTerms, RowScale};
 use super::weights::RowWeights;
-use super::SplitDesign;
+use super::{ReducedDesign, SplitDesign};
 use crate::design::Slopes;
 use crate::linalg::dot;
 
@@ -21,20 +21,21 @@ pub(crate) struct SharedCovariate {
 }
 
 impl SharedCovariate {
+    pub(crate) fn terms(&self) -> [usize; 2] {
+        self.sides.each_ref().map(|side| side.0)
+    }
+
     /// Per side and row `D̃_t c`, 0 where its energy is within rounding of the whole: the block's
     /// inverse would answer such a row with a shift too large for the rounding of the others.
-    pub(super) fn columns(&self, design: &SplitDesign<'_>) -> [Vec<f64>; 2] {
+    pub(crate) fn columns(&self, design: &ReducedDesign<'_>) -> [Vec<f64>; 2] {
+        let design = &design.split;
         let column = |(term, c): &(usize, Vec<f64>)| {
             let block = design.term(*term);
             let rows = KeptRow::new(&block, block, 0);
             let entry = |i| {
                 let mut z = 0.0;
                 rows.slots(i, |at, d| z += d * c[at]);
-                if design.weights.weight(i) * z * z > f64::EPSILON {
-                    z
-                } else {
-                    0.0
-                }
+                z * f64::from(design.weights.weight(i) * z * z > f64::EPSILON)
             };
             (0..design.n_obs()).into_par_iter().map(entry).collect()
         };
@@ -46,35 +47,40 @@ impl SharedCovariate {
 /// need not match one to one: a year is a worker's experience up to an intercept.
 pub(super) fn shared_covariates(
     design: &SplitDesign<'_>,
-    covariates: &[Slopes<'_>],
+    covariates: Vec<Slopes<'_>>,
 ) -> Vec<SharedCovariate> {
-    let mut shared = Vec::new();
-    for (s, of_s) in covariates.iter().enumerate() {
-        for (t, of_t) in covariates.iter().enumerate().skip(s + 1) {
-            if of_s.columns.is_empty() || of_t.columns.is_empty() {
-                continue;
-            }
-            let centred = [s, t].iter().all(|&t| design.layout().term(t).intercept());
-            let mut found = Vec::new();
-            for z in of_s.columns.iter().chain(&of_t.columns) {
-                let v = unit(z, centred, &found, &design.weights);
-                let ((c_s, of_s), (c_t, of_t)) =
-                    rayon::join(|| fit(design, s, &v), || fit(design, t, &v));
-                // False on an overflowed covariate's NaN.
-                if of_s >= NEAR && of_t >= NEAR {
-                    let sides = [(s, c_s), (t, c_t)];
+    let sloped = |&t: &usize| !covariates[t].columns.is_empty();
+    let terms: Vec<usize> = (0..covariates.len()).filter(sloped).collect();
+    let pairs = terms
+        .iter()
+        .flat_map(|&s| terms.iter().map(move |&t| [s, t]));
+    let pairs: Vec<_> = pairs.filter(|[s, t]| s < t).collect();
+    let of_pair = |[s, t]: [usize; 2]| {
+        let centred = [s, t].iter().all(|&t| design.layout().term(t).intercept());
+        let ones = || unit(&vec![1.0; design.n_obs()], &[], &design.weights);
+        // Orthonormal: the constant, if both intercepts take it up, then each covariate found.
+        let mut found = Vec::from_iter(centred.then(ones));
+        let mut shared = Vec::new();
+        for (own, other) in [(s, t), (t, s)] {
+            for z in &covariates[own].columns {
+                let v = unit(z, &found, &design.weights);
+                // The other term's first: only that is in doubt.
+                let sides = fit(design, other, &v).and_then(|a| Some([a, fit(design, own, &v)?]));
+                if let Some(mut sides) = sides {
+                    sides.sort_by_key(|side| side.0);
                     shared.push(SharedCovariate { sides });
                     found.push(v);
                 }
             }
         }
-    }
-    shared
+        shared
+    };
+    pairs.into_par_iter().flat_map_iter(of_pair).collect()
 }
 
-/// `term`'s fit `c` of the unit vector `v ≈ W^{1/2} D̃_t c`, and the share of its energy it holds. `D̃_t`'s
-/// columns are orthogonal, so each takes its share: `c = Δ_t⁻¹ D̃_tᵀ W^{1/2} v`.
-fn fit(design: &SplitDesign<'_>, term: usize, v: &[f64]) -> (Vec<f64>, f64) {
+/// `term` with its fit `c` of the unit vector `v ≈ W^{1/2} D̃_t c`, if that holds [`NEAR`] of its energy.
+/// `D̃_t`'s columns are orthogonal, so each takes its share: `c = Δ_t⁻¹ D̃_tᵀ W^{1/2} v`.
+fn fit(design: &SplitDesign<'_>, term: usize, v: &[f64]) -> Option<(usize, Vec<f64>)> {
     let block = design.term(term);
     let rows = KeptRow::new(&block, block, 0);
     let mut c = vec![0.0; block.layout().n_dofs()];
@@ -83,41 +89,29 @@ fn fit(design: &SplitDesign<'_>, term: usize, v: &[f64]) -> (Vec<f64>, f64) {
         rows.slots(i, |at, d| c[at] += d * v);
     }
     let weights = || design.weights.level_weights(design.incidence.term(term));
-    let mut norms = (block.layout().intercept())
-        .then(weights)
-        .unwrap_or_default();
+    let norms = block.layout().intercept().then(weights);
     // `Δ_t` is 1 on a slope.
-    norms.resize(c.len(), 1.0);
+    let norms = norms.into_iter().flatten().chain(std::iter::repeat(1.0));
     let mut energy = 0.0;
     for (c, norm) in c.iter_mut().zip(norms) {
         let along = *c;
         *c /= if norm > 0.0 { norm } else { 1.0 };
         energy += along * *c;
     }
-    (c, energy)
+    // False on an overflowed covariate's NaN.
+    (energy >= NEAR).then_some((term, c))
 }
 
-/// The unit vector along what `√w (z − m)`, `m` the mean if `centred`, else 0, has beside the
-/// orthonormal `found`; zero where that is rounding.
-pub(super) fn unit(z: &[f64], centred: bool, found: &[Vec<f64>], weights: &RowWeights) -> Vec<f64> {
+/// The unit vector along what `√w z` has beside the orthonormal `found`; zero where that is rounding.
+pub(super) fn unit(z: &[f64], found: &[Vec<f64>], weights: &RowWeights) -> Vec<f64> {
     let mut u = weights.scaled(z).unwrap_or_else(|| z.to_vec());
-    let (size, sqrt) = (dot(&u, &u), weights.sqrt());
-    let total: f64 = (0..z.len()).map(|i| weights.weight(i)).sum();
+    let rounding = f64::EPSILON.powi(2) * z.len() as f64 * dot(&u, &u);
     // The second pass takes out the rounding of the first.
-    for _ in 0..2 {
-        if centred {
-            let mean = (0..z.len()).map(|i| sqrt.at(i) * u[i]).sum::<f64>() / total;
-            for (i, u) in u.iter_mut().enumerate() {
-                *u -= sqrt.at(i) * mean;
-            }
-        }
-        for q in found {
-            let along = dot(q, &u);
-            u.iter_mut().zip(q).for_each(|(u, q)| *u -= along * q);
-        }
+    for q in found.iter().chain(found) {
+        let along = dot(q, &u);
+        u.iter_mut().zip(q).for_each(|(u, q)| *u -= along * q);
     }
     let energy = dot(&u, &u);
-    let rounding = f64::EPSILON.powi(2) * z.len() as f64 * size;
     let scale = f64::from(energy > rounding) / energy.sqrt().max(f64::MIN_POSITIVE);
     u.iter_mut().for_each(|u| *u *= scale);
     u

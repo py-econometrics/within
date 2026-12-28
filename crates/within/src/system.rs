@@ -93,8 +93,7 @@ impl<'a> Design<'a> {
             unknowns,
             eliminated_inverse,
         };
-        let shared = shared::shared_covariates(&split, &covariates);
-        drop(covariates);
+        let shared = shared::shared_covariates(&split, covariates);
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
         // level's part 0 within its `rounding_slack`; then each column's energy less its summed
         // slack.
@@ -196,10 +195,9 @@ impl<'a> ReducedDesign<'a> {
         self.split.term(channel.term).channel(channel.column)
     }
 
-    /// The covariates two terms' slopes share, each with its [`SharedCovariate::columns`].
-    pub(crate) fn shared_covariates(&self) -> Vec<(&SharedCovariate, [Vec<f64>; 2])> {
-        let shared = self.shared.iter();
-        shared.map(|s| (s, s.columns(&self.split))).collect()
+    /// The covariates two terms' slopes share.
+    pub(crate) fn shared(&self) -> &[SharedCovariate] {
+        &self.shared
     }
 
     /// `√w` per row, in the rows' order; `None` unweighted.

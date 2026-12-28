@@ -358,7 +358,10 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
 #[case::nearly_equal(|i, z| z + 1e-3 * (i as f64).sin())]
 #[case::in_other_units(|i, z| 7.0 - 12.0 * (z + 1e-3 * (i as f64).sin()))]
 #[case::since_each_worker_started(|i, z| z - (i / 8 * 7 % 30) as f64)]
-fn a_covariate_two_terms_share_converges_fast(#[case] of_worker: fn(usize, f64) -> f64) {
+fn a_covariate_two_terms_share_converges_fast(
+    #[case] of_worker: fn(usize, f64) -> f64,
+    #[values(false, true)] third_term: bool,
+) {
     let n = 16_000;
     let mix = |i: usize| i.wrapping_mul(2_654_435_761) >> 9;
     let worker: Vec<u32> = (0..n).map(|i| (i / 8) as u32).collect();
@@ -366,10 +369,15 @@ fn a_covariate_two_terms_share_converges_fast(#[case] of_worker: fn(usize, f64) 
     let year: Vec<f64> = (0..n).map(|i| (2000 + i % 8) as f64).collect();
     let of_workers: Vec<f64> = (0..n).map(|i| of_worker(i, year[i])).collect();
     let y: Vec<f64> = (0..n).map(|i| (i * 40_503 % 1_009) as f64).collect();
-    let effects = vec![
+    let mut effects = vec![
         Effect::new(&worker, true, [&of_workers[..]]).expect("workers"),
         Effect::new(&firm, true, [&year[..]]).expect("firms"),
     ];
+    // Of the most levels, so eliminated in place of the workers.
+    let spell: Vec<u32> = (0..n).map(|i| (i / 4) as u32).collect();
+    if third_term {
+        effects.push(Effect::new(&spell, true, []).expect("spells"));
+    }
     let solver = Solver::new(effects, None, additive()).expect("solver");
     let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
     assert_converged(&r);

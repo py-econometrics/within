@@ -490,7 +490,7 @@ fn two_terms_share_what_both_span(
         .map(|(levels, z)| Effect::new(levels, intercept, z.iter().map(|z| &z[..])).unwrap());
     let weights: Vec<f64> = (0..400).map(|i| (i % 9) as f64).collect();
     let design = Design::new(effects).unwrap().reduce(Some(&weights));
-    assert_eq!(design.unwrap().shared_covariates().len(), expected);
+    assert_eq!(design.unwrap().shared().len(), expected);
 }
 
 /// The mean of many rows of 0.1 is off by rounding, which must not pass for a slope.
@@ -498,6 +498,7 @@ fn two_terms_share_what_both_span(
 fn a_long_constant_is_no_slope() {
     let design = Design::new(three_term_effects()).unwrap();
     let weights = RowWeights::new(&design.incidence, None).unwrap();
-    let unit = shared::unit(&vec![0.1; 1 << 20], true, &[], &weights);
+    let unit = |z, found: &[_]| shared::unit(&vec![z; 1 << 20], found, &weights);
+    let unit = unit(0.1, &[unit(1.0, &[])]);
     assert!(unit.iter().all(|&u| u == 0.0));
 }
