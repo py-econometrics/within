@@ -16,7 +16,7 @@ digraph state_model {
   kept [label="SDDM on the kept side"];
   fact [label="LDLᵀ"];
   b    [label="B: local solve"];
-  m    [label="M⁻¹ = Σ RᵀΩBΩR", fillcolor="#e8e8fb"];
+  m    [label="M⁻¹ = Σ ω RᵀBR", fillcolor="#e8e8fb"];
   it   [label="modified LSMR on A_r, audited stop", fillcolor="#e8e8fb"];
   out  [label="β mod identification, ỹ unique", fillcolor="#f5f5f5"];
 

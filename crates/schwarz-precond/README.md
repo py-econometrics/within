@@ -70,7 +70,7 @@ fn main() {
     let a = TridiagOp(n);
     let b = vec![1.0; n];
 
-    // Non-overlapping 2-DOF subdomains; a DOF in `c` of them would get the weight 1/√c
+    // Non-overlapping 2-DOF subdomains; where every DOF is in `c` of them, each gets the weight 1/c
     let subdomains: Vec<_> = (0..n)
         .step_by(2)
         .map(|i| {

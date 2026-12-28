@@ -25,8 +25,8 @@ take. "(not: …)" lists synonyms we don't use.
 | $V$, $V_{qr}$ | Gram factor, $G = VV^\top$, and of a pair block, $G_{qr} = V_{qr}V_{qr}^\top$ |
 | $Q_{qr}$, $H$ | $e$'s Schur term on a kept pair; a pair block's complement onto the side it keeps |
 | $M$ | preconditioner, $M \approx S$ |
-| $R_{qr}$, $\Omega_{qr}$ | restriction and partition-of-unity weights of the subdomain of channels $q, r$ |
-| $c_j$, $\omega_j$ | overlap count and partition-of-unity weight of DOF $j$ |
+| $R_{qr}$, $\omega_{qr}$ | restriction to and partition-of-unity weight of the subdomain of channels $q, r$ |
+| $c_j$ | overlap count of DOF $j$ |
 | $B_{qr}$ | local solve, the approximate inverse of the subdomain's local operator |
 | $\Lambda$ | dominance scaling |
 | $\sigma$ | signature |
@@ -163,11 +163,12 @@ take. "(not: …)" lists synonyms we don't use.
 - **Restriction** $R_{qr}$: picks the subdomain's DOFs from a global vector; its transpose, the
   **prolongation**, adds them back.
 - **Overlap count** $c_j$: the number of subdomains containing DOF $j$.
-- **Partition-of-unity weights** $\omega_j = 1/\sqrt{c_j}$, $\Omega_{qr}$ their diagonal on the
-  subdomain, so that $\sum R_{qr}^\top \Omega_{qr}^2 R_{qr} = I$ on covered DOFs.
+- **Partition-of-unity weights** $\omega_i$: one per subdomain, a channel pair's $\omega_{qr}$, adding up to 1 on
+  every kept DOF with $S_{jj} > 0$, so that $\sum_i \omega_i R_i^\top R_i = I$ there; the **max-min fair** ones: the least as large as it can be, then the
+  next. $1/c$ where every DOF lies in $c$ subdomains.
 - **Local solve** $B_{qr}$: the approximate inverse of the local operator (the pair block, or
   for a pair with $e$ its complement), block diagonal over the pair's components.
-- **Additive Schwarz:** $M^{-1} = \sum_{(q,r)} R_{qr}^\top \Omega_{qr} B_{qr} \Omega_{qr} R_{qr}$; one-level (no
+- **Additive Schwarz:** $M^{-1} = \sum_i \omega_i R_i^\top B_i R_i$ over the subdomains; one-level (no
   coarse space), local solves independent and in parallel.
 - **MAP** (method of alternating projections; not: zig-zag, demeaning algorithm): updates each
   factor's coefficients to the weighted level means of the partial residual, one factor at a

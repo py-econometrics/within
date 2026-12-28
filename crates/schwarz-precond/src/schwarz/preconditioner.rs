@@ -51,8 +51,11 @@ impl<S: LocalSolver> TryFrom<Wire<S>> for SchwarzPreconditioner<S> {
 impl<S: LocalSolver> SchwarzPreconditioner<S> {
     const OUTER_CAPACITY_TARGET: f64 = 0.75;
 
-    /// Additive Schwarz on `n_dofs` unknowns: one in `c` subdomains has weight `1/√c` on both sides
-    /// of their local solves, one in none applies to `0`.
+    /// Additive Schwarz on `n_dofs` unknowns, one in no subdomain getting `0`.
+    ///
+    /// Each subdomain's correction has one weight, `ωᵢ`. They add up to at most 1 on each unknown, and
+    /// are the max-min fair ones: the least is as large as it can be, then the next. Where each unknown
+    /// is in `c` subdomains, all are `1/c`.
     pub fn new(subdomains: Vec<Subdomain<S>>, n_dofs: usize) -> Result<Self, BuildError> {
         let mut slot_starts = vec![0];
         let mut n_slots = 0;
@@ -201,7 +204,7 @@ impl<S: LocalSolver> SchwarzPreconditioner<S> {
             if dofs.is_empty() {
                 return Ok(());
             }
-            self.overlap.restrict(dofs, r, first, out);
+            self.overlap.restrict(i, dofs, r, first, out);
             solver
                 .solve_local(out.into(), threads, MemStack::new(workspace))
                 .map_err(|source| SolveError::LocalSolveFailed {

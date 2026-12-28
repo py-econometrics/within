@@ -108,9 +108,6 @@ fn build_subdomains(
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
-    if !design.shared().is_empty() {
-        shared::balance(&mut domains, design.unknowns().len());
-    }
 
     Ok((domains, warnings))
 }

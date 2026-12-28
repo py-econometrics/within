@@ -35,8 +35,8 @@ pub trait LocalSolver: Send + Sync {
     }
 }
 
-/// A subdomain's part of its Schwarz term `Rᵢᵀ D̃ᵢ Aᵢ⁻¹ D̃ᵢ Rᵢ`: the DOFs `Rᵢ` picks, and `Aᵢ⁻¹`.
-/// The weights `D̃ᵢ` depend on every subdomain, so the preconditioner holds them.
+/// A subdomain of the Schwarz term `ωᵢ Rᵢᵀ Aᵢ⁻¹ Rᵢ`: the DOFs `Rᵢ` picks, and `Aᵢ⁻¹`. Its weight `ωᵢ`
+/// depends on every subdomain, so the preconditioner holds it.
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Subdomain<S> {
