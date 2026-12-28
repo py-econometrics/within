@@ -117,8 +117,20 @@ seconds as `.build_duration_seconds`; both are preserved across pickling and reu
 | `ApproxCholConfig(seed=0, split_merge=None)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
 
+### Stopping and timing a call
+
+Every call takes `control=`, a `Control`:
+
+```python
+control = within.Control(timeout=60)  # seconds; past them the call raises TimeoutError
+result = within.solve(categories, y, control=control)
+control.timings  # {"within": 0.140, "setup": 0.013, ..., "lsmr": 0.081, "fit": 0.005}
+```
+
+`timings` holds the seconds each part took, over all calls the control was passed to. A call that was stopped keeps what it took, and it can be read from another thread while a call runs. Parts hold others (`within` holds `setup` and `solve`), so they do not add up to the call.
+
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
 
-**`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
+**`BatchSolveResult`**: Same fields, with `converged`, `iterations` and `residual` as lists (one entry per RHS).

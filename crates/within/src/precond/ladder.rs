@@ -1,7 +1,7 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use inflight::{Control, Interrupting, Scope};
 use once_cell::sync::OnceCell;
@@ -226,7 +226,7 @@ impl Ladder {
     }
 
     /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, in a
-    /// [`Step::Escalation`] of that solve's `scope`, and this call's build time. A solve climbs
+    /// [`Step::Escalation`] of that solve's `scope`. A solve climbs
     /// one rung at a time, whatever its siblings built; one that finds the rung built, or waits
     /// for a sibling's build, opens no scope.
     pub(crate) fn above<'l>(
@@ -235,13 +235,11 @@ impl Ladder {
         stalled: &Current<'l>,
         iteration: usize,
         scope: &Scope<'_, Step>,
-    ) -> Result<(Current<'l>, Duration), BuildError> {
+    ) -> Result<Current<'l>, BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
-            return Ok((self.on(stalled.top)?, Duration::ZERO));
+            return self.on(stalled.top);
         };
-        let mut spent = Duration::ZERO;
         let built = self.built[next].get_or_try_init(|| {
-            let started = Instant::now();
             let mut pool = None;
             let built = scope.within(Step::Escalation { iteration }, |escalation| {
                 // A worker stealing a solve that waits on this build is the #371 deadlock.
@@ -261,7 +259,6 @@ impl Ladder {
                     return Err(e.clone());
                 }
             }
-            spent = started.elapsed();
             Ok::<_, BuildError>(built)
         })?;
         let top = match built {
@@ -269,7 +266,7 @@ impl Ladder {
             Ok(RungBuild { map: None, .. }) => stalled.top,
             Err(e) => return Err(e.clone()),
         };
-        Ok((self.on(top)?, spent))
+        self.on(top)
     }
 
     /// The map a solve starts on: the highest rung built so far.

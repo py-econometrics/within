@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use numpy::ndarray::ArrayView2;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
 
 use within::{BuildError, Design, Effect, IntoDesign, Solver, WithinError};
 
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
+use crate::control::PyControl;
 use crate::convert::{
     coerce_to_slice, column_refs, extract_columns, readonly_f64_1d, readonly_f64_2d,
     readonly_u32_2d, value_err, warn_c_contiguous,
@@ -22,7 +22,7 @@ use crate::results::{
 };
 
 #[pyfunction]
-#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, timeout=None))]
+#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, control=None))]
 #[allow(
     clippy::too_many_arguments,
     reason = "one per argument of the Python call"
@@ -35,7 +35,7 @@ pub fn solve<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
-    timeout: Option<f64>,
+    control: Option<&Bound<'py, PyControl>>,
 ) -> PyResult<PySolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -48,23 +48,29 @@ pub fn solve<'py>(
     let w_view = weights.as_ref().map(|w| w.as_array());
     let source = extract_design(py, design)?;
     let design = source.input();
-    let result = run_logged(py, budget, timeout, y_arr.len(), move |control| {
-        let w_cow = w_view.as_ref().map(coerce_to_slice);
-        within::solve_with(
-            design,
-            &coerce_to_slice(&y_arr),
-            w_cow.as_deref(),
-            &params,
-            precond,
-            control,
-        )
-    })?;
-    emit_build_warnings(py, &result.0.warnings)?;
-    into_py_result(py, result)
+    let result = run_logged(
+        py,
+        budget,
+        control.map(Bound::get),
+        y_arr.len(),
+        move |control| {
+            let w_cow = w_view.as_ref().map(coerce_to_slice);
+            within::solve_with(
+                design,
+                &coerce_to_slice(&y_arr),
+                w_cow.as_deref(),
+                &params,
+                precond,
+                control,
+            )
+        },
+    )?;
+    emit_build_warnings(py, &result.warnings)?;
+    Ok(into_py_result(py, result))
 }
 
 #[pyfunction]
-#[pyo3(signature = (design, Y, weights=None, options=None, preconditioner=None, threads=None, timeout=None))]
+#[pyo3(signature = (design, Y, weights=None, options=None, preconditioner=None, threads=None, control=None))]
 #[allow(
     clippy::too_many_arguments,
     reason = "one per argument of the Python call"
@@ -77,7 +83,7 @@ pub fn solve_batch<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
-    timeout: Option<f64>,
+    control: Option<&Bound<'py, PyControl>>,
 ) -> PyResult<PyBatchSolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -94,19 +100,25 @@ pub fn solve_batch<'py>(
     if let Some(n_obs) = design.n_obs() {
         validate_batch_rows(y_arr.nrows(), n_obs)?;
     }
-    let result = run_logged(py, budget, timeout, values, move |control| {
-        let columns = extract_columns(&y_arr);
-        let w_cow = w_view.as_ref().map(coerce_to_slice);
-        within::solve_batch_with(
-            design,
-            &column_refs(&columns),
-            w_cow.as_deref(),
-            &params,
-            precond,
-            control,
-        )
-    })?;
-    emit_build_warnings(py, &result.0.warnings)?;
+    let result = run_logged(
+        py,
+        budget,
+        control.map(Bound::get),
+        values,
+        move |control| {
+            let columns = extract_columns(&y_arr);
+            let w_cow = w_view.as_ref().map(coerce_to_slice);
+            within::solve_batch_with(
+                design,
+                &column_refs(&columns),
+                w_cow.as_deref(),
+                &params,
+                precond,
+                control,
+            )
+        },
+    )?;
+    emit_build_warnings(py, &result.warnings)?;
     into_py_batch_result(py, result)
 }
 
@@ -308,21 +320,19 @@ pub struct PySolver {
     solver: Solver<'static>,
     /// How many of `solver.warnings()` have been handed to Python.
     reported_warnings: AtomicUsize,
-    /// The construction's.
-    timings: Py<PyDict>,
 }
 
 #[pymethods]
 impl PySolver {
     #[new]
-    #[pyo3(signature = (design, weights=None, preconditioner=None, threads=None, timeout=None))]
+    #[pyo3(signature = (design, weights=None, preconditioner=None, threads=None, control=None))]
     fn new<'py>(
         py: Python<'py>,
         design: &Bound<'py, PyAny>,
         weights: Option<&Bound<'py, PyAny>>,
         preconditioner: Option<&Bound<'py, PyAny>>,
         threads: Option<isize>,
-        timeout: Option<f64>,
+        control: Option<&Bound<'py, PyControl>>,
     ) -> PyResult<Self> {
         let budget = ThreadBudget::new(threads)?;
         let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
@@ -334,7 +344,7 @@ impl PySolver {
 
         // Its setup reads each row once.
         let rows = design.n_obs().unwrap_or(0);
-        let (solver, timings) = run_logged(py, budget, timeout, rows, move |control| {
+        let solver = run_logged(py, budget, control.map(Bound::get), rows, move |control| {
             let w_cow = w_view.as_ref().map(coerce_to_slice);
             Solver::new_with(Owned(design), w_cow.as_deref(), precond, control)
                 .map_err(WithinError::from)
@@ -344,42 +354,47 @@ impl PySolver {
         Ok(Self {
             reported_warnings: AtomicUsize::new(solver.warnings().len()),
             solver,
-            timings: timings.into_dict(py)?,
         })
     }
 
     /// Solve for a single response vector with the given LSMR tuning.
-    #[pyo3(name = "solve", signature = (y, options=None, threads=None, timeout=None))]
+    #[pyo3(name = "solve", signature = (y, options=None, threads=None, control=None))]
     fn solve_py<'py>(
         &self,
         py: Python<'py>,
         y: &Bound<'py, PyAny>,
         options: Option<&Bound<'py, PyAny>>,
         threads: Option<isize>,
-        timeout: Option<f64>,
+        control: Option<&Bound<'py, PyControl>>,
     ) -> PyResult<PySolveResult> {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d("y", y)?;
         let y_arr = y.as_array();
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_logged(py, budget, timeout, y_arr.len(), |control| {
-            self.solver
-                .solve_with(&coerce_to_slice(&y_arr), &params, control)
-        })?;
+        let result = run_logged(
+            py,
+            budget,
+            control.map(Bound::get),
+            y_arr.len(),
+            |control| {
+                self.solver
+                    .solve_with(&coerce_to_slice(&y_arr), &params, control)
+            },
+        )?;
         self.emit_deferred_warnings(py)?;
-        into_py_result(py, result)
+        Ok(into_py_result(py, result))
     }
 
     /// `Y` is `(n_obs, k)` with one response per column.
-    #[pyo3(name = "solve_batch", signature = (Y, options=None, threads=None, timeout=None))]
+    #[pyo3(name = "solve_batch", signature = (Y, options=None, threads=None, control=None))]
     fn solve_batch_py<'py>(
         &self,
         py: Python<'py>,
         #[allow(non_snake_case)] Y: &Bound<'py, PyAny>,
         options: Option<&Bound<'py, PyAny>>,
         threads: Option<isize>,
-        timeout: Option<f64>,
+        control: Option<&Bound<'py, PyControl>>,
     ) -> PyResult<PyBatchSolveResult> {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_2d("Y", Y)?;
@@ -396,11 +411,17 @@ impl PySolver {
 
         let params = resolve_lsmr_config(options)?;
 
-        let result = run_logged(py, budget, timeout, y_arr.len(), |control| {
-            let columns = extract_columns(&y_arr);
-            self.solver
-                .solve_batch_with(&column_refs(&columns), &params, control)
-        })?;
+        let result = run_logged(
+            py,
+            budget,
+            control.map(Bound::get),
+            y_arr.len(),
+            |control| {
+                let columns = extract_columns(&y_arr);
+                self.solver
+                    .solve_batch_with(&column_refs(&columns), &params, control)
+            },
+        )?;
         self.emit_deferred_warnings(py)?;
         into_py_batch_result(py, result)
     }
@@ -414,11 +435,6 @@ impl PySolver {
             None => Ok(None),
             Some(p) => Ok(Some(PyPreconditioner::from(p.clone()))),
         }
-    }
-
-    #[getter]
-    fn timings(&self, py: Python<'_>) -> Py<PyDict> {
-        self.timings.clone_ref(py)
     }
 
     /// Number of DOFs (coefficients) in the model.

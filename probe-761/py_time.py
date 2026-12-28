@@ -1,5 +1,5 @@
 """One timed Python call: py_time.py <rows> <columns> <threads> <arm>; a JSON line. arms: main and
-none (no logger set), info, debug, trace (a handler writing to /dev/null), bars (INFO, a terminal's
+none (no logger set), control (one, no logger), info, debug, trace (a handler writing to /dev/null), bars (INFO, a terminal's
 bars drawn into /dev/null)."""
 
 import hashlib
@@ -39,11 +39,12 @@ def hear(arm):
 if __name__ == "__main__":
     rows, columns, threads, arm = (*map(int, sys.argv[1:4]), sys.argv[4])
     categories, y = problem(rows, columns)
-    if arm not in ("main", "none"):
+    more = {"control": within.Control()} if arm == "control" else {}
+    if arm not in ("main", "none", "control"):
         hear(arm)
     load = os.getloadavg()[0]
     t = time.perf_counter()
-    r = within.solve_batch(categories, y, threads=threads)
+    r = within.solve_batch(categories, y, threads=threads, **more)
     wall = time.perf_counter() - t
     bits = (
         np.ascontiguousarray(r.x).tobytes() + np.ascontiguousarray(r.demeaned).tobytes()

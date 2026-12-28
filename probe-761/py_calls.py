@@ -1,5 +1,6 @@
 """What a small call costs, read so that a busy machine does not blur it: instructions per call, and
-the fastest call. py_calls.py <rows> <columns> <arm>; one thread, a JSON line."""
+the fastest call. py_calls.py <rows> <columns> <arm>; one thread, a JSON line.
+The arm `control` passes each call a new `Control`."""
 
 import ctypes
 import json
@@ -36,6 +37,12 @@ def cost(call):
 
 
 record = {"rows": rows, "columns": columns, "arm": arm}
-record["solver"] = cost(lambda: solver.solve_batch(y, threads=1))
-record["oneshot"] = cost(lambda: within.solve_batch(categories, y, threads=1))
+
+
+def more():
+    return {"control": within.Control()} if arm == "control" else {}
+
+
+record["solver"] = cost(lambda: solver.solve_batch(y, threads=1, **more()))
+record["oneshot"] = cost(lambda: within.solve_batch(categories, y, threads=1, **more()))
 print(json.dumps(record | {"load": os.getloadavg()[0]}))

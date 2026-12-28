@@ -2,8 +2,6 @@
 //! multiple solves on the same design) and the one-shot [`solve`] / [`solve_batch`]
 //! convenience wrappers built on top of it.
 
-use std::time::{Duration, Instant};
-
 use inflight::{try_run, Control, Level, Scope, Work};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
@@ -144,12 +142,6 @@ pub struct SolveResult {
     /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
     pub residual: f64,
-    /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
-    pub time_total: f64,
-    /// Setup seconds in this call: RHS gather, deferred Adaptive build, `Solver::new` via [`solve`].
-    pub time_setup: f64,
-    /// Wall-clock time for the LSMR solve phase, in seconds.
-    pub time_solve: f64,
 }
 
 /// Result of a batch solve across multiple RHS vectors.
@@ -177,12 +169,6 @@ pub struct BatchSolveResult {
     /// Per-RHS relative normal-equation residual, usually the recurrence's estimate; see
     /// [`SolveResult::residual`] for the exits that report a measured value.
     pub residual: Vec<f64>,
-    /// Per-RHS wall-clock seconds in LSMR; columns solved together share them.
-    pub time_solve: Vec<f64>,
-    /// Setup seconds in this call: deferred Adaptive build, `Solver::new` via [`solve_batch`]; else 0.
-    pub time_setup: f64,
-    /// Total wall-clock time for the entire batch (setup + all solves), in seconds.
-    pub time_total: f64,
     /// Number of coefficients per RHS (columns of the underlying design).
     pub n_dofs: usize,
     /// Number of observations (rows of the underlying design).
@@ -229,14 +215,6 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Wall-clock seconds one RHS spent being prepared and in LSMR; columns solved together share them.
-#[derive(Clone, Copy, Default)]
-struct Seconds {
-    /// Validation, gather and weighting recur per solve, so they count as setup.
-    prepare: f64,
-    lsmr: f64,
-}
-
 /// Per-RHS output shared by [`Solver::solve`] and [`Solver::solve_batch`].
 ///
 /// The shared fields (`layout`, `warnings`, `unidentified`) are identical
@@ -247,7 +225,6 @@ struct RhsSolution {
     converged: bool,
     iterations: usize,
     residual: f64,
-    seconds: Seconds,
     reason: LsmrStopReason,
     climbed: usize,
 }
@@ -355,23 +332,21 @@ struct Column<'y> {
     stalled: Option<(Vec<f64>, Vec<f64>)>,
     iterations: usize,
     climbed: usize,
-    seconds: Seconds,
     /// `None` while it is open.
     solution: Option<RhsSolution>,
 }
 
 impl<'a> Solver<'a> {
-    /// Every RHS up the ladder from the rung the call starts on, a rung at a time; and what building
-    /// rungs took. A batch counts its columns in `scope`, each done where it ends; the call's error
-    /// is the first failing column's, in column order.
+    /// Every RHS up the ladder from the rung the call starts on, a rung at a time. A batch counts
+    /// its columns in `scope`, each done where it ends; the call's error is the first failing
+    /// column's, in column order.
     fn solve_all(
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
-    ) -> Result<(Vec<RhsSolution>, Duration), WithinError> {
+    ) -> Result<Vec<RhsSolution>, WithinError> {
         let mut rung = self.ladder.current()?;
-        let mut build = Duration::ZERO;
         let work = (ys.len() > 1).then(|| scope.count(ys.len(), "columns"));
         let column = |(index, &y)| Column {
             index,
@@ -389,16 +364,14 @@ impl<'a> Solver<'a> {
             })?;
             open.retain(|column| column.solution.is_none());
             if let Some(stalled) = open.iter().map(|column| column.iterations).max() {
-                let (above, built) = self.ladder.above(&self.design, &rung, stalled, scope)?;
-                build += built;
-                rung = above;
+                rung = self.ladder.above(&self.design, &rung, stalled, scope)?;
                 open.iter_mut().for_each(|column| column.climbed += 1);
             }
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
         report_solved(scope, &solutions);
-        Ok((solutions, build))
+        Ok(solutions)
     }
 
     /// [`run`](Self::run) in a scope of its own inside a batch's, whose count `work` is.
@@ -433,7 +406,6 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
-        let started = Instant::now();
         let check = &|| scope.check();
         let n = columns.len();
         let rhs = columns.par_iter_mut().map(|column| {
@@ -451,19 +423,15 @@ impl<'a> Solver<'a> {
         let rhs = scope.within(Step::Rhs { columns: n }, |_| {
             rhs.collect::<Result<_, WithinError>>()
         })?;
-        let prepared = started.elapsed();
         let a = SystemMatrix::new(&self.design, check);
         // Inline, so the bar of the scope around it converges; the inner scope only times it.
         let results = scope.within(Step::Iterations { columns: n }, |_| {
             scope.nest_inline(|control| rung.run(&a, rhs, lsmr, control))
         })?;
-        let solved = started.elapsed() - prepared;
         let ran = columns.par_iter_mut().zip(results);
         scope.within(Step::Fit { columns: n }, |_| {
             ran.try_for_each(|(column, (result, b))| {
                 column.iterations += result.iterations;
-                column.seconds.prepare += prepared.as_secs_f64();
-                column.seconds.lsmr += solved.as_secs_f64();
                 if let Some(b) = b {
                     column.stalled = Some((b, result.x));
                     return Ok(());
@@ -479,7 +447,6 @@ impl<'a> Solver<'a> {
                     // `SolveResult::residual`.
                     residual: result.normal_eq_residual,
                     fit: (self.design).fit(column.y, &result.x, result.true_residual, check)?,
-                    seconds: column.seconds,
                 });
                 Ok(())
             })
@@ -606,8 +573,7 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
-        let t_start = Instant::now();
-        let (solutions, build) = self.solve_all(&[y], lsmr, scope)?;
+        let solutions = self.solve_all(&[y], lsmr, scope)?;
         let solution = solutions
             .into_iter()
             .next()
@@ -623,10 +589,6 @@ impl<'a> Solver<'a> {
             converged: solution.converged,
             iterations: solution.iterations,
             residual: solution.residual,
-            time_total: t_start.elapsed().as_secs_f64(),
-            // A deferred Schwarz build happens between two runs: it is setup, not solve.
-            time_setup: solution.seconds.prepare + build.as_secs_f64(),
-            time_solve: solution.seconds.lsmr,
         })
     }
 
@@ -666,17 +628,15 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<BatchSolveResult, WithinError> {
-        let t_start = Instant::now();
         let n_rhs = ys.len();
 
-        let (solutions, build) = self.solve_all(ys, lsmr, scope)?;
+        let solutions = self.solve_all(ys, lsmr, scope)?;
 
         let mut x = Vec::with_capacity(self.design.layout().n_dofs() * n_rhs);
         let mut demeaned = Vec::with_capacity(self.design.n_obs() * n_rhs);
         let mut converged = Vec::with_capacity(n_rhs);
         let mut iterations = Vec::with_capacity(n_rhs);
         let mut residual = Vec::with_capacity(n_rhs);
-        let mut time_solve = Vec::with_capacity(n_rhs);
 
         for solution in solutions {
             x.extend_from_slice(&solution.fit.x);
@@ -684,7 +644,6 @@ impl<'a> Solver<'a> {
             converged.push(solution.converged);
             iterations.push(solution.iterations);
             residual.push(solution.residual);
-            time_solve.push(solution.seconds.lsmr);
         }
 
         Ok(BatchSolveResult {
@@ -697,10 +656,6 @@ impl<'a> Solver<'a> {
             converged,
             iterations,
             residual,
-            time_solve,
-            // The deferred build is the batch's only setup, so this is zero when it built nothing.
-            time_setup: build.as_secs_f64(),
-            time_total: t_start.elapsed().as_secs_f64(),
             n_dofs: self.design.layout().n_dofs(),
             n_obs: self.design.n_obs(),
         })
@@ -762,7 +717,6 @@ pub fn solve_with<'a, 'o>(
     preconditioner: impl Into<PreconditionerInput>,
     control: Control<'_, Step>,
 ) -> Result<SolveResult, WithinError> {
-    let t_start = Instant::now();
     let default = LsmrOptions::default();
     let lsmr = lsmr.into().unwrap_or(&default);
     let preconditioner = preconditioner.into();
@@ -770,13 +724,7 @@ pub fn solve_with<'a, 'o>(
         let solver = call.within(Step::Setup, |setup| {
             Solver::set_up(design, weights, preconditioner, setup)
         })?;
-        let time_setup = t_start.elapsed().as_secs_f64();
-        let mut result =
-            call.within(solve_step(1, lsmr), |solve| solver.solve_in(y, lsmr, solve))?;
-        // Include solver construction (preconditioner build) in setup time
-        result.time_setup += time_setup;
-        result.time_total = t_start.elapsed().as_secs_f64();
-        Ok::<_, WithinError>(result)
+        call.within(solve_step(1, lsmr), |solve| solver.solve_in(y, lsmr, solve))
     })
 }
 
@@ -823,7 +771,6 @@ pub fn solve_batch_with<'a, 'o>(
     preconditioner: impl Into<PreconditionerInput>,
     control: Control<'_, Step>,
 ) -> Result<BatchSolveResult, WithinError> {
-    let t_start = Instant::now();
     let default = LsmrOptions::default();
     let lsmr = lsmr.into().unwrap_or(&default);
     let preconditioner = preconditioner.into();
@@ -831,12 +778,8 @@ pub fn solve_batch_with<'a, 'o>(
         let solver = call.within(Step::Setup, |setup| {
             Solver::set_up(design, weights, preconditioner, setup)
         })?;
-        let time_setup = t_start.elapsed().as_secs_f64();
-        let mut result = call.within(solve_step(ys.len(), lsmr), |solve| {
+        call.within(solve_step(ys.len(), lsmr), |solve| {
             solver.solve_batch_in(ys, lsmr, solve)
-        })?;
-        result.time_setup += time_setup;
-        result.time_total = t_start.elapsed().as_secs_f64();
-        Ok::<_, WithinError>(result)
+        })
     })
 }

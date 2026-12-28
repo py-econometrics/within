@@ -18,7 +18,8 @@ random.seed(761)
 
 
 def call(timeout=None):
-    return within.solve_batch(categories, y, threads=threads, timeout=timeout)
+    control = within.Control(timeout=timeout)
+    return within.solve_batch(categories, y, threads=threads, control=control)
 
 
 t = time.perf_counter()

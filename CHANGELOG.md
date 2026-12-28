@@ -11,11 +11,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
 - Python: `within` logs to the `within` logger at its level: at `INFO` the design, the preconditioner and each solve, at `DEBUG` a Schwarz build's domains and a batch's columns, and a clamp or a column that did not converge at `WARNING`. At `INFO` on a console each open step has a tqdm row; tqdm is a dependency. `Effect(name=)` names a term in the log (#761).
-- Python: `timeout=` on `solve`, `solve_batch`, `Solver` and its solves raises `TimeoutError` past its seconds, and Ctrl-C stops a call of more than 32768 response values (#761).
+- Python: `control=` on `solve`, `solve_batch`, `Solver` and its solves takes a `Control(timeout=...)`: past its seconds the call raises `TimeoutError`, and its `timings` say what each part took, a stopped call included. Ctrl-C stops a call of more than 32768 response values (#761).
 - `solve_with`, `solve_batch_with`, `Solver::new_with`, and schwarz-precond's `mlsmr_with` and `block_mlsmr_with`, take an inflight `Control`, which interrupts the call (`BuildError::Interrupted`, `SolveError::Interrupted`) and hears it as `Step` and `Note`. With the feature `tracing` the plain entry points report to a subscriber (#761).
 
 ### Changed
 
+- **BREAKING:** `SolveResult` and `BatchSolveResult` lose `time_total`, `time_setup` and `time_solve`. Pass a `Control` and read its `timings` (Rust: `Timings`, as the listener of `solve_with`) (#761).
 - `solve_batch` solves columns in shared Krylov spaces, up to 7× faster on hard panels with one thread, 5× with four and 4× with eight (#660). Under `Adaptive`, columns that stall do so from Schwarz on; under a fixed preconditioner, all do from the start. A column's result now depends on the others, within `tol`; peak memory can be up to about 1.8× as high, more with `local_size`. A shared iteration counts against the `maxiter` of each column in it, so near that limit a column may converge only alone or only in a batch. `time_solve` is the time of the runs a column was in, which columns solved together share.
 - `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
 - **BREAKING:** `schwarz-precond`'s `Threads` is inflight 0.9's.
@@ -29,7 +30,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
 - The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
 - LSMR reports a value that stops being finite after its inputs were validated (`α`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
-- Python: `time_setup` and `time_total` of `solve` and `solve_batch` include checking the slopes of a list of `Effect`s and copying an existing `Design`'s, which ran before the timer started (#751).
 - Schwarz builds faster on panels whose factors have few levels: pairs of small factors form in parallel, and each factor's levels are checked once, not once per pair. On 1M rows and five factors of 50 levels the build takes about a quarter of the time on four threads (#679). If several pairs fail to scale under `ScalingFailure::Error`, the error names the first in term order, not the largest.
 
 ### Fixed

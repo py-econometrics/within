@@ -32,6 +32,7 @@ pub(crate) mod linalg;
 pub(crate) mod precond;
 pub(crate) mod solver;
 pub(crate) mod system;
+pub(crate) mod timings;
 
 pub use config::{
     ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, LsmrOptions, PreconditionerConfig,
@@ -46,6 +47,7 @@ pub use solver::{
     solve, solve_batch, solve_batch_with, solve_with, BatchSolveResult, IntoDesign,
     PreconditionerInput, SolveResult, Solver,
 };
+pub use timings::Timings;
 
 /// Rows from which a sweep over observations runs in parallel.
 pub(crate) const PAR_THRESHOLD: usize = 10_000;

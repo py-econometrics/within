@@ -15,15 +15,16 @@ use pyo3::prelude::*;
 mod api;
 mod budget;
 mod config;
+mod control;
 mod convert;
 mod results;
-mod timings;
 
 use api::{solve, solve_batch, PyDesign, PyEffect, PySolver};
 use config::{
     PyApproxCholConfig, PyApproxSchurConfig, PyLocalSolverConfig, PyLsmrOptions, PyPreconditioner,
     PyPreconditionerConfig, PyScalingConfig, PySchur, PyStaleness,
 };
+use control::PyControl;
 use results::{PyBatchSolveResult, PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
@@ -35,6 +36,7 @@ fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBatchSolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
+    m.add_class::<PyControl>()?;
     m.add_class::<PyLsmrOptions>()?;
     m.add_class::<PyStaleness>()?;
     m.add_class::<PyPreconditionerConfig>()?;

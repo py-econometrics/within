@@ -106,6 +106,36 @@ class LsmrOptions:
         local_size: int | None = None,
     ) -> None: ...
 
+class Control:
+    """What stops a call, and what each part of it took.
+
+    Pass it as ``control=`` and read :attr:`timings` after, or from another thread
+    while the call runs::
+
+        control = within.Control(timeout=60)
+        result = within.solve(categories, y, control=control)
+        control.timings["lsmr"]
+
+    Args:
+        timeout: Seconds a call may take; past them it stops at its next check and
+            raises ``TimeoutError``. Each call has them anew. Default: no limit.
+
+    Attributes:
+        timings: Seconds per part, by name, in the order the parts first ran, over all
+            calls it was passed to; a call that stopped or failed keeps what it took.
+            ``within`` is a whole :func:`solve` or :func:`solve_batch`; ``setup`` holds
+            ``design`` and ``diagonal`` or ``schwarz``; ``solve`` holds ``rhs``,
+            ``lsmr`` and ``fit``, and an ``escalation`` that builds ``schwarz``. Parts
+            hold others, so they do not add up to the call; columns that run at once
+            count once.
+    """
+
+    def __init__(self, timeout: float | None = None) -> None: ...
+    @property
+    def timeout(self) -> float | None: ...
+    @property
+    def timings(self) -> dict[str, float]: ...
+
 class UnidentifiedDirection:
     """A per-level design direction the data cannot identify.
 
@@ -173,17 +203,6 @@ class SolveResult:
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
-        time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
-        time_setup: Wall-clock time for the setup phase (design, operator and
-            preconditioner construction), in seconds. From :meth:`Solver.solve`
-            it covers only preparing ``y`` and a Schwarz build deferred to this
-            call.
-        time_solve: Wall-clock time for the iterative solve phase, in seconds.
-        timings: Seconds per part of the call, by name, in the order the parts first ran.
-            ``within`` is the whole call; ``setup`` holds ``design`` and ``diagonal`` or
-            ``schwarz``; ``solve`` holds ``rhs``, ``lsmr`` and ``fit``, and an
-            ``escalation``. Parts hold others, and columns that run at once count once, so
-            no part exceeds the call but their sum does.
     """
 
     @property
@@ -200,14 +219,6 @@ class SolveResult:
     def iterations(self) -> int: ...
     @property
     def residual(self) -> float: ...
-    @property
-    def time_total(self) -> float: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_solve(self) -> float: ...
-    @property
-    def timings(self) -> dict[str, float]: ...
 
 class BatchSolveResult:
     """Result of a batch solve across multiple response vectors.
@@ -226,15 +237,6 @@ class BatchSolveResult:
         iterations: Total LSMR iterations for each RHS.
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
-        time_solve: Wall-clock time of the solves each RHS was in, in seconds; columns
-            solved together share it.
-        time_setup: Wall-clock time for the shared setup phase (design, solver
-            and preconditioner construction), in seconds. From
-            :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
-            to this call, else 0.
-        time_total: Wall-clock time for the entire batch (including shared setup),
-            in seconds.
-        timings: As :attr:`SolveResult.timings`.
     """
 
     @property
@@ -251,14 +253,6 @@ class BatchSolveResult:
     def iterations(self) -> list[int]: ...
     @property
     def residual(self) -> list[float]: ...
-    @property
-    def time_solve(self) -> list[float]: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_total(self) -> float: ...
-    @property
-    def timings(self) -> dict[str, float]: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -301,7 +295,7 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
-    timeout: float | None = None,
+    control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for a single response vector.
 
@@ -334,24 +328,24 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool. The result is the same at any count.
-        timeout: Seconds after which the call stops at its next check and
-            raises ``TimeoutError``. Default: no limit. Ctrl-C stops it the
-            same way and raises ``KeyboardInterrupt``.
+        control: A :class:`Control`: its timeout stops the call, and it hears what
+            each part took. Ctrl-C stops a call with or without one and raises
+            ``KeyboardInterrupt``.
 
     The call logs to the ``within`` logger at its level: the design and its
     unidentified directions, the preconditioner's build, and each solve. At
     ``INFO`` on a console, with ``tqdm`` installed, each step draws a bar.
 
     Returns:
-        A ``SolveResult`` with coefficients, demeaned response, convergence
-        info, and timing breakdown.
+        A ``SolveResult`` with coefficients, demeaned response and convergence
+        info.
 
     Raises:
         ValueError: If dimensions or values are inconsistent.
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges, the iteration overflows, or a thread pool cannot be created).
-        TimeoutError: If ``timeout`` passed before the call finished.
+        TimeoutError: If ``control``'s timeout passed before the call finished.
 
     Example::
 
@@ -373,7 +367,7 @@ def solve_batch(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
-    timeout: float | None = None,
+    control: Control | None = None,
 ) -> BatchSolveResult:
     """Solve fixed-effects normal equations for multiple response vectors.
 
@@ -396,7 +390,7 @@ def solve_batch(
         preconditioner: Preconditioner configuration; see :func:`solve` for the
             accepted forms.
         threads: Thread count; see :func:`solve`.
-        timeout: Seconds before ``TimeoutError``; see :func:`solve`.
+        control: What stops the call and times its parts; see :func:`solve`.
 
     Returns:
         A ``BatchSolveResult`` with stacked coefficients and per-RHS metadata.
@@ -456,34 +450,30 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
-        timeout: float | None = None,
+        control: Control | None = None,
     ) -> None:
-        """Build the design and preconditioner on ``threads`` threads, within ``timeout``
-        seconds, logging as :func:`solve` does."""
+        """Build the design and preconditioner on ``threads`` threads, under
+        ``control``, logging as :func:`solve` does."""
         ...
     def solve(
         self,
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
-        timeout: float | None = None,
+        control: Control | None = None,
     ) -> SolveResult:
         """Solve for a single response vector with the given LSMR tuning; ``threads`` and
-        ``timeout`` as in :func:`solve`."""
+        ``control`` as in :func:`solve`."""
         ...
     def solve_batch(
         self,
         Y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
-        timeout: float | None = None,
+        control: Control | None = None,
     ) -> BatchSolveResult:
         """Solve for multiple response vectors, as :func:`solve_batch` does; ``threads`` and
-        ``timeout`` as in :func:`solve`."""
-        ...
-    @property
-    def timings(self) -> dict[str, float]:
-        """Seconds per part of the construction, as :attr:`SolveResult.timings`."""
+        ``control`` as in :func:`solve`."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

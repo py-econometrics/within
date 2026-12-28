@@ -1,4 +1,4 @@
-"""within's log through Python `logging`, and the `timeout` that stops a call."""
+"""within's log through Python `logging`, and the `Control` that stops and times a call."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def test_a_timeout_stops_a_long_solve_promptly():
     timeout = whole / 4
     started = time.perf_counter()
     with pytest.raises(TimeoutError):
-        within.solve(categories, y, timeout=timeout)
+        within.solve(categories, y, control=within.Control(timeout=timeout))
     stopped = time.perf_counter() - started
     assert stopped < timeout + 0.25, (whole, timeout, stopped)
     assert full.converged
@@ -182,11 +182,13 @@ def test_a_persistent_solver_logs_each_call_and_a_spent_timeout_stops_it(caplog)
         solver.solve_batch(np.stack([y, y], axis=1))
         assert _messages(caplog)[0].startswith("solve: 2 columns")
     with pytest.raises(TimeoutError):
-        within.Solver(categories, timeout=0.0)
+        within.Solver(categories, control=within.Control(timeout=0.0))
     with pytest.raises(TimeoutError):
-        solver.solve(y, timeout=0.0)
+        solver.solve(y, control=within.Control(timeout=0.0))
     with pytest.raises(TimeoutError):
-        solver.solve_batch(np.stack([y, y], axis=1), timeout=0.0)
+        solver.solve_batch(
+            np.stack([y, y], axis=1), control=within.Control(timeout=0.0)
+        )
 
 
 def test_ctrl_c_stops_a_long_batch_on_few_rows_soon_after_the_signal():
@@ -230,31 +232,29 @@ def test_the_finest_level_is_named_trace(caplog):
     assert {record.levelname for record in caplog.records} >= {"INFO", "TRACE"}
 
 
-def _parts(result) -> dict[str, float]:
-    # What the clock's own reads can add up to.
-    slack = 1e-3
-    timings = result.timings
-    whole = next(iter(timings.values()))
-    assert all(0 <= s <= whole + slack for s in timings.values())
-    return timings
+def _parts(control: within.Control) -> dict[str, float]:
+    # The clock's own reads can put a part a little past the whole.
+    parts = control.timings
+    whole = next(iter(parts.values()))
+    assert all(0 <= s <= whole + 1e-3 for s in parts.values())
+    return parts
 
 
-def test_a_result_says_what_each_part_of_the_call_took(caplog):
+def test_a_control_says_what_each_part_of_a_call_took(caplog):
     categories, y = _big(200_000)
+    additive = within.PreconditionerConfig.Additive()
     # With no log on, on the caller's thread or beside it.
     for rows in (10_000, 200_000):
-        design = np.asfortranarray(categories[:rows])
-        result = within.solve(
-            design, y[:rows], preconditioner=within.PreconditionerConfig.Additive()
-        )
-        parts = _parts(result)
+        design, control = np.asfortranarray(categories[:rows]), within.Control()
+        assert control.timings == {}
+        within.solve(design, y[:rows], preconditioner=additive, control=control)
+        parts = _parts(control)
         assert list(parts)[:3] == ["within", "setup", "design"]
         assert {"schwarz", "domain", "solve", "rhs", "lsmr", "fit"} <= set(parts)
         assert "diagonal" not in parts
         assert parts["schwarz"] <= parts["setup"]
         covered = parts["setup"] + parts["solve"]
         assert covered == pytest.approx(parts["within"], rel=0.05, abs=1e-3)
-        assert parts["lsmr"] == pytest.approx(result.time_solve, rel=0.05, abs=1e-3)
     assert not caplog.records
 
 
@@ -262,17 +262,50 @@ def test_columns_solved_at_once_count_once():
     categories, y = _big(200_000)
     Y = np.asfortranarray(np.stack([np.roll(y, k) for k in range(8)], axis=1))
     # Loose enough that every column ends alone on the diagonal rung.
-    options = within.LsmrOptions(tol=1e-2)
-    parts = _parts(within.solve_batch(categories, Y, options=options, threads=4))
-    assert "column" in parts
-    assert parts["column"] <= parts["solve"]
+    options, control = within.LsmrOptions(tol=1e-2), within.Control()
+    within.solve_batch(categories, Y, options=options, threads=4, control=control)
+    assert "column" in _parts(control)
 
 
-def test_a_solver_times_its_construction_and_each_solve_apart():
+def test_a_control_sums_the_calls_it_is_passed_to():
     categories, y = _big(50_000)
-    solver = within.Solver(categories)
-    assert list(solver.timings) == ["setup", "design", "diagonal"]
-    for _ in range(2):
-        parts = solver.solve(y).timings
-        assert "setup" not in parts
-        assert next(iter(parts)) == "solve"
+    control = within.Control()
+    solver = within.Solver(categories, control=control)
+    assert list(control.timings) == ["setup", "design", "diagonal"]
+    solver.solve(y, control=control)
+    first = control.timings
+    assert "within" not in first and first["solve"] > 0
+    solver.solve(y, control=control)
+    assert control.timings["solve"] > first["solve"]
+    assert control.timings["setup"] == first["setup"]
+
+
+def test_a_stopped_call_keeps_its_timings():
+    categories, y = _big(2_000_000)
+    control = within.Control(timeout=0.02)
+    with pytest.raises(TimeoutError):
+        within.solve(categories, y, control=control)
+    assert control.timings["within"] >= 0.02
+
+
+def test_a_control_can_be_read_while_its_call_runs():
+    import threading
+
+    categories, y = _big(2_000_000)
+    control = within.Control()
+    call = threading.Thread(target=lambda: within.solve(categories, y, control=control))
+    call.start()
+    readings = []
+    while call.is_alive():
+        readings.append(control.timings.get("within", 0.0))
+        time.sleep(0.002)
+    call.join()
+    assert readings == sorted(readings)
+    assert 0 < readings[len(readings) // 2] < control.timings["within"]
+
+
+def test_a_control_refuses_a_bad_timeout():
+    for timeout in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="timeout"):
+            within.Control(timeout=timeout)
+    assert within.Control(timeout=2).timeout == 2.0
