@@ -72,7 +72,9 @@ impl ReducedDesign<'_> {
         let [product, ax, b2] = rows.map(row).reduce(|| [0.0; 3], add);
         // `A_eᵀ A_e` is diagonal and `b` orthogonal to `A_e`.
         let fitted = x_e.iter().zip(&design.eliminated_inverse);
-        let fitted = fitted.filter(|(_, &g)| g != 0.0).map(|(x, g)| x * x / g);
+        let fitted = fitted
+            .filter(|(_, &g)| g != 0.0)
+            .map(|(x, g)| (x / g.sqrt()).powi(2));
         let y = (b2 + fitted.sum::<f64>()).sqrt();
         let columns = design.term(design.eliminated()).width();
         let h = row_rounding(b.len(), y, b2.sqrt());

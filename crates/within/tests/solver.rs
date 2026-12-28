@@ -456,6 +456,18 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     }
 }
 
+/// The rounding a constant `y` leaves is told from a gradient at the ends of the range too, where the
+/// weighted sums it is told by under- or overflow unless each is scaled first.
+#[rstest]
+fn a_constant_response_under_large_weights_needs_no_iterations(#[values(1e-170, 1.1e160)] y: f64) {
+    let categories = array![[0u32, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]];
+    let weights: Vec<f64> = (1..=6).map(|i| 1e280 * f64::from(i)).collect();
+    let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
+    let result = solver.solve(&[y; 6], &default_params()).expect("solve");
+    assert!(result.converged && result.iterations == 0);
+    assert!(result.demeaned.iter().all(|r| r.abs() < 1e-12 * y));
+}
+
 /// A small effect beside a large offset is not taken for rounding on levels of many rows, whose sums
 /// round more.
 #[test]

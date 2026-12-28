@@ -343,12 +343,13 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                 self.row(i, |c, a| y += a * x_e[level * width + c]);
                 row_rounding(b.len(), y.abs(), b[i].abs())
             };
+            // `G_l⁻¹` first, so large weights do not overflow the sums.
+            let inverse = self.inverse(level);
             fit.fill(0.0);
             for i in rows.clone() {
                 let h = h(i);
-                self.row(i, |c, a| fit[c] += a.abs() * h);
+                self.row(i, |c, a| fit[c] += inverse[c] * a.abs() * h);
             }
-            self.solve(Whole::<1>, level, fit);
             for i in rows.clone() {
                 let mut slack = h(i);
                 self.row(i, |c, a| slack += a.abs() * fit[c]);
