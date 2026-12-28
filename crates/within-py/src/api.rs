@@ -110,7 +110,7 @@ fn validate_batch_rows(y_rows: usize, n_obs: usize) -> PyResult<()> {
 }
 
 /// Holds its columns natively so the borrowed [`Effect`] can be rebuilt off-GIL.
-#[pyclass(frozen, skip_from_py_object, module = "within._within")]
+#[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "Effect")]
 pub struct PyEffect {
     levels: Vec<u32>,
@@ -240,7 +240,7 @@ fn extract_owned_design(
 }
 
 /// Persistent fixed-effects design with owned observation storage.
-#[pyclass(frozen, skip_from_py_object, module = "within._within")]
+#[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "Design")]
 pub struct PyDesign {
     design: Design<'static>,
