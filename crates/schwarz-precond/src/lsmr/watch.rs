@@ -3,11 +3,11 @@
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-use inflight::{Scope, Target};
+use inflight::{Level, Scope, Target};
 
 use super::recurrence::Verdict;
 use super::LsmrResult;
-use crate::{Lsmr, LsmrEvent, MemStack, Operator, Pack, PackMut, SolveError, StackReq};
+use crate::{Iteration, Lsmr, LsmrEvent, MemStack, Operator, Pack, PackMut, SolveError, StackReq};
 
 /// `inner`, a safe point before each product. So a run may stop between any two, in its start and
 /// its audits as in its iterations.
@@ -57,6 +57,8 @@ pub(super) trait Hears: Sync {
     fn check(&self) -> Result<(), SolveError>;
     /// Column `at`'s backward error as the tolerance reads it, estimated.
     fn read(&self, at: usize, estimate: f64);
+    /// A column finished an iteration in `state`, built only if something hears it.
+    fn iterated(&self, state: &dyn Fn() -> Iteration);
     /// An audit of column `at` measured `‖r‖ = residual`.
     fn audited(&self, at: usize, iteration: usize, residual: f64, verdict: Option<&Verdict>);
     /// The escalation rule fired.
@@ -109,6 +111,11 @@ impl Hears for Watch<'_> {
             .map(|r| f64::from_bits(r.load(Relaxed)));
         let furthest = readings.filter(|r| r.is_finite()).fold(0.0, f64::max);
         self.target.estimate(furthest);
+    }
+
+    fn iterated(&self, state: &dyn Fn() -> Iteration) {
+        self.scope
+            .event(Level::Trace, || LsmrEvent::Iteration(state()));
     }
 
     fn audited(&self, at: usize, iteration: usize, residual: f64, verdict: Option<&Verdict>) {

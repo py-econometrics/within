@@ -180,6 +180,14 @@ impl TryFrom<PreconditionerWire> for Preconditioner {
 }
 
 impl Preconditioner {
+    /// What a log calls the map.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self.map {
+            Map::Diagonal(_) => "diagonal",
+            Map::Schwarz(_) => "schwarz",
+        }
+    }
+
     /// Stable display name of the map: `"Diagonal"` or `"Additive"`.
     pub fn variant_name(&self) -> &'static str {
         match self.map {

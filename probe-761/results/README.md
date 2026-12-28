@@ -27,6 +27,15 @@ Added after the rest: results carry no times; a caller's `Control` collects them
 | [timings-hard.md](timings-hard.md) | the 720 comparisons with main again, all bit-identical |
 | [timings-speed.md](timings-speed.md) | Rust, 1M rows, per phase, main against this build unheard and at Debug |
 | [py-timings.md](py-timings.md) | Python, 1M rows: main, and this build without (*none*) and with a `Control` |
-| [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread, the same three: instructions per call and the fastest call. Measured again once `timings` was a dataclass; the rows above are from cd24fe0d, before that |
+| [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread, the same and a `Control(history=True)`: instructions per call and the fastest call. Measured with the history below; the rows above are from cd24fe0d |
 
 Scripts: `../breakdown`, `../py_calls.py` with `../py_calls_summary.py`.
+
+## Each column's iterations, over a `Control(history=True)`
+
+| file | what it answers |
+|---|---|
+| [history-hard.md](history-hard.md) | the 720 comparisons with main, with the event of each iteration in the solver, all bit-identical |
+| [py-history.md](py-history.md) | Python, 1M rows: main, and this build without a `Control`, with one, and with one that keeps a history; load 10-14 |
+
+Script: `../py_time.py` with `../py_history_summary.py`.

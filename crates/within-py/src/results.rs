@@ -199,11 +199,23 @@ where
     F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
 {
     let timeout = control.and_then(|control| control.timeout);
-    let work = |inner: inflight::Control<'_, within::Step>| match control {
-        None => work(inner),
-        Some(control) => {
-            let listen = (inner.listen(), &control.timer);
-            work(inflight::Control::new(inner.interrupt(), &listen))
+    let work = |inner: inflight::Control<'_, within::Step>| {
+        let log = &within::Quiet(inner.listen());
+        let work = |listen: &dyn inflight::Listen<within::Step>| {
+            work(inflight::Control::new(inner.interrupt(), listen))
+        };
+        match control {
+            None => work(log),
+            Some(PyControl {
+                timer,
+                recorder: None,
+                ..
+            }) => work(&(log, timer)),
+            Some(PyControl {
+                timer,
+                recorder: Some(recorder),
+                ..
+            }) => work(&(log, (timer, recorder))),
         }
     };
     if values <= BESIDE_ABOVE {

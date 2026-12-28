@@ -11,6 +11,7 @@ use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
+use crate::report::{Numbered, Run};
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, Note, Step, WithinError};
 
@@ -408,6 +409,11 @@ impl<'a> Solver<'a> {
     ) -> Result<(), WithinError> {
         let check = &|| scope.check();
         let n = columns.len();
+        let traced = scope.hears(Level::Trace).then(|| Run {
+            scope,
+            preconditioner: rung.kind(),
+            columns: columns.iter().map(|c| (c.index, c.iterations)).collect(),
+        });
         let rhs = columns.par_iter_mut().map(|column| {
             let (b, start) = match &mut column.stalled {
                 Some((b, x)) => (std::mem::take(b), Some(&x[..])),
@@ -426,7 +432,14 @@ impl<'a> Solver<'a> {
         let a = SystemMatrix::new(&self.design, check);
         // Inline, so the bar of the scope around it converges; the inner scope only times it.
         let results = scope.within(Step::Iterations { columns: n }, |_| {
-            scope.nest_inline(|control| rung.run(&a, rhs, lsmr, control))
+            scope.nest_inline(|control| {
+                let Some(run) = &traced else {
+                    return rung.run(&a, rhs, lsmr, control);
+                };
+                let inner = control.listen();
+                let numbered = Numbered { run, inner };
+                rung.run(&a, rhs, lsmr, Control::new(control.interrupt(), &numbered))
+            })
         })?;
         let ran = columns.par_iter_mut().zip(results);
         scope.within(Step::Fit { columns: n }, |_| {
@@ -732,7 +745,9 @@ pub fn solve_with<'a, 'o>(
 /// `tracing` feature is on and a subscriber keeps anything of it, else nothing hears it.
 fn plain<R>(call: impl FnOnce(Control<'_, Step>) -> R) -> R {
     #[cfg(feature = "tracing")]
-    return call(Control::listening(&inflight::log::Spans::new("within")));
+    return call(Control::listening(&crate::report::Quiet(
+        inflight::log::Spans::new("within"),
+    )));
     #[cfg(not(feature = "tracing"))]
     call(Control::default())
 }

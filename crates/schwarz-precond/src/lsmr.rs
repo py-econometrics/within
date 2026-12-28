@@ -18,10 +18,13 @@ mod trigger;
 mod watch;
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
+use std::sync::Arc;
 
 use inflight::pack::{with_width, Packing};
 
-use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
+use crate::report::{Interleaved, Iterate};
+use crate::{Iteration, MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
 use bidiag::{Asked, BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 use kernels::{norm, normalize, zip_rows};
@@ -571,6 +574,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             Trigger::new(columns[j].tolerances, ratio, K)
         })
     });
+    // Each column's `x` at the pass's start, for a listener to add the correction to.
+    let starts: [OnceCell<Option<Arc<[f64]>>>; K] = std::array::from_fn(|_| OnceCell::new());
     let mut spent = 0;
     loop {
         for j in 0..K {
@@ -632,7 +637,26 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
-                column.hears(|watch, at| watch.read(at, trigger.calibrated(estimate)));
+                column.hears(|watch, at| {
+                    let backward_error = trigger.calibrated(estimate);
+                    watch.read(at, backward_error);
+                    watch.iterated(&|| {
+                        let start = starts[j].get_or_init(|| column.x.as_deref().map(Arc::from));
+                        let correction: Arc<dyn Interleaved> = solution.corrections().clone();
+                        Iteration {
+                            column: at,
+                            iteration: column.iterations + spent,
+                            residual: rhs_norm[j] * residual,
+                            normal_eq: column.relative(Magnitude::product(rhs_norm[j], normar)),
+                            backward_error,
+                            x: Iterate {
+                                start: start.clone(),
+                                correction,
+                                at: j,
+                            },
+                        }
+                    });
+                });
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {

@@ -28,6 +28,7 @@ pub mod error;
 pub mod report;
 
 pub(crate) mod design;
+pub(crate) mod history;
 pub(crate) mod linalg;
 pub(crate) mod precond;
 pub(crate) mod solver;
@@ -40,9 +41,10 @@ pub use config::{
 };
 pub use design::{Channel, ChannelPair, CoefficientAddress, CoefficientLayout, Design, Effect};
 pub use error::{BuildError, BuildWarning, SolveError, WithinError};
+pub use history::{Record, Recorder};
 pub use precond::Preconditioner;
-pub use report::{Note, Step};
-pub use schwarz_precond::{MemBuffer, MemStack, StackReq};
+pub use report::{Note, Quiet, Step};
+pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
 pub use solver::{
     solve, solve_batch, solve_batch_with, solve_with, BatchSolveResult, IntoDesign,
     PreconditionerInput, SolveResult, Solver,

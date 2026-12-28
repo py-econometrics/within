@@ -9,12 +9,12 @@ runs = defaultdict(lambda: defaultdict(list))
 for line in open(sys.argv[1]):
     r = json.loads(line)
     runs[r["rows"], r["columns"]][r["arm"]].append(r)
-ARMS = ("base", "none", "control")
+ARMS = ("base", "none", "control", "history")
 print(
-    "| rows | columns | call | main k instr. | no control | with one | "
-    "fastest µs: main | no control | with one |"
+    "| rows | columns | call | main k instr. | no control | with one | with a history | "
+    "fastest µs: main | no control | with one | with a history |"
 )
-print("|" + "---|" * 9)
+print("|" + "---|" * 11)
 for (rows, columns), arms in runs.items():
     for call in ("solver", "oneshot"):
         k = [median(r[call]["instructions"] for r in arms[a]) / 1e3 for a in ARMS]

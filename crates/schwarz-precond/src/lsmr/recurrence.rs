@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use super::basis::tolerance;
 use super::bidiag::BidiagStep;
 use super::kernels::{each, row_mul};
@@ -148,7 +150,8 @@ impl<const K: usize> Recurrence<K> {
 
 /// Vectors carried by the recurrence; `(h, h̄)` let `x` be built without the full `V_k` basis.
 pub(super) struct SolutionState<const K: usize> {
-    x: Vec<[f64; K]>,
+    /// Shared with the listeners that keep an iteration; [`update`](Self::update) then copies it.
+    x: Arc<Vec<[f64; K]>>,
     h: Vec<[f64; K]>,
     h_bar: Vec<[f64; K]>,
 }
@@ -157,7 +160,7 @@ impl<const K: usize> SolutionState<K> {
     /// Initialize from the first normalized basis vectors: `h₁ = v₁`, `x = 0`, `h̄₀ = 0`.
     pub(super) fn init(v1: &[[f64; K]]) -> Self {
         Self {
-            x: vec![[0.0; K]; v1.len()],
+            x: Arc::new(vec![[0.0; K]; v1.len()]),
             h: v1.to_vec(),
             h_bar: vec![[0.0; K]; v1.len()],
         }
@@ -166,7 +169,8 @@ impl<const K: usize> SolutionState<K> {
     /// One `(x, h, h̄)` step to `v = v_{k+1}`.
     pub(super) fn update(&mut self, v: &[[f64; K]], Step { s, z, t }: &Step<K>) {
         debug_assert_eq!(v.len(), self.x.len());
-        let all = (&mut self.h_bar[..], &mut self.h[..], &mut self.x[..], v);
+        let x = Arc::make_mut(&mut self.x);
+        let all = (&mut self.h_bar[..], &mut self.h[..], &mut x[..], v);
         each::<K, _>(all, |(h_bar, h, x, v)| {
             for (((h_bar, h), x), v) in h_bar.iter_mut().zip(h).zip(x).zip(v) {
                 let (d, e) = (row_mul(h_bar, &s.a), row_mul(h, &t.a));
@@ -178,6 +182,11 @@ impl<const K: usize> SolutionState<K> {
         });
     }
 
+    /// The corrections so far, one per column.
+    pub(super) fn corrections(&self) -> &Arc<Vec<[f64; K]>> {
+        &self.x
+    }
+
     /// Column `j` of the correction so far.
     pub(super) fn correction(&self, j: usize) -> Vec<f64> {
         self.x.iter().map(|x| x[j]).collect()
@@ -186,7 +195,7 @@ impl<const K: usize> SolutionState<K> {
     /// Column `j` of the correction, the last asked for of it: one column gives its storage.
     pub(super) fn last_correction(&mut self, j: usize) -> Vec<f64> {
         match K {
-            1 => std::mem::take(&mut self.x).into_flattened(),
+            1 => Arc::unwrap_or_clone(std::mem::take(&mut self.x)).into_flattened(),
             _ => self.correction(j),
         }
     }

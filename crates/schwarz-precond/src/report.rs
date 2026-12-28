@@ -1,7 +1,7 @@
-//! What an LSMR run reports to inflight: its scope, its audits, hand-off and stop. Its estimate
-//! is the scope's convergence, not an event.
+//! What an LSMR run reports to inflight: its scope, its iterations, audits, hand-off and stop.
 
 use std::fmt;
+use std::sync::Arc;
 
 use inflight::{Level, Reports};
 
@@ -40,8 +40,10 @@ impl Lsmr {
 
 /// What an LSMR run reports inside its scope.
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LsmrEvent {
+    /// A column finished an iteration: at [`Level::Trace`].
+    Iteration(Iteration),
     /// An audit measured `‖r‖`, and whether it certified the stop: at [`Level::Debug`]. One that does
     /// not may restart the run or only move the next audit's trigger.
     Audit {
@@ -76,6 +78,73 @@ pub enum LsmrEvent {
     },
 }
 
+/// A column's state at the end of an iteration, before an audit measures any of it: the numbers are
+/// the recurrence's estimates.
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Iteration {
+    /// The column.
+    pub column: usize,
+    /// Its iterations so far, this one included.
+    pub iteration: usize,
+    /// `‖r‖`.
+    pub residual: f64,
+    /// The relative normal-equation residual in the metric.
+    pub normal_eq: f64,
+    /// The backward error in the metric, scaled to be read against `tol`: what the run stops on.
+    pub backward_error: f64,
+    pub(crate) x: Iterate,
+}
+
+impl Iteration {
+    /// The iterate, computed here. The event shares the run's vectors, so a listener that keeps
+    /// many events makes the run copy them at each step; it keeps the `x` it wants instead.
+    pub fn x(&self) -> Vec<f64> {
+        self.x.column()
+    }
+}
+
+/// Column `at` of the correction a pass has reached, and what it corrects.
+#[derive(Clone)]
+pub(crate) struct Iterate {
+    pub(crate) start: Option<Arc<[f64]>>,
+    pub(crate) correction: Arc<dyn Interleaved>,
+    pub(crate) at: usize,
+}
+
+/// Interleaved columns, their number erased.
+pub(crate) trait Interleaved: Send + Sync {
+    fn column(&self, at: usize) -> Vec<f64>;
+}
+
+impl<const K: usize> Interleaved for Vec<[f64; K]> {
+    fn column(&self, at: usize) -> Vec<f64> {
+        self.iter().map(|row| row[at]).collect()
+    }
+}
+
+impl Iterate {
+    fn column(&self) -> Vec<f64> {
+        let mut x = self.correction.column(self.at);
+        if let Some(start) = &self.start {
+            x.iter_mut().zip(&start[..]).for_each(|(x, x0)| *x += x0);
+        }
+        x
+    }
+}
+
+impl PartialEq for Iterate {
+    fn eq(&self, other: &Self) -> bool {
+        self.column() == other.column()
+    }
+}
+
+impl fmt::Debug for Iterate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.column()).finish()
+    }
+}
+
 impl Reports for Lsmr {
     type Event = LsmrEvent;
     fn name(&self) -> &'static str {
@@ -106,6 +175,11 @@ impl fmt::Display for Lsmr {
 impl fmt::Display for LsmrEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::Iteration(ref state) => write!(
+                f,
+                "column {}: iteration {}, backward error ≈ {:.3e}, normal-eq residual (metric) ≈ {:.3e}, ‖r‖ ≈ {:.3e}",
+                state.column, state.iteration, state.backward_error, state.normal_eq, state.residual
+            ),
             Self::Audit {
                 column,
                 iteration,

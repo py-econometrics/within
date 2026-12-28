@@ -76,6 +76,11 @@ impl Current<'_> {
         columns.into_iter().map(alone).collect()
     }
 
+    /// What a log calls its map.
+    pub(crate) fn kind(&self) -> &'static str {
+        self.top.map_or("none", |(_, map)| map.kind())
+    }
+
     /// How many of `columns` to [run](Self::run) at once: a stall is a column's own, so a rung that
     /// can hand off takes each alone, and the last one all together.
     pub(crate) fn together(&self, columns: usize) -> usize {

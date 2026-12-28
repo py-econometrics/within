@@ -8,7 +8,7 @@ Most users should import from ``within`` directly rather than from
 import numpy as np
 from numpy.typing import NDArray
 
-from within._timings import Timings
+from within._control import History, Timings
 
 class PreconditionerConfig:
     """Preconditioner configuration for the LSMR solver.
@@ -109,7 +109,7 @@ class LsmrOptions:
     ) -> None: ...
 
 class Control:
-    """What stops a call, and what each part of it took.
+    """What stops a call, and what it collects: the time of each part, and its iterations.
 
     Pass it as ``control=`` and read :attr:`timings` after, or from another thread
     while the call runs::
@@ -121,17 +121,21 @@ class Control:
     Args:
         timeout: Seconds a call may take; past them it stops at its next check and
             raises ``TimeoutError``. Each call has them anew. Default: no limit.
+        history: Whether to keep every iteration of every column, about 60 bytes each.
 
     Attributes:
         timings: What each part took so far, over all calls it was passed to, as a
             :class:`Timings`; a call that stopped or failed keeps what it took.
+        history: The iterations so far, as a :class:`History`; ``None`` unless asked for.
     """
 
-    def __init__(self, timeout: float | None = None) -> None: ...
+    def __init__(self, timeout: float | None = None, history: bool = False) -> None: ...
     @property
     def timeout(self) -> float | None: ...
     @property
     def timings(self) -> Timings: ...
+    @property
+    def history(self) -> History | None: ...
 
 class UnidentifiedDirection:
     """A per-level design direction the data cannot identify.
