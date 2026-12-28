@@ -3,12 +3,14 @@
 //! segments: `b` and `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
+use rayon::prelude::*;
 use schwarz_precond::{MemBuffer, MemStack};
 
-use super::blocks::{DynamicKept, KeptTerms};
+use super::blocks::{row_rounding, DynamicKept, KeptTerms};
 use super::term::TermRow;
-use super::SplitDesign;
+use super::{ReducedDesign, SplitDesign};
 use crate::design::Channel;
 use crate::{SolveError, WithinError};
 
@@ -21,8 +23,10 @@ pub(crate) struct Response<'r> {
 
 impl<'r> Response<'r> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
-    /// partialled out twice, the second pass removing what the first left in rounding.
-    pub(super) fn new(design: &'r SplitDesign<'r>, y: &'r [f64]) -> Result<Self, WithinError> {
+    /// partialled out twice, the second pass removing what the first left in rounding. 0 where
+    /// `A_kᵀ b` is only rounding, along which LSMR's first step would have no bound.
+    pub(super) fn new(reduced: &'r ReducedDesign<'r>, y: &'r [f64]) -> Result<Self, WithinError> {
+        let design = &reduced.split;
         // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
         if y.len() != design.n_obs() {
             return Err(WithinError::ResponseLengthMismatch {
@@ -35,13 +39,11 @@ impl<'r> Response<'r> {
         }
         let y = design.incidence.order().permute_in(y);
         let mut rhs = design.weights.scaled(&y).unwrap_or_else(|| y.to_vec());
-        // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
-        let e = design.incidence.term(design.eliminated());
-        let mut rows = e.levels().windows(2).zip(y.windows(2));
-        if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
+        let x_e = design.dynamic().partial_out(&mut rhs);
+        if !reduced.shows_gradient(&rhs, &x_e)
+            && design.dynamic().annihilates(&rhs, &x_e, &reduced.diagonal)
+        {
             rhs.fill(0.0);
-        } else {
-            design.dynamic().partial_out(&mut rhs);
         }
         Ok(Response { design, y, rhs })
     }
@@ -82,6 +84,46 @@ impl<'r> Response<'r> {
 pub(crate) struct Fit {
     pub(crate) x: Vec<f64>,
     pub(crate) demeaned: Vec<f64>,
+}
+
+impl ReducedDesign<'_> {
+    /// Whether one sweep of the rows shows, as for nearly every `y`, that `A_kᵀ b` is not rounding: a
+    /// combination `xᵀ A_kᵀ b = b · A_k x`, `x` fixed on one channel and `|x_j| ≤ 1`, exceeds all the
+    /// slack [`annihilates`](super::blocks::SplitRows::annihilates) can allow it, `‖A_k x‖` times
+    /// `‖(I + |P_e|) h‖`.
+    fn shows_gradient(&self, b: &[f64], x_e: &[f64]) -> bool {
+        let design = &self.split;
+        let mut channels = design.unknowns().channels(design.layout());
+        let live =
+            |(_, at): &(_, Range<usize>)| self.diagonal[at.clone()].iter().any(|&d| d != 0.0);
+        let Some((channel, at)) = channels.find(live) else {
+            return false;
+        };
+        let hash = |j: usize| (j as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64 as f64;
+        let x = self.diagonal[at].iter().enumerate();
+        let x: Vec<f64> =
+            (x.map(|(j, &d)| f64::from(d != 0.0) * hash(j) / 2f64.powi(63))).collect();
+        let (block, sqrt) = (self.channel_block(channel), self.sqrt_weights());
+        let row = |i: usize| {
+            let s = sqrt.map_or(1.0, |s| s[i]);
+            let ax = s * block.loading.map_or(1.0, |z| z[i]) * x[block.levels[i] as usize];
+            [b[i] * ax, ax * ax, b[i] * b[i]]
+        };
+        let add = |a: [f64; 3], b: [f64; 3]| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+        let rows = (0..b.len()).into_par_iter().with_min_len(1 << 14);
+        let [product, ax, b2] = rows.map(row).reduce(|| [0.0; 3], add);
+        // `A_eᵀ A_e` is diagonal and `b` orthogonal to `A_e`.
+        let fitted = x_e.iter().zip(&design.eliminated_inverse);
+        let fitted = fitted
+            .filter(|(_, &g)| g != 0.0)
+            .map(|(x, g)| (x / g.sqrt()).powi(2));
+        let y = (b2 + fitted.sum::<f64>()).sqrt();
+        let columns = design.term(design.eliminated()).width();
+        let h = row_rounding(b.len(), y, b2.sqrt());
+        let slack = (1 + columns) as f64 * ax.sqrt() * h;
+        // The squares may underflow where the product does not.
+        slack.is_normal() && product.abs() > slack
+    }
 }
 
 impl SplitDesign<'_> {

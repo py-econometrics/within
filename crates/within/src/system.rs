@@ -195,7 +195,7 @@ impl<'a> ReducedDesign<'a> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
     /// partialled out twice, the second pass removing what the first left in rounding.
     pub(crate) fn response<'r>(&'r self, y: &'r [f64]) -> Result<Response<'r>, WithinError> {
-        Response::new(&self.split, y)
+        Response::new(self, y)
     }
 
     /// Directions the data cannot identify, ascending in `(term, level, column)`: the intercepts of
