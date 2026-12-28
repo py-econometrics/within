@@ -121,7 +121,7 @@ class Control:
     Args:
         timeout: Seconds a call may take; past them it stops at its next check and
             raises ``TimeoutError``. Each call has them anew. Default: no limit.
-        history: Whether to keep every iteration of every column, about 60 bytes each.
+        history: Whether to keep every iteration of every column, about 80 bytes each.
 
     Attributes:
         timings: What each part took so far, over all calls it was passed to, as a
