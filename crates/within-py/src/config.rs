@@ -66,7 +66,7 @@ impl PyApproxSchurConfig {
 }
 
 /// Schur reduction mode: approximate (the library default) or exact.
-#[pyclass(frozen, skip_from_py_object, module = "within._within")]
+#[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "Schur")]
 #[derive(Clone)]
 pub struct PySchur(SchurMode);

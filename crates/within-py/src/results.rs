@@ -42,14 +42,7 @@ pub struct PyBatchSolveResult {
 }
 
 /// A per-level design direction the data cannot identify.
-#[pyclass(
-    frozen,
-    get_all,
-    eq,
-    hash,
-    skip_from_py_object,
-    module = "within._within"
-)]
+#[pyclass(frozen, get_all, eq, hash, module = "within._within")]
 #[pyo3(name = "UnidentifiedDirection")]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PyUnidentifiedDirection {
@@ -69,7 +62,7 @@ impl PyUnidentifiedDirection {
 }
 
 /// Translates a ``(term, level, column)`` address to its flat ``SolveResult.x`` index.
-#[pyclass(frozen, skip_from_py_object, module = "within._within")]
+#[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "CoefficientLayout")]
 #[derive(Clone)]
 pub struct PyCoefficientLayout {
