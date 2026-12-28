@@ -15,14 +15,14 @@ use super::kernels::{
     cross, gram, interleave, norm, normalize, row_mul, turn, turn_rows, zip_rows, Square,
 };
 use super::magnitude::{exponent, ldexp, Magnitude};
-use super::mat::{norms, Mat};
+use super::mat::Mat;
 use crate::{MemBuffer, MemStack, Operator, PackMut, SolveError};
 
 /// A right-hand side is dropped only where its remainder is as small as the rounding of the others. A
 /// larger one counts: of two residuals that agree outside the range, where a solve leaves them, the
 /// small part inside it is all that a restart is for. An `A v` this small beside `‖A‖‖v‖` is rounding
 /// too.
-const ROUNDING: f64 = 64.0 * f64::EPSILON;
+pub(super) const ROUNDING: f64 = 64.0 * f64::EPSILON;
 
 /// What a basis' coefficients are, for an error.
 const ALPHA: &str = "α, from an image of the adjoint or the preconditioner";
@@ -146,8 +146,6 @@ pub(super) trait Bidiagonalization<const K: usize>: Sized {
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError>;
     /// Most recent orthonormal block.
     fn v(&self) -> &[[f64; K]];
-    /// What rounding may leave of `‖A v‖` for each `v` of [`v`](Self::v) that `A` annihilates.
-    fn null_image(&mut self) -> Result<f64, SolveError>;
     /// One column's `rhs − A x` and its norm, one `A` apply.
     fn stage(self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self, K>, SolveError>;
     /// `‖Aᵀr‖` for the residual this stream staged, on scratch that spares it; [`Staged`] asks.
@@ -275,12 +273,6 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
         &self.bufs.v
     }
 
-    fn null_image(&mut self) -> Result<f64, SolveError> {
-        let least = norms(&self.bufs.v).into_iter().take(self.right.coeff.r);
-        let least = least.fold(f64::INFINITY, f64::min);
-        Ok(ROUNDING * least * self.norm_floor()?)
-    }
-
     fn stage(mut self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self, K>, SolveError> {
         let mut r = vec![[0.0]; rhs.len()];
         let stack = MemStack::new(&mut self.bufs.stack);
@@ -376,7 +368,7 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     right: Basis<K>,
     /// As [`BidiagStep::norm`].
     norm: f64,
-    /// The operator's norm floor, kept across restarts once an audit asked for it.
+    /// The operator's norm floor, kept across restarts once asked for.
     floor: Option<f64>,
 }
 

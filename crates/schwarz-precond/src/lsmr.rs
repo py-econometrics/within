@@ -22,10 +22,11 @@ use inflight::pack::{with_width, Packing};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
-use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
+use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged, ROUNDING};
 pub(crate) use kernels::map_add;
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
+use mat::norms;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
 
@@ -470,9 +471,6 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             Trigger::new(columns[j].tolerances, ratio, K)
         })
     });
-    // From a start that is a solution up to rounding, the first directions are that rounding, and `x`
-    // would have no bound along one `A` annihilates.
-    let null = bidiag.null_image()?;
     let mut spent = 0;
     loop {
         for j in 0..K {
@@ -510,16 +508,25 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         if triggers.iter().all(Option::is_none) {
             return Ok(None);
         }
-        let step = bidiag.step()?;
-        let ended = match recurrence.step(&step) {
-            _ if spent == 0 && step.norm <= null => true,
-            Ok(taken) => {
-                solution.update(bidiag.v(), &taken);
-                false
-            }
-            // An underflowed pivot leaves the `x` so far to measure.
-            Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
+        // What rounding leaves of `‖A v₁‖` for a null direction `v₁` of `A`. At a start that is a solution
+        // up to rounding, the gradient is rounding and may be one, along which a step has no bound. The
+        // `‖Â‖` estimate, which bounds the later pivots, is rounding there too.
+        let null = if spent == 0 {
+            let v = norms(bidiag.v()).into_iter().take(step1.alpha.c);
+            ROUNDING * v.fold(f64::INFINITY, f64::min) * bidiag.norm_floor()?
+        } else {
+            0.0
         };
+        let step = bidiag.step()?;
+        let ended = step.norm <= null
+            || match recurrence.step(&step) {
+                Ok(taken) => {
+                    solution.update(bidiag.v(), &taken);
+                    false
+                }
+                // An underflowed pivot leaves the `x` so far to measure.
+                Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
+            };
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
         for j in 0..K {

@@ -46,9 +46,6 @@ impl Bidiagonalization<1> for ScriptedStream<'_> {
     ) -> Result<Magnitude, SolveError> {
         Ok(Magnitude::from(self.gradient))
     }
-    fn null_image(&mut self) -> Result<f64, SolveError> {
-        Ok(0.0)
-    }
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         Ok(1.0)
     }

@@ -435,12 +435,14 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     // Rows 2 and 3 share every level and the slope.
     let y = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
-    let near = |demeaned: &[f64]| (demeaned.iter().zip(&left)).all(|(a, b)| (a - b).abs() < 1e-12);
     let alone = solver.solve(&y, &default_params()).expect("solve");
-    assert!(alone.converged && near(&alone.demeaned), "{alone:?}");
+    assert!(alone.converged);
+    common::assert_solutions_close(&alone.demeaned, &left, 1e-12);
     let batch = (solver.solve_batch(&[&y, &y], &default_params())).expect("batch");
     assert!(batch.converged.iter().all(|&c| c), "{batch:?}");
-    assert!(batch.demeaned.chunks(7).all(near), "{batch:?}");
+    for demeaned in batch.demeaned.chunks(7) {
+        common::assert_solutions_close(demeaned, &left, 1e-12);
+    }
 }
 
 /// Workers explain a `y` constant on each of them, but not a firm effect of a few ulps.
