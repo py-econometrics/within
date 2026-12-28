@@ -386,6 +386,62 @@ fn a_column_identified_by_light_rows_is_not_absorbed() {
     );
 }
 
+/// On few rows, rounding must not pass for a direction the data identify: neither an entry of the
+/// orthogonalized slopes that should be 0, nor the energy `e` leaves of a column it absorbs.
+#[rstest]
+#[case::entry(
+    [vec![0, 0, 0, 1, 1, 0], vec![2, 1, 2, 2, 1, 0]],
+    false,
+    vec![vec![1.0, 0.0, 3.0, 0.0, 0.0, 3.0], vec![3.0, 2.0, 0.0, 0.0, 2.0, 2.0]],
+    vec![1.0; 6]
+)]
+#[case::entry_at_the_level_mean(
+    [vec![0, 1, 0, 1, 1, 1], vec![0, 0, 0, 0, 1, 1]],
+    true,
+    vec![vec![0.2, 0.3, 0.4, 0.3, 0.2, 0.4]],
+    vec![1.0; 6]
+)]
+#[case::energy(
+    [vec![2, 0, 1, 2, 1], vec![0; 5]],
+    false,
+    vec![vec![2.0, 1.0, 3.0, 3.0, 3.0], vec![1.0, 1.0, 2.0, 2.0, 0.0]],
+    vec![0.75, 1.0, 1.75, 1.0, 1.25]
+)]
+fn rounding_on_few_rows_identifies_nothing(
+    #[case] levels: [Vec<u32>; 2],
+    #[case] intercept: bool,
+    #[case] slopes: Vec<Vec<f64>>,
+    #[case] weights: Vec<f64>,
+    #[values(PreconditionerConfig::Diagonal, PreconditionerConfig::default())]
+    preconditioner: PreconditionerConfig,
+) {
+    let effects: Vec<_> = levels
+        .iter()
+        .map(|l| Effect::new(l, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"))
+        .collect();
+    let ones = vec![1.0; weights.len()];
+    let solver = Solver::new(effects, Some(&weights), &preconditioner).expect("build");
+    for one in 0..weights.len() {
+        let mut y = vec![0.0; weights.len()];
+        y[one] = 1.0;
+        let result = solver.solve(&y, &default_params()).expect("solve");
+        assert!(result.converged, "row {one}");
+        // The residual of a least-squares fit is orthogonal to every column.
+        for term in &levels {
+            for z in slopes.iter().chain(intercept.then_some(&ones)) {
+                let mut moments = [0.0; 3];
+                for (i, &l) in term.iter().enumerate() {
+                    moments[l as usize] += weights[i] * z[i] * result.demeaned[i];
+                }
+                assert!(
+                    moments.iter().all(|m| m.abs() < 1e-6),
+                    "row {one}: {moments:?}"
+                );
+            }
+        }
+    }
+}
+
 /// A level of `e` whose weights sum below `1/f64::MAX` keeps a finite `G_ee⁻¹`. LSMR's tolerance
 /// cannot see a row 1e-310 lighter than the rest, so only the others must fit.
 #[rstest]
