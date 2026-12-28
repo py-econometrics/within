@@ -123,6 +123,26 @@ fn an_exact_direction_far_below_the_norm_is_solved(
     assert!((result.x[1] * scale - 1.0).abs() < 1e-9, "{:?}", result.x);
 }
 
+/// Adding a correction to a far larger start rounds more than the residual's own scale tells.
+#[test]
+fn a_correction_to_a_long_start_is_kept() {
+    let (a, start) = ([1.0, 3e-15, 0.0], [0.0, 333_333_333_300_000.0, 0.0]);
+    let identity = DiagOp(vec![1.0; 3]);
+    let (b, options) = ([0.0, 1.0, 1e-10], MlsmrOptions::default());
+    let result = mlsmr(
+        &DiagOp(a.to_vec()),
+        &b,
+        &identity,
+        1e-12,
+        100,
+        Some(&start),
+        options,
+    )
+    .expect("solve");
+    assert!(result.converged(), "{:?}", result.stop_reason);
+    assert!((result.x[1] * a[1] - 1.0).abs() < 1e-14, "{:?}", result.x);
+}
+
 /// The exit must not refuse what it cannot measure a drop for. `inside_residual_tolerance` is
 /// carried by `‖b‖`, which the correction does not touch, and `‖b‖ = 1e6` separates that leg from
 /// the relative tolerance. `meets_normal_equation_tolerance` has only the `‖A‖` bound to go on,

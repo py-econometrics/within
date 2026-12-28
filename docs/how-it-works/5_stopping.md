@@ -63,6 +63,11 @@ A trigger asks for an **audit**, which measures the current $x_k$:
 Two matrix products, about one iteration's work, and the decision rests on them alone. An audit
 that ends the pass is an **exit audit**.
 
+Where the pass starts at a solution up to rounding, as for a response orthogonal to every effect, its
+first direction is rounding too, and a step along it can be so long that the rounding of $A_r x_k$
+exceeds the tolerance. If the audit finds $x_k$ that long and $\lVert r \rVert$ not where the recurrence
+reads it, it measures the pass's start as well, and a start that certifies (5.3) is the solution.
+
 ## 5.3 The certified stop
 
 The audit **certifies** the stop when either leg holds on the measured values:

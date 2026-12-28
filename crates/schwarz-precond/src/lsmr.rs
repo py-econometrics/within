@@ -427,6 +427,10 @@ fn splitmix64_unit(i: u64) -> f64 {
 /// What rounding leaves of `A x`, over `‖A‖‖x‖`.
 const IMAGE_ROUNDING: f64 = 8.0 * f64::EPSILON;
 
+/// How far a step's `‖r‖` may miss the recurrence's, over what the step takes off it. On small random
+/// systems 1e-1 let steps along rounding pass, and 1e-4 lost more of those along weak exact directions.
+const LANDING: f64 = 1e-3;
+
 /// Restarts from a refuted tolerance stop before it ends in [`LsmrStopReason::FalseConvergence`];
 /// a run pays for at most one more exit audit than this.
 const MAX_RESTARTS: usize = 2;
@@ -834,8 +838,8 @@ impl<'a> Column<'a> {
     ///
     /// At a start that is a solution up to rounding, the first direction is rounding, and a step along
     /// one that `A` annihilates has no bound. So a start that certifies stands where the rounding of
-    /// `A x` may exceed the tolerance and `‖r‖` shows that it does: it is not what the recurrence reads,
-    /// as it would be after a step along an exact direction, however long.
+    /// `A x` may exceed the tolerance and `‖r‖` does not land where the recurrence reads it, as it does
+    /// after a step along an exact direction, however long.
     fn audit_correction<B: Bidiagonalization<K>, const K: usize>(
         &self,
         stream: B,
@@ -845,13 +849,13 @@ impl<'a> Column<'a> {
     ) -> Result<(Audited<B, K>, bool), SolveError> {
         let (n, length) = (correction.len(), norm(&correction));
         let mut audited = self.audit(stream, self.iterate(correction))?;
-        if let None | Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)) = audited.verdict
-        {
+        if let Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)) = audited.verdict {
             return Ok((audited, true));
         }
         let rounding = IMAGE_ROUNDING * length * audited.staged.norm_floor()?;
-        let missed = (audited.staged.norm() - ratio * from).abs();
-        if rounding <= self.tolerances.abs_tol() || missed <= IMAGE_ROUNDING * from {
+        let reached = audited.staged.norm();
+        let landed = (reached - ratio * from).abs() <= LANDING * (from - reached);
+        if rounding <= self.tolerances.abs_tol() || landed {
             return Ok((audited, true));
         }
         let start = self.audit(audited.staged.resume(), self.iterate(vec![0.0; n]))?;
