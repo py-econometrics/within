@@ -89,11 +89,16 @@ impl LevelMean {
     }
 }
 
-/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same rows, `s` the first row, so the
-/// sums scale with the spread.
+/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same rows, `s` the heaviest row's value.
+///
+/// With `m` the mean, `Q = Σw(z−m)²` and `W` the heaviest weight, `W(s−m)² ≤ Q`. So the sum over `n`
+/// rows is at most `2n√(WQ)`, finite where `Q` is. A light row can lie so far from `m` that the
+/// heavy rows' `w(z−s)` would overflow.
 #[derive(Clone, Copy)]
 struct ShiftedMeans<const V: usize> {
     w_sum: Sum2,
+    /// The largest weight, that of the row `shift` is from.
+    heaviest: f64,
     shift: [f64; V],
     sum: [Sum2; V],
 }
@@ -101,13 +106,16 @@ struct ShiftedMeans<const V: usize> {
 impl<const V: usize> ShiftedMeans<V> {
     const EMPTY: Self = Self {
         w_sum: Sum2 { hi: 0.0, lo: 0.0 },
+        heaviest: 0.0,
         shift: [0.0; V],
         sum: [Sum2 { hi: 0.0, lo: 0.0 }; V],
     };
 
     fn add(&mut self, w: f64, z: [f64; V]) {
-        if self.w_sum.hi == 0.0 {
-            self.shift = z;
+        if w > self.heaviest {
+            let before = std::mem::replace(&mut self.shift, z);
+            self.heaviest = w;
+            self.shift_from(self.w_sum, before);
         }
         for ((sum, &zj), &shift) in self.sum.iter_mut().zip(&z).zip(&self.shift) {
             let (d, e) = two_sum(zj, -shift);
@@ -117,26 +125,29 @@ impl<const V: usize> ShiftedMeans<V> {
         self.w_sum.add(w);
     }
 
-    /// Adds `other`'s rows: `Σw(z − a) = Σw(z − b) + 2W·(b/2 − a/2)`; halved, the shift gap
-    /// stays finite across the whole float range.
+    /// Adds `other`'s rows.
     fn merge(&mut self, other: &Self) {
-        if other.w_sum.hi == 0.0 {
-            return;
+        let mut lighter = *other;
+        if lighter.heaviest > self.heaviest {
+            std::mem::swap(self, &mut lighter);
         }
-        if self.w_sum.hi == 0.0 {
-            *self = *other;
-            return;
+        for (sum, other) in self.sum.iter_mut().zip(lighter.sum) {
+            sum.merge(other);
         }
-        let w = other.w_sum;
-        for j in 0..V {
-            let (d, e) = two_sum(0.5 * other.shift[j], -0.5 * self.shift[j]);
-            let sum = &mut self.sum[j];
-            sum.merge(other.sum[j]);
+        self.shift_from(lighter.w_sum, lighter.shift);
+        self.w_sum.merge(lighter.w_sum);
+    }
+
+    /// Moves rows of weight `w` in the sums from the shift `from` to this one:
+    /// `Σw(z − s) = Σw(z − from) + 2W·(from/2 − s/2)`; halved, the gap stays finite across the
+    /// whole float range.
+    fn shift_from(&mut self, w: Sum2, from: [f64; V]) {
+        for ((sum, from), &shift) in self.sum.iter_mut().zip(from).zip(&self.shift) {
+            let (d, e) = two_sum(0.5 * from, -0.5 * shift);
             sum.add_product(w.hi, d);
             sum.add_product(w.hi, d);
             sum.lo += 2.0 * (w.hi * e + w.lo * d);
         }
-        self.w_sum.merge(w);
     }
 
     /// Column `j`'s mean; `0` for a level without weight.
@@ -149,10 +160,6 @@ impl<const V: usize> ShiftedMeans<V> {
         let (hi, lo) = two_sum(hi, lo + q.lo);
         LevelMean { hi, lo }
     }
-
-    fn overflowed(&self) -> bool {
-        self.sum.iter().any(|s| !s.hi.is_finite())
-    }
 }
 
 /// Columns `first..first + V` of each level's means, in one row pass.
@@ -162,20 +169,11 @@ fn fold_means<const V: usize>(
     first: usize,
     means: &mut [LevelMean],
 ) {
-    let mut levels = rows.fold(
+    let levels = rows.fold(
         ShiftedMeans::<V>::EMPTY,
         |m, _, obs, w| m.add(w, zs.map(|z| z[obs])),
         ShiftedMeans::merge,
     );
-    // A spread near the float range overflows Σw(z−s); a power-of-two weight scale is exact.
-    if levels.iter().any(ShiftedMeans::overflowed) {
-        let scale = 2f64.powi(-64);
-        levels = rows.fold(
-            ShiftedMeans::<V>::EMPTY,
-            |m, _, obs, w| m.add(w * scale, zs.map(|z| z[obs])),
-            ShiftedMeans::merge,
-        );
-    }
     let v = means.len() / rows.n_levels;
     for (level, m) in levels.iter().enumerate() {
         for j in 0..V {

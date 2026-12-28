@@ -9,7 +9,7 @@ use within::{
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::{additive, assert_converged};
+use common::{additive, assert_converged, assert_solutions_close};
 
 const TOL: f64 = 1e-6;
 
@@ -433,4 +433,35 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
     let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
     assert_converged(&r);
     assert!(r.iterations <= 10, "{}", r.iterations);
+}
+
+/// A row far lighter than the others of its level, a value far smaller, or one without weight far
+/// larger leaves the fit of the others alone.
+#[rstest]
+#[case::light_row(true, vec![vec![1.0, 0.0, 0.0]], vec![1e-280, 1e250, 1e250], [0.0, -0.5, 0.5])]
+#[case::small_value(false, vec![vec![1.0, 1e-300, 0.0]], vec![1.0; 3], [0.0, -0.5, 0.5])]
+#[case::weightless_row(
+    true,
+    vec![vec![0.2, 0.0, 0.0, 1.7e308], vec![0.2, 0.1, 0.0, 1.7e308]],
+    vec![1.0, 1.0, 1.0, 0.0],
+    [0.0; 3]
+)]
+fn a_level_past_the_float_range_is_solved(
+    #[case] intercept: bool,
+    #[case] slopes: Vec<Vec<f64>>,
+    #[case] weights: Vec<f64>,
+    #[case] residual: [f64; 3],
+    #[values(PreconditionerConfig::Diagonal, additive())] config: PreconditionerConfig,
+) {
+    let level = vec![0; weights.len()];
+    let effects = vec![
+        Effect::new(&level, true, []).expect("effect"),
+        Effect::new(&level, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"),
+    ];
+    let solver = Solver::new(effects, Some(&weights), config).expect("solver");
+    let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
+    let r = solver.solve(y, &LsmrOptions::default()).expect("solve");
+    assert_converged(&r);
+    // Not the row without weight: its slope entry is past the range.
+    assert_solutions_close(&r.demeaned[..3], &residual, TOL);
 }

@@ -20,6 +20,9 @@ const ROW_CHUNK: usize = 1 << 14;
 /// direction that level identifies.
 const ENTRY_ROUNDING: f64 = 4.0 * f64::EPSILON;
 
+/// The least entry of `X̃_t` but 0: approx-chol takes none below it, whose products may be subnormal.
+const LEAST_ENTRY: f64 = f64::MIN_POSITIVE / f64::EPSILON;
+
 /// Levels per parallel task of a per-level pass.
 const LEVEL_GROUP: usize = 1024;
 
@@ -275,8 +278,9 @@ impl Sweeps {
         )
     }
 
-    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep, less its
-    /// [`ENTRY_ROUNDING`]; `intercept` is each level's normalized intercept entry, 0 without one.
+    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep, 0 for an entry
+    /// within its [`ENTRY_ROUNDING`] or below [`LEAST_ENTRY`]; `intercept` is each level's normalized
+    /// intercept entry, 0 without one.
     fn apply(&self, levels: &[u32], intercept: &[f64], slopes: &mut [Vec<f64>]) {
         let v = self.v;
         let mut columns: Vec<_> = slopes.iter_mut().map(|c| c.chunks_mut(ROW_CHUNK)).collect();
@@ -303,10 +307,11 @@ impl Sweeps {
                         col[r] = dot(w_row, &z_row);
                         largest = largest.max(col[r].abs());
                     }
+                    let least = LEAST_ENTRY.max(ENTRY_ROUNDING * largest);
                     for col in &mut columns {
-                        if col[r].abs() <= ENTRY_ROUNDING * largest {
-                            col[r] = 0.0;
-                        }
+                        // 0 for ∞ and NaN too. Only a row of weight 0 has them: the fit does not
+                        // read it, but its own `demeaned` then lacks the slope.
+                        col[r] = if col[r].abs() > least { col[r] } else { 0.0 };
                     }
                 }
             });
