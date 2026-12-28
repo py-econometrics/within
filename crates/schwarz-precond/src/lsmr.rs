@@ -854,7 +854,8 @@ impl<'a> Column<'a> {
         }
         let rounding = IMAGE_ROUNDING * length * audited.staged.norm_floor()?;
         let reached = audited.staged.norm();
-        let landed = (reached - ratio * from).abs() <= LANDING * (from - reached);
+        let missed = (reached - ratio * from).abs();
+        let landed = missed <= (LANDING * (from - reached)).max(IMAGE_ROUNDING * from);
         if rounding <= self.tolerances.abs_tol() || landed {
             return Ok((audited, true));
         }

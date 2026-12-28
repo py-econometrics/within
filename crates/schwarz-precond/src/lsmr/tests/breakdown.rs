@@ -110,7 +110,7 @@ fn an_underflowed_alpha_is_a_scale_not_a_breakdown(#[case] m: &[f64]) {
 fn an_exact_direction_far_below_the_norm_is_solved(
     #[values(1e-12, 1e-15, 1e-18)] scale: f64,
     #[values(false, true)] scaled_metric: bool,
-    #[values(0.0, 1e-4, 10.0)] unfit: f64,
+    #[values(0.0, 1e-4, 10.0, 2e7)] unfit: f64,
 ) {
     let metric = if scaled_metric { scale.powi(-2) } else { 1.0 };
     let result = zero_initial_gradient(
