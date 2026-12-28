@@ -20,9 +20,8 @@ use crate::{MemBuffer, MemStack, Operator, PackMut, SolveError};
 
 /// A right-hand side is dropped only where its remainder is as small as the rounding of the others. A
 /// larger one counts: of two residuals that agree outside the range, where a solve leaves them, the
-/// small part inside it is all that a restart is for. An `A v` this small beside `‖A‖‖v‖` is rounding
-/// too.
-pub(super) const ROUNDING: f64 = 64.0 * f64::EPSILON;
+/// small part inside it is all that a restart is for.
+const ROUNDING: f64 = 64.0 * f64::EPSILON;
 
 /// What a basis' coefficients are, for an error.
 const ALPHA: &str = "α, from an image of the adjoint or the preconditioner";
@@ -211,6 +210,11 @@ impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
         Ok((gradient, self.stream.norm_floor()?))
     }
 
+    /// The operator's norm floor `ν ≤ ‖A‖₂`.
+    pub(super) fn norm_floor(&mut self) -> Result<f64, SolveError> {
+        self.stream.norm_floor()
+    }
+
     /// The stream, to step on past the staged residual.
     pub(super) fn resume(self) -> B {
         self.stream
@@ -368,7 +372,7 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     right: Basis<K>,
     /// As [`BidiagStep::norm`].
     norm: f64,
-    /// The operator's norm floor, kept across restarts once asked for.
+    /// The operator's norm floor, kept across restarts once an audit asked for it.
     floor: Option<f64>,
 }
 

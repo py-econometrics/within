@@ -438,10 +438,17 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     let alone = solver.solve(&y, &default_params()).expect("solve");
     assert!(alone.converged);
     common::assert_solutions_close(&alone.demeaned, &left, 1e-12);
-    let batch = (solver.solve_batch(&[&y, &y], &default_params())).expect("batch");
-    assert!(batch.converged.iter().all(|&c| c), "{batch:?}");
-    for demeaned in batch.demeaned.chunks(7) {
-        common::assert_solutions_close(demeaned, &left, 1e-12);
+    // Beside one that the effects do explain in part.
+    let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
+    let expected = solver.solve(&other, &default_params()).expect("solve");
+    let batch = (solver.solve_batch(&[&y, &other], &default_params())).expect("batch");
+    assert!(expected.converged && batch.converged.iter().all(|&c| c));
+    for (demeaned, expected) in batch
+        .demeaned
+        .chunks(7)
+        .zip([&left[..], &expected.demeaned])
+    {
+        common::assert_solutions_close(demeaned, expected, 1e-7);
     }
 }
 

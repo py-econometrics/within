@@ -22,11 +22,10 @@ use inflight::pack::{with_width, Packing};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
-use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged, ROUNDING};
+use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 pub(crate) use kernels::map_add;
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
-use mat::norms;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
 use trigger::{Next, Trigger};
 
@@ -425,6 +424,9 @@ fn splitmix64_unit(i: u64) -> f64 {
     2.0 * unit - 1.0
 }
 
+/// What rounding leaves of `A x`, over `‖A‖‖x‖`.
+const IMAGE_ROUNDING: f64 = 8.0 * f64::EPSILON;
+
 /// Restarts from a refuted tolerance stop before it ends in [`LsmrStopReason::FalseConvergence`];
 /// a run pays for at most one more exit audit than this.
 const MAX_RESTARTS: usize = 2;
@@ -508,25 +510,15 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         if triggers.iter().all(Option::is_none) {
             return Ok(None);
         }
-        // What rounding leaves of `‖A v₁‖` for a null direction `v₁` of `A`. At a start that is a solution
-        // up to rounding, the gradient is rounding and may be one, along which a step has no bound. The
-        // `‖Â‖` estimate, which bounds the later pivots, is rounding there too.
-        let null = if spent == 0 {
-            let v = norms(bidiag.v()).into_iter().take(step1.alpha.c);
-            ROUNDING * v.fold(f64::INFINITY, f64::min) * bidiag.norm_floor()?
-        } else {
-            0.0
-        };
         let step = bidiag.step()?;
-        let ended = step.norm <= null
-            || match recurrence.step(&step) {
-                Ok(taken) => {
-                    solution.update(bidiag.v(), &taken);
-                    false
-                }
-                // An underflowed pivot leaves the `x` so far to measure.
-                Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
-            };
+        let ended = match recurrence.step(&step) {
+            Ok(taken) => {
+                solution.update(bidiag.v(), &taken);
+                false
+            }
+            // An underflowed pivot leaves the `x` so far to measure.
+            Err(pivot) => finite(pivot, "a pivot of the recurrence").map(|_| true)?,
+        };
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
         for j in 0..K {
@@ -534,7 +526,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 continue;
             };
             let column = &mut columns[j];
-            let (residual, normar) = (recurrence.residual[j], recurrence.normar[j]);
+            let (residual, mut normar) = (recurrence.residual[j], recurrence.normar[j]);
             let next = if ended {
                 Next::ExitAudit
             } else {
@@ -548,7 +540,10 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 Next::Audit(asked) => (solution.correction(j), Some(asked)),
                 Next::ExitAudit => (solution.last_correction(j), None),
             };
-            let audited = column.audit(bidiag, column.iterate(x))?;
+            let (audited, moved) = column.audit_correction(bidiag, x, rhs_norm[j], residual)?;
+            if !moved {
+                normar = first[j];
+            }
             let verdict = audited.verdict.as_ref();
             if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
                 bidiag = audited.staged.resume();
@@ -832,6 +827,38 @@ impl<'a> Column<'a> {
         let verdict =
             (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
         Ok(Audited { x, staged, verdict })
+    }
+
+    /// The audit of the pass's `correction` to a start whose residual has norm `from`, or of the start,
+    /// and whether it is the former's. The recurrence reads `‖r‖ = ratio·from` after the correction.
+    ///
+    /// At a start that is a solution up to rounding, the first direction is rounding, and a step along
+    /// one that `A` annihilates has no bound. So a start that certifies stands where the rounding of
+    /// `A x` may exceed the tolerance and `‖r‖` shows that it does: it is not what the recurrence reads,
+    /// as it would be after a step along an exact direction, however long.
+    fn audit_correction<B: Bidiagonalization<K>, const K: usize>(
+        &self,
+        stream: B,
+        correction: Vec<f64>,
+        from: f64,
+        ratio: f64,
+    ) -> Result<(Audited<B, K>, bool), SolveError> {
+        let (n, length) = (correction.len(), norm(&correction));
+        let mut audited = self.audit(stream, self.iterate(correction))?;
+        if let None | Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)) = audited.verdict
+        {
+            return Ok((audited, true));
+        }
+        let rounding = IMAGE_ROUNDING * length * audited.staged.norm_floor()?;
+        let missed = (audited.staged.norm() - ratio * from).abs();
+        if rounding <= self.tolerances.abs_tol() || missed <= IMAGE_ROUNDING * from {
+            return Ok((audited, true));
+        }
+        let start = self.audit(audited.staged.resume(), self.iterate(vec![0.0; n]))?;
+        if let Some(Verdict::Certified(_)) = start.verdict {
+            return Ok((start, false));
+        }
+        Ok((self.audit(start.staged.resume(), audited.x)?, true))
     }
 
     /// The pass's `x`: its `correction` to the `x` it started from.

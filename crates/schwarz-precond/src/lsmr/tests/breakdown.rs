@@ -104,6 +104,25 @@ fn an_underflowed_alpha_is_a_scale_not_a_breakdown(#[case] m: &[f64]) {
     assert!((result.x[1] / 1e-100 - 1.0).abs() < 1e-9, "{:?}", result.x);
 }
 
+/// A direction far below `‖A‖` is not rounding where a step along it leaves the residual it should,
+/// whatever part of `b` no `x` fits.
+#[rstest]
+fn an_exact_direction_far_below_the_norm_is_solved(
+    #[values(1e-12, 1e-15, 1e-18)] scale: f64,
+    #[values(false, true)] scaled_metric: bool,
+    #[values(0.0, 1e-4, 10.0)] unfit: f64,
+) {
+    let metric = if scaled_metric { scale.powi(-2) } else { 1.0 };
+    let result = zero_initial_gradient(
+        &[1.0, scale, 0.0],
+        &[1.0, metric, 1.0],
+        &[0.0, 1.0, unfit],
+        None,
+    );
+    assert!(result.converged(), "{:?}", result.stop_reason);
+    assert!((result.x[1] * scale - 1.0).abs() < 1e-9, "{:?}", result.x);
+}
+
 /// The exit must not refuse what it cannot measure a drop for. `inside_residual_tolerance` is
 /// carried by `‖b‖`, which the correction does not touch, and `‖b‖ = 1e6` separates that leg from
 /// the relative tolerance. `meets_normal_equation_tolerance` has only the `‖A‖` bound to go on,

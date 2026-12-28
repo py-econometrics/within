@@ -117,8 +117,7 @@ pub trait Operator: Send + Sync {
         let mut buffer = MemBuffer::new(self.scratch(1));
         self.apply_adjoint_with(x.into(), y.into(), MemStack::new(&mut buffer))
     }
-    /// A floor `ν ≤ ‖A‖₂`, which [`mlsmr`] certifies a stop against and tells a start's gradient
-    /// from rounding by. Every run that takes a step asks for it.
+    /// A floor `ν ≤ ‖A‖₂`, which [`mlsmr`] certifies a stop against.
     ///
     /// The default runs a few steps of power iteration on `AᵀA` from a fixed start, costing that
     /// many applies of each side. Override it when something cheaper or tighter is known, such as
