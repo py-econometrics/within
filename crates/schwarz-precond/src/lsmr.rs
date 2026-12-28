@@ -470,6 +470,9 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             Trigger::new(columns[j].tolerances, ratio, K)
         })
     });
+    // From a start that is a solution up to rounding, the first directions are that rounding, and `x`
+    // would have no bound along one `A` annihilates.
+    let null = bidiag.null_image()?;
     let mut spent = 0;
     loop {
         for j in 0..K {
@@ -509,6 +512,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         }
         let step = bidiag.step()?;
         let ended = match recurrence.step(&step) {
+            _ if spent == 0 && step.norm <= null => true,
             Ok(taken) => {
                 solution.update(bidiag.v(), &taken);
                 false

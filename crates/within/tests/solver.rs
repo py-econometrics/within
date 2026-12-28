@@ -418,6 +418,31 @@ fn subnormal_level_weights_stay_finite(
     }
 }
 
+/// `eᵢ` less its fit is orthogonal to every effect, so there is nothing to solve for: alone and in a
+/// batch it comes back as it is, where a step along the rounding of its gradient would have no bound.
+#[rstest]
+fn a_response_orthogonal_to_every_effect_is_its_own_residual(
+    #[values(PreconditionerConfig::Diagonal, PreconditionerConfig::default())]
+    preconditioner: PreconditionerConfig,
+) {
+    let levels: [Vec<u32>; 2] = [vec![0, 1, 0, 0, 2, 3, 3], vec![0, 1, 2, 2, 2, 0, 1]];
+    let slope = [3.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0];
+    let effects: Vec<_> = levels
+        .iter()
+        .map(|l| Effect::new(l, true, [&slope[..]]).expect("effect"))
+        .collect();
+    let solver = Solver::new(effects, None, &preconditioner).expect("build");
+    // Rows 2 and 3 share every level and the slope.
+    let y = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
+    let near = |demeaned: &[f64]| (demeaned.iter().zip(&left)).all(|(a, b)| (a - b).abs() < 1e-12);
+    let alone = solver.solve(&y, &default_params()).expect("solve");
+    assert!(alone.converged && near(&alone.demeaned), "{alone:?}");
+    let batch = (solver.solve_batch(&[&y, &y], &default_params())).expect("batch");
+    assert!(batch.converged.iter().all(|&c| c), "{batch:?}");
+    assert!(batch.demeaned.chunks(7).all(near), "{batch:?}");
+}
+
 /// Workers explain a `y` constant on each of them, but not a firm effect of a few ulps.
 #[rstest]
 #[case::explained(0.0)]
