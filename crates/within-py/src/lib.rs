@@ -15,6 +15,7 @@ use pyo3::prelude::*;
 mod api;
 mod budget;
 mod config;
+mod control;
 mod convert;
 mod results;
 
@@ -23,15 +24,19 @@ use config::{
     PyApproxCholConfig, PyApproxSchurConfig, PyLocalSolverConfig, PyLsmrOptions, PyPreconditioner,
     PyPreconditionerConfig, PyScalingConfig, PySchur, PyStaleness,
 };
+use control::PyControl;
 use results::{PyBatchSolveResult, PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
 fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The logger's finest lines say `TRACE`, and `setLevel("TRACE")` works.
+    inflight::name_trace_level(m.py())?;
     budget::register_fork_hook(m)?;
     m.add_class::<PySolveResult>()?;
     m.add_class::<PyBatchSolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
+    m.add_class::<PyControl>()?;
     m.add_class::<PyLsmrOptions>()?;
     m.add_class::<PyStaleness>()?;
     m.add_class::<PyPreconditionerConfig>()?;

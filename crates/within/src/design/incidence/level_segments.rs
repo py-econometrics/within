@@ -184,6 +184,8 @@ pub(crate) type RowMap<'a> = &'a (dyn Fn(PackMut) + Sync);
 /// [`apply`](Self::apply) runs on runs of its rows with it. Each is on columns `at` of its blocks,
 /// and gives a column the bits it has alone.
 pub(crate) trait FittedMap: Sync {
+    /// Rows of a level's moments and of its fit.
+    fn len(&self) -> usize;
     /// `m`, the moments of a level's rows from `start`, `segment` their values.
     fn moments<const K: usize>(
         &self,
@@ -212,6 +214,8 @@ pub(crate) trait FittedMap: Sync {
 
 /// A sum that fits each level from its moments, as [`FittedMap`]: `apply` adds into `acc`.
 pub(crate) trait FittedSum: Sync {
+    /// Rows of a level's moments and of its fit.
+    fn len(&self) -> usize;
     /// `m`, the moments of rows `rows` of a level.
     fn moments<const K: usize>(&self, at: impl Columns<K>, rows: Range<usize>, m: &mut [f64]);
     /// Level `level`'s moments `m` into its fit.
@@ -435,20 +439,21 @@ impl LevelSegments {
         }
     }
 
-    /// `pass` on each level's segment of `f(v)`, its moments `len` rows; each level's fit into `fits`,
-    /// level-major, if given. `f` runs once on each run of rows, before `pass` does. A long level's
-    /// rows run in pieces at once, its moments before its fit before its applies.
+    /// `pass` on each level's segment of `f(v)`; each level's fit into `fits`, level-major, if given.
+    /// `f` runs once on each run of rows, before `pass` does. A long level's rows run in pieces at
+    /// once, its moments before its fit before its applies. `stop` is asked before each run of about
+    /// [`TASK_ROWS`] rows: once it says yes, the rest are skipped and `v` is partial.
     pub(crate) fn map_fitted<const SEVERAL: bool>(
         &self,
         v: PackMut,
-        len: usize,
         stack: &mut MemStack,
         f: RowMap,
         pass: &impl FittedMap,
         mut fits: Option<&mut [f64]>,
+        stop: &(dyn Fn() -> bool + Sync),
     ) {
         let (columns, v) = (v.width(), v.into_flat());
-        let len = len * columns;
+        let len = pass.len() * columns;
         let (mut scratch, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
         if self.runs.len() > self.tasks.len() {
             let parts = (
@@ -457,7 +462,7 @@ impl LevelSegments {
             );
             Threads::All.for_each_item(parts, |run, (segment, m)| {
                 let (level, row) = (self.runs.levels[run], self.runs.rows[run]);
-                if self.long(level) {
+                if self.long(level) && !stop() {
                     let segment = segment.into_values();
                     f(PackMut::new(segment, columns));
                     for_columns!(SEVERAL, columns, at => pass.moments(at, row, segment, m));
@@ -481,6 +486,9 @@ impl LevelSegments {
             Pieces::new(Chunks::equal(outs, self.n_levels()), &self.runs.levels),
         );
         Threads::All.for_each_item(parts, |run, (rows, m, outs)| {
+            if stop() {
+                return;
+            }
             let (first, row) = (self.runs.levels[run], self.runs.rows[run]);
             let (rows, outs) = (rows.into_values(), outs.into_values());
             if !self.long(first) {
@@ -506,19 +514,20 @@ impl LevelSegments {
     }
 
     /// `out = Σ_l` `pass` on each level, its applies into their leaf's zeroed `acc`; long levels
-    /// as in [`map_fitted`](Self::map_fitted), the leaves added up as in [`sum`](Self::sum).
+    /// and `stop` as in [`map_fitted`](Self::map_fitted), the leaves added up as in
+    /// [`sum`](Self::sum).
     pub(crate) fn sum_fitted<const SEVERAL: bool>(
         &self,
         out: PackMut,
-        len: usize,
         stack: &mut MemStack,
         pass: &impl FittedSum,
+        stop: &(dyn Fn() -> bool + Sync),
     ) {
         // The leaves of one column, so each column's sum is its own at any count.
         let (columns, per_leaf) = (out.width(), self.per_leaf(out.rows()));
         let out = out.into_flat();
         let n = out.len();
-        let len = len * columns;
+        let len = pass.len() * columns;
         let n_leaves = self.n_runs().div_ceil(per_leaf);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
         let (mut fits, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
@@ -526,7 +535,7 @@ impl LevelSegments {
             let moments = Chunks::equal(&mut fits, self.n_runs());
             Threads::All.for_each_item(moments, |run, m| {
                 let level = self.runs.levels[run];
-                if self.long(level) {
+                if self.long(level) && !stop() {
                     for_columns!(SEVERAL, columns, at => pass.moments(at, self.run_rows(run), m));
                 }
             });
@@ -544,6 +553,9 @@ impl LevelSegments {
                 first.fill(0.0);
                 let runs = start..start + fits.n_items();
                 for (run, m) in runs.zip(fits.into_values().chunks_exact_mut(len)) {
+                    if stop() {
+                        break;
+                    }
                     let levels = self.runs.levels[run]..self.runs.levels[run + 1];
                     let long = self.long(levels.start);
                     for_columns!(SEVERAL, columns, at => {
@@ -572,13 +584,15 @@ impl LevelSegments {
 
     /// `out = Σ_l f_l`, `f(level, rows, acc, scratch)` adding level `level`'s part into its leaf's
     /// zeroed `acc`, with `len` values of scratch per leaf. The leaves add up in a tree fixed by
-    /// their count; the leftmost leaf's `acc` is `out` itself.
+    /// their count; the leftmost leaf's `acc` is `out` itself. `stop` is asked before each task, of
+    /// [`TASK_ROWS`] rows or more: once it says yes, the rest are skipped and `out` is partial.
     pub(crate) fn sum(
         &self,
         out: &mut [f64],
         len: usize,
         stack: &mut MemStack,
         f: &(impl Fn(usize, Range<usize>, &mut [f64], &mut [f64]) + Sync),
+        stop: &(dyn Fn() -> bool + Sync),
     ) {
         let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
         let n_leaves = self.n_leaves(n);
@@ -593,8 +607,13 @@ impl LevelSegments {
             leaves,
             |((_, tasks), first, scratch)| {
                 first.fill(0.0);
-                for level in self.tasks.levels[tasks.start]..self.tasks.levels[tasks.end] {
-                    f(level, self.rows(level), first, scratch);
+                for task in tasks {
+                    if stop() {
+                        break;
+                    }
+                    for level in self.tasks.levels[task]..self.tasks.levels[task + 1] {
+                        f(level, self.rows(level), first, scratch);
+                    }
                 }
                 first
             },

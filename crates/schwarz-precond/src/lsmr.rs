@@ -227,6 +227,18 @@ impl Default for Staleness {
     }
 }
 
+/// In words, as a log line names the rule: "residual ratio above 0.7 for 4 iterations".
+impl std::fmt::Display for Staleness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { window, threshold } = self;
+        let plural = if *window == 1 { "" } else { "s" };
+        write!(
+            f,
+            "residual ratio above {threshold} for {window} iteration{plural}"
+        )
+    }
+}
+
 impl EscalationPolicy for Staleness {
     fn handler(&self) -> Box<dyn EscalationHandler> {
         Box::new(StalenessRun {

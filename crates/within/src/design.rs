@@ -15,6 +15,7 @@ pub(crate) use incidence::{
     TermLayout, Unknowns, Whole,
 };
 
+use crate::system::Check;
 use crate::BuildError;
 use ndarray::{ArrayView2, Axis};
 use std::borrow::Cow;
@@ -29,6 +30,8 @@ pub struct Design<'a> {
     pub(crate) incidence: Arc<Incidence<'a>>,
     /// `X`, per term.
     pub(crate) slopes: Vec<Slopes<'a>>,
+    /// Each term's name, where the caller gave one.
+    pub(crate) names: Arc<[Option<Arc<str>>]>,
 }
 
 /// `X_t`: one term's slope columns in internal row order, borrowed or owned per column.
@@ -40,30 +43,41 @@ pub(crate) struct Slopes<'a> {
 impl<'a> Design<'a> {
     /// Lower effect terms into a design, laid out term-major (`offset[t] + c · L_t + level`).
     pub fn new(effects: impl IntoIterator<Item = Effect<'a>>) -> Result<Self, BuildError> {
-        Self::build(effects.into_iter().collect())
+        Self::build(effects.into_iter().collect(), &|| Ok(()))
     }
 
     /// Build an intercept-only design from an observation-major categories matrix.
     pub fn from_categories(categories: ArrayView2<'a, u32>) -> Result<Self, BuildError> {
+        Self::of_categories(categories, &|| Ok(()))
+    }
+
+    /// As [`from_categories`](Self::from_categories), under [`build`](Self::build)'s `check`.
+    pub(crate) fn of_categories(
+        categories: ArrayView2<'a, u32>,
+        check: Check,
+    ) -> Result<Self, BuildError> {
         // Gather strided (C-order) columns once so every downstream read is contiguous.
         let effects = (0..categories.ncols())
             .map(|factor| {
+                check()?;
                 let column = categories.index_axis_move(Axis(1), factor);
                 let levels = match column.to_slice() {
                     Some(values) => Cow::Borrowed(values),
                     None => Cow::Owned(column.to_vec()),
                 };
-                Effect {
+                Ok(Effect {
                     levels,
                     intercept: true,
                     slopes: Vec::new(),
-                }
+                    name: None,
+                })
             })
-            .collect();
-        Self::build(effects)
+            .collect::<Result<_, BuildError>>()?;
+        Self::build(effects, check)
     }
 
-    fn build(effects: Vec<Effect<'a>>) -> Result<Self, BuildError> {
+    /// The design of `effects`; `check` is asked before each pass over a column.
+    pub(crate) fn build(effects: Vec<Effect<'a>>, check: Check) -> Result<Self, BuildError> {
         let n_obs = effects.first().map_or(0, |e| e.levels.len());
         for (column, e) in effects.iter().enumerate() {
             if e.levels.len() != n_obs {
@@ -81,7 +95,9 @@ impl<'a> Design<'a> {
         let mut layout = Vec::with_capacity(effects.len());
         let mut levels = Vec::with_capacity(effects.len());
         let mut slopes = Vec::with_capacity(effects.len());
+        let names = effects.iter().map(|e| e.name.clone()).collect();
         for e in effects {
+            check()?;
             let f = FactorEncoding::encode_labels(e.levels);
             let term = TermLayout {
                 encoding: f.encoding,
@@ -101,20 +117,23 @@ impl<'a> Design<'a> {
             return Err(BuildError::DofSpaceExceedsU32 { n_dofs });
         }
 
-        let incidence = Incidence::new(levels, layout);
+        let incidence = Incidence::new(levels, layout, check)?;
         // Level columns before any slope: interleaving them measured +2–4% here.
         let slopes = slopes
             .into_iter()
-            .map(|columns| Slopes {
-                columns: columns
-                    .into_iter()
-                    .map(|z| incidence.order().permute_in(z))
-                    .collect(),
+            .map(|columns| {
+                let ordered = columns.into_iter().map(|z| {
+                    check()?;
+                    Ok(incidence.order().permute_in(z))
+                });
+                let columns = ordered.collect::<Result<_, BuildError>>()?;
+                Ok(Slopes { columns })
             })
-            .collect();
+            .collect::<Result<_, BuildError>>()?;
         Ok(Design {
             incidence: Arc::new(incidence),
             slopes,
+            names,
         })
     }
 
@@ -133,6 +152,7 @@ impl<'a> Design<'a> {
                         .collect(),
                 })
                 .collect(),
+            names: self.names,
         }
     }
 

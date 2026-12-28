@@ -100,7 +100,7 @@ fn solvers_built_from_a_borrowed_design_share_its_storage() {
     let y: Vec<f64> = (0..n).map(|i| (i % 7) as f64).collect();
 
     // `orthogonalize` moves the `E` it is given, so sharing rests on `&Design`'s conversion alone.
-    let shared = super::IntoDesign::into_design(&design).unwrap();
+    let shared = super::IntoDesign::into_design(&design, &|| Ok(())).unwrap();
     assert!(std::sync::Arc::ptr_eq(&shared.incidence, &design.incidence));
 
     let unweighted = Solver::new(&design, None, &PreconditionerConfig::Diagonal).unwrap();

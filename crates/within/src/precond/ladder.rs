@@ -1,18 +1,20 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, TryLockError};
+use std::time::Duration;
 
+use inflight::{Control, Scope};
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, Control, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator,
-    RightHandSide, SolveError,
+    mlsmr, EscalationPolicy, IdentityOp, Lsmr, LsmrResult, MlsmrOptions, Operator, RightHandSide,
+    SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
-use crate::precond::Preconditioner;
+use crate::precond::{Map, Preconditioner};
 use crate::system::{ReducedDesign, SystemMatrix};
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Step};
 
 /// A rung's settled build: its map, or `None` where it has nothing to act on.
 type Built = Result<RungBuild, BuildError>;
@@ -28,6 +30,8 @@ pub(crate) struct Ladder {
     /// One cell per rung; a rung the system does not offer settles without a map at construction,
     /// a design's own build failure settles too, a failed isolation pool retries.
     built: Vec<OnceCell<Built>>,
+    /// Held by the solve that builds a rung.
+    building: Mutex<()>,
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
@@ -43,6 +47,7 @@ impl Current<'_> {
         a: &SystemMatrix<'_>,
         rhs: Vec<RightHandSide<'b>>,
         lsmr: &LsmrOptions,
+        control: Control<'_, Lsmr>,
     ) -> Result<Vec<LsmrResult<'b>>, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {
@@ -55,7 +60,16 @@ impl Current<'_> {
             escalation: self.stall.map(|stall| stall as &dyn EscalationPolicy),
             local_size: lsmr.local_size,
         };
-        mlsmr(a, rhs, m, options, Control::default())
+        mlsmr(a, rhs, m, options, control)
+    }
+
+    /// What a log calls its map.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self.top.map(|(_, map)| &map.map) {
+            None => "none",
+            Some(Map::Diagonal(_)) => "diagonal",
+            Some(Map::Schwarz(_)) => "schwarz",
+        }
     }
 }
 
@@ -69,6 +83,7 @@ impl Ladder {
     pub(crate) fn new(
         design: &ReducedDesign<'_>,
         config: PreconditionerConfig,
+        scope: &Scope<'_, Step>,
     ) -> Result<Self, BuildError> {
         // Fail before the first build, so a deferred rung never meets an invalid config.
         validate(&config)?;
@@ -79,7 +94,7 @@ impl Ladder {
             .next()
             .filter(|(r, _)| r.offers(design))
         {
-            let first = ladder.build(design, 0, rung)?;
+            let first = ladder.build(design, 0, rung, scope)?;
             let _ = ladder.built[0].set(Ok(first));
         }
         ladder.decline_unoffered(design);
@@ -113,7 +128,12 @@ impl Ladder {
 
     fn unbuilt(config: PreconditionerConfig) -> Self {
         let built = config.rungs().map(|_| OnceCell::new()).collect();
-        Self { config, built }
+        let building = Mutex::default();
+        Self {
+            config,
+            built,
+            building,
+        }
     }
 
     /// Settle each rung the system does not offer, without a map; run after the base rung, so each
@@ -129,9 +149,14 @@ impl Ladder {
         }
     }
 
-    fn build(&self, design: &ReducedDesign<'_>, at: usize, rung: Rung<'_>) -> Built {
-        let started = Instant::now();
-        let (map, own) = rung.build(design)?;
+    fn build(
+        &self,
+        design: &ReducedDesign<'_>,
+        at: usize,
+        rung: Rung<'_>,
+        scope: &Scope<'_, Step>,
+    ) -> Built {
+        let (map, own) = rung.build(design, scope)?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
         warnings.extend(own);
@@ -140,7 +165,6 @@ impl Ladder {
                 config: self.config.clone(),
                 rung: at,
                 map,
-                build_duration: started.elapsed(),
             }),
             warnings,
         })
@@ -192,31 +216,47 @@ impl Ladder {
         Ok(Current { top, stall })
     }
 
-    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, and
-    /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
+    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, in a
+    /// [`Step::Escalation`] of that solve's `scope`. A solve climbs
+    /// one rung at a time, whatever its siblings built; one that finds the rung built, or waits
+    /// for a sibling's build, opens no scope. A wait stops at `scope`'s interruption, as the build
+    /// has the sibling's only.
     pub(crate) fn above<'l>(
         &'l self,
         design: &ReducedDesign<'_>,
         stalled: &Current<'l>,
-    ) -> Result<(Current<'l>, Duration), BuildError> {
+        iteration: usize,
+        scope: &Scope<'_, Step>,
+    ) -> Result<Current<'l>, BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
-            return Ok((self.on(stalled.top)?, Duration::ZERO));
+            return self.on(stalled.top);
         };
-        let mut spent = Duration::ZERO;
+        let _building = loop {
+            match self.building.try_lock() {
+                Ok(held) => break held,
+                Err(TryLockError::Poisoned(held)) => break held.into_inner(),
+                Err(TryLockError::WouldBlock) => scope.check()?,
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
         let built = self.built[next].get_or_try_init(|| {
-            let started = Instant::now();
-            // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(design, next, rung))
-                .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
-            spent = started.elapsed();
-            Ok::<_, BuildError>(built)
+            let built = scope.within(Step::Escalation { iteration }, |escalation| {
+                // A worker stealing a solve that waits on this build is the #371 deadlock.
+                inflight::parallel::isolated(|| self.build(design, next, rung, escalation))
+                    .unwrap_or_else(|e| Err(BuildError::ThreadPool(e.to_string())))
+            });
+            match built {
+                // One that did not run to its end settles nothing: a later solve builds it again.
+                Err(e @ (BuildError::Interrupted(_) | BuildError::ThreadPool(_))) => Err(e),
+                built => Ok(built),
+            }
         })?;
         let top = match built {
             Ok(RungBuild { map: Some(map), .. }) => Some((next, map)),
             Ok(RungBuild { map: None, .. }) => stalled.top,
             Err(e) => return Err(e.clone()),
         };
-        Ok((self.on(top)?, spent))
+        self.on(top)
     }
 
     /// The map a solve starts on: the highest rung built so far.
@@ -228,6 +268,20 @@ impl Ladder {
     pub(crate) fn has_escalated(&self) -> bool {
         let start = self.built.iter().position(|cell| cell.get().is_some());
         self.top().map(|(at, _)| at) > start
+    }
+
+    /// The rungs and the rule that climbs each, as a log words them.
+    pub(crate) fn describe(&self) -> String {
+        let rungs: Vec<String> = (self.config.rungs())
+            .map(|(rung, stall)| match stall {
+                Some(stall) => format!("{} (climbs on {stall})", rung.kind()),
+                None => rung.kind().to_string(),
+            })
+            .collect();
+        match rungs.is_empty() {
+            true => "none".to_string(),
+            false => rungs.join(" → "),
+        }
     }
 
     /// Every settled rung's warnings, in rung order.

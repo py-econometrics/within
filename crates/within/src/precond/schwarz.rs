@@ -22,7 +22,8 @@ use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::GramBasisWorkspace;
 use crate::system::{LevelBlocks, ReducedDesign};
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Note, Step};
+use inflight::{log::Bytes, Part, Scope};
 use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
@@ -33,12 +34,45 @@ mod shared;
 pub(super) type SchwarzMap = SchwarzPreconditioner<BlockSolver>;
 
 /// The Schwarz map over the subdomains [`build_subdomains`] makes; `None` without a
-/// subdomain to act on. A column no subdomain covers resolves to `0`.
+/// subdomain to act on; in the rung's scope `rung`, which counts the vertices it factors. A column no
+/// subdomain covers resolves to `0`.
 pub(super) fn build(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
+    rung: &Scope<'_, Step>,
 ) -> Result<(Option<SchwarzMap>, Vec<BuildWarning>), BuildError> {
-    let (subdomains, warnings) = build_subdomains(design, config)?;
+    let (subdomains, warnings) = build_subdomains(design, config, rung)?;
+    rung.debug(|| {
+        let (mut pairs, mut shared, mut nnz, mut bytes) = (0, 0, 0, 0);
+        let mut levels = false;
+        for domain in &subdomains {
+            let inverse = match &domain.solver {
+                BlockSolver::Pair { inverse } => {
+                    pairs += 1;
+                    inverse
+                }
+                BlockSolver::Shared(solver) => {
+                    shared += 1;
+                    &solver.inverse
+                }
+                BlockSolver::Levels(_) => {
+                    levels = true;
+                    continue;
+                }
+            };
+            nnz += inverse.nnz();
+            bytes += inverse.bytes();
+        }
+        let shared = match shared {
+            0 => String::new(),
+            n => format!(", {n} over shared covariates"),
+        };
+        let levels = if levels { " and a level domain" } else { "" };
+        let bytes = Bytes(bytes);
+        Note::Line(format!(
+            "schwarz: {pairs} pair domains{shared}{levels}, factors nnz = {nnz}, {bytes}"
+        ))
+    });
     if subdomains.is_empty() {
         return Ok((None, warnings));
     }
@@ -55,17 +89,25 @@ type Built = Result<(Option<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildEr
 fn build_subdomains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
+    rung: &Scope<'_, Step>,
 ) -> Result<(Vec<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
     let formed = |block: PairBlock<'_>| {
         let pair = block.pair;
-        form(block, approx, scaling, |clamps| {
-            unscalable(pair, clamps, on_failure)
+        form(block, approx, scaling, rung, |clamps| {
+            unscalable(pair, clamps, on_failure, rung)
         })
     };
-    let factored = |(pair, warned)| (domain(pair), warned);
+    let factored = |(formed, warned), pair, part: Part<'_, Step>| {
+        let domain = part.within(Step::Domain { pair }, |scope| domain(formed, scope))?;
+        Ok((domain, warned))
+    };
     let blocks = pair_blocks(design);
+    // Counted in the vertices to factor, where the time goes: a design of two terms has one block.
+    let paired: usize = blocks.iter().map(PairBlock::n_vertices).sum();
+    let over: usize = (design.shared().iter()).map(|z| z.n_vertices(design)).sum();
+    let count = rung.count(paired + over, "vertices");
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
     let mut over_shared = vec![None; design.shared().len()];
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
@@ -76,23 +118,37 @@ fn build_subdomains(
     large.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
     rayon::scope(|scope| {
         for (slot, block) in small {
-            scope.spawn(move |_| *slot = formed(block).map(factored));
+            let (pair, part) = (block.pair, count.part(block.n_vertices()));
+            scope.spawn(move |_| *slot = formed(block).and_then(|f| factored(f, pair, part)));
         }
         for (slot, block) in large {
-            let pair = formed(block);
-            scope.spawn(move |_| *slot = pair.map(factored));
+            let (pair, part) = (block.pair, count.part(block.n_vertices()));
+            let formed = formed(block);
+            scope.spawn(move |_| *slot = formed.and_then(|f| factored(f, pair, part)));
         }
         for (slot, covariate) in over_shared.iter_mut().zip(design.shared()) {
+            if rung.check().is_err() {
+                return;
+            }
+            let part = count.part(covariate.n_vertices(design));
             let columns = covariate.columns(design);
             let block = PairBlock::shared(design, covariate.terms(), &columns);
             let pair = block.pair;
-            let formed = form(block, approx, scaling, |clamps| {
-                unscalable(pair, clamps, ScalingFailure::Error)
+            let formed = form(block, approx, scaling, rung, |clamps| {
+                unscalable(pair, clamps, ScalingFailure::Error, rung)
             });
             // It is only there for speed: it must not fail the build, or warn.
-            if let Ok((formed, _)) = formed {
-                scope.spawn(move |_| *slot = shared::subdomain(design, covariate, formed));
-            }
+            let Ok((formed, _)) = formed else {
+                part.complete();
+                continue;
+            };
+            scope.spawn(move |_| {
+                let step = Step::Shared {
+                    terms: covariate.terms(),
+                };
+                let built = part.within(step, |s| shared::subdomain(design, covariate, formed, s));
+                *slot = built.ok().flatten();
+            });
         }
     });
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
@@ -108,8 +164,19 @@ fn build_subdomains(
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
+    // A shared covariate's block hides an interruption.
+    rung.check()?;
 
     Ok((domains, warnings))
+}
+
+/// [`build_subdomains`] outside a call.
+#[cfg(test)]
+fn subdomains_of(
+    design: &ReducedDesign<'_>,
+    config: &LocalSolverConfig,
+) -> Result<(Vec<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError> {
+    crate::report::unheard(|rung| build_subdomains(design, config, rung))
 }
 
 /// How many blocks, of `cells` cells each in ascending order, form side by side; the others form one
@@ -133,6 +200,7 @@ fn unscalable(
     pair: ChannelPair,
     clamps: &mut dyn Iterator<Item = &Clamp>,
     on_failure: ScalingFailure,
+    scope: &Scope<'_, Step>,
 ) -> Result<Vec<BuildWarning>, BuildError> {
     let mut warnings = Vec::new();
     for clamp in clamps {
@@ -140,30 +208,53 @@ fn unscalable(
             continue;
         }
         match on_failure {
-            ScalingFailure::Warn => warnings.push(BuildWarning::UnscalableComponent {
-                pair,
-                violation: clamp.violation,
-            }),
+            ScalingFailure::Warn => {
+                let violation = clamp.violation;
+                // At debug: the caller gets it as a warning of the build.
+                scope.debug(|| {
+                    Note::Line(format!(
+                        "domain {pair}: a component clamped to dominance, violation {violation:.2e}"
+                    ))
+                });
+                warnings.push(BuildWarning::UnscalableComponent { pair, violation });
+            }
             ScalingFailure::Error => return Err(BuildError::UnscalableComponent { pair }),
         }
     }
     Ok(warnings)
 }
 
+/// Says what a factor came to, in its subdomain's `scope`.
+fn factored(inverse: &ApproxInverse, scope: &Scope<'_, Step>) {
+    scope.debug(|| {
+        Note::Line(format!(
+            "{} vertices, {} components, nnz = {}, {}",
+            inverse.n(),
+            inverse.components().len(),
+            inverse.nnz(),
+            Bytes(inverse.bytes())
+        ))
+    });
+}
+
 /// `formed`'s subdomain over its vertices, `None` without a component to act on.
-fn domain(formed: FormedPair) -> Option<Subdomain<BlockSolver>> {
-    let (inverse, unknown) = formed.factor();
+fn domain(
+    formed: FormedPair,
+    scope: &Scope<'_, Step>,
+) -> Result<Option<Subdomain<BlockSolver>>, BuildError> {
+    let (inverse, unknown) = formed.factor(scope)?;
+    factored(&inverse, scope);
     if inverse.components().len() == 0 {
-        return None;
+        return Ok(None);
     }
     let global = |vertex| u32::try_from(unknown(vertex)).expect("the DOF space fits u32");
     // The factor's components are disjoint blocks, so one subdomain per pair solves each alone.
-    Some(Subdomain {
+    Ok(Some(Subdomain {
         dofs: (0..inverse.n()).map(global).collect(),
         solver: BlockSolver::Pair {
             inverse: Box::new(inverse),
         },
-    })
+    }))
 }
 
 /// The subdomain over the channels of the level blocks `blocks` hands over, `None` without one.
@@ -384,7 +475,7 @@ mod tests {
     fn test_full_cover_domain_count() {
         let design = make_test_design();
         let (domains, _) =
-            build_subdomains(&design, &LocalSolverConfig::default()).expect("plain domains build");
+            subdomains_of(&design, &LocalSolverConfig::default()).expect("plain domains build");
         // 3 factor pairs; each pair may produce multiple components
         assert!(domains.len() >= 3);
     }
@@ -403,8 +494,7 @@ mod tests {
         ])
         .expect("valid design");
         let design = design.reduce(None).unwrap();
-        let (domains, _) =
-            build_subdomains(&design, &LocalSolverConfig::default()).expect("domains");
+        let (domains, _) = subdomains_of(&design, &LocalSolverConfig::default()).expect("domains");
         let [domain] = &domains[..] else {
             panic!("one subdomain per pair, got {}", domains.len())
         };
@@ -494,7 +584,7 @@ mod tests {
     fn test_domains_cover_all_dofs() {
         let design = make_test_design();
         let (domains, _) =
-            build_subdomains(&design, &LocalSolverConfig::default()).expect("plain domains build");
+            subdomains_of(&design, &LocalSolverConfig::default()).expect("plain domains build");
         let mut covered = vec![false; design.unknowns().len()];
         for subdomain in &domains {
             for &idx in &subdomain.dofs {

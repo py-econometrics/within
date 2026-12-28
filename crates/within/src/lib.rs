@@ -29,8 +29,10 @@ pub mod error;
 pub(crate) mod design;
 pub(crate) mod linalg;
 pub(crate) mod precond;
+pub(crate) mod report;
 pub(crate) mod solver;
 pub(crate) mod system;
+pub(crate) mod timings;
 
 pub use config::{
     ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, LsmrOptions, PreconditionerConfig,
@@ -39,10 +41,14 @@ pub use config::{
 pub use design::{Channel, ChannelPair, CoefficientAddress, CoefficientLayout, Design, Effect};
 pub use error::{BuildError, BuildWarning, SolveError, WithinError};
 pub use precond::Preconditioner;
+pub use report::{Note, Step};
 pub use schwarz_precond::{MemBuffer, MemStack, StackReq};
 pub use solver::{
-    solve, solve_batch, BatchSolveResult, IntoDesign, PreconditionerInput, SolveResult, Solver,
+    solve, solve_batch, solve_batch_with, solve_with, BatchSolveResult, IntoDesign,
+    PreconditionerInput, SolveResult, Solver,
 };
+pub use system::Check;
+pub use timings::{Timer, Timings};
 
 /// Rows from which a sweep over observations runs in parallel.
 pub(crate) const PAR_THRESHOLD: usize = 10_000;

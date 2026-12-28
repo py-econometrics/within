@@ -21,7 +21,7 @@ from typing import Any, Callable, Literal, TypeVar
 import numpy as np
 from numpy.typing import NDArray
 
-from within import Effect, LsmrOptions, PreconditionerConfig, solve
+from within import Control, Effect, LsmrOptions, PreconditionerConfig, solve
 from within._within import (
     ApproxCholConfig,
     ApproxSchurConfig,
@@ -107,6 +107,15 @@ def max_abs_group_mean(
     return worst
 
 
+def phase_times(control: Control) -> dict[str, float]:
+    """A call's ``setup_time``, a deferred build and the right-hand side included, and LSMR's."""
+    timings = control.timings
+    return {
+        "setup_time": timings.setup + timings.rhs + timings.escalation,
+        "solve_time": timings.lsmr,
+    }
+
+
 def _solve_once(
     categories: list[NDArray[np.int64]],
     n_levels: list[int],
@@ -114,11 +123,13 @@ def _solve_once(
     config: SolverConfig,
 ) -> BenchmarkResult:
     """Run one timed solve."""
+    control = Control()
     result = solve(
         np.asfortranarray(np.column_stack(categories).astype(np.uint32)),
         y,
         options=config.config,
         preconditioner=config.preconditioner,
+        control=control,
     )
 
     demean_err = max_abs_group_mean(categories, n_levels, result.demeaned)
@@ -128,8 +139,7 @@ def _solve_once(
         config=config.label,
         n_dofs=sum(n_levels),
         n_rows=len(categories[0]),
-        setup_time=result.time_setup,
-        solve_time=result.time_solve,
+        **phase_times(control),
         iterations=result.iterations,
         final_residual=result.residual,
         demeaning_error=demean_err,

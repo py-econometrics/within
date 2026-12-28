@@ -145,3 +145,18 @@ pub fn assert_demeaned_is_residual(
         );
     }
 }
+
+/// Three terms, one response per column, which `Adaptive` climbs on: every column stalls on the
+/// diagonal, so all of them share a block.
+pub fn hard_panel() -> (Array2<u32>, Vec<Vec<f64>>) {
+    let (n, sorted) = (20_000, 40);
+    let categories = Array2::from_shape_fn((n, 3), |(row, term)| {
+        let worker = row / 5;
+        [worker, worker / sorted + row % 5 % 2, row % 5][term] as u32
+    });
+    let ys = (0..5).map(|k| {
+        let noise = move |i: usize| ((i * (7919 + 13 * k) + k) % 1009) as f64 / 1009.0 - 0.5;
+        (0..n).map(noise).collect()
+    });
+    (categories, ys.collect())
+}

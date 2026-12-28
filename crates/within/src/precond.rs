@@ -4,7 +4,6 @@
 use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::config::{PreconditionerConfig, Rung};
 use crate::system::ReducedDesign;
@@ -79,7 +78,6 @@ pub struct Preconditioner {
     /// Its position among `config`'s rungs.
     rung: usize,
     map: Map,
-    build_duration: Duration,
 }
 
 /// The map a rung builds.
@@ -115,17 +113,37 @@ impl Rung<'_> {
         )
     }
 
-    /// Build the map; `None` when it has nothing to act on (Schwarz with no subdomain).
+    /// What a log calls it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Diagonal => "diagonal",
+            Self::Schwarz(_) => "schwarz",
+        }
+    }
+
+    /// Build the map in a rung scope inside `scope`, the rung counting a Schwarz build's domains,
+    /// which a bar above it shows; `None` when it has
+    /// nothing to act on (Schwarz with no subdomain).
     fn build(
         &self,
         design: &ReducedDesign<'_>,
+        scope: &inflight::Scope<'_, crate::Step>,
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
-        Ok(match self {
-            Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
-            Self::Schwarz(schwarz) => {
-                let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
-                (schwarz.map(|map| Map::Schwarz(Arc::new(map))), warnings)
-            }
+        scope.within(crate::Step::Rung { kind: self.kind() }, |rung| {
+            Ok(match self {
+                Self::Diagonal => {
+                    let map = diagonal_map(design)?;
+                    let pinned = design.absorbed();
+                    rung.debug(|| {
+                        crate::Note::Line(format!("diagonal: {pinned} coordinates pinned"))
+                    });
+                    (Some(Map::Diagonal(map)), Vec::new())
+                }
+                Self::Schwarz(schwarz) => {
+                    let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver, rung)?;
+                    (schwarz.map(|map| Map::Schwarz(Arc::new(map))), warnings)
+                }
+            })
         })
     }
 }
@@ -144,19 +162,13 @@ struct PreconditionerWire {
     config: PreconditionerConfig,
     rung: usize,
     map: Map,
-    build_duration: Duration,
 }
 
 impl TryFrom<PreconditionerWire> for Preconditioner {
     type Error = String;
 
     fn try_from(wire: PreconditionerWire) -> Result<Self, String> {
-        let PreconditionerWire {
-            config,
-            rung,
-            map,
-            build_duration,
-        } = wire;
+        let PreconditionerWire { config, rung, map } = wire;
         if !config
             .rungs()
             .nth(rung)
@@ -164,12 +176,7 @@ impl TryFrom<PreconditionerWire> for Preconditioner {
         {
             return Err(format!("the map is not rung {rung} of {config:?}"));
         }
-        Ok(Self {
-            config,
-            rung,
-            map,
-            build_duration,
-        })
+        Ok(Self { config, rung, map })
     }
 }
 
@@ -217,11 +224,6 @@ impl Preconditioner {
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         <Self as Operator>::apply_with(self, x.into(), y.into(), stack)
-    }
-
-    /// Time spent building this preconditioner.
-    pub fn build_duration(&self) -> Duration {
-        self.build_duration
     }
 }
 

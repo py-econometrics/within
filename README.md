@@ -159,8 +159,7 @@ The `preconditioner` argument accepts any of:
 
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration used to construct it as `.config` and its original build duration in seconds
-as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration used to construct it as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced — `within.config`)
 
@@ -171,11 +170,24 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 | `ApproxCholConfig(seed=0, split_merge=None)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
 
+### Stopping and timing a call
+
+Every call takes `control=`, a `Control`:
+
+```python
+control = within.Control(timeout=60)  # seconds; past them the call raises TimeoutError
+result = within.solve(categories, y, control=control)
+control.timings  # Timings(total=0.140, setup=0.013, ..., lsmr=0.081, fit=0.005, escalation=0.0)
+control.timings.lsmr  # 0.081
+```
+
+`timings` is a dataclass, `Timings`, with the seconds each part took over all calls the control was passed to: `total`, `setup`, `design`, `diagonal`, `schwarz`, `solve`, `rhs`, `lsmr`, `fit` and `escalation`. A part that did not run took 0. A call that was stopped keeps what it took, and `timings` can be read from another thread while a call runs. Parts hold others (`setup` holds `schwarz`, `solve` holds `lsmr`), so they do not add up to `total`. A preconditioner's build is `diagonal` or `schwarz`.
+
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its flat `x` index and back), `demeaned` (residuals), `converged`, `iterations`, `residual`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its flat `x` index and back), `demeaned` (residuals), `converged`, `iterations`, `residual`.
 
-**`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
+**`BatchSolveResult`**: Same fields, with `converged`, `iterations` and `residual` as lists (one entry per RHS).
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). This is why `x` can differ from reference tools that instead drop a reference level; the identified fit — `demeaned` — is unaffected by the choice.
 

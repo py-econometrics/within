@@ -2,12 +2,19 @@
 
 use std::ffi::CString;
 
+use inflight::Listen;
 use numpy::ndarray::{Array2, ShapeBuilder};
 use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
+use crate::budget::ThreadBudget;
+use crate::control::PyControl;
+use crate::convert::IntoPyErr;
+
+use within::{
+    BuildWarning, Channel, CoefficientAddress, CoefficientLayout, LsmrOptions, SolveResult,
+};
 
 use crate::convert::value_err;
 
@@ -21,9 +28,6 @@ pub struct PySolveResult {
     pub converged: bool,
     pub iterations: usize,
     pub residual: f64,
-    pub time_total: f64,
-    pub time_setup: f64,
-    pub time_solve: f64,
 }
 
 #[pyclass(get_all, module = "within._within")]
@@ -36,9 +40,6 @@ pub struct PyBatchSolveResult {
     pub converged: Vec<bool>,
     pub iterations: Vec<usize>,
     pub residual: Vec<f64>,
-    pub time_solve: Vec<f64>,
-    pub time_setup: f64,
-    pub time_total: f64,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -151,9 +152,6 @@ pub(crate) fn into_py_result(py: Python<'_>, result: SolveResult) -> PySolveResu
         converged: result.converged,
         iterations: result.iterations,
         residual: result.residual,
-        time_total: result.time_total,
-        time_setup: result.time_setup,
-        time_solve: result.time_solve,
     }
 }
 
@@ -178,10 +176,56 @@ pub(crate) fn into_py_batch_result(
         converged: result.converged,
         iterations: result.iterations,
         residual: result.residual,
-        time_solve: result.time_solve,
-        time_setup: result.time_setup,
-        time_total: result.time_total,
     })
+}
+
+/// Response values (rows × columns) past which a call runs beside the main thread, where a signal
+/// interrupts it. Measured, two terms, one column, one thread: that thread costs 25–30 µs a call,
+/// 50% of a call at 1000 rows, 1.6% at 30,000, 0.5% at 100,000; below this, a signal waits for the
+/// call's end.
+const BESIDE_ABOVE: usize = 1 << 15;
+
+/// The size [`run_logged`] takes for a solve of `values` response values: more of them where
+/// `maxiter` allows more than the default's iterations, so what a signal waits for stays short.
+pub(crate) fn solve_size(values: usize, maxiter: usize) -> usize {
+    values.saturating_mul(maxiter.div_ceil(LsmrOptions::default().maxiter).max(1))
+}
+
+/// Run native work of `size` response values (see [`solve_size`]) with the GIL released, on the call's thread budget.
+/// The log goes to the `within` logger at its level, with bars at INFO on a console; the
+/// caller's `control` hears it too, and its timeout interrupts the work at its next check, as a
+/// signal does past [`BESIDE_ABOVE`].
+pub(crate) fn run_logged<T, E, F>(
+    py: Python<'_>,
+    budget: ThreadBudget,
+    control: Option<&PyControl>,
+    size: usize,
+    work: F,
+) -> PyResult<T>
+where
+    T: Send,
+    E: IntoPyErr + Send,
+    F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
+{
+    let timeout = control.and_then(|control| control.timeout);
+    let work = |inner: inflight::Control<'_, within::Step>| {
+        let log = inner.listen();
+        let timer: &dyn Listen<within::Step> = control.map_or(&(), |control| &control.timer);
+        work(inflight::Control::new(inner.interrupt(), &(log, timer)))
+    };
+    if size <= BESIDE_ABOVE {
+        inflight::logged_here(py, "within", timeout, |control| {
+            budget
+                .run(py, move || work(control))
+                .map_err(IntoPyErr::into_py_err)
+        })
+    } else {
+        inflight::logged(py, "within", timeout, |control| {
+            budget
+                .install(move || work(control))
+                .map_err(IntoPyErr::into_py_err)
+        })
+    }
 }
 
 /// Re-emit build-time warnings as Python `UserWarning`s.

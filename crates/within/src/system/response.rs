@@ -8,9 +8,10 @@ use rayon::prelude::*;
 
 use super::blocks::{row_rounding, DynamicKept, Unweighted};
 use super::term::TermRow;
-use super::{ReducedDesign, SplitDesign};
+use super::{Check, ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::{SolveError, WithinError};
+use inflight::Interruption;
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
@@ -21,8 +22,9 @@ pub(crate) struct Fit {
 impl ReducedDesign<'_> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
     /// partialled out twice, the second pass removing what the first left in rounding. 0 where
-    /// `A_kᵀ b` is only rounding, along which LSMR's first step would have no bound.
-    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+    /// `A_kᵀ b` is only rounding, along which LSMR's first step would have no bound. `check` is
+    /// asked between the steps and inside the passes.
+    pub(crate) fn reduce(&self, y: &[f64], check: Check) -> Result<Vec<f64>, WithinError> {
         let design = &self.split;
         // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
         if y.len() != design.n_obs() {
@@ -34,13 +36,18 @@ impl ReducedDesign<'_> {
         if let Some((index, &value)) = y.iter().enumerate().find(|&(_, &v)| !v.is_finite()) {
             return Err(WithinError::InvalidResponse { index, value });
         }
+        check()?;
         let y = design.incidence.order().permute_in(y);
+        check()?;
         let mut rhs = (design.weights.scaled(&y)).unwrap_or_else(|| y.into_owned());
-        let x_e = design.partial_out(&mut rhs);
-        if !self.shows_gradient(&rhs, &x_e)
-            && design.dynamic().annihilates(&rhs, &x_e, &self.diagonal)
-        {
-            rhs.fill(0.0);
+        let x_e = design.partial_out(&mut rhs, check)?;
+        if !self.shows_gradient(&rhs, &x_e) {
+            let stop = || check().is_err();
+            let zero = (design.dynamic()).annihilates(&rhs, &x_e, &self.diagonal, &stop);
+            check()?;
+            if zero {
+                rhs.fill(0.0);
+            }
         }
         Ok(rhs)
     }
@@ -84,16 +91,19 @@ impl ReducedDesign<'_> {
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    /// weight erased a row, asking `check` as [`reduce`](Self::reduce) does. An error where a coefficient is not
+    /// finite in the caller's units.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
+        check: Check,
     ) -> Result<Fit, SolveError> {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
-        let x_e = recover(design, &y, x);
+        let x_e = recover(design, &y, x, check)?;
+        check()?;
         let demeaned = match measured {
             Some(mut residual) if !design.weights.erases_rows() => {
                 design.weights.unscale(&mut residual);
@@ -101,6 +111,7 @@ impl ReducedDesign<'_> {
             }
             _ => demean(design, &y, x, &x_e),
         };
+        check()?;
         let mut beta = design.place(x, &x_e);
         design.back_transform(&mut beta);
         if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
@@ -147,8 +158,15 @@ impl SplitDesign<'_> {
 
 /// `x_e = G_ee⁻¹ A_eᵀ (W^{1/2} y − A_k x)` per level, level-major, fitted twice: the second fit
 /// recovers what the first left in rounding.
-fn recover(design: &SplitDesign<'_>, y: &[f64], x: &[f64]) -> Vec<f64> {
-    design.partial_out(&mut design.dynamic().residual(y, x))
+fn recover(
+    design: &SplitDesign<'_>,
+    y: &[f64],
+    x: &[f64],
+    check: Check,
+) -> Result<Vec<f64>, Interruption> {
+    let mut residual = design.dynamic().residual(y, x);
+    check()?;
+    design.partial_out(&mut residual, check)
 }
 
 /// `y − D̃_k x − D̃_e x_e` over `D̃`'s own rows: every row, erased by a zero weight or not.

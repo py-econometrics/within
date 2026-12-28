@@ -1,12 +1,14 @@
 //! The covariates two terms share: functions of the row that the slopes of both can fit, or nearly.
 
+use inflight::Interruption;
 use rayon::prelude::*;
 
 use super::blocks::{KeptRow, KeptTerms, RowScale};
 use super::weights::RowWeights;
-use super::{ReducedDesign, SplitDesign};
+use super::{Check, ReducedDesign, SplitDesign};
 use crate::design::Slopes;
 use crate::linalg::dot;
+use crate::BuildError;
 
 /// The least share of a covariate's energy each term fits. The block over it saves iterations from
 /// about 0.99 and costs a few up to about 0.9; between, it matters little.
@@ -23,6 +25,15 @@ pub(crate) struct SharedCovariate {
 impl SharedCovariate {
     pub(crate) fn terms(&self) -> [usize; 2] {
         self.sides.each_ref().map(|side| side.0)
+    }
+
+    /// The vertices of its block: the kept levels of its terms.
+    pub(crate) fn n_vertices(&self, design: &ReducedDesign<'_>) -> usize {
+        let kept = self
+            .terms()
+            .into_iter()
+            .filter(|&t| t != design.eliminated());
+        kept.map(|t| design.layout().term(t).n_levels()).sum()
     }
 
     /// Per side and row `D̃_t c`, 0 where its energy is within rounding of the whole: the block's
@@ -44,18 +55,20 @@ impl SharedCovariate {
 }
 
 /// What two terms with slopes share of their `covariates`, those of each term in `design`. The slopes
-/// need not match one to one: a year is a worker's experience up to an intercept.
+/// need not match one to one: a year is a worker's experience up to an intercept. Asks `check` before
+/// each pass over the rows.
 pub(super) fn shared_covariates(
     design: &SplitDesign<'_>,
     covariates: Vec<Slopes<'_>>,
-) -> Vec<SharedCovariate> {
+    check: Check,
+) -> Result<Vec<SharedCovariate>, BuildError> {
     let sloped = |&t: &usize| !covariates[t].columns.is_empty();
     let terms: Vec<usize> = (0..covariates.len()).filter(sloped).collect();
     let pairs = terms
         .iter()
         .flat_map(|&s| terms.iter().map(move |&t| [s, t]));
     let pairs: Vec<_> = pairs.filter(|[s, t]| s < t).collect();
-    let of_pair = |[s, t]: [usize; 2]| {
+    let of_pair = |[s, t]: [usize; 2]| -> Result<_, Interruption> {
         let centred = [s, t].iter().all(|&t| design.layout().term(t).intercept());
         let ones = || unit(&vec![1.0; design.n_obs()], &[], &design.weights);
         // Orthonormal: the constant, if both intercepts take it up, then each covariate found.
@@ -63,19 +76,26 @@ pub(super) fn shared_covariates(
         let mut shared = Vec::new();
         for (own, other) in [(s, t), (t, s)] {
             for z in &covariates[own].columns {
+                check()?;
                 let v = unit(z, &found, &design.weights);
+                check()?;
                 // The other term's first: only that is in doubt.
-                let sides = fit(design, other, &v).and_then(|a| Some([a, fit(design, own, &v)?]));
-                if let Some(mut sides) = sides {
+                let Some(others) = fit(design, other, &v) else {
+                    continue;
+                };
+                check()?;
+                if let Some(owns) = fit(design, own, &v) {
+                    let mut sides = [others, owns];
                     sides.sort_by_key(|side| side.0);
                     shared.push(SharedCovariate { sides });
                     found.push(v);
                 }
             }
         }
-        shared
+        Ok(shared)
     };
-    pairs.into_par_iter().flat_map_iter(of_pair).collect()
+    let shared: Result<Vec<_>, _> = pairs.into_par_iter().map(of_pair).collect();
+    Ok(shared?.into_iter().flatten().collect())
 }
 
 /// `term` with its fit `c` of the unit vector `v ≈ W^{1/2} D̃_t c`, if that holds [`NEAR`] of its energy.

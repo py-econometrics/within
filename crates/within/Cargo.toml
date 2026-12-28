@@ -22,6 +22,10 @@ rayon.workspace = true
 thiserror.workspace = true
 rustc-hash = "2"
 
+[features]
+# The plain entry points log through `tracing` under the target `within` where a subscriber keeps it.
+tracing = ["inflight/tracing"]
+
 [dev-dependencies]
 inflight = { workspace = true, features = ["testing"] }
 criterion = { version = "0.7", features = ["html_reports"] }

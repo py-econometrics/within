@@ -703,7 +703,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0a01c8c006fdd0c48eb31eb42b69fbb32db976e02a7686da724e26c8a713bb28"
 dependencies = [
  "dyn-stack",
+ "pyo3",
  "rayon",
+ "tracing",
 ]
 
 [[package]]
@@ -1595,6 +1597,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tracing"
+version = "0.1.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
+dependencies = [
+ "pin-project-lite",
+ "tracing-core",
+]
+
+[[package]]
+name = "tracing-core"
+version = "0.1.37"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+
+[[package]]
 name = "unarray"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1742,6 +1760,7 @@ dependencies = [
 name = "within-py"
 version = "0.6.0"
 dependencies = [
+ "inflight",
  "numpy",
  "postcard",
  "pyo3",

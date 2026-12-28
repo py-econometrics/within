@@ -1,7 +1,8 @@
 //! Behavior of the `Adaptive` (diagonal→Schwarz) preconditioner strategy (#260).
 
+use inflight::Control;
 use rstest::rstest;
-use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness};
+use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness, Timer};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -185,7 +186,7 @@ fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: 
 }
 
 /// The batch builds once, between passes, and every stalled RHS resumes on the map; the build
-/// is charged to that batch's `time_setup` and never again to a later one.
+/// is part of that batch's solve and never again of a later one.
 #[test]
 fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let y = common::make_deterministic_y(&crossed_panel());
@@ -207,7 +208,9 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal);
     let diagonal = alone(&diagonal.expect("solver"));
     let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
-    let batch = solver.solve_batch(&refs, &tight()).expect("adaptive batch");
+    let timed = |timer: &Timer| solver.solve_batch_with(&refs, &tight(), Control::listening(timer));
+    let building = Timer::default();
+    let batch = timed(&building).expect("adaptive batch");
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.converged.iter().all(|&c| c), "{:?}", batch.converged);
 
@@ -222,16 +225,12 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         solver.preconditioner().expect("built").variant_name(),
         "Additive"
     );
-    assert!(
-        batch.time_setup > 0.0,
-        "the batch that built the rung must charge for it"
-    );
-    let later = solver.solve_batch(&refs, &tight()).expect("second batch");
-    assert_eq!(
-        later.time_setup, 0.0,
-        "a batch that built nothing reported {} s of setup",
-        later.time_setup
-    );
+    let building = building.timings();
+    assert!(!building.schwarz.is_zero(), "the batch that stalled builds");
+    assert!(building.schwarz <= building.escalation);
+    let resumed = Timer::default();
+    let later = timed(&resumed).expect("second batch");
+    assert!(resumed.timings().escalation.is_zero(), "built nothing");
     let (together, alone) = (later.iterations, alone(&solver));
     assert!(
         together.iter().sum::<usize>() < alone.iter().sum(),
@@ -314,4 +313,54 @@ fn concurrent_first_solves_all_finish_on_the_map(
             diagonal.iterations
         );
     }
+}
+
+/// A solve that waits for another's build of the rung stops at its own interruption.
+#[test]
+fn a_solve_waiting_for_anothers_build_can_be_stopped() {
+    use std::ops::ControlFlow;
+    use std::sync::{mpsc, Mutex};
+    use std::time::{Duration, Instant};
+    use within::Step;
+
+    /// Holds the build it hears open until told to go on.
+    struct Hold(Mutex<(mpsc::Sender<()>, mpsc::Receiver<()>)>);
+    impl inflight::Listen<Step> for Hold {
+        fn open(&self, step: &Step) -> inflight::Opened<'_, Step> {
+            if let Step::Escalation { .. } = step {
+                let held = self.0.lock().unwrap();
+                held.0.send(()).unwrap();
+                let _ = held.1.recv_timeout(Duration::from_secs(60));
+            }
+            inflight::Opened::Same
+        }
+    }
+    /// Interrupts from half a second after the call began: by then it waits.
+    struct Later(Instant);
+    impl inflight::Interrupt for Later {
+        fn check(&self) -> ControlFlow<inflight::Interruption> {
+            match self.0.elapsed() < Duration::from_millis(500) {
+                true => ControlFlow::Continue(()),
+                false => ControlFlow::Break(inflight::Interruption::Requested),
+            }
+        }
+    }
+
+    let y = common::make_deterministic_y(&crossed_panel());
+    let solver = Solver::new(crossed_panel(), None, adaptive(eager_stall())).expect("solver");
+    let ((building, is_building), (go_on, held)) = (mpsc::channel(), mpsc::channel());
+    std::thread::scope(|threads| {
+        let hold = Hold(Mutex::new((building, held)));
+        let first = threads.spawn(|| {
+            let hold = hold;
+            solver.solve_with(&y, &tight(), Control::listening(&hold))
+        });
+        is_building.recv().expect("the first solve builds");
+        let waiting = solver.solve_with(&y, &tight(), Control::new(&Later(Instant::now()), &()));
+        let built = solver.has_escalated();
+        go_on.send(()).expect("the first solve is held");
+        assert!(waiting.is_err() && !built, "stopped before the build ended");
+        assert!(first.join().unwrap().expect("first solve").converged);
+    });
+    assert!(solver.has_escalated());
 }

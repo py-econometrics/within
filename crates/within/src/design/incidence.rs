@@ -22,7 +22,10 @@ use row_index::RowIndex;
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use inflight::Interruption;
 use rayon::prelude::*;
+
+use crate::system::Check;
 
 /// One term's level of each observation, in the design's row order.
 #[derive(Debug, Clone)]
@@ -123,20 +126,28 @@ pub(crate) struct Incidence<'a> {
 
 impl<'a> Incidence<'a> {
     /// `E` for each term's internal level positions, its rows sorted by the term with the most
-    /// coefficients, ties to the last, so each of that term's levels is one segment of rows.
-    pub(super) fn new(mut levels: Vec<Cow<'a, [u32]>>, layout: CoefficientLayout) -> Self {
+    /// coefficients, ties to the last, so each of that term's levels is one segment of rows. `check`
+    /// is asked before each pass over the rows.
+    pub(super) fn new(
+        mut levels: Vec<Cow<'a, [u32]>>,
+        layout: CoefficientLayout,
+        check: Check,
+    ) -> Result<Self, Interruption> {
         let sort_term = (0..layout.n_terms())
             .max_by_key(|&t| layout.term(t).n_dofs())
             .expect("a design has a term");
         let n_levels = |t: usize| layout.term(t).n_levels();
+        check()?;
         let (segments, perm) = match LevelSegments::of(&levels[sort_term], n_levels(sort_term)) {
             Some(segments) => (Arc::new(segments), None),
             None => {
+                check()?;
                 // The other terms' levels come out of the grouping in the new row order.
                 let others: Vec<usize> = (0..levels.len()).filter(|&t| t != sort_term).collect();
                 let columns: Vec<&[u32]> = others.iter().map(|&t| &*levels[t]).collect();
                 let (offsets, perm, grouped) =
                     RowIndex::argsort(&levels[sort_term], n_levels(sort_term), &columns);
+                check()?;
                 let segments = LevelSegments::new(offsets);
                 for (t, column) in others.into_iter().zip(grouped) {
                     levels[t] = Cow::Owned(column);
@@ -149,22 +160,25 @@ impl<'a> Incidence<'a> {
         let terms = levels
             .into_par_iter()
             .enumerate()
-            .map(|(t, levels)| TermRows {
-                reduction: if t == sort_term {
-                    LevelReduction::Segments(Arc::clone(&segments), None)
-                } else {
-                    LevelReduction::new(&levels, n_levels(t))
-                },
-                levels,
+            .map(|(t, levels)| {
+                check()?;
+                Ok(TermRows {
+                    reduction: if t == sort_term {
+                        LevelReduction::Segments(Arc::clone(&segments), None)
+                    } else {
+                        LevelReduction::new(&levels, n_levels(t))
+                    },
+                    levels,
+                })
             })
-            .collect();
-        Self {
+            .collect::<Result<_, Interruption>>()?;
+        Ok(Self {
             layout,
             order: RowOrder { perm },
             terms,
             sort_term,
             segments,
-        }
+        })
     }
 
     /// Convert every level column to owned, dropping ties to caller buffers.
@@ -251,7 +265,7 @@ mod tests {
             .collect();
         assert_pool_independent(|| {
             let columns = caller.iter().map(|c| Cow::Borrowed(&c[..])).collect();
-            let incidence = Incidence::new(columns, layout(n_levels));
+            let incidence = Incidence::new(columns, layout(n_levels), &|| Ok(())).unwrap();
             assert_eq!(incidence.sort_term(), 1);
             assert!(incidence.term(1).levels().is_sorted());
             let rows = incidence.order().perm.as_ref().expect("shuffled rows");

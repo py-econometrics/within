@@ -10,6 +10,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Breaking changes
 
 - Preconditioners saved by 0.5 no longer load; rebuild them (#752).
+- `SolveResult` and `BatchSolveResult` lose `time_total`, `time_setup` and `time_solve`, and `Preconditioner` its `build_duration_seconds` (Rust: `build_duration()`); read them from a `Control`'s `timings` (Rust: `Timer`) (#761).
+- Rust: `IntoDesign::into_design` takes a `Check` to ask during a long build; pass `&|| Ok(())` to never stop (#761).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
 - Rust, `schwarz-precond`: `mlsmr` takes a `Vec<RightHandSide>` and returns one `LsmrResult` for each; pass `tol` and `maxiter` in `MlsmrOptions::new`, a start in `RightHandSide::with_start`, and `Control::default()` last (#771, #761).
 - Rust, `schwarz-precond`: `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`; drop your weights, as `SchwarzPreconditioner` now sets them (#752, #775).
@@ -20,6 +22,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Python: `within` logs to the `within` logger at its level, with progress bars on a console at `INFO`; `Effect(name=)` names a term in the log. Needs tqdm (#761).
+- Python: `control=` takes a `Control(timeout=...)`, which stops a call past its seconds with `TimeoutError` and keeps in `timings` what each part took. Ctrl-C stops a long call (#761).
+- Rust: `solve_with`, `solve_batch_with` and `Solver::new_with` take an inflight `Control`, which stops the call and hears it as `Step` and `Note`; with the feature `tracing` the plain entry points log too (#761).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, `Control::default()` for none, which stops the run (`SolveError::Interrupted`) and hears its audits, stops and convergence as `Lsmr` and `LsmrEvent` (#761).
 - Rust, `schwarz-precond`: `Operator::update_with` and `update_scratch` let an operator compute `Y ← f(Y) + A X` in place, which saves LSMR a vector per column (#762).
@@ -31,7 +36,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
-- Python: `time_setup` and `time_total` include checking and copying slopes (#751).
 
 ### Fixed
 

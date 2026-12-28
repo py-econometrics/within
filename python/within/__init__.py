@@ -37,8 +37,8 @@ the preconditioner setup::
 Two-tier public API:
 
 - The top-level ``within`` namespace exposes the call-site essentials
-  (``solve``, ``Design``, ``Solver``, ``LsmrOptions``, ``PreconditionerConfig``,
-  ``Preconditioner``).
+  (``solve``, ``Design``, ``Solver``, ``Control``, ``LsmrOptions``,
+  ``PreconditionerConfig``, ``Preconditioner``).
 - :mod:`within.config` re-exports the advanced configuration objects
   (``LocalSolverConfig``, ``ApproxCholConfig``, ``ApproxSchurConfig``,
   ``ScalingConfig``, ``Schur``, ``Staleness``).
@@ -60,6 +60,7 @@ For Rust-level internals, build the API docs with ``cargo doc --open``.
 from within._within import (
     BatchSolveResult,
     CoefficientLayout,
+    Control,
     Design,
     Effect,
     LsmrOptions,
@@ -71,11 +72,13 @@ from within._within import (
     solve,
     solve_batch,
 )
+from within._control import Timings
 from within import config  # noqa: F401 — expose submodule on `within.config`
 
 __all__ = [
     "BatchSolveResult",
     "CoefficientLayout",
+    "Control",
     "Design",
     "Effect",
     "LsmrOptions",
@@ -83,6 +86,7 @@ __all__ = [
     "PreconditionerConfig",
     "SolveResult",
     "Solver",
+    "Timings",
     "UnidentifiedDirection",
     "solve",
     "solve_batch",

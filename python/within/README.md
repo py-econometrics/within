@@ -105,8 +105,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration whose ladder it belongs to as `.config` and its original build duration in
-seconds as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration whose ladder it belongs to as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced)
 
@@ -117,8 +116,12 @@ seconds as `.build_duration_seconds`; both are preserved across pickling and reu
 | `ApproxCholConfig(seed=0, split_merge=None)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
 
+### Stopping and timing a call
+
+Every call takes `control=`, a `Control`; see the [README](https://github.com/py-econometrics/within#stopping-and-timing-a-call).
+
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
 
-**`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
+**`BatchSolveResult`**: Same fields, with `converged`, `iterations` and `residual` as lists (one entry per RHS).

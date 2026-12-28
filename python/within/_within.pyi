@@ -8,6 +8,8 @@ Most users should import from ``within`` directly rather than from
 import numpy as np
 from numpy.typing import NDArray
 
+from within._control import Timings
+
 class PreconditionerConfig:
     """Preconditioner configuration for the LSMR solver.
 
@@ -106,6 +108,31 @@ class LsmrOptions:
         local_size: int | None = None,
     ) -> None: ...
 
+class Control:
+    """What stops a call, and what it collects: the time of each part, and its iterations.
+
+    Pass it as ``control=`` and read :attr:`timings` after, or from another thread
+    while the call runs::
+
+        control = within.Control(timeout=60)
+        result = within.solve(categories, y, control=control)
+        control.timings.lsmr
+
+    Args:
+        timeout: Seconds a call may take; past them it stops at its next check and
+            raises ``TimeoutError``. Each call has them anew. Default: no limit.
+
+    Attributes:
+        timings: What each part took so far, over all calls it was passed to, as a
+            :class:`Timings`; a call that stopped or failed keeps what it took.
+    """
+
+    def __init__(self, timeout: float | None = None) -> None: ...
+    @property
+    def timeout(self) -> float | None: ...
+    @property
+    def timings(self) -> Timings: ...
+
 class UnidentifiedDirection:
     """A per-level design direction the data cannot identify.
 
@@ -173,12 +200,6 @@ class SolveResult:
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
-        time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
-        time_setup: Wall-clock time for the setup phase (design, operator and
-            preconditioner construction), in seconds. From :meth:`Solver.solve`
-            it covers only preparing ``y`` and a Schwarz build deferred to this
-            call.
-        time_solve: Wall-clock time for the iterative solve phase, in seconds.
     """
 
     @property
@@ -195,12 +216,6 @@ class SolveResult:
     def iterations(self) -> int: ...
     @property
     def residual(self) -> float: ...
-    @property
-    def time_total(self) -> float: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_solve(self) -> float: ...
 
 class BatchSolveResult:
     """Result of a batch solve across multiple response vectors.
@@ -219,14 +234,6 @@ class BatchSolveResult:
         iterations: Total LSMR iterations for each RHS.
         residual: Per-RHS relative normal-equation residual estimate
             (see ``SolveResult.residual``).
-        time_solve: Wall-clock time of the solves each RHS was in, in seconds; columns
-            solved together share it.
-        time_setup: Wall-clock time for the shared setup phase (design, solver
-            and preconditioner construction), in seconds. From
-            :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
-            to this call, else 0.
-        time_total: Wall-clock time for the entire batch (including shared setup),
-            in seconds.
     """
 
     @property
@@ -243,12 +250,6 @@ class BatchSolveResult:
     def iterations(self) -> list[int]: ...
     @property
     def residual(self) -> list[float]: ...
-    @property
-    def time_solve(self) -> list[float]: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_total(self) -> float: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -261,7 +262,10 @@ class Effect:
         levels: NDArray[np.uint32],
         intercept: bool,
         slopes: list[NDArray[np.float64]] | None = None,
-    ) -> None: ...
+        name: str | None = None,
+    ) -> None:
+        """``name`` names the term where a log reports it."""
+        ...
 
 class Design:
     """Persistent fixed-effects design.
@@ -288,6 +292,7 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for a single response vector.
 
@@ -320,16 +325,24 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool. The result is the same at any count.
+        control: A :class:`Control`: its timeout stops the call, and it hears what
+            each part took. Ctrl-C stops a call with or without one and raises
+            ``KeyboardInterrupt``; a call of a fraction of a second may end first.
+
+    The call logs to the ``within`` logger at its level: the design and its
+    unidentified directions, the preconditioner's build, and each solve. At
+    ``INFO`` on a console, each step draws a bar.
 
     Returns:
-        A ``SolveResult`` with coefficients, demeaned response, convergence
-        info, and timing breakdown.
+        A ``SolveResult`` with coefficients, demeaned response and convergence
+        info.
 
     Raises:
         ValueError: If dimensions or values are inconsistent.
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges, the iteration overflows, or a thread pool cannot be created).
+        TimeoutError: If ``control``'s timeout passed before the call finished.
 
     Example::
 
@@ -351,6 +364,7 @@ def solve_batch(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    control: Control | None = None,
 ) -> BatchSolveResult:
     """Solve fixed-effects normal equations for multiple response vectors.
 
@@ -373,6 +387,7 @@ def solve_batch(
         preconditioner: Preconditioner configuration; see :func:`solve` for the
             accepted forms.
         threads: Thread count; see :func:`solve`.
+        control: What stops the call and times its parts; see :func:`solve`.
 
     Returns:
         A ``BatchSolveResult`` with stacked coefficients and per-RHS metadata.
@@ -414,8 +429,6 @@ class Preconditioner:
     def ncols(self) -> int: ...
     @property
     def config(self) -> PreconditionerConfig: ...
-    @property
-    def build_duration_seconds(self) -> float: ...
     def __repr__(self) -> str: ...
     def __reduce__(self) -> tuple: ...
 
@@ -432,24 +445,30 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> None:
-        """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
+        """Build the design and preconditioner on ``threads`` threads, under
+        ``control``, logging as :func:`solve` does."""
         ...
     def solve(
         self,
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> SolveResult:
-        """Solve for a single response vector with the given LSMR tuning."""
+        """Solve for a single response vector with the given LSMR tuning; ``threads`` and
+        ``control`` as in :func:`solve`."""
         ...
     def solve_batch(
         self,
         Y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> BatchSolveResult:
-        """Solve for multiple response vectors, as :func:`solve_batch` does."""
+        """Solve for multiple response vectors, as :func:`solve_batch` does; ``threads`` and
+        ``control`` as in :func:`solve`."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

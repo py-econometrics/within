@@ -5,11 +5,12 @@
 
 use std::ops::Range;
 
+use inflight::Interruption;
 use rayon::prelude::*;
 use schwarz_precond::{MemBuffer, MemStack, Pack, PackMut, StackReq};
 
 use super::term::{axpy, scaled, Row, Rows, TermBlock, TermRow};
-use super::SplitDesign;
+use super::{Check, SplitDesign};
 use crate::design::{Columns, FittedMap, FittedSum, Group, LevelSegments, RowMap, Whole};
 
 /// `D̃_k`, the kept terms' block, read a row at a time.
@@ -271,13 +272,15 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         self.segments.scratch(n, self.width(), columns)
     }
 
-    /// `y ← f(y) + (I − P_e) A_k x`, rescued.
+    /// `y ← f(y) + (I − P_e) A_k x`, rescued, each column as it is alone; partial once `stop` says
+    /// yes, as [`sum_projected`](Self::sum_projected)'s `out` is.
     pub(super) fn map_projected<const SEVERAL: bool>(
         &self,
         y: PackMut,
         f: RowMap,
         stack: &mut MemStack,
         x: Pack,
+        stop: &(dyn Fn() -> bool + Sync),
     ) where
         T: Copy,
     {
@@ -285,7 +288,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             rows: self,
             x: Some(x.as_flat()),
         };
-        (self.segments).map_fitted::<SEVERAL>(y, self.width(), stack, f, &pass, None);
+        (self.segments).map_fitted::<SEVERAL>(y, stack, f, &pass, None, stop);
     }
 
     /// `out = A_kᵀ (I − P_e) v`, unrescued, each column as it is alone.
@@ -294,6 +297,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         out: PackMut,
         stack: &mut MemStack,
         v: Pack,
+        stop: &(dyn Fn() -> bool + Sync),
     ) where
         T: Copy,
     {
@@ -301,17 +305,16 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
             rows: self,
             v: v.as_flat(),
         };
-        (self.segments).sum_fitted::<SEVERAL>(out, self.width(), stack, &pass);
+        (self.segments).sum_fitted::<SEVERAL>(out, stack, &pass, stop);
     }
 
     /// `v ← (I − P_e) v` twice, rescued, the second pass removing what the first left in
     /// rounding. Returns `G_ee⁻¹ A_eᵀ v`, both passes' fits summed, level-major.
-    fn partial_out(&self, v: &mut [f64]) -> Vec<f64>
+    fn partial_out(&self, v: &mut [f64], stop: &(dyn Fn() -> bool + Sync)) -> Vec<f64>
     where
         T: Copy,
     {
-        let width = self.width();
-        let mut buffer = MemBuffer::new(self.segments.scratch(0, width, 1));
+        let mut buffer = MemBuffer::new(self.segments.scratch(0, self.width(), 1));
         let mut fits = [vec![0.0; self.inverse.len()], vec![0.0; self.inverse.len()]];
         let pass = ProjectMap {
             rows: self,
@@ -319,7 +322,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         };
         for fits in &mut fits {
             let (v, stack) = (PackMut::new(v, 1), MemStack::new(&mut buffer));
-            (self.segments).map_fitted::<false>(v, width, stack, &|_| (), &pass, Some(fits));
+            (self.segments).map_fitted::<false>(v, stack, &|_| (), &pass, Some(fits), stop);
         }
         let [mut first, second] = fits;
         for (f, s) in first.iter_mut().zip(&second) {
@@ -332,7 +335,14 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// residual of `y`'s fit on `e`. An entry `b_i` is within its slack `((I + |P_e|) h)_i`, `h` what
     /// [`row_rounding`] leaves of the rows it is made of; and an entry of `A_kᵀ b` within the slacks
     /// of the other `b_i`, so a light row that `A_k` explains is not lost in a heavy one's rounding.
-    pub(super) fn annihilates(&self, b: &[f64], x_e: &[f64], diagonal: &[f64]) -> bool {
+    /// Means nothing once `stop` says yes.
+    pub(super) fn annihilates(
+        &self,
+        b: &[f64],
+        x_e: &[f64],
+        diagonal: &[f64],
+        stop: &(dyn Fn() -> bool + Sync),
+    ) -> bool {
         let (n, width) = (diagonal.len(), self.width());
         let rounding = |v: f64, slack: f64| v.abs() <= slack && slack < f64::INFINITY;
         let mut sums = vec![0.0; 2 * n];
@@ -361,7 +371,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                 }
             }
         };
-        (self.segments).sum(&mut sums, width, MemStack::new(&mut buffer), &level);
+        (self.segments).sum(&mut sums, width, MemStack::new(&mut buffer), &level, stop);
         let (gradient, slacks) = sums.split_at(n);
         let mut entries = gradient.iter().zip(slacks).zip(diagonal);
         entries.all(|((&g, &slack), &d)| d == 0.0 || rounding(g, slack))
@@ -377,7 +387,7 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `out_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`: each
     /// level's part of `A_k`'s column `a_j` less its energy in that level's span, counted where it
     /// exceeds the [`rounding_slack`] of the level's rows and `own = ‖a_{j,l}‖²`.
-    pub(super) fn column_energies(&self, out: &mut [f64]) {
+    pub(super) fn column_energies(&self, out: &mut [f64], interrupted: &(dyn Fn() -> bool + Sync)) {
         let n = out.len() / 2;
         let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, 3 * n));
         // Per level, `own[j] = ‖a_{j,l}‖²` and `absorbed[j]` gather over its rows; per column `c`,
@@ -440,7 +450,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                 }
             }
         };
-        (self.segments).sum(out, 3 * n, MemStack::new(&mut buffer), &level);
+        // `interrupted` is asked between the sum's tasks: once it says yes, the remaining levels
+        // are skipped and the caller's check ends the call.
+        let stack = MemStack::new(&mut buffer);
+        (self.segments).sum(out, 3 * n, stack, &level, interrupted);
     }
 
     /// `S`'s entries between two channels of one kept level, for the kept terms in `terms`: per
@@ -484,7 +497,8 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
                 }
             }
         };
-        (self.segments).sum(out, n_slots + widest, MemStack::new(&mut buffer), &level);
+        let stack = MemStack::new(&mut buffer);
+        (self.segments).sum(out, n_slots + widest, stack, &level, &|| false);
     }
 
     /// `f(term, level, d)` for each of `terms` on row `i`: the term's level there, and its
@@ -607,6 +621,10 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> ProjectMap<'_, '_, T, R, W> {
 }
 
 impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedMap for ProjectMap<'_, '_, T, R, W> {
+    fn len(&self) -> usize {
+        self.rows.width()
+    }
+
     #[inline]
     fn moments<const K: usize>(
         &self,
@@ -674,6 +692,10 @@ struct ProjectSum<'a, 's, T, R, W> {
 }
 
 impl<T: KeptTerms + Copy, R: TermRow, W: RowScale> FittedSum for ProjectSum<'_, '_, T, R, W> {
+    fn len(&self) -> usize {
+        self.rows.width()
+    }
+
     #[inline]
     fn moments<const K: usize>(&self, at: impl Columns<K>, rows: Range<usize>, m: &mut [f64]) {
         let (split, v) = (self.rows, &self.v[at.values(&rows)]);
@@ -758,10 +780,17 @@ impl<'s> SplitDesign<'s> {
         (terms, pair_base)
     }
 
-    /// [`SplitRows::partial_out`] at `e`'s shape.
-    pub(super) fn partial_out(&self, v: &mut [f64]) -> Vec<f64> {
-        let kept = DynamicKept::new(self);
-        at_eliminated!(self, row => self.split(&kept, row, self.weights.sqrt()).partial_out(v))
+    /// [`SplitRows::partial_out`] at `e`'s shape, `check` asked inside its passes.
+    pub(super) fn partial_out(
+        &self,
+        v: &mut [f64],
+        check: Check,
+    ) -> Result<Vec<f64>, Interruption> {
+        let (kept, stop) = (DynamicKept::new(self), || check().is_err());
+        let fits = at_eliminated!(self, row => {
+            self.split(&kept, row, self.weights.sqrt()).partial_out(v, &stop)
+        });
+        check().map(|()| fits)
     }
 
     /// `A` split around `e` at any shape.
