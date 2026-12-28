@@ -28,6 +28,7 @@ Added after the rest: results carry no times; a caller's `Control` collects them
 | [timings-speed.md](timings-speed.md) | Rust, 1M rows, per phase, main against this build unheard and at Debug |
 | [py-timings.md](py-timings.md) | Python, 1M rows: main, and this build without (*none*) and with a `Control` |
 | [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread, the same and a `Control(history=True)`: instructions per call and the fastest call. Measured with the history below; the rows above are from cd24fe0d |
+| [py-small-log.md](py-small-log.md) | Python, the same sizes: the fastest call with no log, at Info and at Debug (`../py_small_log.py`) |
 
 Scripts: `../breakdown`, `../py_calls.py` with `../py_calls_summary.py`.
 
