@@ -89,13 +89,15 @@ impl LevelMean {
     }
 }
 
-/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same `n` rows, `s` the heaviest row, so
-/// `w(s−m)² ≤ Q` for every `w`, `m` the mean and `Q = Σw(z−m)²`: a sum is at most `2n√(wQ)`, finite
-/// where `Q` is. A lighter `s` lies up to `√(Q/w)` away, where the heavier rows' `w(z−s)` overflow.
+/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same rows, `s` the heaviest row's value.
+///
+/// With `m` the mean, `Q = Σw(z−m)²` and `W` the heaviest weight, `W(s−m)² ≤ Q`. So the sum over `n`
+/// rows is at most `2n√(WQ)`, finite where `Q` is. A light row can lie so far from `m` that the
+/// heavy rows' `w(z−s)` would overflow.
 #[derive(Clone, Copy)]
 struct ShiftedMeans<const V: usize> {
     w_sum: Sum2,
-    /// `s`'s weight.
+    /// The largest weight, that of the row `shift` is from.
     heaviest: f64,
     shift: [f64; V],
     sum: [Sum2; V],
@@ -111,12 +113,9 @@ impl<const V: usize> ShiftedMeans<V> {
 
     fn add(&mut self, w: f64, z: [f64; V]) {
         if w > self.heaviest {
-            return self.merge(&Self {
-                w_sum: Sum2 { hi: w, lo: 0.0 },
-                heaviest: w,
-                shift: z,
-                ..Self::EMPTY
-            });
+            let before = std::mem::replace(&mut self.shift, z);
+            self.heaviest = w;
+            self.shift_from(self.w_sum, before);
         }
         for ((sum, &zj), &shift) in self.sum.iter_mut().zip(&z).zip(&self.shift) {
             let (d, e) = two_sum(zj, -shift);
@@ -126,26 +125,29 @@ impl<const V: usize> ShiftedMeans<V> {
         self.w_sum.add(w);
     }
 
-    /// Adds `other`'s rows: `Σw(z − a) = Σw(z − b) + 2W·(b/2 − a/2)`; halved, the shift gap
-    /// stays finite across the whole float range.
+    /// Adds `other`'s rows.
     fn merge(&mut self, other: &Self) {
-        if other.heaviest > self.heaviest {
-            let lighter = std::mem::replace(self, *other);
-            return self.merge(&lighter);
+        let mut lighter = *other;
+        if lighter.heaviest > self.heaviest {
+            std::mem::swap(self, &mut lighter);
         }
-        if other.w_sum.hi == 0.0 {
-            return;
+        for (sum, other) in self.sum.iter_mut().zip(lighter.sum) {
+            sum.merge(other);
         }
-        let w = other.w_sum;
-        for j in 0..V {
-            let (d, e) = two_sum(0.5 * other.shift[j], -0.5 * self.shift[j]);
-            let sum = &mut self.sum[j];
-            sum.merge(other.sum[j]);
+        self.shift_from(lighter.w_sum, lighter.shift);
+        self.w_sum.merge(lighter.w_sum);
+    }
+
+    /// Moves rows of weight `w` in the sums from the shift `from` to this one:
+    /// `Σw(z − s) = Σw(z − from) + 2W·(from/2 − s/2)`; halved, the gap stays finite across the
+    /// whole float range.
+    fn shift_from(&mut self, w: Sum2, from: [f64; V]) {
+        for ((sum, from), &shift) in self.sum.iter_mut().zip(from).zip(&self.shift) {
+            let (d, e) = two_sum(0.5 * from, -0.5 * shift);
             sum.add_product(w.hi, d);
             sum.add_product(w.hi, d);
             sum.lo += 2.0 * (w.hi * e + w.lo * d);
         }
-        self.w_sum.merge(w);
     }
 
     /// Column `j`'s mean; `0` for a level without weight.

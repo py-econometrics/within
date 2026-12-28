@@ -87,7 +87,7 @@ impl<'p> PairBlock<'p> {
         let side = |channel, column: usize| {
             let block = design.channel_block(channel);
             FactorWidth1::valued(block.n_levels, block.levels, &columns[column])
-                .expect("levels index their term")
+                .expect("levels index their term, entries in range")
         };
         let complement = |kept, side| BlockShape::Complement { kept, side };
         let shape = match terms.map(|term| term == design.eliminated()) {
@@ -172,7 +172,7 @@ impl<'p> ChannelSide<'p> {
             Some(z) => FactorWidth1::valued(block.n_levels, block.levels, z),
             None => FactorWidth1::new(block.n_levels, block.levels),
         }
-        .expect("levels index their term");
+        .expect("levels index their term, entries in range");
         Self { channel, side }
     }
 }

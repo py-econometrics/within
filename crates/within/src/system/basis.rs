@@ -278,8 +278,9 @@ impl Sweeps {
         )
     }
 
-    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep, less its
-    /// [`ENTRY_ROUNDING`]; `intercept` is each level's normalized intercept entry, 0 without one.
+    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep, 0 for an entry
+    /// within its [`ENTRY_ROUNDING`] or below [`LEAST_ENTRY`]; `intercept` is each level's normalized
+    /// intercept entry, 0 without one.
     fn apply(&self, levels: &[u32], intercept: &[f64], slopes: &mut [Vec<f64>]) {
         let v = self.v;
         let mut columns: Vec<_> = slopes.iter_mut().map(|c| c.chunks_mut(ROW_CHUNK)).collect();
@@ -308,7 +309,8 @@ impl Sweeps {
                     }
                     let least = LEAST_ENTRY.max(ENTRY_ROUNDING * largest);
                     for col in &mut columns {
-                        // Only a row of weight 0 can leave the float range, and 0 is as good there.
+                        // 0 for ∞ and NaN too. Only a row of weight 0 has them: the fit does not
+                        // read it, but its own `demeaned` then lacks the slope.
                         col[r] = if col[r].abs() > least { col[r] } else { 0.0 };
                     }
                 }

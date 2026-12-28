@@ -36,9 +36,10 @@ impl SharedCovariate {
                 let mut z = 0.0;
                 rows.slots(i, |at, d| z += d * c[at]);
                 // Infinite where a row of weight 0 overflows, and `0 · ∞` is NaN.
-                match design.weights.weight(i) * z * z > f64::EPSILON {
-                    true => z,
-                    false => 0.0,
+                if design.weights.weight(i) * z * z > f64::EPSILON {
+                    z
+                } else {
+                    0.0
                 }
             };
             (0..design.n_obs()).into_par_iter().map(entry).collect()

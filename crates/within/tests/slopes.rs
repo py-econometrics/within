@@ -9,7 +9,7 @@ use within::{
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::{additive, assert_converged};
+use common::{additive, assert_converged, assert_solutions_close};
 
 const TOL: f64 = 1e-6;
 
@@ -428,7 +428,6 @@ fn a_level_past_the_float_range_is_solved(
     let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
     let r = solver.solve(y, &LsmrOptions::default()).expect("solve");
     assert_converged(&r);
-    for (actual, expected) in r.demeaned.iter().zip(&residual) {
-        assert_close(*actual, *expected, "residual");
-    }
+    // Not the row without weight: its slope entry is past the range.
+    assert_solutions_close(&r.demeaned[..3], &residual, TOL);
 }
