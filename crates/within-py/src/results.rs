@@ -6,9 +6,11 @@ use numpy::ndarray::{Array2, ShapeBuilder};
 use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use crate::budget::ThreadBudget;
 use crate::convert::IntoPyErr;
+use crate::timings::Timings;
 
 use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
 
@@ -27,6 +29,7 @@ pub struct PySolveResult {
     pub time_total: f64,
     pub time_setup: f64,
     pub time_solve: f64,
+    pub timings: Py<PyDict>,
 }
 
 #[pyclass(get_all, module = "within._within")]
@@ -42,6 +45,7 @@ pub struct PyBatchSolveResult {
     pub time_solve: Vec<f64>,
     pub time_setup: f64,
     pub time_total: f64,
+    pub timings: Py<PyDict>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -143,8 +147,11 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-pub(crate) fn into_py_result(py: Python<'_>, result: SolveResult) -> PySolveResult {
-    PySolveResult {
+pub(crate) fn into_py_result(
+    py: Python<'_>,
+    (result, timings): (SolveResult, Timings),
+) -> PyResult<PySolveResult> {
+    Ok(PySolveResult {
         x: result.x.into_pyarray(py).unbind(),
         unidentified: directions(&result.unidentified),
         layout: PyCoefficientLayout {
@@ -157,12 +164,13 @@ pub(crate) fn into_py_result(py: Python<'_>, result: SolveResult) -> PySolveResu
         time_total: result.time_total,
         time_setup: result.time_setup,
         time_solve: result.time_solve,
-    }
+        timings: timings.into_dict(py)?,
+    })
 }
 
 pub(crate) fn into_py_batch_result(
     py: Python<'_>,
-    result: within::BatchSolveResult,
+    (result, timings): (within::BatchSolveResult, Timings),
 ) -> PyResult<PyBatchSolveResult> {
     let n_rhs = result.converged.len();
 
@@ -184,6 +192,7 @@ pub(crate) fn into_py_batch_result(
         time_solve: result.time_solve,
         time_setup: result.time_setup,
         time_total: result.time_total,
+        timings: timings.into_dict(py)?,
     })
 }
 
@@ -195,31 +204,39 @@ const BESIDE_ABOVE: usize = 1 << 15;
 
 /// Run native work on `values` response values with the GIL released, on the call's thread budget.
 /// The log goes to the `within` logger at its level, with bars at INFO on a console; a `timeout`
-/// interrupts the work at its next check, and, past [`BESIDE_ABOVE`] values, a signal too.
+/// interrupts the work at its next check, and, past [`BESIDE_ABOVE`] values, a signal too. The
+/// times of the call's parts come back with its result.
 pub(crate) fn run_logged<T, E, F>(
     py: Python<'_>,
     budget: ThreadBudget,
     timeout: Option<f64>,
     values: usize,
     work: F,
-) -> PyResult<T>
+) -> PyResult<(T, Timings)>
 where
     T: Send,
     E: IntoPyErr + Send,
     F: Send + FnOnce(inflight::Control<'_, within::Step>) -> Result<T, E>,
 {
-    if values <= BESIDE_ABOVE {
-        return inflight::logged_here(py, "within", timeout, |control| {
+    let timings = Timings::default();
+    let work = |control: inflight::Control<'_, within::Step>| {
+        let listen = (control.listen(), &timings);
+        work(inflight::Control::new(control.interrupt(), &listen))
+    };
+    let result = if values <= BESIDE_ABOVE {
+        inflight::logged_here(py, "within", timeout, |control| {
             budget
                 .run(py, move || work(control))
                 .map_err(IntoPyErr::into_py_err)
-        });
-    }
-    inflight::logged(py, "within", timeout, |control| {
-        budget
-            .install(move || work(control))
-            .map_err(IntoPyErr::into_py_err)
-    })
+        })
+    } else {
+        inflight::logged(py, "within", timeout, |control| {
+            budget
+                .install(move || work(control))
+                .map_err(IntoPyErr::into_py_err)
+        })
+    }?;
+    Ok((result, timings))
 }
 
 /// Re-emit build-time warnings as Python `UserWarning`s.

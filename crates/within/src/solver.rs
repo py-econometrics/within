@@ -435,6 +435,7 @@ impl<'a> Solver<'a> {
     ) -> Result<(), WithinError> {
         let started = Instant::now();
         let check = &|| scope.check();
+        let n = columns.len();
         let rhs = columns.par_iter_mut().map(|column| {
             let (b, start) = match &mut column.stalled {
                 Some((b, x)) => (std::mem::take(b), Some(&x[..])),
@@ -447,34 +448,41 @@ impl<'a> Solver<'a> {
                 maxiter: lsmr.maxiter - column.iterations,
             })
         });
-        let rhs = rhs.collect::<Result<_, WithinError>>()?;
+        let rhs = scope.within(Step::Rhs { columns: n }, |_| {
+            rhs.collect::<Result<_, WithinError>>()
+        })?;
         let prepared = started.elapsed();
         let a = SystemMatrix::new(&self.design, check);
-        let results = scope.nest_inline(|control| rung.run(&a, rhs, lsmr, control))?;
+        // Inline, so the bar of the scope around it converges; the inner scope only times it.
+        let results = scope.within(Step::Iterations { columns: n }, |_| {
+            scope.nest_inline(|control| rung.run(&a, rhs, lsmr, control))
+        })?;
         let solved = started.elapsed() - prepared;
         let ran = columns.par_iter_mut().zip(results);
-        ran.try_for_each(|(column, (result, b))| {
-            column.iterations += result.iterations;
-            column.seconds.prepare += prepared.as_secs_f64();
-            column.seconds.lsmr += solved.as_secs_f64();
-            if let Some(b) = b {
-                column.stalled = Some((b, result.x));
-                return Ok(());
-            }
-            scope.check()?;
-            column.solution = Some(RhsSolution {
-                converged: result.converged(),
-                reason: result.stop_reason,
-                climbed: column.climbed,
-                iterations: column.iterations,
-                // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
-                // `SolveResult::residual`.
-                residual: result.normal_eq_residual,
-                fit: (self.design).fit(column.y, &result.x, result.true_residual, check)?,
-                seconds: column.seconds,
-            });
-            Ok(())
+        scope.within(Step::Fit { columns: n }, |_| {
+            ran.try_for_each(|(column, (result, b))| {
+                column.iterations += result.iterations;
+                column.seconds.prepare += prepared.as_secs_f64();
+                column.seconds.lsmr += solved.as_secs_f64();
+                if let Some(b) = b {
+                    column.stalled = Some((b, result.x));
+                    return Ok(());
+                }
+                scope.check()?;
+                column.solution = Some(RhsSolution {
+                    converged: result.converged(),
+                    reason: result.stop_reason,
+                    climbed: column.climbed,
+                    iterations: column.iterations,
+                    // Usually the recurrence's estimate, at no extra cost; a measured value on the
+                    // `α₁ = 0` and final refuted-audit exits, NaN without one. See
+                    // `SolveResult::residual`.
+                    residual: result.normal_eq_residual,
+                    fit: (self.design).fit(column.y, &result.x, result.true_residual, check)?,
+                    seconds: column.seconds,
+                });
+                Ok(())
+            })
         })
     }
 
@@ -516,18 +524,19 @@ impl<'a> Solver<'a> {
         preconditioner: impl Into<PreconditionerInput>,
         control: Control<'_, Step>,
     ) -> Result<Self, BuildError> {
-        let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+        let preconditioner = preconditioner.into();
         try_run(control, Step::Setup, |setup| {
             Self::set_up(design, weights, preconditioner, setup)
         })
     }
 
     fn set_up(
-        design: Design<'a>,
+        design: impl IntoDesign<'a>,
         weights: Option<&[f64]>,
         preconditioner: PreconditionerInput,
         setup: &Scope<'_, Step>,
     ) -> Result<Self, BuildError> {
+        let design = setup.within(Step::Design, |_| design.into_design())?;
         // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
         // reads them.
         let names = std::sync::Arc::clone(&design.names);
@@ -756,7 +765,7 @@ pub fn solve_with<'a, 'o>(
     let t_start = Instant::now();
     let default = LsmrOptions::default();
     let lsmr = lsmr.into().unwrap_or(&default);
-    let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+    let preconditioner = preconditioner.into();
     try_run(control, Step::Call, |call| {
         let solver = call.within(Step::Setup, |setup| {
             Solver::set_up(design, weights, preconditioner, setup)
@@ -817,7 +826,7 @@ pub fn solve_batch_with<'a, 'o>(
     let t_start = Instant::now();
     let default = LsmrOptions::default();
     let lsmr = lsmr.into().unwrap_or(&default);
-    let (design, preconditioner) = (design.into_design()?, preconditioner.into());
+    let preconditioner = preconditioner.into();
     try_run(control, Step::Call, |call| {
         let solver = call.within(Step::Setup, |setup| {
             Solver::set_up(design, weights, preconditioner, setup)

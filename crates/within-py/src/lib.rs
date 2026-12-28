@@ -17,6 +17,7 @@ mod budget;
 mod config;
 mod convert;
 mod results;
+mod timings;
 
 use api::{solve, solve_batch, PyDesign, PyEffect, PySolver};
 use config::{

@@ -228,3 +228,51 @@ def test_the_finest_level_is_named_trace(caplog):
     with caplog.at_level("TRACE", logger="within"):
         within.solve(*_problem())
     assert {record.levelname for record in caplog.records} >= {"INFO", "TRACE"}
+
+
+def _parts(result) -> dict[str, float]:
+    # What the clock's own reads can add up to.
+    slack = 1e-3
+    timings = result.timings
+    whole = next(iter(timings.values()))
+    assert all(0 <= s <= whole + slack for s in timings.values())
+    return timings
+
+
+def test_a_result_says_what_each_part_of_the_call_took(caplog):
+    categories, y = _big(200_000)
+    # With no log on, on the caller's thread or beside it.
+    for rows in (10_000, 200_000):
+        design = np.asfortranarray(categories[:rows])
+        result = within.solve(
+            design, y[:rows], preconditioner=within.PreconditionerConfig.Additive()
+        )
+        parts = _parts(result)
+        assert list(parts)[:3] == ["within", "setup", "design"]
+        assert {"schwarz", "domain", "solve", "rhs", "lsmr", "fit"} <= set(parts)
+        assert "diagonal" not in parts
+        assert parts["schwarz"] <= parts["setup"]
+        covered = parts["setup"] + parts["solve"]
+        assert covered == pytest.approx(parts["within"], rel=0.05, abs=1e-3)
+        assert parts["lsmr"] == pytest.approx(result.time_solve, rel=0.05, abs=1e-3)
+    assert not caplog.records
+
+
+def test_columns_solved_at_once_count_once():
+    categories, y = _big(200_000)
+    Y = np.asfortranarray(np.stack([np.roll(y, k) for k in range(8)], axis=1))
+    # Loose enough that every column ends alone on the diagonal rung.
+    options = within.LsmrOptions(tol=1e-2)
+    parts = _parts(within.solve_batch(categories, Y, options=options, threads=4))
+    assert "column" in parts
+    assert parts["column"] <= parts["solve"]
+
+
+def test_a_solver_times_its_construction_and_each_solve_apart():
+    categories, y = _big(50_000)
+    solver = within.Solver(categories)
+    assert list(solver.timings) == ["setup", "design", "diagonal"]
+    for _ in range(2):
+        parts = solver.solve(y).timings
+        assert "setup" not in parts
+        assert next(iter(parts)) == "solve"

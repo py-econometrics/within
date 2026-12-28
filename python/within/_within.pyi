@@ -179,6 +179,11 @@ class SolveResult:
             it covers only preparing ``y`` and a Schwarz build deferred to this
             call.
         time_solve: Wall-clock time for the iterative solve phase, in seconds.
+        timings: Seconds per part of the call, by name, in the order the parts first ran.
+            ``within`` is the whole call; ``setup`` holds ``design`` and ``diagonal`` or
+            ``schwarz``; ``solve`` holds ``rhs``, ``lsmr`` and ``fit``, and an
+            ``escalation``. Parts hold others, and columns that run at once count once, so
+            no part exceeds the call but their sum does.
     """
 
     @property
@@ -201,6 +206,8 @@ class SolveResult:
     def time_setup(self) -> float: ...
     @property
     def time_solve(self) -> float: ...
+    @property
+    def timings(self) -> dict[str, float]: ...
 
 class BatchSolveResult:
     """Result of a batch solve across multiple response vectors.
@@ -227,6 +234,7 @@ class BatchSolveResult:
             to this call, else 0.
         time_total: Wall-clock time for the entire batch (including shared setup),
             in seconds.
+        timings: As :attr:`SolveResult.timings`.
     """
 
     @property
@@ -249,6 +257,8 @@ class BatchSolveResult:
     def time_setup(self) -> float: ...
     @property
     def time_total(self) -> float: ...
+    @property
+    def timings(self) -> dict[str, float]: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -470,6 +480,10 @@ class Solver:
     ) -> BatchSolveResult:
         """Solve for multiple response vectors, as :func:`solve_batch` does; ``threads`` and
         ``timeout`` as in :func:`solve`."""
+        ...
+    @property
+    def timings(self) -> dict[str, float]:
+        """Seconds per part of the construction, as :attr:`SolveResult.timings`."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

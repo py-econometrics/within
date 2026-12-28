@@ -17,7 +17,9 @@ pub enum Step {
     Call,
     /// [`Solver::new`](crate::Solver::new): the design reduced and its first rung built.
     Setup,
-    /// A rung's build.
+    /// The design built from the caller's columns; no time where the caller hands over a built one.
+    Design,
+    /// A rung's build, named by its kind.
     Rung {
         /// `"diagonal"` or `"schwarz"`.
         kind: &'static str,
@@ -48,6 +50,21 @@ pub enum Step {
     },
     /// Columns of a batch solved together, in Krylov spaces they share.
     Block {
+        /// How many.
+        columns: usize,
+    },
+    /// Right-hand sides checked, weighted and reduced to the system LSMR iterates on: at trace.
+    Rhs {
+        /// How many.
+        columns: usize,
+    },
+    /// The LSMR run of `columns` right-hand sides, which reports as the scope around it: at trace.
+    Iterations {
+        /// How many.
+        columns: usize,
+    },
+    /// Coefficients and demeaned responses read off LSMR's solutions: at trace.
+    Fit {
         /// How many.
         columns: usize,
     },
@@ -184,12 +201,16 @@ impl Reports for Step {
         match self {
             Self::Call => "within",
             Self::Setup => "setup",
-            Self::Rung { .. } => "rung",
+            Self::Design => "design",
+            Self::Rung { kind } => kind,
             Self::Domain { .. } => "domain",
             Self::Escalation { .. } => "escalation",
             Self::Solve { .. } => "solve",
             Self::Column { .. } => "column",
             Self::Block { .. } => "block",
+            Self::Rhs { .. } => "rhs",
+            Self::Iterations { .. } => "lsmr",
+            Self::Fit { .. } => "fit",
             Self::Lsmr(lsmr) => lsmr.name(),
             Self::Build(build) => build.name(),
         }
@@ -202,7 +223,10 @@ impl Reports for Step {
             Self::Block { .. } => Level::Info,
             // The long build of the two: a diagonal takes no time worth a line.
             Self::Rung { kind: "schwarz" } => Level::Info,
-            Self::Rung { .. } | Self::Domain { .. } | Self::Column { .. } => Level::Debug,
+            Self::Design | Self::Rung { .. } | Self::Domain { .. } | Self::Column { .. } => {
+                Level::Debug
+            }
+            Self::Rhs { .. } | Self::Iterations { .. } | Self::Fit { .. } => Level::Trace,
             Self::Lsmr(_) | Self::Build(_) => Level::Trace,
         }
     }
@@ -232,11 +256,21 @@ impl Nests<approx_chol::Build> for Step {
     }
 }
 
+/// `1 column`, `2 columns`.
+struct Columns(usize);
+
+impl fmt::Display for Columns {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} column{}", self.0, if self.0 == 1 { "" } else { "s" })
+    }
+}
+
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Call => f.write_str("within"),
             Self::Setup => f.write_str("setup"),
+            Self::Design => f.write_str("design build"),
             Self::Rung { kind } => write!(f, "{kind} rung"),
             Self::Domain { pair } => write!(f, "domain {pair}"),
             Self::Escalation { iteration } => {
@@ -248,11 +282,14 @@ impl fmt::Display for Step {
                 maxiter,
             } => write!(
                 f,
-                "solve: {columns} column{}, tol = {tol:.0e}, maxiter = {maxiter}",
-                if *columns == 1 { "" } else { "s" }
+                "solve: {}, tol = {tol:.0e}, maxiter = {maxiter}",
+                Columns(*columns)
             ),
             Self::Column { index } => write!(f, "column {index}"),
             Self::Block { columns } => write!(f, "{columns} columns together"),
+            Self::Rhs { columns } => write!(f, "right-hand sides of {}", Columns(*columns)),
+            Self::Iterations { columns } => write!(f, "LSMR on {}", Columns(*columns)),
+            Self::Fit { columns } => write!(f, "fit of {}", Columns(*columns)),
             Self::Lsmr(lsmr) => lsmr.fmt(f),
             Self::Build(build) => build.fmt(f),
         }

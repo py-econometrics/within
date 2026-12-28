@@ -16,3 +16,17 @@ Main 4050b0cd against this branch, inflight 0.9.3, on a shared 12-core M-series 
 `between-*.jsonl` are the speed runs of the build with checks only between products.
 
 Scripts: `../hard.py`, `../gates.py` with `../summary.py`, `../stops.py`, `../py_time.py` with `../py_summary.py`, `../py_stops.py`, `../py_bars.py` under `../terminal.py`. The harness is `../harness`, built with `--features proto` here and without it against main. The hard panels are those of `prototype/91-log`'s `probe-91/hard`.
+
+## The time of each part
+
+Added after the rest, against main, the prototype before it (*prior*) and this build (*timings*); load 16–21 from other work.
+
+| file | what it answers |
+|---|---|
+| [breakdown.md](breakdown.md) | Rust, one-shot calls: where a call's time goes, summed per name and as time at least one scope ran |
+| [timings-hard.md](timings-hard.md) | the 720 comparisons with main again, all bit-identical |
+| [timings-speed.md](timings-speed.md) | Rust, 1M rows, per phase, main against this build unheard and at Debug |
+| [py-timings.md](py-timings.md) | Python, 1M rows, main, prior (*none*) and this build, where every call is timed |
+| [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread: instructions per call and the fastest call |
+
+Scripts: `../breakdown`, `../py_calls.py` with `../py_calls_summary.py`. The timed builds differ from the commit only in the wording of the log lines at trace.

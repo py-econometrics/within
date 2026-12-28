@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use numpy::ndarray::ArrayView2;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use within::{BuildError, Design, Effect, IntoDesign, Solver, WithinError};
 
@@ -58,8 +59,8 @@ pub fn solve<'py>(
             control,
         )
     })?;
-    emit_build_warnings(py, &result.warnings)?;
-    Ok(into_py_result(py, result))
+    emit_build_warnings(py, &result.0.warnings)?;
+    into_py_result(py, result)
 }
 
 #[pyfunction]
@@ -105,7 +106,7 @@ pub fn solve_batch<'py>(
             control,
         )
     })?;
-    emit_build_warnings(py, &result.warnings)?;
+    emit_build_warnings(py, &result.0.warnings)?;
     into_py_batch_result(py, result)
 }
 
@@ -223,6 +224,19 @@ impl<'a> IntoDesign<'a> for DesignInput<'a> {
     }
 }
 
+/// The design with storage of its own, which outlives the call.
+struct Owned<'a>(DesignInput<'a>);
+
+impl IntoDesign<'static> for Owned<'_> {
+    fn into_design(self) -> Result<Design<'static>, BuildError> {
+        match self.0 {
+            // Shares its levels, which `into_owned` would copy.
+            DesignInput::Persistent(design) => Ok(design.clone()),
+            design => design.into_design().map(Design::into_owned),
+        }
+    }
+}
+
 fn extract_design<'py>(py: Python<'_>, design: &Bound<'py, PyAny>) -> PyResult<DesignSource<'py>> {
     if let Ok(design) = design.cast::<PyDesign>() {
         return Ok(DesignSource::Persistent(design.clone().unbind()));
@@ -248,11 +262,7 @@ fn extract_owned_design(
     let source = extract_design(py, design)?;
     let design = source.input();
     budget
-        .run(py, || match design {
-            // Shares its levels, which `into_owned` would copy.
-            DesignInput::Persistent(design) => Ok(design.clone()),
-            design => design.into_design().map(Design::into_owned),
-        })
+        .run(py, || Owned(design).into_design())
         .map_err(value_err)
 }
 
@@ -298,6 +308,8 @@ pub struct PySolver {
     solver: Solver<'static>,
     /// How many of `solver.warnings()` have been handed to Python.
     reported_warnings: AtomicUsize,
+    /// The construction's.
+    timings: Py<PyDict>,
 }
 
 #[pymethods]
@@ -317,19 +329,22 @@ impl PySolver {
         let w_view = weights.as_ref().map(|w| w.as_array());
         let precond = resolve_precond_input(preconditioner)?;
 
-        let design = extract_owned_design(py, design, budget)?;
+        let source = extract_design(py, design)?;
+        let design = source.input();
 
         // Its setup reads each row once.
-        let rows = design.n_obs();
-        let solver = run_logged(py, budget, timeout, rows, move |control| {
+        let rows = design.n_obs().unwrap_or(0);
+        let (solver, timings) = run_logged(py, budget, timeout, rows, move |control| {
             let w_cow = w_view.as_ref().map(coerce_to_slice);
-            Solver::new_with(design, w_cow.as_deref(), precond, control).map_err(WithinError::from)
+            Solver::new_with(Owned(design), w_cow.as_deref(), precond, control)
+                .map_err(WithinError::from)
         })?;
 
         emit_build_warnings(py, solver.warnings())?;
         Ok(Self {
             reported_warnings: AtomicUsize::new(solver.warnings().len()),
             solver,
+            timings: timings.into_dict(py)?,
         })
     }
 
@@ -353,7 +368,7 @@ impl PySolver {
                 .solve_with(&coerce_to_slice(&y_arr), &params, control)
         })?;
         self.emit_deferred_warnings(py)?;
-        Ok(into_py_result(py, result))
+        into_py_result(py, result)
     }
 
     /// `Y` is `(n_obs, k)` with one response per column.
@@ -399,6 +414,11 @@ impl PySolver {
             None => Ok(None),
             Some(p) => Ok(Some(PyPreconditioner::from(p.clone()))),
         }
+    }
+
+    #[getter]
+    fn timings(&self, py: Python<'_>) -> Py<PyDict> {
+        self.timings.clone_ref(py)
     }
 
     /// Number of DOFs (coefficients) in the model.
