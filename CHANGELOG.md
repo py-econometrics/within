@@ -10,11 +10,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
+- Rust, `schwarz-precond`: `overlap_weights` gives the weight of each DOF in a `SchwarzPreconditioner` over given subdomains.
 - Rust, `schwarz-precond`: `Operator::update_with` computes `Y ← f(Y) + A X` for an `f` on rows, and `update_scratch` states its stack. Both have defaults; an operator that works in place saves `mlsmr` and `block_mlsmr` a vector of `nrows` a column.
 
 ### Changed
 
-- Two terms with slopes on the same or nearly the same covariate, such as `worker[year] + firm[year]`, converge in fewer iterations under Schwarz, which `Adaptive` moves to on a stall (#629). On a sorted panel of 1M rows, equal covariates take 72 iterations instead of 313 and nearly equal ones 109 instead of 390, each about 4× faster; at low mobility equal ones gain little. The solver holds 8 to 20 MB more per 1M rows. Other models solve as before.
+- Two terms whose slopes share a covariate, or nearly, converge in fewer iterations under Schwarz, which `Adaptive` moves to on a stall (#629): `worker[year] + firm[year]`, but also `worker[experience] + firm[year]`, as an intercept takes up the difference, or `worker[a, b] + firm[a + b]`. On a sorted panel of 1M rows these take 72 to 108 iterations instead of 313 to 449, about 4 to 5× faster; at low mobility they gain less. The solver holds 8 to 20 MB more per 1M rows. Other models solve as before.
 - `solve_batch` solves columns in shared Krylov spaces, up to 7× faster on hard panels with one thread, 5× with four and 4× with eight (#660). Under `Adaptive`, columns that stall do so from Schwarz on; under a fixed preconditioner, all do from the start. A column's result now depends on the others, within `tol`; peak memory can be up to about 1.4× as high, more with `local_size`. A shared iteration counts against the `maxiter` of each column in it, so near that limit a column may converge only alone or only in a batch. `time_solve` is the time of the runs a column was in, which columns solved together share.
 - `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
 - **BREAKING:** `schwarz-precond`'s `Threads` is inflight 0.9's.

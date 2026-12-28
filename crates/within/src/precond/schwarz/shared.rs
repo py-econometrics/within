@@ -1,15 +1,15 @@
-//! The subdomain of a slope covariate `z` two terms share, or nearly do.
+//! The subdomain of a covariate `z` two terms share, or nearly do.
 //!
 //! No pair block holds the shift between the two terms' slopes on `z` (how-it-works 6.8). This one,
-//! over both terms' unknowns, does: `T B Tᵀ`, `B` the approximate inverse of the slopes' coupling
+//! over both terms' unknowns, does: `T B Tᵀ`, `B` the approximate inverse of the terms' coupling
 //! over `z` itself, `T` a slope on `z` in the solve coordinates.
 
 use approx_chol::{ApplyError, ApproxInverse};
-use schwarz_precond::{MemStack, PackMut, StackReq, Subdomain, Threads};
+use schwarz_precond::{overlap_weights, MemStack, PackMut, StackReq, Subdomain, Threads};
 use serde::{Deserialize, Serialize};
 
 use super::BlockSolver;
-use crate::system::{ReducedDesign, SharedSlope};
+use crate::system::{ReducedDesign, SharedCovariate};
 
 /// The local solve `T B Tᵀ`.
 #[derive(Clone, Serialize, Deserialize)]
@@ -32,29 +32,26 @@ impl TryFrom<SharedSolverWire> for SharedSolver {
     fn try_from(wire: SharedSolverWire) -> Result<Self, Self::Error> {
         let SharedSolverWire { inverse, lift } = wire;
         if lift.iter().any(|t| t.0 as usize >= inverse.n()) {
-            return Err("a shared slope's vertices lie in its factor");
+            return Err("a shared covariate's vertices lie in its factor");
         }
         Ok(Self { inverse, lift })
     }
 }
 
-/// `shared`'s subdomain over the kept unknowns of its terms, around the inverse on its vertices.
+/// `shared`'s subdomain over the kept unknowns of its terms, around the inverse on its block's vertices.
 pub(super) fn subdomain(
     design: &ReducedDesign<'_>,
-    shared: &SharedSlope,
-    vertices: Subdomain<BlockSolver>,
+    shared: &SharedCovariate,
+    inverse: ApproxInverse,
 ) -> Subdomain<BlockSolver> {
-    let BlockSolver::Pair { inverse } = vertices.solver else {
-        unreachable!("a pair block's solver")
-    };
     let to_u32 = |k: usize| u32::try_from(k).expect("the DOF space fits u32");
     let (mut dofs, mut lift, mut start) = (Vec::new(), Vec::new(), 0);
-    // In term order, as the vertices.
-    for (term, block) in design.unknowns().blocks() {
-        let Some((_, fit)) = shared.sides.iter().find(|side| side.0.term == term) else {
+    for (term, fit) in &shared.sides {
+        let mut kept = design.unknowns().blocks();
+        let Some((_, block)) = kept.find(|(kept, _)| kept == term) else {
             continue;
         };
-        let n_levels = design.layout().term(term).n_levels();
+        let n_levels = design.layout().term(*term).n_levels();
         for (k, (dof, &t)) in block.zip(fit).enumerate() {
             // An absorbed column's coordinate stays 0.
             let t = if design.diagonal()[dof] > 0.0 { t } else { 0.0 };
@@ -63,24 +60,21 @@ pub(super) fn subdomain(
         }
         start += n_levels;
     }
+    let inverse = Box::new(inverse);
     let solver = BlockSolver::Shared(SharedSolver { inverse, lift });
     Subdomain { dofs, solver }
 }
 
-/// Rescales every shared slope's `T` to undo how the overlap weighs its unknowns against each other.
-/// An unknown in `c` subdomains weighs `1/√c`: over unknowns of different `c` the shift would no
-/// longer leave the fit alone. With `√(c / max c)` on top, each weighs `1/√(max c)`.
+/// Rescales every shared covariate's `T` so that the overlap weighs its unknowns alike, as the least
+/// of them: under unequal weights the shift would no longer leave the fit alone.
 pub(super) fn balance(subdomains: &mut [Subdomain<BlockSolver>], n_dofs: usize) {
-    let mut counts = vec![0u32; n_dofs];
-    for &dof in subdomains.iter().flat_map(|s| &s.dofs) {
-        counts[dof as usize] += 1;
-    }
+    let weights = overlap_weights(subdomains.iter().map(|s| &s.dofs[..]), n_dofs);
     for Subdomain { dofs, solver } in subdomains {
         if let BlockSolver::Shared(shared) = solver {
-            let count = |&dof: &u32| f64::from(counts[dof as usize]);
-            let most = dofs.iter().map(count).fold(1.0, f64::max);
+            let weight = |&dof: &u32| weights[dof as usize];
+            let least = dofs.iter().map(weight).fold(1.0, f64::min);
             for ((_, t), dof) in shared.lift.iter_mut().zip(&*dofs) {
-                *t *= (count(dof) / most).sqrt();
+                *t *= least / weight(dof);
             }
         }
     }
@@ -167,16 +161,14 @@ mod tests {
         let design = panel(slopes);
         let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
         assert_eq!(shared(&built.0).len(), n);
-        let mut counts = vec![0.0f64; design.unknowns().len()];
-        for &dof in built.0.iter().flat_map(|s| &s.dofs) {
-            counts[dof as usize] += 1.0;
-        }
+        let n = design.unknowns().len();
+        let weights = overlap_weights(built.0.iter().map(|s| &s.dofs[..]), n);
         let (_, first) = design.unknowns().blocks().next().expect("a kept term");
         let a = SystemMatrix::new(&design);
         for (dofs, solver) in shared(&built.0) {
-            let mut x = vec![0.0; counts.len()];
+            let mut x = vec![0.0; n];
             for (&dof, &(_, t)) in dofs.iter().zip(&solver.lift) {
-                x[dof as usize] = t / counts[dof as usize].sqrt();
+                x[dof as usize] = t * weights[dof as usize];
             }
             x[first.clone()].iter_mut().for_each(|x| *x = -*x);
             let mut fit = vec![0.0; a.nrows()];
@@ -195,8 +187,14 @@ mod tests {
     ) {
         let effect = |levels, z| Effect::new(levels, true, [z]).expect("effect");
         let design = Design::new([
-            effect(&[0, 0, 1, 1], &[-3.0, -1.0, 1.0, 3.0][..]),
-            effect(&[0, 1, 0, 1], &[-2.9, -1.1, 0.9, 3.1][..]),
+            effect(
+                &[0, 0, 0, 1, 1, 1, 1],
+                &[-1.0, 2.0, 3.0, 1.0, 0.0, -3.0, 3.0][..],
+            ),
+            effect(
+                &[0, 1, 1, 0, 1, 0, 1],
+                &[-1.0, 1.75, 3.25, 0.75, 0.25, -3.0, 3.25][..],
+            ),
         ]);
         let design = design.expect("design").reduce(None).expect("reduces");
         let mut config = LocalSolverConfig::default();
@@ -204,6 +202,26 @@ mod tests {
         config.scaling.on_failure = on_failure;
         let (subdomains, warnings) = build_subdomains(&design, &config).expect("subdomains");
         assert_eq!((shared(&subdomains).len(), warnings.len()), (expected, 0));
+    }
+
+    /// The first level of both terms is the same rows, so the eliminated term absorbs the other's.
+    #[test]
+    fn an_absorbed_column_stays_at_0() {
+        let z = [1.0, 2.0, 4.0, 0.0, 1.0, 3.0, 5.0, 2.0, 0.0];
+        let effect = |levels| Effect::new(levels, true, [&z[..]]).expect("effect");
+        let effects = [
+            effect(&[0, 0, 0, 1, 1, 1, 2, 2, 2]),
+            effect(&[0, 0, 0, 1, 1, 1, 1, 1, 1]),
+        ];
+        let design = Design::new(effects).expect("design").reduce(None);
+        let design = design.expect("reduces");
+        let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
+        let (dofs, solver) = shared(&built.0)[0];
+        let absorbed = |dof: u32| design.diagonal()[dof as usize] == 0.0;
+        assert!(dofs.iter().any(|&dof| absorbed(dof)));
+        for (&dof, &(_, t)) in dofs.iter().zip(&solver.lift) {
+            assert_eq!(t == 0.0, absorbed(dof), "{dof}: {t}");
+        }
     }
 
     #[test]

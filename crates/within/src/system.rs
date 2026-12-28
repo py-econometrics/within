@@ -19,7 +19,7 @@ mod weights;
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::Fit;
-pub(crate) use shared::SharedSlope;
+pub(crate) use shared::SharedCovariate;
 use weights::RowWeights;
 
 use std::sync::Arc;
@@ -61,8 +61,8 @@ pub(crate) struct ReducedDesign<'a> {
     floor: f64,
     /// The columns where `diagonal` is 0.
     absorbed: Vec<usize>,
-    /// Two terms' slopes on nearly one covariate, compared before `R` replaces them.
-    shared: Vec<SharedSlope>,
+    /// The covariates two terms' slopes share.
+    shared: Vec<SharedCovariate>,
 }
 
 impl<'a> Design<'a> {
@@ -71,7 +71,8 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
-        let shared = shared::shared_slopes(incidence.layout(), &slopes, &weights);
+        let several = slopes.iter().filter(|s| !s.columns.is_empty()).count() > 1;
+        let covariates = if several { slopes.clone() } else { Vec::new() };
         let slopes: Vec<Result<OrthogonalSlopes, BuildError>> = slopes
             .into_par_iter()
             .enumerate()
@@ -92,9 +93,8 @@ impl<'a> Design<'a> {
             unknowns,
             eliminated_inverse,
         };
-        let shared = (shared.into_iter())
-            .map(|sides| SharedSlope::new(&split, sides))
-            .collect();
+        let shared = shared::shared_covariates(&split, &covariates);
+        drop(covariates);
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
         // level's part 0 within its `rounding_slack`; then each column's energy less its summed
         // slack.
@@ -196,8 +196,8 @@ impl<'a> ReducedDesign<'a> {
         self.split.term(channel.term).channel(channel.column)
     }
 
-    /// The slopes of two terms on nearly one covariate, each pair with its [`SharedSlope::columns`].
-    pub(crate) fn shared_slopes(&self) -> Vec<(&SharedSlope, [Vec<f64>; 2])> {
+    /// The covariates two terms' slopes share, each with its [`SharedCovariate::columns`].
+    pub(crate) fn shared_covariates(&self) -> Vec<(&SharedCovariate, [Vec<f64>; 2])> {
         let shared = self.shared.iter();
         shared.map(|s| (s, s.columns(&self.split))).collect()
     }

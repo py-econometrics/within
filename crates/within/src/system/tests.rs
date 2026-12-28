@@ -458,56 +458,39 @@ fn wide_slope_terms_stay_orthonormal(
     assert_level_grams_orthonormal(&design, 0, 1e-12);
 }
 
-/// Origin, units and a little noise leave a covariate shared, and rows without weight have no say.
+/// Two terms share what both their slopes span, up to its origin, its units and a little noise, and rows
+/// without weight have no say: each term's slopes by row and covariates `x` and `z`.
 #[rstest]
-#[case::equal(|_, z| z, [true, true], 1)]
-#[case::other_origin_and_units(|_, z| 7.0 - 12e140 * z, [true, true], 1)]
-#[case::other_units_from_zero(|_, z| -3.0 * z, [false, false], 1)]
-#[case::other_origin_without_intercepts(|_, z| z - 2005.0, [false, false], 0)]
-#[case::a_little_noise(|i, z| z + 0.3 * ((i * i) as f64).sin(), [true, true], 1)]
-#[case::much_noise(|i, z| z + 3.0 * ((i * i) as f64).sin(), [true, true], 0)]
-#[case::far_weightless_row(|i, z| if i == 0 { 1e100 } else { z }, [true, true], 1)]
-#[case::constant(|_, _| 3.0, [true, true], 0)]
-fn slopes_on_nearly_one_covariate_are_shared(
-    #[case] other: fn(usize, f64) -> f64,
-    #[case] intercepts: [bool; 2],
+#[case::equal(|_, x, _| [vec![x], vec![x]], true, 1)]
+#[case::other_origin_and_units(|_, x, _| [vec![x], vec![7.0 - 12e140 * x]], true, 1)]
+#[case::other_units_from_zero(|_, x, _| [vec![x], vec![-3.0 * x]], false, 1)]
+#[case::other_origin_without_intercepts(|_, x, _| [vec![x], vec![x - 2005.0]], false, 0)]
+#[case::a_little_noise(|_, x, z| [vec![x], vec![x + 0.03 * z]], true, 1)]
+#[case::much_noise(|_, x, z| [vec![x], vec![x + z]], true, 0)]
+#[case::far_weightless_row(|i, x, _| [vec![x], vec![if i == 0 { 1e100 } else { x }]], true, 1)]
+#[case::constant(|_, x, _| [vec![x], vec![3.0]], true, 0)]
+#[case::up_to_an_intercept(|i, x, _| [vec![x], vec![x + 10.0 * (i % 4) as f64]], true, 1)]
+#[case::sum(|_, x, z| [vec![x + z], vec![x, z]], true, 1)]
+#[case::rotated(|_, x, z| [vec![x + z, x - z], vec![x, z]], true, 2)]
+#[case::one_of_two(|i, x, z| [vec![x, z], vec![x, z * (i % 4) as f64 + (i % 5) as f64]], true, 1)]
+fn two_terms_share_what_both_span(
+    #[case] of: fn(usize, f64, f64) -> [Vec<f64>; 2],
+    #[case] intercept: bool,
     #[case] expected: usize,
 ) {
-    let levels = |k: usize| -> Vec<u32> { (0..60).map(|i| (i % k) as u32).collect() };
-    let (f, g) = (levels(3), levels(4));
-    let x: Vec<f64> = (0..60).map(|i| (2000 + (i * 7) % 12) as f64).collect();
-    let y: Vec<f64> = x.iter().enumerate().map(|(i, &z)| other(i, z)).collect();
-    let weights: Vec<f64> = (0..60).map(|i| (i % 9) as f64).collect();
-    let effects = [
-        Effect::new(&f, intercepts[0], [&x[..]]).unwrap(),
-        Effect::new(&g, intercepts[1], [&y[..]]).unwrap(),
-    ];
-    let design = Design::new(effects)
-        .unwrap()
-        .reduce(Some(&weights))
-        .unwrap();
-    assert_eq!(design.shared_slopes().len(), expected);
-}
-
-/// Powers of a year are all nearly one covariate, yet each pairs only with itself.
-#[test]
-fn a_slope_pairs_with_its_nearest_only() {
-    let powers = [2, 1, 3].map(|p| YEAR.map(|z| (2000.0 + z).powi(p)));
-    let (f, g) = (
-        [0u32, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
-        [0u32, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
-    );
-    let effects = [
-        Effect::new(&f, true, [0, 1, 2].map(|j| &powers[j][..])).unwrap(),
-        Effect::new(&g, true, [1, 2, 0].map(|j| &powers[j][..])).unwrap(),
-    ];
-    let design = Design::new(effects).unwrap().reduce(None).unwrap();
-    let shared = design.shared_slopes();
-    let mut pairs: Vec<_> = (shared.iter())
-        .map(|(slope, _)| slope.sides.each_ref().map(|side| side.0.column))
-        .collect();
-    pairs.sort();
-    assert_eq!(pairs, [[1, 3], [2, 1], [3, 2]]);
+    let mix = |i: usize, n: usize| ((i.wrapping_mul(2_654_435_761) >> 9) % n) as f64;
+    let row = |i: usize| of(i, 2000.0 + mix(i, 11), mix(i + 400, 13));
+    let terms = [3, 4].map(|n| (0..400).map(|i| (i % n) as u32).collect::<Vec<_>>());
+    let slopes = [0, 1].map(|t| -> Vec<Vec<f64>> {
+        let column = |j| (0..400).map(|i| row(i)[t][j]).collect();
+        (0..row(0)[t].len()).map(column).collect()
+    });
+    let effects = terms.iter().zip(&slopes);
+    let effects = effects
+        .map(|(levels, z)| Effect::new(levels, intercept, z.iter().map(|z| &z[..])).unwrap());
+    let weights: Vec<f64> = (0..400).map(|i| (i % 9) as f64).collect();
+    let design = Design::new(effects).unwrap().reduce(Some(&weights));
+    assert_eq!(design.unwrap().shared_covariates().len(), expected);
 }
 
 /// The mean of many rows of 0.1 is off by rounding, which must not pass for a slope.
@@ -515,6 +498,6 @@ fn a_slope_pairs_with_its_nearest_only() {
 fn a_long_constant_is_no_slope() {
     let design = Design::new(three_term_effects()).unwrap();
     let weights = RowWeights::new(&design.incidence, None).unwrap();
-    let unit = shared::unit(&vec![0.1; 1 << 20], true, &weights);
+    let unit = shared::unit(&vec![0.1; 1 << 20], true, &[], &weights);
     assert!(unit.iter().all(|&u| u == 0.0));
 }

@@ -152,4 +152,5 @@ pub use lsmr::{
     block_mlsmr, mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
     LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
+pub use overlap::overlap_weights;
 pub use schwarz::SchwarzPreconditioner;

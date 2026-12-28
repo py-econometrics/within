@@ -6,11 +6,11 @@
 //! terms with more than one channel, each inverted exactly. Overlap is handled by
 //! partition-of-unity weights, which [`SchwarzPreconditioner`] holds.
 //!
-//! Two terms' slopes on nearly one covariate get one more subdomain ([`shared`]).
+//! A covariate that two terms' slopes share gets one more subdomain ([`shared`]).
 
 use std::ops::Range;
 
-use approx_chol::{ApplyError, ApproxInverse, Clamp, ScalingOutcome};
+use approx_chol::{ApplyError, ApproxInverse, Clamp, Config, ScalingOutcome, ScalingPolicy};
 use inflight::pack::{by_packs, pack_scratch, with_width, Packing};
 use schwarz_precond::{
     LocalSolveError, LocalSolver, MemStack, PackMut, SchwarzPreconditioner, StackReq, Subdomain,
@@ -57,14 +57,12 @@ fn build_subdomains(
 ) -> Result<(Vec<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError> {
     let (approx, scaling) = (factor_config(config), scaling_policy(config)?);
     let on_failure = config.scaling.on_failure;
-    let formed = |block: PairBlock<'_>| {
-        let pair = block.pair;
-        form(block, approx, scaling, |clamps| {
-            unscalable(pair, clamps, on_failure)
-        })
+    let formed = |block| formed(block, approx, scaling, on_failure);
+    let factored = |formed: Option<(FormedPair<'_>, _)>| match formed {
+        Some((pair, warned)) => (domain(design, pair), warned),
+        None => Default::default(),
     };
-    let factored = |(pair, warned)| (domain(pair), warned);
-    let shared = design.shared_slopes();
+    let shared = design.shared_covariates();
     let blocks = pair_blocks(design, &shared);
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
@@ -82,22 +80,13 @@ fn build_subdomains(
             scope.spawn(move |_| *slot = pair.map(factored));
         }
     });
-    // Frees the rows' columns.
-    let shared: Vec<_> = shared.into_iter().map(|(slope, _)| slope).collect();
+    let any_shared = !shared.is_empty();
+    drop(shared);
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
-    let over_shared = built.split_off(built.len() - shared.len());
     for built in built {
         let (domain, warned) = built?;
         domains.extend(domain);
         warnings.extend(warned);
-    }
-    for (slope, built) in shared.iter().zip(over_shared) {
-        // It is only there for speed: it must not fail the build, or warn.
-        if let Ok((Some(domain), warned)) = built {
-            if warned.is_empty() {
-                domains.push(shared::subdomain(design, slope, domain));
-            }
-        }
     }
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
@@ -105,11 +94,32 @@ fn build_subdomains(
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
-    if !shared.is_empty() {
+    if any_shared {
         shared::balance(&mut domains, design.unknowns().len());
     }
 
     Ok((domains, warnings))
+}
+
+/// `block` formed, with its warnings. A shared covariate's is only there for speed, so it neither warns
+/// nor fails the build: `None` where another would.
+fn formed(
+    block: PairBlock<'_>,
+    approx: Config,
+    scaling: ScalingPolicy,
+    on_failure: ScalingFailure,
+) -> Result<Option<(FormedPair<'_>, Vec<BuildWarning>)>, BuildError> {
+    let (pair, optional) = (block.pair, block.shared.is_some());
+    let on_failure = if optional {
+        ScalingFailure::Error
+    } else {
+        on_failure
+    };
+    let admit = |clamps: &mut dyn Iterator<Item = &Clamp>| unscalable(pair, clamps, on_failure);
+    match form(block, approx, scaling, admit) {
+        Err(_) if optional => Ok(None),
+        formed => formed.map(Some),
+    }
 }
 
 /// How many blocks, of `cells` cells each in ascending order, form side by side; the others form one
@@ -150,11 +160,16 @@ fn unscalable(
     Ok(warnings)
 }
 
-/// `formed`'s subdomain over its vertices, `None` without a component to act on.
-fn domain(formed: FormedPair) -> Option<Subdomain<BlockSolver>> {
+/// `formed`'s subdomain, `None` without a component to act on: over its vertices, or over the unknowns
+/// of the terms that share its covariate.
+fn domain(design: &ReducedDesign<'_>, formed: FormedPair<'_>) -> Option<Subdomain<BlockSolver>> {
+    let shared = formed.shared;
     let (inverse, unknown) = formed.factor();
     if inverse.components().len() == 0 {
         return None;
+    }
+    if let Some(shared) = shared {
+        return Some(shared::subdomain(design, shared, inverse));
     }
     let global = |vertex| u32::try_from(unknown(vertex)).expect("the DOF space fits u32");
     // The factor's components are disjoint blocks, so one subdomain per pair solves each alone.

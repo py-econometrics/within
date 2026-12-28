@@ -14,6 +14,17 @@ pub(crate) struct Overlap {
     weights: Vec<f64>,
 }
 
+/// The weight of each of `n_dofs` DOFs on both sides of the local solves: `1/√c` in `c` of
+/// `subdomains`, each given by its DOFs.
+pub fn overlap_weights<'a>(subdomains: impl Iterator<Item = &'a [u32]>, n_dofs: usize) -> Vec<f64> {
+    let mut counts = vec![0u32; n_dofs];
+    for &dof in subdomains.flatten() {
+        counts[dof as usize] += 1;
+    }
+    let weight = |c: u32| 1.0 / f64::from(c).sqrt();
+    counts.into_iter().map(weight).collect()
+}
+
 impl Overlap {
     /// `subdomains` yields each one's DOFs, whose slots follow each other in that order.
     pub(crate) fn new<'a>(
@@ -44,7 +55,7 @@ impl Overlap {
         let mut next = offsets[..n_dofs].to_vec();
         let mut slots = vec![0u32; n_slots];
         let mut first_slot = 0;
-        for (subdomain, dofs) in subdomains.enumerate() {
+        for (subdomain, dofs) in subdomains.clone().enumerate() {
             for (slot, &dof) in (first_slot..).zip(dofs) {
                 let g = dof as usize;
                 let at = next[g];
@@ -57,8 +68,7 @@ impl Overlap {
             }
             first_slot += dofs.len();
         }
-        let weight = |w: &[usize]| 1.0 / ((w[1] - w[0]) as f64).sqrt();
-        let weights = offsets.windows(2).map(weight).collect();
+        let weights = overlap_weights(subdomains, n_dofs);
         Ok(Self {
             offsets,
             slots,
