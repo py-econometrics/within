@@ -9,27 +9,36 @@ pub(crate) fn one_column<'a>(x: Pack<'a>, y: PackMut<'a>) -> (&'a [f64], &'a mut
     (x.as_flat(), y.into_flat())
 }
 
+/// [`mlsmr`] on one right-hand side.
+pub(crate) fn single(
+    op: &dyn Operator,
+    b: &[f64],
+    preconditioner: &dyn Operator,
+    start: Option<&[f64]>,
+    options: MlsmrOptions<'_>,
+) -> Result<LsmrResult<'static>, SolveError> {
+    let mut rhs = RightHandSide::new(b.to_vec());
+    if let Some(start) = start {
+        rhs = rhs.with_start(start.to_vec());
+    }
+    let mut results = mlsmr(op, vec![rhs], preconditioner, options)?;
+    assert_eq!(results.len(), 1);
+    Ok(results.remove(0))
+}
+
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
-pub(crate) fn lsmr<O: Operator + ?Sized>(
-    op: &O,
+pub(crate) fn lsmr(
+    op: &dyn Operator,
     b: &[f64],
     tol: f64,
     maxiter: usize,
     local_size: Option<usize>,
-) -> Result<LsmrResult, SolveError> {
+) -> Result<LsmrResult<'static>, SolveError> {
     let options = MlsmrOptions {
         local_size,
-        ..Default::default()
+        ..MlsmrOptions::new(tol, maxiter)
     };
-    mlsmr(
-        op,
-        b,
-        &IdentityOp { n: op.ncols() },
-        tol,
-        maxiter,
-        None,
-        options,
-    )
+    single(op, b, &IdentityOp { n: op.ncols() }, None, options)
 }
 
 /// Simple 4×3 overdetermined system.

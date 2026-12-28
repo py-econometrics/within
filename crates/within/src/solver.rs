@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::RightHandSide;
+use schwarz_precond::{LsmrStopReason, RightHandSide};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -253,9 +253,8 @@ struct RhsSolution {
 #[derive(Default)]
 struct Column<'y> {
     y: &'y [f64],
-    /// Its right-hand side and its iterate, from the rung below.
-    stalled: Option<(Vec<f64>, Vec<f64>)>,
-    iterations: usize,
+    /// What to go on with from the rung below.
+    stalled: Option<RightHandSide<'static>>,
     seconds: Seconds,
     /// `None` while it is open.
     solution: Option<RhsSolution>,
@@ -278,9 +277,7 @@ impl<'a> Solver<'a> {
         let mut columns: Vec<_> = ys.iter().map(column).collect();
         let mut open: Vec<_> = columns.iter_mut().collect();
         while !open.is_empty() {
-            let group = rung.together(open.len());
-            open.par_chunks_mut(group)
-                .try_for_each(|group| self.run(&rung, group, lsmr))?;
+            self.run(&rung, &mut open, lsmr)?;
             open.retain(|column| column.solution.is_none());
             if !open.is_empty() {
                 let (above, built) = self.ladder.above(&self.design, &rung)?;
@@ -300,39 +297,36 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
     ) -> Result<(), WithinError> {
         let started = Instant::now();
-        let rhs = columns.par_iter_mut().map(|column| {
-            let (b, start) = match &mut column.stalled {
-                Some((b, x)) => (std::mem::take(b), Some(&x[..])),
-                None => (self.design.reduce(column.y)?, None),
-            };
-            Ok(RightHandSide {
-                b: b.into(),
-                start,
-                // The whole ladder shares the caller's budget.
-                maxiter: lsmr.maxiter - column.iterations,
-            })
-        });
+        let rhs = columns
+            .par_iter_mut()
+            .map(|column| match column.stalled.take() {
+                Some(stalled) => Ok(stalled),
+                None => self.design.reduce(column.y).map(RightHandSide::new),
+            });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
         let prepared = started.elapsed();
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr)?;
         let solved = started.elapsed() - prepared;
         let ran = columns.par_iter_mut().zip(results);
-        ran.try_for_each(|(column, (result, b))| {
-            column.iterations += result.iterations;
+        ran.try_for_each(|(column, mut result)| {
             column.seconds.prepare += prepared.as_secs_f64();
             column.seconds.lsmr += solved.as_secs_f64();
-            if let Some(b) = b {
-                column.stalled = Some((b, result.x));
+            if result.stop_reason == LsmrStopReason::Escalated {
+                column.stalled = result.resume();
                 return Ok(());
             }
+            let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
+            let (converged, iterations) = (result.converged(), result.iterations);
+            // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
+            // final refuted-audit exits, NaN without one. See `SolveResult::residual`.
+            let residual = result.normal_eq_residual;
+            // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
+            drop(result);
             column.solution = Some(RhsSolution {
-                converged: result.converged(),
-                iterations: column.iterations,
-                // Usually the recurrence's estimate, at no extra cost; a measured value on the
-                // `α₁ = 0` and final refuted-audit exits, NaN without one. See
-                // `SolveResult::residual`.
-                residual: result.normal_eq_residual,
-                fit: (self.design).fit(column.y, &result.x, result.true_residual)?,
+                fit: self.design.fit(column.y, &x, measured)?,
+                converged,
+                iterations,
+                residual,
                 seconds: column.seconds,
             });
             Ok(())

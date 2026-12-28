@@ -73,10 +73,11 @@ current iterate** on it: nothing done on the diagonal is thrown away. The ladder
 **settled**: later responses on the same solver start on Schwarz. Reported iteration counts sum
 over both rungs.
 
-In a batch each response runs on the diagonal by itself. Once all have stalled or ended, Schwarz is
-built and the stalled ones go on **together**: they share Krylov spaces (block LSMR), which takes a
-hard problem fewer iterations. Under a preconditioner chosen directly, all are solved together from
-the start.
+A batch is solved **together**: its responses share Krylov spaces (block LSMR), which takes a hard
+problem fewer iterations. Those that share a space move up together too, once each one left has
+stalled at some iteration: one that has not still gains, in a space that serves the others. So a
+batch may end on the diagonal where one of its responses alone would move up, and one that waits
+spends its own `maxiter`, which matters only where that is small.
 
 The rungs can also be chosen directly: `Off` ($M = I$), `Diagonal`, or `Schwarz` from the start.
 

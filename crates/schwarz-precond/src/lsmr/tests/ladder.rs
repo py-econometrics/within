@@ -17,9 +17,9 @@ fn test_mlsmr_warm_tolerance_is_relative_to_original_rhs() {
     let m = jacobi(&op);
     let base = MlsmrOptions {
         local_size: window,
-        ..Default::default()
+        ..MlsmrOptions::new(tol, 200)
     };
-    let warm = mlsmr(&op, &b, &m, tol, 200, Some(&x0), base).expect("warm solve");
+    let warm = single(&op, &b, &m, Some(&x0), base).expect("warm solve");
     assert_eq!(warm.stop_reason, LsmrStopReason::ResidualTolerance);
 
     let mut r = vec![0.0; op.rows];
@@ -27,7 +27,7 @@ fn test_mlsmr_warm_tolerance_is_relative_to_original_rhs() {
     for (ri, bi) in r.iter_mut().zip(&b) {
         *ri = bi - *ri;
     }
-    let naive = mlsmr(&op, &r, &m, tol, 200, None, base).expect("naive restart");
+    let naive = single(&op, &r, &m, None, base).expect("naive restart");
     assert!(
         warm.iterations < naive.iterations,
         "warm took {} iters, naive restart {} — the tolerance basis is not `‖b‖`",
@@ -46,7 +46,7 @@ fn test_mlsmr_warm_tolerance_is_relative_to_original_rhs() {
 fn test_mlsmr_rejects_bad_warm_start_for_any_rhs(#[case] b: &[f64], #[case] x0: &[f64]) {
     let op = IdentityOp { n: 3 };
     assert!(matches!(
-        mlsmr(&op, b, &op, 1e-8, 10, Some(x0), MlsmrOptions::default()),
+        single(&op, b, &op, Some(x0), MlsmrOptions::new(1e-8, 10)),
         Err(SolveError::InvalidInput { .. })
     ));
 }
@@ -59,14 +59,12 @@ fn test_mlsmr_warm_rejects_overflowing_warm_start_residual() {
     let m = IdentityOp { n: 3 };
     let x0 = [1e200; 3];
     assert!(matches!(
-        mlsmr(
+        single(
             &op,
             &[1.0, 2.0, 3.0],
             &m,
-            1e-8,
-            10,
             Some(&x0),
-            MlsmrOptions::default()
+            MlsmrOptions::new(1e-8, 10)
         ),
         Err(SolveError::NonFinite { .. })
     ));
@@ -78,19 +76,16 @@ fn test_mlsmr_warm_rejects_overflowing_rhs_norm() {
     let op = DiagOp(vec![1.0, 1.1]);
     let m = DiagOp(vec![1e-310; 2]);
     let x0 = [1.2e308, 1.1e308];
-    let err = mlsmr(
+    let err = single(
         &op,
         &[1.3e308; 2],
         &m,
-        1e-10,
-        10,
         Some(&x0),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 10),
     )
-    .err()
-    .expect("an infinite ‖b‖ certified the warm start");
+    .expect_err("an infinite ‖b‖ certified the warm start");
     assert!(
-        matches!(&err, SolveError::InvalidInput { message, .. } if message.contains("rhs norm")),
+        matches!(&err, SolveError::InvalidInput { message, .. } if message.contains("right-hand side 0: norm")),
         "{err}"
     );
 }
@@ -99,14 +94,12 @@ fn test_mlsmr_warm_rejects_overflowing_rhs_norm() {
 fn test_mlsmr_zero_rhs_corrects_non_exact_warm_start() {
     let op = IdentityOp { n: 3 };
     let x0 = [1.0, 2.0, 3.0];
-    let result = mlsmr(
+    let result = single(
         &op,
         &[0.0, 0.0, 0.0],
         &op,
-        1e-10,
-        10,
         Some(&x0),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 10),
     )
     .expect("warm correction");
 
@@ -129,7 +122,7 @@ fn test_mlsmr_exact_warm_start_is_returned_untouched(
 ) {
     let m = IdentityOp { n: op.ncols() };
     let result =
-        mlsmr(op, b, &m, 1e-10, 50, Some(x0), MlsmrOptions::default()).expect("exact warm start");
+        single(op, b, &m, Some(x0), MlsmrOptions::new(1e-10, 50)).expect("exact warm start");
     assert_eq!(result.stop_reason, LsmrStopReason::WarmStartExact);
     assert!(result.converged());
     assert_eq!(result.x, x0);
@@ -147,19 +140,10 @@ fn test_mlsmr_options_are_send_and_sync() {
 fn test_mlsmr_converged_solve_is_never_escalated() {
     let opts = MlsmrOptions {
         escalation: Some(&FixedIterations(0)),
-        ..Default::default()
+        ..MlsmrOptions::new(1e-10, 50)
     };
     let m = IdentityOp { n: 3 };
-    let result = mlsmr(
-        &IdentityOp { n: 3 },
-        &[1.0, 2.0, 3.0],
-        &m,
-        1e-10,
-        50,
-        None,
-        opts,
-    )
-    .expect("solve");
+    let result = single(&IdentityOp { n: 3 }, &[1.0, 2.0, 3.0], &m, None, opts).expect("solve");
     assert!(result.converged());
     assert_ne!(result.stop_reason, LsmrStopReason::Escalated);
 }
@@ -171,19 +155,18 @@ fn test_warm_escalated_stop_is_measured_against_the_original_rhs() {
     let (op, b) = vandermonde_ls();
     let (tol, window) = (1e-12, Some(12));
     let m = jacobi(&op);
-    let cold = mlsmr(&op, &b, &m, tol, 4, None, MlsmrOptions::default()).expect("cold rung");
+    let cold = single(&op, &b, &m, None, MlsmrOptions::new(tol, 4)).expect("cold rung");
 
     let warm = |maxiter, escalation| {
-        mlsmr(
+        single(
             &op,
             &b,
             &m,
-            tol,
-            maxiter,
             Some(&cold.x),
             MlsmrOptions {
                 escalation,
                 local_size: window,
+                ..MlsmrOptions::new(tol, maxiter)
             },
         )
         .expect("warm rung")
@@ -214,22 +197,50 @@ fn test_mlsmr_ladder_warm_starts_and_escalates() {
     let rung = MlsmrOptions {
         escalation: Some(&FixedIterations(3)),
         local_size: window,
+        ..MlsmrOptions::new(tol, 200)
+    };
+    let next_rung = MlsmrOptions {
+        escalation: Some(&FixedIterations(6)),
+        ..rung
     };
     let final_rung = MlsmrOptions {
         local_size: window,
-        ..Default::default()
+        ..MlsmrOptions::new(tol, 200)
     };
 
-    let first = mlsmr(&op, &b, &weak, tol, 200, None, rung).expect("first rung");
-    assert_eq!(first.stop_reason, LsmrStopReason::Escalated);
-
-    let middle = mlsmr(&op, &b, &weak, tol, 200, Some(&first.x), rung).expect("middle rung");
+    let resume = |below: LsmrResult<'static>, m: &dyn Operator, options| {
+        let rhs = below.resume().expect("unconverged");
+        mlsmr(&op, vec![rhs], m, options).expect("a rung").remove(0)
+    };
+    let first = single(&op, &b, &weak, None, rung).expect("first rung");
+    let x = first.x.clone();
+    let middle = resume(first, &weak, next_rung);
     assert_eq!(middle.stop_reason, LsmrStopReason::Escalated);
+    // The rule, the result and the budget count the iterations of both rungs.
+    assert_eq!(middle.iterations, 6);
+    let warm = single(&op, &b, &weak, Some(&x), rung).expect("a warm start");
+    assert_eq!((warm.iterations, &warm.x), (3, &middle.x));
 
-    let last = mlsmr(&op, &b, &strong, tol, 200, Some(&middle.x), final_rung).expect("last rung");
-    assert!(last.converged());
+    let short = MlsmrOptions {
+        maxiter: 7,
+        ..final_rung
+    };
+    let spent = resume(middle.clone(), &strong, short);
+    assert_eq!(spent.stop_reason, LsmrStopReason::MaxIterations);
+    assert_eq!(spent.iterations, 7);
 
-    let cold = mlsmr(&op, &b, &strong, tol, 200, None, final_rung).expect("cold solve");
+    // A start whose residual overflows would fail the call, for every right-hand side of it.
+    let overflowed = LsmrResult {
+        x: vec![f64::MAX; op.cols],
+        residual_norm: f64::INFINITY,
+        ..middle.clone()
+    };
+    assert!(resume(overflowed, &strong, final_rung).converged());
+
+    let last = resume(middle, &strong, final_rung);
+    assert!(last.converged() && last.clone().resume().is_none());
+
+    let cold = single(&op, &b, &strong, None, final_rung).expect("cold solve");
     let ladder = normal_equation_residual(&op, &last.x, &b);
     assert!(
         ladder <= 10.0 * normal_equation_residual(&op, &cold.x, &b).max(1e-14),
@@ -310,14 +321,12 @@ fn test_mlsmr_maxiter_residuals_are_rebased_onto_the_original_rhs() {
     let b = consistent_rhs(&op, &x_true);
     let x0: Vec<f64> = x_true.iter().map(|v| v * 0.9).collect();
 
-    let result = mlsmr(
+    let result = single(
         &op,
         &b,
         &IdentityOp { n: op.cols },
-        1e-15,
-        3,
         Some(&x0),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-15, 3),
     )
     .expect("warm solve");
 
@@ -343,14 +352,12 @@ fn test_mlsmr_maxiter_residuals_are_rebased_onto_the_original_rhs() {
 fn test_mlsmr_warm_start_audits_at_extreme_magnitude() {
     let b = [1e160, 5e159];
     let x0 = [9e159, 4.5e159];
-    let result = mlsmr(
+    let result = single(
         &IdentityOp { n: 2 },
         &b,
         &IdentityOp { n: 2 },
-        1e-15,
-        5,
         Some(&x0),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-15, 5),
     )
     .expect("the audit must stay representable");
 

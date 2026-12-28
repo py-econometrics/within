@@ -239,25 +239,27 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     );
 }
 
-/// A column that ends on the diagonal keeps `solve`'s bits, whatever its neighbours do.
+/// A column solved on the diagonal ends there, and its neighbours climb without it.
 #[test]
-fn a_column_that_never_stalls_has_solves_bits() {
+fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let hard = common::make_deterministic_y(&crossed_panel());
     // Each worker's moves are the same cyclic shifts, so a Fourier mode of the firms is an
     // eigenvector, and few iterations solve it.
     let mode = |&firm: &u32| (f64::from(firm) * std::f64::consts::TAU / 500.0).cos();
     let easy: Vec<f64> = crossed_categories()[1].iter().map(mode).collect();
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
-    let solver = || Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
+    let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
 
-    let (mixed, single) = (solver(), solver());
-    let batch = mixed.solve_batch(&[&hard, &easy, &hard], &tight());
+    let batch = solver.solve_batch(&[&hard, &easy, &hard], &tight());
     let batch = batch.expect("mixed batch");
-    let alone = single.solve(&easy, &tight()).expect("easy column");
-    assert!(mixed.has_escalated() && !single.has_escalated());
-    assert!(alone.iterations > 0);
-    assert_eq!(batch.iterations[1], alone.iterations);
-    assert_eq!(batch.x(1), alone.x);
+    assert!(solver.has_escalated());
+    assert!(batch.converged.iter().all(|&c| c), "{:?}", batch.converged);
+    // Fewer than a stall takes, so it never saw the map.
+    assert!(
+        (1..=8).contains(&batch.iterations[1]),
+        "{:?}",
+        batch.iterations
+    );
 }
 
 /// Concurrent first solves all beat a diagonal-only solve, whichever of them wins the build.

@@ -6,10 +6,10 @@ use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
 use super::super::recurrence::{Tolerances, Verdict};
 use super::super::{
-    mlsmr, Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
+    Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
     RightHandSide,
 };
-use crate::lsmr::fixtures::{lsmr, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
+use crate::lsmr::fixtures::{lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -81,14 +81,9 @@ impl EscalationPolicy for CountingPolicy {
 }
 
 /// A column with `‖b‖ = 1` for its tolerance, not started yet.
-fn scripted_column(tol: f64, maxiter: usize) -> Column<'static> {
-    let rhs = RightHandSide {
-        b: vec![1.0, 0.0].into(),
-        start: None,
-        maxiter,
-    };
-    let identity = IdentityOp { n: 2 };
-    Column::new(&identity, &identity, rhs, tol).expect("valid")
+fn scripted_column(tol: f64) -> Column<'static> {
+    let rhs = RightHandSide::new(vec![1.0, 0.0]);
+    Column::new(&IdentityOp { n: 2 }, rhs, tol).expect("valid")
 }
 
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
@@ -98,7 +93,7 @@ fn run_script(
     tol: f64,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
-) -> (LsmrResult, Vec<usize>) {
+) -> (LsmrResult<'static>, Vec<usize>) {
     let audited = std::cell::RefCell::new(Vec::new());
     let stream = ScriptedStream {
         v: vec![[1.0], [2.0]],
@@ -109,8 +104,12 @@ fn run_script(
         audited: &audited,
     };
     let step1 = scripted_step((1.0, 1.0), 1.0);
-    let r = scripted_column(tol, maxiter)
-        .passes(stream, step1, escalation)
+    let options = MlsmrOptions {
+        escalation,
+        ..MlsmrOptions::new(tol, maxiter)
+    };
+    let r = scripted_column(tol)
+        .passes(stream, step1, options)
         .expect("scripted run");
     (r, audited.into_inner())
 }
@@ -122,13 +121,13 @@ fn scripted_run(
     gradient: f64,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
-) -> LsmrResult {
+) -> LsmrResult<'static> {
     let audits: Vec<_> = true_residuals.iter().map(|&r| (r, gradient)).collect();
     run_script((0.0, 0.0), &audits, 1e-10, maxiter, escalation).0
 }
 
 /// `tol = 1e-4`; returns the run and the iterations its audits came at.
-fn calibration_run(step: (f64, f64), audits: &[(f64, f64)]) -> (LsmrResult, Vec<usize>) {
+fn calibration_run(step: (f64, f64), audits: &[(f64, f64)]) -> (LsmrResult<'static>, Vec<usize>) {
     run_script(step, audits, 1e-4, 100, None)
 }
 
@@ -200,14 +199,12 @@ fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[cas
 /// start, and with `Aᵀb = 0` there is no relative value to report.
 #[test]
 fn a_hidden_gradient_against_a_zero_rhs_reports_no_relative_value() {
-    let r = mlsmr(
+    let r = single(
         &DiagOp(vec![1.0, 1.0]),
         &[0.0, 0.0],
         &DiagOp(vec![0.0, 1.0]),
-        1e-10,
-        10,
         Some(&[1.0, 0.0]),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 10),
     )
     .expect("solve");
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
@@ -223,14 +220,12 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
         cols: 1,
         data: vec![1.0],
     };
-    let r = mlsmr(
+    let r = single(
         &op,
         &[1.0],
         &DiagOp(vec![m_inv]),
-        1e-12,
-        1,
         Some(&[1e20]),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-12, 1),
     )
     .expect("solve");
     assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
@@ -245,7 +240,7 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
 #[case::overflowed(f64::INFINITY, 0.5)]
 #[case::nan(f64::NAN, 0.5)]
 fn a_report_only_moves_to_a_usable_reference(#[case] metric: f64, #[case] expected: f64) {
-    let mut column = scripted_column(1e-4, 1);
+    let mut column = scripted_column(1e-4);
     column.reference = Some(Magnitude::from(metric));
     column.refer(1.0, scripted_step((2.0, 1.0), 2.0).gradient());
     assert_eq!(column.relative(Magnitude::from(1.0)), expected);
@@ -282,14 +277,12 @@ fn a_deflating_preconditioner_cannot_certify_the_direction_it_hides() {
         cols: 2,
         data: vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
     };
-    let result = mlsmr(
+    let result = single(
         &op,
         &[1.0, 1.0, 1.0],
         &DiagOp(vec![1.0, 1e-20]),
-        1e-8,
-        20,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-8, 20),
     )
     .expect("deflated solve");
 
@@ -313,14 +306,12 @@ fn a_warm_start_near_the_solution_keeps_its_certificate() {
     let solution = lsmr(&op, &rhs, 1e-14, 100, None).expect("cold solve").x;
     let warm_start = [solution[0] + 1e-11, solution[1] - 2e-11];
 
-    let result = mlsmr(
+    let result = single(
         &op,
         &rhs,
         &IdentityOp { n: 2 },
-        1e-8,
-        20,
         Some(&warm_start),
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-8, 20),
     )
     .expect("warm solve");
 

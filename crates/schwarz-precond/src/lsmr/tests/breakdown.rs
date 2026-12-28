@@ -7,7 +7,7 @@ use crate::lsmr::fixtures::*;
 use crate::SolveError;
 
 /// On `A = diag(1, 0)`, whose second row and column are zero.
-fn zero_second_row_solve(b: &[f64]) -> LsmrResult {
+fn zero_second_row_solve(b: &[f64]) -> LsmrResult<'static> {
     lsmr(&DiagOp(vec![1.0, 0.0]), b, 1e-12, 100, None).expect("zero-second-row solve")
 }
 
@@ -48,15 +48,18 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
 
 /// Every case below reaches the `α₁ = 0` exit: `diag(m)` annihilates `Aᵀ rhs`, or squaring an
 /// already-tiny gradient underflows.
-fn zero_initial_gradient(a: &[f64], m: &[f64], b: &[f64], x0: Option<&[f64]>) -> LsmrResult {
-    mlsmr(
+fn zero_initial_gradient(
+    a: &[f64],
+    m: &[f64],
+    b: &[f64],
+    x0: Option<&[f64]>,
+) -> LsmrResult<'static> {
+    single(
         &DiagOp(a.to_vec()),
         b,
         &DiagOp(m.to_vec()),
-        1e-10,
-        100,
         x0,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     )
     .expect("α₁ = 0 exit")
 }
@@ -169,14 +172,12 @@ fn test_mlsmr_near_breakdown_vp_clamps_to_zero() {
     };
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
-    let result = mlsmr(
+    let result = single(
         &op,
         &b,
         &near_breakdown,
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     );
     assert!(
         result.is_ok(),
@@ -220,8 +221,7 @@ fn test_mlsmr_rejects_invalid_inputs() {
 #[test]
 fn a_solution_overflow_is_not_an_input_error() {
     let err = lsmr(&DiagOp(vec![1e-200]), &[1e200], 1e-10, 10, None)
-        .err()
-        .expect("an infinite solution was accepted");
+        .expect_err("an infinite solution was accepted");
     assert!(
         matches!(&err, SolveError::NonFinite { message, .. } if message.contains("solution entry 0")),
         "{err}"
@@ -231,14 +231,12 @@ fn a_solution_overflow_is_not_an_input_error() {
 #[test]
 fn test_mlsmr_rejects_bad_preconditioner_shape() {
     let b = vec![1.0, 2.0, 3.0, 3.0];
-    let result = mlsmr(
+    let result = single(
         &OverdeterminedOp,
         &b,
         &IdentityOp { n: 2 },
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     );
     assert!(matches!(result, Err(SolveError::InvalidInput { .. })));
 }
@@ -250,14 +248,12 @@ fn test_mlsmr_rejects_bad_preconditioner_shape() {
 fn test_mlsmr_rejects_indefinite_preconditioner() {
     let b = vec![3.0, 4.0];
     let op = IdentityOp { n: 2 };
-    let result = mlsmr(
+    let result = single(
         &op,
         &b,
         &DiagOp(vec![-1.0; 2]),
-        1e-10,
-        100,
         None,
-        MlsmrOptions::default(),
+        MlsmrOptions::new(1e-10, 100),
     );
     let Err(err) = result else {
         panic!("an indefinite preconditioner solved");
@@ -317,9 +313,9 @@ fn a_reorthogonalized_breakdown_is_not_an_indefinite_metric(
 ) {
     let options = MlsmrOptions {
         local_size: Some(local_size),
-        ..Default::default()
+        ..MlsmrOptions::new(1e-10, 50)
     };
-    let r = mlsmr(&a, b, &metric, 1e-10, 50, None, options).expect("SPD metric");
+    let r = single(&a, b, &metric, None, options).expect("SPD metric");
 
     assert!(r.converged(), "{:?}", r.stop_reason);
     let zero = vec![0.0; a.cols];
@@ -360,8 +356,8 @@ fn an_indefinite_metric_is_refused_after_reorthogonalization(
 ) {
     let options = MlsmrOptions {
         local_size,
-        ..Default::default()
+        ..MlsmrOptions::new(1e-12, 50)
     };
-    let r = mlsmr(&a, b, &DiagOp(m.to_vec()), 1e-12, 50, None, options);
+    let r = single(&a, b, &DiagOp(m.to_vec()), None, options);
     assert!(matches!(r, Err(SolveError::InvalidInput { .. })), "{m:?}");
 }
