@@ -5,57 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - Unreleased
+
+### Breaking changes
+
+- Preconditioners saved by 0.5 no longer load; rebuild them (#752).
+- Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
+- Rust, `schwarz-precond`: `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`; drop your weights, as `SchwarzPreconditioner` now sets them: `1/√c` for a DOF in `c` subdomains (#752).
+- Rust, `schwarz-precond`: `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`; handle the `BuildError` it returns for subdomains that do not fit, which panicked (#752).
+- Rust, `schwarz-precond`: `SchwarzPreconditioner` is no longer `Clone`; share it in an `Arc` (#752).
+- Rust, `schwarz-precond`: `BuildError::PartitionWeightLengthMismatch` is removed; drop its match arms (#752).
+- Rust, `schwarz-precond`: `Threads` is inflight 0.9's; update inflight with it (#736).
 
 ### Added
 
-- Rust, `schwarz-precond`: `block_mlsmr` solves any number of right-hand sides (`RightHandSide`: `b`, a start and a budget each), each audited as `mlsmr` audits its own. Columns share Krylov spaces, so hard problems take fewer iterations (#660).
-- Rust, `schwarz-precond`: `overlap_weights` gives the weight of each DOF in a `SchwarzPreconditioner` over given subdomains.
-- Rust, `schwarz-precond`: `Operator::update_with` computes `Y ← f(Y) + A X` for an `f` on rows, and `update_scratch` states its stack. Both have defaults; an operator that works in place saves `mlsmr` and `block_mlsmr` a vector of `nrows` a column.
+- Rust, `schwarz-precond`: `block_mlsmr` solves several right-hand sides in shared Krylov spaces (#660).
+- Rust, `schwarz-precond`: `overlap_weights` gives the weight of each DOF in a `SchwarzPreconditioner` (#760).
+- Rust, `schwarz-precond`: `Operator::update_with` and `update_scratch` let an operator compute `Y ← f(Y) + A X` in place, which saves LSMR a vector per column (#762).
 
 ### Changed
 
-- Two terms whose slopes share a covariate, or nearly, converge in fewer iterations under Schwarz, which `Adaptive` moves to on a stall (#629): `worker[year] + firm[year]`, but also `worker[experience] + firm[year]`, as an intercept takes up the difference, or `worker[a, b] + firm[a + b]`. On a sorted panel of 1M rows these take 72 to 105 iterations instead of 313 to 449, about 4 to 5× faster; at low mobility they gain less. The solver holds 8 to 20 MB more per 1M rows, and any model with slopes in two terms takes a little more time and memory to build. Other models solve as before.
-- `solve_batch` solves columns in shared Krylov spaces, up to 7× faster on hard panels with one thread, 5× with four and 4× with eight (#660). Under `Adaptive`, columns that stall do so from Schwarz on; under a fixed preconditioner, all do from the start. A column's result now depends on the others, within `tol`; peak memory can be up to about 1.4× as high, more with `local_size`. A shared iteration counts against the `maxiter` of each column in it, so near that limit a column may converge only alone or only in a batch. `time_solve` is the time of the runs a column was in, which columns solved together share.
-- `within` builds on approx-chol 0.11, whose defaults `ScalingConfig` takes: `tolerance` 3e-5 and `max_iterations` 256, from 1e-9 and 2048. Fits with slopes under Schwarz may take a few more or fewer iterations; pass the old values to keep the closer scaling.
-- **BREAKING:** `schwarz-precond`'s `Threads` is inflight 0.9's.
-- **BREAKING (Rust, `schwarz-precond`):** `Operator::apply_with` and `apply_adjoint_with` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes their number (#660). An operator with code for one column runs it on each through `Pack::by_column`; `apply` and `apply_adjoint` still take one column as slices. `LocalSolver::solve_local` takes a `PackMut` in the same way, and its `scratch` the number of columns.
-- **BREAKING:** Preconditioners saved by 0.5.0 no longer load; rebuild them. The saved bytes no longer hold the partition-of-unity weights, which follow from the subdomains.
-- **BREAKING (Rust, `schwarz-precond`):** `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`:
-  - `SchwarzPreconditioner` weights a DOF in `c` subdomains by `1/√c` on both sides of their local solves. Overlapping subdomains built with `SubdomainCore::uniform` summed unweighted; other weights are no longer possible.
-  - `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`. It returns a `BuildError` for a solver of another size than its subdomain, for a DOF a subdomain lists twice, and for a DOF not below `n_dofs` or more than 2³² listed DOFs, which panicked.
-  - `SchwarzPreconditioner` is no longer `Clone`; share it in an `Arc`.
-  - `BuildError::PartitionWeightLengthMismatch` is removed.
-- A response constant on each level of the largest term solves in 0 iterations if that term has an intercept; under weights the solver iterated on rounding noise (#676).
-- The error for an indefinite preconditioner reads `preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)`: the check is on the operator applied, `M⁻¹`, which may be singular (#702).
-- LSMR reports a value that stops being finite after its inputs were validated (`α`, `β`, a warm start's residual norm, or a solution entry) as the new `SolveError::NonFinite`, not `InvalidInput` (#720).
-- Python: `time_setup` and `time_total` of `solve` and `solve_batch` include checking the slopes of a list of `Effect`s and copying an existing `Design`'s, which ran before the timer started (#751).
-- Schwarz builds faster on panels whose factors have few levels: pairs of small factors form in parallel, and each factor's levels are checked once, not once per pair. On 1M rows and five factors of 50 levels the build takes about a quarter of the time on four threads (#679). If several pairs fail to scale under `ScalingFailure::Error`, the error names the first in term order, not the largest.
+- `solve_batch` solves columns together, up to 7× faster on hard panels and with up to 1.4× the peak memory. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660).
+- Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760).
+- Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
+- `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
+- Python: `time_setup` and `time_total` include checking and copying slopes (#751).
 
 ### Fixed
 
-- A slope whose weighted sum of squares overflows is refused with `BuildError::SlopeOverflow` (Python `ValueError`); it was dropped, for a wrong fit reported as converged, or panicked under `Additive`. The README gives the range (#716, #721).
-- A solve whose coefficients overflow in the caller's units fails with `SolveError::NonFinite` (Python `RuntimeError`), not `converged=True` with a non-finite `x` (#721).
-- Slopes on levels of few rows gave a wrong fit reported as converged, or failed to converge, where rounding passed for a direction the data identify. Nearly collinear slopes there, or slopes like `2000.1` whose own rounding is large beside their spread, still can (#764).
-- A response the effects explain nothing of but its rounding, as one orthogonal to all of them, could give a wrong fit reported as converged or fail to converge. It is now its own residual, without iterations (#770).
-- Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
-- Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
-- Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
-- Python: `solve`, `solve_batch`, `Solver` and `Design` release the GIL while they copy the slopes of an existing `Design` (#751).
-- Decoding a `Preconditioner` whose `n_dofs` lies past the `u32` index space, or on 32-bit targets past the address space, returns an error instead of panicking (#717).
-- The docs say to rebuild a `Preconditioner` built while levels had zero weight once they have weight again (#714), and that `Adaptive` does not escalate on false convergence (#719).
-- The README says accuracy is relative to the largest response (#733).
-- The README says how to tell a `tol` below the rounding floor from a failed solve (#676).
-- The docs say an F-contiguous `Y` avoids `solve_batch`'s full copy, and the README examples pass one (#715).
-- The docs and the dimension-mismatch error say a preconditioner acts on the kept unknowns, not `n_dofs`; they also correct which collinear slope is dropped, when Schwarz is built, `local_size`'s memory and `time_setup` (#722).
-- `ScalingConfig`'s docs no longer say frustration is an error: a frustrated slope pair is factored through its Gremban cover, a route `within` now sets itself (#690).
-- `dense_threshold`'s docs count a component's kept-side levels, as the factorization does, not both cover sheets (#690).
-- `SolveResult`'s docs say what `converged` certifies, and that `residual` is an estimate that bounds the certified quantity in neither direction (#694).
-- `LsmrStopReason::NormalEquationTolerance`'s docs divide the backward error by the norm floor `ν ≤ ‖A‖₂` the stop is certified against, not by `‖A‖₂` (#701).
-- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ ≥ 2` keeps its digits when it is subnormal: it is no longer measured again on `v` scaled down, which only rounded it. This is the audit's gradient `Aᵀr`, and `‖Aᵀb‖` for an `α₁ = 0` start's hidden gradient and a warm start's metric reference (#709).
-- LSMR's adjoint image `Aᵀv` of a vector with `‖v‖ < 1` takes one apply where it is not finite: measuring it again on `v` scaled up could only overflow further (#711).
-- `residual` is NaN where no relative value exists, not an absolute `‖r‖` or a placeholder 1: a stop whose measured residual is not finite, or a start with no gradient in the metric against `Aᵀb = 0`; its docs (`SolveResult`, `BatchSolveResult`, `LsmrResult`) name the exits that report a measured value, and at a start with no gradient in the metric that value is unpreconditioned (#710).
-- The stopping docs write the preconditioner's metric as the `M⁻¹` (semi-)inner product, which needs no `M` and holds for a singular `M⁻¹`; `SolveError::InvalidInput`'s docs cover the indefinite-preconditioner error, which a start or an iteration may raise mid-solve (#710).
+- Python: copying the slopes of an existing `Design` releases the GIL (#751).
+
+## [0.5.1] - Unreleased
+
+### Changed
+
+- A value that stops being finite during a solve is reported as the new `SolveError::NonFinite`, not `InvalidInput`; Python raises `RuntimeError`, not `ValueError` (#720).
+- `residual` is NaN where no relative value exists, not an absolute norm or a placeholder 1 (#710).
+- The error for an indefinite preconditioner names `M⁻¹`, the operator the check is on (#702).
+
+### Fixed
+
+- Slopes on levels of few rows no longer give a wrong fit reported as converged, or fail to converge; nearly collinear slopes there still can (#764).
+- A response the terms leave only rounding to fit in, as one orthogonal to all of them, solves without iterations; it could give a wrong fit reported as converged, or fail to converge (#676, #770).
+- A slope whose weighted sum of squares overflows is refused with the new `BuildError::SlopeOverflow` (Python `ValueError`), not dropped (#716, #721).
+- Coefficients that overflow in the caller's units fail with `SolveError::NonFinite`, not `converged=True` (#721).
+- Decoding a `Preconditioner` whose `n_dofs` is too large returns an error instead of panicking (#717).
+- LSMR no longer measures `Aᵀv` a second time where that loses digits or cannot help (#709, #711).
+- Python: a forked child no longer hangs when it solves after its parent has (#713).
+- Python: a thread pool that a deferred preconditioner build cannot create raises `RuntimeError`, not `ValueError` (#720).
+- Python: pickling a `Preconditioner`, building an `Effect` and copying strided responses release the GIL (#718).
 
 ## [0.5.0] - 2026-12-13
 
