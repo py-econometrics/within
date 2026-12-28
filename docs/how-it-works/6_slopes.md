@@ -264,11 +264,12 @@ experience up to an intercept, and slopes on $a$ and $b$ hold one on $a + b$. Ev
 is tried, less what the ones found before it hold.
 
 The subdomain's operator $H$ couples the two terms over $z_q$, $z_r$, each term's fit of the covariate $z$,
-centered once and scaled to unit norm: factor width 2 again, and for equal ones a graph Laplacian up to signs,
-with the shift as its null vector. $T$ writes a slope on $z$ in the solve coordinates, and the local solve is
-$T B T^\top$, $B \approx H^{+}$. As $T d$ fits what $d$ does over $z$, $T^\top S T \preceq H$ up to rounding:
-no correction overshoots. That needs the shift intact, so $T$ also evens out the overlap weights (3.6) within the subdomain.
-It is only there for speed, and left out where its scaling fails (6.5).
+scaled to unit norm, and centered once if both have an intercept: factor width 2 again, and for equal ones a
+graph Laplacian up to signs, with the shift as its null vector. $T$ writes a slope on $z$ in the solve
+coordinates, and the local solve is $T B T^\top$, $B \approx H^{+}$. As $T d$ fits what $d$ does over $z$,
+$T^\top S T \preceq H$ up to rounding: no correction overshoots. That needs the shift intact, so $T$ also evens
+out the overlap weights (3.6) within the subdomain. It is only there for speed, and left out where its scaling
+fails (6.5).
 
 ---
 

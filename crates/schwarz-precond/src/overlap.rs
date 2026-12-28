@@ -15,7 +15,7 @@ pub(crate) struct Overlap {
 }
 
 /// The weight of each of `n_dofs` DOFs on both sides of the local solves: `1/√c` in `c` of
-/// `subdomains`, each given by its DOFs.
+/// `subdomains`, each given by its DOFs, and infinite in none. Panics on a DOF not below `n_dofs`.
 pub fn overlap_weights<'a>(subdomains: impl Iterator<Item = &'a [u32]>, n_dofs: usize) -> Vec<f64> {
     let mut counts = vec![0u32; n_dofs];
     for &dof in subdomains.flatten() {

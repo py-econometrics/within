@@ -29,10 +29,10 @@ pub(super) use pairs::{has_pair_blocks, scaling_policy};
 mod pairs;
 mod shared;
 
-/// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
+/// The rung's map: additive Schwarz over the channel pairs, the shared covariates and the level blocks.
 pub(super) type SchwarzMap = SchwarzPreconditioner<BlockSolver>;
 
-/// The Schwarz map over every cross-term channel pair and the level blocks; `None` without a
+/// The Schwarz map over the subdomains [`build_subdomains`] makes; `None` without a
 /// subdomain to act on. A column no subdomain covers resolves to `0`.
 pub(super) fn build(
     design: &ReducedDesign<'_>,
@@ -50,7 +50,8 @@ pub(super) fn build(
 /// A pair block's subdomain, `None` without a component to act on, and its warnings.
 type Built = Result<(Option<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError>;
 
-/// One subdomain per pair block of `S` with a component to act on, and one over its level blocks.
+/// One subdomain per pair block of `S` and per shared covariate with a component to act on, and one
+/// over its level blocks.
 fn build_subdomains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
