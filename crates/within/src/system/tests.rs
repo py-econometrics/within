@@ -488,3 +488,33 @@ fn slopes_on_nearly_one_covariate_are_shared(
         .unwrap();
     assert_eq!(design.shared_slopes().len(), expected);
 }
+
+/// Powers of a year are all nearly one covariate, yet each pairs only with itself.
+#[test]
+fn a_slope_pairs_with_its_nearest_only() {
+    let powers = [2, 1, 3].map(|p| YEAR.map(|z| (2000.0 + z).powi(p)));
+    let (f, g) = (
+        [0u32, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
+        [0u32, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+    );
+    let effects = [
+        Effect::new(&f, true, [0, 1, 2].map(|j| &powers[j][..])).unwrap(),
+        Effect::new(&g, true, [1, 2, 0].map(|j| &powers[j][..])).unwrap(),
+    ];
+    let design = Design::new(effects).unwrap().reduce(None).unwrap();
+    let shared = design.shared_slopes();
+    let mut pairs: Vec<_> = (shared.iter())
+        .map(|(slope, _)| slope.sides.each_ref().map(|side| side.0.column))
+        .collect();
+    pairs.sort();
+    assert_eq!(pairs, [[1, 3], [2, 1], [3, 2]]);
+}
+
+/// The mean of many rows of 0.1 is off by rounding, which must not pass for a slope.
+#[test]
+fn a_long_constant_is_no_slope() {
+    let design = Design::new(three_term_effects()).unwrap();
+    let weights = RowWeights::new(&design.incidence, None).unwrap();
+    let unit = shared::unit(&vec![0.1; 1 << 20], true, &weights);
+    assert!(unit.iter().all(|&u| u == 0.0));
+}

@@ -92,6 +92,9 @@ impl<'a> Design<'a> {
             unknowns,
             eliminated_inverse,
         };
+        let shared = (shared.into_iter())
+            .map(|sides| SharedSlope::new(&split, sides))
+            .collect();
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
         // level's part 0 within its `rounding_slack`; then each column's energy less its summed
         // slack.
@@ -109,9 +112,7 @@ impl<'a> Design<'a> {
             diagonal,
             floor,
             absorbed,
-            shared: (shared.into_iter())
-                .map(|sides| SharedSlope::new(&split, sides))
-                .collect(),
+            shared,
             split,
         })
     }
@@ -196,7 +197,7 @@ impl<'a> ReducedDesign<'a> {
     }
 
     /// The slopes of two terms on nearly one covariate, each pair with its [`SharedSlope::columns`].
-    pub(crate) fn shared_slopes(&self) -> Vec<(&SharedSlope, Vec<Vec<f64>>)> {
+    pub(crate) fn shared_slopes(&self) -> Vec<(&SharedSlope, [Vec<f64>; 2])> {
         let shared = self.shared.iter();
         shared.map(|s| (s, s.columns(&self.split))).collect()
     }

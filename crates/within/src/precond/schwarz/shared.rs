@@ -1,34 +1,36 @@
 //! The subdomain of a slope covariate `z` two terms share, or nearly do.
 //!
-//! Raising every slope of one term on `z` and lowering every slope of the other leaves the fit alone,
-//! and slow variants of that shift hardly change it. Over `z` itself the two terms' slopes couple
-//! through a graph Laplacian with that shift as its null vector. Over each term's orthogonalized
-//! slopes no pair block holds it: centring `z` per level spreads it over intercepts and slopes. So
-//! the pair gets one more subdomain over all of them, whose local solve is `T B Tᵀ`: `B` the
-//! Laplacian's approximate inverse, `T` a slope on `z` in the solve coordinates.
+//! No pair block holds the shift between the two terms' slopes on `z` (how-it-works 6.8). This one,
+//! over both terms' unknowns, does: `T B Tᵀ`, `B` the approximate inverse of the slopes' coupling
+//! over `z` itself, `T` a slope on `z` in the solve coordinates.
 
-use approx_chol::ApproxInverse;
-use schwarz_precond::{LocalSolveError, MemStack, PackMut, StackReq, Subdomain, Threads};
+use approx_chol::{ApplyError, ApproxInverse};
+use schwarz_precond::{MemStack, PackMut, StackReq, Subdomain, Threads};
 use serde::{Deserialize, Serialize};
 
-use super::{solve_pair, BlockSolver};
+use super::BlockSolver;
 use crate::system::{ReducedDesign, SharedSlope};
 
 /// The local solve `T B Tᵀ`.
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(try_from = "(Box<ApproxInverse>, Vec<(u32, f64)>)")]
+#[serde(try_from = "SharedSolverWire")]
 pub(in crate::precond) struct SharedSolver {
     pub(super) inverse: Box<ApproxInverse>,
     /// `T`'s one entry per unknown: its vertex, and how far a slope of 1 there moves it.
     pub(super) lift: Vec<(u32, f64)>,
 }
 
-impl TryFrom<(Box<ApproxInverse>, Vec<(u32, f64)>)> for SharedSolver {
+#[derive(Deserialize)]
+struct SharedSolverWire {
+    inverse: Box<ApproxInverse>,
+    lift: Vec<(u32, f64)>,
+}
+
+impl TryFrom<SharedSolverWire> for SharedSolver {
     type Error = &'static str;
 
-    fn try_from(
-        (inverse, lift): (Box<ApproxInverse>, Vec<(u32, f64)>),
-    ) -> Result<Self, Self::Error> {
+    fn try_from(wire: SharedSolverWire) -> Result<Self, Self::Error> {
+        let SharedSolverWire { inverse, lift } = wire;
         if lift.iter().any(|t| t.0 as usize >= inverse.n()) {
             return Err("a shared slope's vertices lie in its factor");
         }
@@ -49,11 +51,10 @@ pub(super) fn subdomain(
     let (mut dofs, mut lift, mut start) = (Vec::new(), Vec::new(), 0);
     // In term order, as the vertices.
     for (term, block) in design.unknowns().blocks() {
-        let Some(side) = shared.slopes.iter().position(|c| c.term == term) else {
+        let Some((_, fit)) = shared.sides.iter().find(|side| side.0.term == term) else {
             continue;
         };
         let n_levels = design.layout().term(term).n_levels();
-        let fit = &shared.coefficients[side];
         for (k, (dof, &t)) in block.zip(fit).enumerate() {
             // An absorbed column's coordinate stays 0.
             let t = if design.diagonal()[dof] > 0.0 { t } else { 0.0 };
@@ -97,7 +98,7 @@ impl SharedSolver {
         x: PackMut,
         threads: Threads,
         stack: &mut MemStack,
-    ) -> Result<(), LocalSolveError> {
+    ) -> Result<(), ApplyError> {
         let width = x.width();
         let x = x.into_flat();
         let (mut z, stack) = stack.make_with(self.inverse.n() * width, |_| 0.0);
@@ -106,7 +107,7 @@ impl SharedSolver {
             z.iter_mut().zip(x).for_each(|(z, x)| *z += t * x);
         }
         let mut vertices = PackMut::new(&mut z, width);
-        solve_pair(&self.inverse, &mut vertices, threads, stack)?;
+        self.inverse.apply_with(&mut vertices, threads, stack)?;
         for (x, &(vertex, t)) in x.chunks_exact_mut(width).zip(&self.lift) {
             let z = &z[vertex as usize * width..][..width];
             x.iter_mut().zip(z).for_each(|(x, z)| *x = t * z);
@@ -170,33 +171,19 @@ mod tests {
         for &dof in built.0.iter().flat_map(|s| &s.dofs) {
             counts[dof as usize] += 1.0;
         }
-        let first_term = design
-            .unknowns()
-            .blocks()
-            .next()
-            .expect("a kept term")
-            .1
-            .end;
+        let (_, first) = design.unknowns().blocks().next().expect("a kept term");
         let a = SystemMatrix::new(&design);
         for (dofs, solver) in shared(&built.0) {
             let mut x = vec![0.0; counts.len()];
             for (&dof, &(_, t)) in dofs.iter().zip(&solver.lift) {
-                let sign = if (dof as usize) < first_term {
-                    1.0
-                } else {
-                    -1.0
-                };
-                x[dof as usize] = sign * t / counts[dof as usize].sqrt();
+                x[dof as usize] = t / counts[dof as usize].sqrt();
             }
+            x[first.clone()].iter_mut().for_each(|x| *x = -*x);
             let mut fit = vec![0.0; a.nrows()];
             a.apply(&x, &mut fit).expect("apply");
             let norm = |v: &[f64]| v.iter().map(|v| v * v).sum::<f64>().sqrt();
-            assert!(
-                norm(&fit) < 1e-10 * norm(&x),
-                "{:e} of {:e}",
-                norm(&fit),
-                norm(&x)
-            );
+            let (fit, x) = (norm(&fit), norm(&x));
+            assert!(fit < 1e-10 * x, "{fit:e} of {x:e}");
         }
     }
 

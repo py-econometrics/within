@@ -10,7 +10,7 @@
 
 use std::ops::Range;
 
-use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
+use approx_chol::{ApplyError, ApproxInverse, Clamp, ScalingOutcome};
 use inflight::pack::{by_packs, pack_scratch, with_width, Packing};
 use schwarz_precond::{
     LocalSolveError, LocalSolver, MemStack, PackMut, SchwarzPreconditioner, StackReq, Subdomain,
@@ -66,7 +66,6 @@ fn build_subdomains(
     let factored = |(pair, warned)| (domain(pair), warned);
     let shared = design.shared_slopes();
     let blocks = pair_blocks(design, &shared);
-    let n_ordinary = blocks.len() - shared.len();
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
     small.sort_by_key(|(_, block)| block.n_cells());
@@ -83,14 +82,16 @@ fn build_subdomains(
             scope.spawn(move |_| *slot = pair.map(factored));
         }
     });
+    // Frees the rows' columns.
+    let shared: Vec<_> = shared.into_iter().map(|(slope, _)| slope).collect();
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
-    let over_shared = built.split_off(n_ordinary);
+    let over_shared = built.split_off(built.len() - shared.len());
     for built in built {
         let (domain, warned) = built?;
         domains.extend(domain);
         warnings.extend(warned);
     }
-    for ((slope, _), built) in shared.iter().zip(over_shared) {
+    for (slope, built) in shared.iter().zip(over_shared) {
         // It is only there for speed: it must not fail the build, or warn.
         if let Ok((Some(domain), warned)) = built {
             if warned.is_empty() {
@@ -308,18 +309,6 @@ impl LevelInverses {
 /// How the level blocks split more columns than they solve at once.
 const PACKING: Packing = Packing::exact();
 
-fn solve_pair(
-    inverse: &ApproxInverse,
-    x: &mut PackMut,
-    threads: Threads,
-    stack: &mut MemStack,
-) -> Result<(), LocalSolveError> {
-    (inverse.apply_with(x, threads, stack)).map_err(|e| LocalSolveError::BackendFailed {
-        context: "BlockSolver::solve_local",
-        message: e.to_string(),
-    })
-}
-
 impl LocalSolver for BlockSolver {
     fn n_local(&self) -> usize {
         match self {
@@ -347,9 +336,13 @@ impl LocalSolver for BlockSolver {
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
+        let failed = |e: ApplyError| LocalSolveError::BackendFailed {
+            context: "BlockSolver::solve_local",
+            message: e.to_string(),
+        };
         match self {
-            Self::Pair { inverse } => solve_pair(inverse, &mut x, threads, stack),
-            Self::Shared(shared) => shared.solve(x, threads, stack),
+            Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(failed),
+            Self::Shared(shared) => shared.solve(x, threads, stack).map_err(failed),
             Self::Levels(levels) => by_packs(&mut x, PACKING, stack, |x, stack| {
                 with_width!(x.width(), K => levels.solve::<K>(x.into_rows(), stack));
                 Ok(())

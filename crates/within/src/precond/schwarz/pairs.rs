@@ -66,6 +66,7 @@ pub(super) fn factor_config(config: &LocalSolverConfig) -> approx_chol::Config {
 /// channels `q, r` get `G_qr`: `S`'s block there without `e`'s Schur term `G_qe G_ee⁻¹ G_er`. A
 /// kept channel `q` with one of `e`'s, `c`, gets `G_qc`'s complement onto `q`: `Δ_q` less `c`'s
 /// share of that term.
+#[derive(Clone)]
 pub(super) struct PairBlock<'p> {
     pub(super) pair: ChannelPair,
     design: &'p ReducedDesign<'p>,
@@ -152,7 +153,7 @@ impl<'p> ChannelSide<'p> {
 /// orthogonal, so their block is 0.
 pub(super) fn pair_blocks<'d>(
     design: &'d ReducedDesign<'_>,
-    shared: &'d [(&'d SharedSlope, Vec<Vec<f64>>)],
+    shared: &'d [(&'d SharedSlope, [Vec<f64>; 2])],
 ) -> Vec<PairBlock<'d>> {
     let layout = design.layout();
     let sides = |channels: Vec<Channel>| -> Vec<ChannelSide<'d>> {
@@ -191,22 +192,17 @@ pub(super) fn pair_blocks<'d>(
         }
     }
     for (shared, columns) in shared {
-        let [rows, cols] = shared.slopes;
+        let [rows, cols] = shared.sides.each_ref().map(|side| side.0);
         let pair = ChannelPair { rows, cols };
         let on_pair = blocks.iter().find(|block| block.pair == pair);
-        let shape = &on_pair.expect("two terms' slopes have a block").shape;
-        let shape = shape.clone();
+        let mut block = on_pair.expect("two terms' slopes have a block").clone();
         let side = |channel: Channel, column: usize| {
             let block = design.channel_block(channel);
             FactorWidth1::valued(block.n_levels, block.levels, &columns[column])
                 .expect("levels index their term")
         };
-        blocks.push(PairBlock {
-            pair,
-            design,
-            sides: [side(rows, 0), side(cols, columns.len() - 1)],
-            shape,
-        });
+        block.sides = [side(rows, 0), side(cols, 1)];
+        blocks.push(block);
     }
     blocks
 }
