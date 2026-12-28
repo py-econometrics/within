@@ -75,6 +75,37 @@ pub(super) struct PairBlock<'p> {
 }
 
 impl<'p> PairBlock<'p> {
+    /// The block of two terms over a covariate they share, a column of it each. Its vertices are their
+    /// kept levels, not unknowns.
+    pub(super) fn shared(
+        design: &'p ReducedDesign<'p>,
+        terms: [usize; 2],
+        columns: &'p [Vec<f64>; 2],
+    ) -> Self {
+        let [rows, cols] = terms.map(|term| Channel { term, column: 0 });
+        let levels = |k: usize| 0..design.layout().term(terms[k]).n_levels();
+        let side = |channel, column: usize| {
+            let block = design.channel_block(channel);
+            FactorWidth1::valued(block.n_levels, block.levels, &columns[column])
+                .expect("levels index their term")
+        };
+        let complement = |kept, side| BlockShape::Complement { kept, side };
+        let shape = match terms.map(|term| term == design.eliminated()) {
+            [true, _] => complement(levels(1), Side::Right),
+            [_, true] => complement(levels(0), Side::Left),
+            _ => BlockShape::Kept {
+                rows: levels(0),
+                cols: levels(1),
+            },
+        };
+        Self {
+            pair: ChannelPair { rows, cols },
+            design,
+            sides: [side(rows, 0), side(cols, 1)],
+            shape,
+        }
+    }
+
     /// The vertices of its operator, which order the blocks that form one at a time.
     pub(super) fn n_vertices(&self) -> usize {
         match &self.shape {

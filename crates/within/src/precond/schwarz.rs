@@ -5,10 +5,12 @@
 //! holds two channels of one level, so one more subdomain holds `S`'s level blocks of the kept
 //! terms with more than one channel, each inverted exactly. Overlap is handled by
 //! partition-of-unity weights, which [`SchwarzPreconditioner`] holds.
+//!
+//! A covariate that two terms' slopes share gets one more subdomain ([`shared`]).
 
 use std::ops::Range;
 
-use approx_chol::{ApproxInverse, Clamp, ScalingOutcome};
+use approx_chol::{ApplyError, ApproxInverse, Clamp, ScalingOutcome};
 use inflight::pack::{by_packs, pack_scratch, with_width, Packing};
 use schwarz_precond::{
     LocalSolveError, LocalSolver, MemStack, PackMut, SchwarzPreconditioner, StackReq, Subdomain,
@@ -25,11 +27,12 @@ use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
 
 mod pairs;
+mod shared;
 
-/// The rung's map: additive Schwarz over the channel-pair subdomains and the level subdomain.
+/// The rung's map: additive Schwarz over the channel pairs, the shared covariates and the level blocks.
 pub(super) type SchwarzMap = SchwarzPreconditioner<BlockSolver>;
 
-/// The Schwarz map over every cross-term channel pair and the level blocks; `None` without a
+/// The Schwarz map over the subdomains [`build_subdomains`] makes; `None` without a
 /// subdomain to act on. A column no subdomain covers resolves to `0`.
 pub(super) fn build(
     design: &ReducedDesign<'_>,
@@ -47,7 +50,8 @@ pub(super) fn build(
 /// A pair block's subdomain, `None` without a component to act on, and its warnings.
 type Built = Result<(Option<Subdomain<BlockSolver>>, Vec<BuildWarning>), BuildError>;
 
-/// One subdomain per pair block of `S` with a component to act on, and one over its level blocks.
+/// One subdomain per pair block of `S` and per shared covariate with a component to act on, and one
+/// over its level blocks.
 fn build_subdomains(
     design: &ReducedDesign<'_>,
     config: &LocalSolverConfig,
@@ -63,6 +67,7 @@ fn build_subdomains(
     let factored = |(pair, warned)| (domain(pair), warned);
     let blocks = pair_blocks(design);
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
+    let mut over_shared = vec![None; design.shared().len()];
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
     small.sort_by_key(|(_, block)| block.n_cells());
     let cells: Vec<usize> = small.iter().map(|(_, block)| block.n_cells()).collect();
@@ -77,6 +82,18 @@ fn build_subdomains(
             let pair = formed(block);
             scope.spawn(move |_| *slot = pair.map(factored));
         }
+        for (slot, covariate) in over_shared.iter_mut().zip(design.shared()) {
+            let columns = covariate.columns(design);
+            let block = PairBlock::shared(design, covariate.terms(), &columns);
+            let pair = block.pair;
+            let formed = form(block, approx, scaling, |clamps| {
+                unscalable(pair, clamps, ScalingFailure::Error)
+            });
+            // It is only there for speed: it must not fail the build, or warn.
+            if let Ok((formed, _)) = formed {
+                scope.spawn(move |_| *slot = shared::subdomain(design, covariate, formed));
+            }
+        }
     });
     let (mut domains, mut warnings) = (Vec::new(), Vec::new());
     for built in built {
@@ -84,12 +101,16 @@ fn build_subdomains(
         domains.extend(domain);
         warnings.extend(warned);
     }
+    domains.extend(over_shared.into_iter().flatten());
 
     // One more subdomain over the level blocks: the pairs hold no two channels of one level.
     // Built inside the closure: its gathered entries are freed once the level subdomain is.
     domains.extend(level_domain(|block| {
         LevelBlocks::of(design).for_each(block)
     }));
+    if !design.shared().is_empty() {
+        shared::balance(&mut domains, design.unknowns().len());
+    }
 
     Ok((domains, warnings))
 }
@@ -180,6 +201,7 @@ fn level_domain(
 pub(super) enum BlockSolver {
     Pair { inverse: Box<ApproxInverse> },
     Levels(LevelInverses),
+    Shared(shared::SharedSolver),
 }
 
 /// The level blocks' inverses: block `b` on local slots `offsets[b]..offsets[b + 1]`, its `k × k`
@@ -295,6 +317,7 @@ impl LocalSolver for BlockSolver {
         match self {
             Self::Pair { inverse } => inverse.n(),
             Self::Levels(levels) => levels.n_local(),
+            Self::Shared(shared) => shared.lift.len(),
         }
     }
 
@@ -306,6 +329,7 @@ impl LocalSolver for BlockSolver {
                     StackReq::new::<f64>(levels.widest * width)
                 })
             }
+            Self::Shared(shared) => shared.scratch(width, threads),
         }
     }
 
@@ -315,13 +339,13 @@ impl LocalSolver for BlockSolver {
         threads: Threads,
         stack: &mut MemStack,
     ) -> Result<(), LocalSolveError> {
+        let failed = |e: ApplyError| LocalSolveError::BackendFailed {
+            context: "BlockSolver::solve_local",
+            message: e.to_string(),
+        };
         match self {
-            Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(|e| {
-                LocalSolveError::BackendFailed {
-                    context: "BlockSolver::solve_local",
-                    message: e.to_string(),
-                }
-            }),
+            Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(failed),
+            Self::Shared(shared) => shared.solve(x, threads, stack).map_err(failed),
             Self::Levels(levels) => by_packs(&mut x, PACKING, stack, |x, stack| {
                 with_width!(x.width(), K => levels.solve::<K>(x.into_rows(), stack));
                 Ok(())
@@ -332,6 +356,7 @@ impl LocalSolver for BlockSolver {
     fn inner_parallelism_work_estimate(&self) -> usize {
         match self {
             Self::Pair { inverse } => inverse.n_steps(),
+            Self::Shared(shared) => shared.inverse.n_steps(),
             // Its blocks run one after another on the thread that applies it, whatever its size.
             Self::Levels(_) => 0,
         }

@@ -251,6 +251,26 @@ with slopes, as without, the kernel the floating ones add stays inside $\ker A_r
 from its scaled rows, within a rounding band; a grounded component inside that band, treated as
 floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 5.5).
 
+## 6.8 A covariate two terms share
+
+In `worker[year] + firm[year]`, raising every worker's trend by $c$ and lowering every firm's by $c$ changes
+no fitted value. That shift is harmless; its slow variants cost iterations. Where workers move only
+between similar firms, a shift that varies gradually along the firms hardly changes the fit either. No pair
+block sees it: centering the year per level (6.2) spreads it over intercepts and slopes.
+
+So a covariate two terms share gets **one more subdomain**, on both terms' kept unknowns. Shared means that
+the slopes of each term fit it up to 1/32 of its energy, not that two slopes match: a year is a worker's
+experience up to an intercept, and slopes on $a$ and $b$ hold one on $a + b$. Every covariate of the two terms
+is tried, less what the ones found before it hold.
+
+The subdomain's operator $H$ couples the two terms over $z_q$, $z_r$, each term's fit of the covariate $z$,
+scaled to unit norm, and centered once if both have an intercept: factor width 2 again, and for equal ones a
+graph Laplacian up to signs, with the shift as its null vector. $T$ writes a slope on $z$ in the solve
+coordinates, and the local solve is $T B T^\top$, $B \approx H^{+}$. As $T d$ fits what $d$ does over $z$,
+$T^\top S T \preceq H$ up to rounding: no correction overshoots. That needs the shift intact, so $T$ also evens
+out the overlap weights (3.6) within the subdomain. It is only there for speed, and left out where its scaling
+fails (6.5).
+
 ---
 
 ## In the code
@@ -262,6 +282,7 @@ floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
 | Dominance scaling, balance, clamp | approx-chol `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
 | The route a frustrated component takes | `crates/within/src/precond/schwarz/pairs.rs` (`factor_config`) |
+| A shared covariate's subdomain: finding it, solving it | `crates/within/src/system/shared.rs`, `precond/schwarz/shared.rs` |
 | Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
 
 ## References

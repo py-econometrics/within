@@ -30,7 +30,7 @@ pub(super) struct KeptRow<'p, R> {
 }
 
 impl<'p, R> KeptRow<'p, R> {
-    fn new(term: &TermBlock<'p>, row: R, start: usize) -> Self {
+    pub(super) fn new(term: &TermBlock<'p>, row: R, start: usize) -> Self {
         Self {
             row,
             levels: term.levels(),

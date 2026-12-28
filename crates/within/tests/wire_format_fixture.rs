@@ -81,11 +81,13 @@ fn wire_format_fixture_deserializes_and_solves() {
 enum Shape {
     Signed,
     Uniform,
+    Shared,
 }
 
 #[rstest]
 #[case::signed(Shape::Signed)]
 #[case::uniform(Shape::Uniform)]
+#[case::shared(Shape::Shared)]
 fn preconditioner_round_trips(#[case] shape: Shape) {
     let (f, g, z, y) = fixture_problem();
     let effects = || match shape {
@@ -93,6 +95,10 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
         Shape::Uniform => vec![
             Effect::new(&f, true, []).expect("first intercept"),
             Effect::new(&g, true, []).expect("second intercept"),
+        ],
+        Shape::Shared => vec![
+            Effect::new(&f, true, [&z[..]]).expect("first slope"),
+            Effect::new(&g, true, [&z[..]]).expect("second slope"),
         ],
     };
     let solver1 = Solver::new(effects(), None, additive()).expect("build solver");
