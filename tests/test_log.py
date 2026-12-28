@@ -274,6 +274,60 @@ def test_a_control_can_be_read_while_its_call_runs():
     assert 0 < readings[len(readings) // 2] < control.timings.total
 
 
+def _hard() -> tuple[np.ndarray, np.ndarray]:
+    # Every column stalls on the diagonal, so the default climbs to Schwarz.
+    row, k = np.arange(20_000), np.arange(5)[:, None]
+    worker = row // 5
+    firm = worker // 40 + row % 5 % 2
+    categories = np.stack([worker, firm, row % 5], axis=1).astype(np.uint32)
+    y = (row * (7919 + 13 * k) + k) % 1009 / 1009.0 - 0.5
+    return np.asfortranarray(categories), np.asfortranarray(y.T)
+
+
+def test_a_history_has_every_iteration_of_every_column():
+    categories, Y = _hard()
+    plain = within.solve_batch(categories, Y)
+    control = within.Control(history=True)
+    result = within.solve_batch(categories, Y, control=control)
+    np.testing.assert_array_equal(plain.x, result.x)
+    h = control.history
+    assert isinstance(h, within.History)
+    assert len({len(a) for a in dataclasses.asdict(h).values()}) == 1
+    for column, iterations in enumerate(result.iterations):
+        own = h.column == column
+        np.testing.assert_array_equal(h.iteration[own], np.arange(1, iterations + 1))
+        assert list(dict.fromkeys(h.preconditioner[own])) == ["diagonal", "schwarz"]
+        assert h.audited[own][-1]
+        assert h.backward_error[own][-1] <= 1e-9 < h.backward_error[own][0]
+        assert h.normal_eq[own][-1] == result.residual[column]
+    assert control.timings.lsmr > 0
+
+
+def test_a_history_tells_its_solves_apart_and_is_only_kept_when_asked():
+    categories, Y = _hard()
+    assert within.Control().history is None
+    control = within.Control(history=True)
+    assert len(control.history.solve) == 0
+    solver = within.Solver(categories, control=control)
+    options = within.LsmrOptions(maxiter=3)
+    for column in range(2):
+        solver.solve(np.ascontiguousarray(Y[:, column]), options, control=control)
+    h = control.history
+    np.testing.assert_array_equal(h.solve, [0, 0, 0, 1, 1, 1])
+    np.testing.assert_array_equal(h.iteration, [1, 2, 3, 1, 2, 3])
+
+
+def test_the_log_has_no_line_per_iteration(caplog):
+    categories, Y = _hard()
+    control = within.Control(history=True)
+    with caplog.at_level("TRACE", logger="within"):
+        result = within.solve_batch(categories, Y, control=control)
+    assert len(control.history.iteration) == sum(result.iterations)
+    text = [record.getMessage() for record in caplog.records]
+    assert any("audit at iteration" in line for line in text)
+    assert not any("backward error" in line for line in text)
+
+
 def test_a_control_refuses_a_bad_timeout():
     for timeout in (-1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="timeout"):

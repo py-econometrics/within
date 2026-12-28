@@ -3,8 +3,8 @@
 
 use std::fmt;
 
-use inflight::{Convergence, Level, Listen, Nests, Opened, Reports, Work};
-use schwarz_precond::{Lsmr, LsmrEvent, LsmrStopReason};
+use inflight::{Closed, Convergence, Level, Listen, Nests, Opened, Progress, Reports, Scope, Work};
+use schwarz_precond::{Iteration, Lsmr, LsmrEvent, LsmrStopReason};
 
 use crate::design::ChannelPair;
 
@@ -83,7 +83,17 @@ pub enum Step {
 pub enum Note {
     /// A line of the log, built only where something hears it.
     Line(String),
-    /// An LSMR run's event, its column the position in the batch and its iterations over every rung.
+    /// A column finished an LSMR iteration: at trace, and in no log of within's own (see
+    /// [`Quiet`]).
+    Iteration {
+        /// `"none"`, `"diagonal"` or `"schwarz"`.
+        preconditioner: &'static str,
+        /// The column's state. Its `column` is the position in the batch and its `iteration` counts
+        /// over every rung. Its `x` is on the kept unknowns the
+        /// [`Preconditioner`](crate::Preconditioner) acts on, not the caller's coefficients.
+        state: Iteration,
+    },
+    /// An LSMR run's other events, numbered as in [`Iteration`](Self::Iteration).
     Lsmr(LsmrEvent),
     /// A factorization's event.
     Build(approx_chol::BuildEvent),
@@ -201,23 +211,68 @@ impl fmt::Display for Note {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Line(line) => f.write_str(line),
+            Self::Iteration {
+                preconditioner,
+                state,
+            } => write!(
+                f,
+                "{}, {preconditioner}",
+                LsmrEvent::Iteration(state.clone())
+            ),
             Self::Lsmr(event) => event.fmt(f),
             Self::Build(event) => event.fmt(f),
         }
     }
 }
 
-/// Passes on what an LSMR run reports, its columns at their `places` in the batch.
+/// Hears what `L` does but [`Note::Iteration`], a line per iteration and column: a log's listener.
+pub struct Quiet<L>(pub L);
+
+impl<L: Listen<Step>> Listen<Step> for Quiet<L> {
+    fn open(&self, scope: &Step) -> Opened<'_, Step> {
+        match self.0.open(scope) {
+            Opened::With(inner) => Opened::With(Box::new(Quiet(inner))),
+            same_or_skip => same_or_skip,
+        }
+    }
+    fn progress(&self, progress: Progress) {
+        self.0.progress(progress);
+    }
+    fn converge(&self, convergence: Convergence) {
+        self.0.converge(convergence);
+    }
+    fn hears(&self, level: Level) -> bool {
+        self.0.hears(level)
+    }
+    fn event(&self, level: Level, event: &Note) {
+        if !matches!(event, Note::Iteration { .. }) {
+            self.0.event(level, event);
+        }
+    }
+    fn closed(&self, closed: Closed) {
+        self.0.closed(closed);
+    }
+}
+
+/// Who an LSMR run's columns are to the caller, whom its events reach in `scope`.
+pub(crate) struct Run<'r> {
+    pub(crate) scope: &'r Scope<'r, Step>,
+    pub(crate) preconditioner: &'static str,
+    /// Each column's position in the batch.
+    pub(crate) places: Vec<usize>,
+}
+
+/// Passes on what an LSMR run reports, its columns at their places in the batch.
 pub(crate) struct Numbered<'r, L> {
-    pub(crate) places: &'r [usize],
+    pub(crate) run: &'r Run<'r>,
     pub(crate) inner: L,
 }
 
 impl<L: Listen<Lsmr>> Listen<Lsmr> for Numbered<'_, L> {
     fn open(&self, scope: &Lsmr) -> Opened<'_, Lsmr> {
-        let places = self.places;
+        let run = self.run;
         match self.inner.open(scope) {
-            Opened::With(inner) => Opened::With(Box::new(Numbered { places, inner })),
+            Opened::With(inner) => Opened::With(Box::new(Numbered { run, inner })),
             same_or_skip => same_or_skip,
         }
     }
@@ -230,12 +285,18 @@ impl<L: Listen<Lsmr>> Listen<Lsmr> for Numbered<'_, L> {
     fn event(&self, level: Level, event: &LsmrEvent) {
         let mut event = event.clone();
         match &mut event {
-            LsmrEvent::Audit { column, .. } | LsmrEvent::Stopped { column, .. } => {
-                *column = self.places[*column];
-            }
+            LsmrEvent::Iteration(Iteration { column, .. })
+            | LsmrEvent::Audit { column, .. }
+            | LsmrEvent::Stopped { column, .. } => *column = self.run.places[*column],
             _ => {}
         }
-        self.inner.event(level, &event);
+        match event {
+            LsmrEvent::Iteration(state) => self.run.scope.event(Level::Trace, || Note::Iteration {
+                preconditioner: self.run.preconditioner,
+                state,
+            }),
+            event => self.inner.event(level, &event),
+        }
     }
 }
 

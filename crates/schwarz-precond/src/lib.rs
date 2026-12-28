@@ -158,5 +158,5 @@ pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
     MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
-pub use report::{Lsmr, LsmrEvent};
+pub use report::{Iteration, Lsmr, LsmrEvent};
 pub use schwarz::SchwarzPreconditioner;

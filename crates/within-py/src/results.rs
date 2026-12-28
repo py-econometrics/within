@@ -209,9 +209,15 @@ where
 {
     let timeout = control.and_then(|control| control.timeout);
     let work = |inner: inflight::Control<'_, within::Step>| {
-        let log = inner.listen();
+        let log = within::Quiet(inner.listen());
         let timer: &dyn Listen<within::Step> = control.map_or(&(), |control| &control.timer);
-        work(inflight::Control::new(inner.interrupt(), &(log, timer)))
+        let recorder: &dyn Listen<within::Step> = control
+            .and_then(|control| control.recorder.as_ref())
+            .map_or(&(), |recorder| recorder);
+        work(inflight::Control::new(
+            inner.interrupt(),
+            &(log, (timer, recorder)),
+        ))
     };
     if size <= BESIDE_ABOVE {
         inflight::logged_here(py, "within", timeout, |control| {

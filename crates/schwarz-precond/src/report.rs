@@ -1,6 +1,7 @@
 //! What an LSMR run reports to inflight: its scope, audits and stops.
 
 use std::fmt;
+use std::sync::Arc;
 
 use inflight::{Level, Reports};
 
@@ -29,6 +30,8 @@ pub struct Lsmr {
 #[non_exhaustive]
 #[derive(Clone, Debug)]
 pub enum LsmrEvent {
+    /// A column finished an iteration: at [`Level::Trace`].
+    Iteration(Iteration),
     /// An audit measured `‖r‖`, and whether it certified the stop: at [`Level::Debug`]. One that does
     /// not may restart the run or only move the next audit's trigger.
     #[non_exhaustive]
@@ -56,6 +59,44 @@ pub enum LsmrEvent {
         /// The relative normal-equation residual in the metric, usually estimated.
         normal_eq: f64,
     },
+}
+
+/// A column's state at the end of an iteration, before an audit measures any of it: the numbers are
+/// the recurrence's estimates.
+#[non_exhaustive]
+#[derive(Clone, Debug)]
+pub struct Iteration {
+    /// The column.
+    pub column: usize,
+    /// Its iterations so far, this one included. Two rare exits break the count: an iteration that
+    /// breaks down counts but finishes no iterate, so it is not heard; and columns whose block
+    /// overflows go on alone from the iterations they had before it.
+    pub iteration: usize,
+    /// `‖r‖`.
+    pub residual_norm: f64,
+    /// The relative normal-equation residual in the metric.
+    pub normal_eq: f64,
+    /// The backward error in the metric, scaled to be read against `tol`: what the run stops on.
+    pub backward_error: f64,
+    pub(crate) x: Iterate,
+}
+
+impl Iteration {
+    /// The iterate, computed here. The event shares the run's vectors, so a listener that keeps
+    /// many events makes the run copy them at each step; it keeps the `x` it wants instead.
+    pub fn x(&self) -> Vec<f64> {
+        (self.x.0)()
+    }
+}
+
+/// The iterate, computed when asked for from the vectors it shares with the run.
+#[derive(Clone)]
+pub(crate) struct Iterate(pub(crate) Arc<dyn Fn() -> Vec<f64> + Send + Sync>);
+
+impl fmt::Debug for Iterate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries((self.0)()).finish()
+    }
 }
 
 impl Reports for Lsmr {
@@ -88,6 +129,11 @@ impl fmt::Display for Lsmr {
 impl fmt::Display for LsmrEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::Iteration(ref state) => write!(
+                f,
+                "column {}: iteration {}, backward error ≈ {:.3e}, normal-eq residual (metric) ≈ {:.3e}, ‖r‖ ≈ {:.3e}",
+                state.column, state.iteration, state.backward_error, state.normal_eq, state.residual_norm
+            ),
             Self::Audit {
                 column,
                 iteration,

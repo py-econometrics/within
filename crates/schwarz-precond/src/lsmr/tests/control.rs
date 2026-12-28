@@ -59,7 +59,7 @@ fn stop(event: &LsmrEvent) -> Option<(usize, usize)> {
         LsmrEvent::Stopped {
             column, iterations, ..
         } => Some((column, iterations)),
-        LsmrEvent::Audit { .. } => None,
+        _ => None,
     }
 }
 

@@ -183,6 +183,18 @@ control.timings.lsmr  # 0.081
 
 `timings` is a dataclass, `Timings`, with the seconds each part took over all calls the control was passed to: `total`, `setup`, `design`, `diagonal`, `schwarz`, `solve`, `rhs`, `lsmr`, `fit` and `escalation`. A part that did not run took 0. A call that was stopped keeps what it took, and `timings` can be read from another thread while a call runs. Parts hold others (`setup` holds `schwarz`, `solve` holds `lsmr`), so they do not add up to `total`. A preconditioner's build is `diagonal` or `schwarz`.
 
+With `history=True` it also keeps every iteration:
+
+```python
+control = within.Control(history=True)
+result = within.solve_batch(categories, Y, control=control)
+h = control.history
+first = h.column == 0
+plt.semilogy(h.iteration[first], h.backward_error[first])  # stops at tol
+```
+
+`history` is a dataclass, `History`, of equally long arrays, one entry per column and iteration: `solve`, `column`, `iteration`, `preconditioner`, `backward_error`, `normal_eq`, `residual_norm` and `audited`. The errors are the solver's own estimates; where `audited`, `residual_norm` was measured. `pandas.DataFrame(dataclasses.asdict(h))` makes a table of it. From Rust, `within::Recorder` keeps the same, and a listener of your own gets each iteration as `Note::Iteration`, whose `state.x()` is the iterate.
+
 ### Result types
 
 **`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its flat `x` index and back), `demeaned` (residuals), `converged`, `iterations`, `residual`.

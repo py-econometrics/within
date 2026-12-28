@@ -24,6 +24,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `within` logs to the `within` logger at its level, with progress bars on a console at `INFO`; `Effect(name=)` names a term in the log. Needs tqdm (#761).
 - Python: `control=` takes a `Control(timeout=...)`, which stops a call past its seconds with `TimeoutError` and keeps in `timings` what each part took. Ctrl-C stops a long call (#761).
+- Python: `Control(history=True)` keeps every iteration of every column in `history`, a dataclass of arrays. Rust: `Recorder`, or your own listener of `Note::Iteration`, whose `x()` is the iterate (#761).
 - Rust: `solve_with`, `solve_batch_with` and `Solver::new_with` take an inflight `Control`, which stops the call and hears it as `Step` and `Note`; with the feature `tracing` the plain entry points log too (#761).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, `Control::default()` for none, which stops the run (`SolveError::Interrupted`) and hears its audits, stops and convergence as `Lsmr` and `LsmrEvent` (#761).

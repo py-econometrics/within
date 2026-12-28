@@ -11,7 +11,7 @@ use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::report::{Finished, Numbered};
+use crate::report::{Finished, Numbered, Run};
 use crate::system::{Check, Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, Note, Step, WithinError};
 
@@ -435,7 +435,11 @@ impl<'a> Solver<'a> {
     ) -> Result<(), WithinError> {
         let check = &|| scope.check();
         let n = columns.len();
-        let places: Vec<usize> = columns.iter().map(|c| c.index).collect();
+        let run = &Run {
+            scope,
+            preconditioner: rung.kind(),
+            places: columns.iter().map(|c| c.index).collect(),
+        };
         let rhs = columns
             .par_iter_mut()
             .map(|column| match column.stalled.take() {
@@ -450,7 +454,7 @@ impl<'a> Solver<'a> {
         let results = scope.within(Step::Iterations { columns: n }, |_| {
             scope.nest_inline(|control| {
                 let numbered = Numbered {
-                    places: &places,
+                    run,
                     inner: control.listen(),
                 };
                 let heard = (numbered, Finished(work));
@@ -735,7 +739,9 @@ pub fn solve_with<'a, 'o>(
 /// `tracing` feature is on and a subscriber keeps anything of it, else nothing hears it.
 fn plain<R>(call: impl FnOnce(Control<'_, Step>) -> R) -> R {
     #[cfg(feature = "tracing")]
-    return call(Control::listening(&inflight::log::Spans::new("within")));
+    return call(Control::listening(&crate::report::Quiet(
+        inflight::log::Spans::new("within"),
+    )));
     #[cfg(not(feature = "tracing"))]
     call(Control::default())
 }

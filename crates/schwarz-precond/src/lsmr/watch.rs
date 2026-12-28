@@ -7,7 +7,7 @@ use inflight::{pack::Packing, Interruption, Scope};
 
 use super::recurrence::Verdict;
 use super::{LsmrResult, MlsmrOptions};
-use crate::{Lsmr, LsmrEvent};
+use crate::{Iteration, Lsmr, LsmrEvent};
 
 /// A run's options and scope, and the latest reading of each column.
 pub(super) struct Watch<'s> {
@@ -75,6 +75,11 @@ impl<'s> Watch<'s> {
         if let Some(furthest) = readings.filter(|r| r.is_finite()).reduce(f64::max) {
             self.scope.converge(self.options.tol).estimate(furthest);
         }
+    }
+
+    /// A column finished an iteration in `state`, built only if something hears it.
+    pub(super) fn iterated(&self, state: impl FnOnce() -> Iteration) {
+        self.scope.trace(|| LsmrEvent::Iteration(state()));
     }
 
     /// An audit of column `at` measured `‖r‖ = residual_norm`.

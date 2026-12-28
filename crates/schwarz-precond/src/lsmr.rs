@@ -18,10 +18,15 @@ mod trigger;
 mod watch;
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
+use std::sync::Arc;
 
 use inflight::pack::{with_width, Packing};
 
-use crate::{Control, Lsmr, MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
+use crate::report::Iterate;
+use crate::{
+    Control, Iteration, Lsmr, MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads,
+};
 use basis::tolerance;
 use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged};
 pub(crate) use kernels::map_add;
@@ -556,6 +561,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             }
         })
     });
+    // Each column's `x` at the pass's start, for a listener to add the correction to.
+    let starts: [OnceCell<Option<Arc<[f64]>>>; K] = std::array::from_fn(|_| OnceCell::new());
     let mut spent = 0;
     loop {
         // One that has not stalled yet still gains, in a space all share, so the block goes on for it.
@@ -607,6 +614,32 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 Some((columns[j].at, trigger.calibrated(estimates[j])))
             });
             watch.read(spent, read);
+            for (j, running) in running.iter().enumerate() {
+                let Some(Running { trigger, .. }) = running else {
+                    continue;
+                };
+                let column = &columns[j];
+                watch.iterated(|| {
+                    let start = starts[j].get_or_init(|| column.x().map(Arc::from));
+                    let (start, correction) = (start.clone(), solution.corrections().clone());
+                    let x = move || {
+                        let mut x: Vec<f64> = correction.iter().map(|x| x[j]).collect();
+                        if let Some(start) = &start {
+                            x.iter_mut().zip(&start[..]).for_each(|(x, x0)| *x += x0);
+                        }
+                        x
+                    };
+                    let normar = Magnitude::product(rhs_norm[j], recurrence.normar[j]);
+                    Iteration {
+                        column: column.at,
+                        iteration: column.iterations + spent,
+                        residual_norm: rhs_norm[j] * recurrence.residual[j],
+                        normal_eq: column.relative(normar),
+                        backward_error: trigger.calibrated(estimates[j]),
+                        x: Iterate(Arc::new(x)),
+                    }
+                });
+            }
         }
         for j in 0..K {
             let Some(Running { trigger, .. }) = &mut running[j] else {
