@@ -321,6 +321,46 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
         first
     }
 
+    /// Whether `A_kᵀ b` is only rounding off the columns where `diagonal` is 0, `b = y − A_e x_e` the
+    /// residual of `y`'s fit on `e`. An entry `b_i` is, within the [`rounding_slack`] of its level's
+    /// rows and `((I + |P_e|) |y|)_i`, the size of what it sums; and an entry of `A_kᵀ b` within the
+    /// slacks of the other `b_i`, so a light row that `A_k` explains is not lost in a heavy one's
+    /// cancellation.
+    pub(super) fn annihilates(&self, b: &[f64], x_e: &[f64], diagonal: &[f64]) -> bool {
+        let (n, width) = (diagonal.len(), self.width());
+        let rounding = |v: f64, slack: f64| v.abs() <= slack && slack < f64::INFINITY;
+        let mut sums = vec![0.0; 2 * n];
+        let mut buffer = MemBuffer::new(self.segments.sum_scratch(2 * n, width));
+        let level = |level: usize, rows: Range<usize>, acc: &mut [f64], fit: &mut [f64]| {
+            let y = |i: usize| {
+                let mut y = b[i];
+                self.row(i, |c, a| y += a * x_e[level * width + c]);
+                y.abs()
+            };
+            fit.fill(0.0);
+            for i in rows.clone() {
+                let y = y(i);
+                self.row(i, |c, a| fit[c] += a.abs() * y);
+            }
+            self.solve(Whole::<1>, level, fit);
+            for i in rows.clone() {
+                let mut size = y(i);
+                self.row(i, |c, a| size += a.abs() * fit[c]);
+                let slack = rounding_slack(rows.len(), size);
+                if !rounding(b[i], slack) {
+                    self.slots(i, |j, a| {
+                        acc[j] += a * b[i];
+                        acc[n + j] += a.abs() * slack;
+                    });
+                }
+            }
+        };
+        (self.segments).sum(&mut sums, width, MemStack::new(&mut buffer), &level);
+        let (gradient, slacks) = sums.split_at(n);
+        let mut entries = gradient.iter().zip(slacks).zip(diagonal);
+        entries.all(|((&g, &slack), &d)| d == 0.0 || rounding(g, slack))
+    }
+
     /// `W^{1/2} y − A_k x`.
     pub(super) fn residual(&self, y: &[f64], x: &[f64]) -> Vec<f64> {
         (y.par_iter().enumerate())

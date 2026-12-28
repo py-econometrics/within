@@ -210,11 +210,6 @@ impl<B: Bidiagonalization<K>, const K: usize> Staged<B, K> {
         Ok((gradient, self.stream.norm_floor()?))
     }
 
-    /// The operator's norm floor `ν ≤ ‖A‖₂`.
-    pub(super) fn norm_floor(&mut self) -> Result<f64, SolveError> {
-        self.stream.norm_floor()
-    }
-
     /// The stream, to step on past the staged residual.
     pub(super) fn resume(self) -> B {
         self.stream

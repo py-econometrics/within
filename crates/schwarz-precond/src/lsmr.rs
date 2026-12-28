@@ -424,13 +424,6 @@ fn splitmix64_unit(i: u64) -> f64 {
     2.0 * unit - 1.0
 }
 
-/// What rounding leaves of `A x`, over `‖A‖‖x‖`.
-const IMAGE_ROUNDING: f64 = 8.0 * f64::EPSILON;
-
-/// How far a step's `‖r‖` may miss the recurrence's, over what the step takes off it. On small random
-/// systems 1e-1 let steps along rounding pass, and 1e-4 lost more of those along weak exact directions.
-const LANDING: f64 = 1e-3;
-
 /// Restarts from a refuted tolerance stop before it ends in [`LsmrStopReason::FalseConvergence`];
 /// a run pays for at most one more exit audit than this.
 const MAX_RESTARTS: usize = 2;
@@ -530,7 +523,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 continue;
             };
             let column = &mut columns[j];
-            let (residual, mut normar) = (recurrence.residual[j], recurrence.normar[j]);
+            let (residual, normar) = (recurrence.residual[j], recurrence.normar[j]);
             let next = if ended {
                 Next::ExitAudit
             } else {
@@ -544,10 +537,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 Next::Audit(asked) => (solution.correction(j), Some(asked)),
                 Next::ExitAudit => (solution.last_correction(j), None),
             };
-            let (audited, moved) = column.audit_correction(bidiag, x, rhs_norm[j], residual)?;
-            if !moved {
-                normar = first[j];
-            }
+            let audited = column.audit(bidiag, column.iterate(x))?;
             let verdict = audited.verdict.as_ref();
             if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
                 bidiag = audited.staged.resume();
@@ -831,39 +821,6 @@ impl<'a> Column<'a> {
         let verdict =
             (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
         Ok(Audited { x, staged, verdict })
-    }
-
-    /// The audit of the pass's `correction` to a start whose residual has norm `from`, or of the start,
-    /// and whether it is the former's. The recurrence reads `‖r‖ = ratio·from` after the correction.
-    ///
-    /// At a start that is a solution up to rounding, the first direction is rounding, and a step along
-    /// one that `A` annihilates has no bound. So a start that certifies stands where the rounding of
-    /// `A x` may exceed the tolerance and `‖r‖` does not land where the recurrence reads it, as it does
-    /// after a step along an exact direction, however long.
-    fn audit_correction<B: Bidiagonalization<K>, const K: usize>(
-        &self,
-        stream: B,
-        correction: Vec<f64>,
-        from: f64,
-        ratio: f64,
-    ) -> Result<(Audited<B, K>, bool), SolveError> {
-        let (n, length) = (correction.len(), norm(&correction));
-        let mut audited = self.audit(stream, self.iterate(correction))?;
-        if let Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)) = audited.verdict {
-            return Ok((audited, true));
-        }
-        let rounding = IMAGE_ROUNDING * length * audited.staged.norm_floor()?;
-        let reached = audited.staged.norm();
-        let missed = (reached - ratio * from).abs();
-        let landed = missed <= (LANDING * (from - reached)).max(IMAGE_ROUNDING * from);
-        if rounding <= self.tolerances.abs_tol() || landed {
-            return Ok((audited, true));
-        }
-        let start = self.audit(audited.staged.resume(), self.iterate(vec![0.0; n]))?;
-        if let Some(Verdict::Certified(_)) = start.verdict {
-            return Ok((start, false));
-        }
-        Ok((self.audit(start.staged.resume(), audited.x)?, true))
     }
 
     /// The pass's `x`: its `correction` to the `x` it started from.

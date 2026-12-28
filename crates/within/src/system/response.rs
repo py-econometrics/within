@@ -2,7 +2,9 @@
 //! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
-use super::blocks::{DynamicKept, Unweighted};
+use rayon::prelude::*;
+
+use super::blocks::{rounding_slack, DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
@@ -16,7 +18,8 @@ pub(crate) struct Fit {
 
 impl ReducedDesign<'_> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
-    /// partialled out twice, the second pass removing what the first left in rounding.
+    /// partialled out twice, the second pass removing what the first left in rounding. 0 where
+    /// `A_kᵀ b` is only rounding, along which LSMR's first step would have no bound.
     pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
         let design = &self.split;
         // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
@@ -30,15 +33,46 @@ impl ReducedDesign<'_> {
             return Err(WithinError::InvalidResponse { index, value });
         }
         let y = design.incidence.order().permute_in(y);
-        // Constant on each of `e`'s levels, `y` leaves exactly 0, which rounding would hide.
-        let e = design.incidence.term(design.eliminated());
-        let mut rows = e.levels().windows(2).zip(y.windows(2));
-        if e.layout().intercept() && rows.all(|(l, y)| l[0] != l[1] || y[0] == y[1]) {
-            return Ok(vec![0.0; y.len()]);
-        }
         let mut rhs = (design.weights.scaled(&y)).unwrap_or_else(|| y.into_owned());
-        design.partial_out(&mut rhs);
+        let x_e = design.partial_out(&mut rhs);
+        if !self.shows_gradient(&rhs, &x_e)
+            && design.dynamic().annihilates(&rhs, &x_e, &self.diagonal)
+        {
+            rhs.fill(0.0);
+        }
         Ok(rhs)
+    }
+
+    /// Whether one sweep of the rows shows, as for nearly every `y`, that `A_kᵀ b` is not rounding: a
+    /// combination `xᵀ A_kᵀ b = b · A_k x`, `x` fixed on one channel and `|x_j| ≤ 1`, exceeds what
+    /// [`annihilates`](super::blocks::SplitRows::annihilates) can allow it, the slack of all rows and
+    /// `‖A_k x‖ ‖(I + |P_e|) |y|‖`, `y = b + A_e x_e`.
+    fn shows_gradient(&self, b: &[f64], x_e: &[f64]) -> bool {
+        let design = &self.split;
+        let Some((channel, at)) = design.unknowns().channels(design.layout()).next() else {
+            return false;
+        };
+        let hash = |j: usize| (j as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64 as f64;
+        let x = self.diagonal[at].iter().enumerate();
+        let x: Vec<f64> =
+            (x.map(|(j, &d)| f64::from(d != 0.0) * hash(j) / 2f64.powi(63))).collect();
+        let (block, sqrt) = (self.channel_block(channel), self.sqrt_weights());
+        let row = |i: usize| {
+            let s = sqrt.map_or(1.0, |s| s[i]);
+            let ax = s * block.loading.map_or(1.0, |z| z[i]) * x[block.levels[i] as usize];
+            [b[i] * ax, ax * ax, b[i] * b[i]]
+        };
+        let add = |a: [f64; 3], b: [f64; 3]| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+        let rows = (0..b.len()).into_par_iter().with_min_len(1 << 14);
+        let [product, ax, b2] = rows.map(row).reduce(|| [0.0; 3], add);
+        // `A_eᵀ A_e` is diagonal and `b` orthogonal to `A_e`.
+        let fitted = x_e.iter().zip(&design.eliminated_inverse);
+        let fitted = fitted.filter(|(_, &g)| g != 0.0).map(|(x, g)| x * x / g);
+        let y = (b2 + fitted.sum::<f64>()).sqrt();
+        let columns = design.term(design.eliminated()).width();
+        let slack = rounding_slack(b.len(), (1 + columns) as f64 * ax.sqrt() * y);
+        // The squares may underflow where the product does not.
+        slack.is_normal() && product.abs() > slack
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero

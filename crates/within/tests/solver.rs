@@ -435,9 +435,13 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     // Rows 2 and 3 share every level and the slope.
     let y = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
-    let alone = solver.solve(&y, &default_params()).expect("solve");
-    assert!(alone.converged);
-    common::assert_solutions_close(&alone.demeaned, &left, 1e-12);
+    // The squares of the second underflow.
+    for unit in [1.0, 1e-170] {
+        let alone = (solver.solve(&y.map(|y| y * unit), &default_params())).expect("solve");
+        assert!(alone.converged && alone.iterations == 0);
+        let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
+        common::assert_solutions_close(&demeaned, &left, 1e-12);
+    }
     // Beside one that the effects do explain in part.
     let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
     let expected = solver.solve(&other, &default_params()).expect("solve");
@@ -452,10 +456,10 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     }
 }
 
-/// Workers explain a `y` constant on each of them, but not a firm effect of a few ulps.
+/// Workers explain a `y` constant on each of them, but not a firm effect above the rounding of `y`.
 #[rstest]
 #[case::explained(0.0)]
-#[case::signal(0.5)]
+#[case::signal(4.0)]
 fn a_response_the_largest_term_explains_needs_no_iterations(#[case] signal: f64) {
     let categories = ndarray::Array2::from_shape_fn((80, 2), |(i, t)| [i / 2, i % 2][t] as u32);
     let weights: Vec<f64> = (0..80).map(|i| 0.1 + (i % 7) as f64 * 0.3).collect();

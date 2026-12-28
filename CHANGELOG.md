@@ -37,7 +37,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A slope whose weighted sum of squares overflows is refused with `BuildError::SlopeOverflow` (Python `ValueError`); it was dropped, for a wrong fit reported as converged, or panicked under `Additive`. The README gives the range (#716, #721).
 - A solve whose coefficients overflow in the caller's units fails with `SolveError::NonFinite` (Python `RuntimeError`), not `converged=True` with a non-finite `x` (#721).
 - Slopes on levels of few rows gave a wrong fit reported as converged, or failed to converge, where rounding passed for a direction the data identify. Nearly collinear slopes there, or slopes like `2000.1` whose own rounding is large beside their spread, still can (#764).
-- A solve that starts at its solution up to rounding, as for a response orthogonal to every effect, could report a wrong fit as converged or not converge: it took a step without bound along that rounding (#770).
+- A response the effects explain nothing of but its rounding, as one orthogonal to all of them, could give a wrong fit reported as converged or fail to converge. It is now its own residual, without iterations (#770).
 - Python: a solve whose iteration overflows on finite input, or whose deferred preconditioner build cannot create its thread pool, raises `RuntimeError`, not `ValueError` (#720).
 - Python: a forked child no longer hangs when it solves after its parent has: it builds its own thread pools (#713).
 - Python: pickling and unpickling a `Preconditioner`, building an `Effect`, and `Solver`'s copies of strided responses release the GIL, except while pickling copies out the finished bytes (#718).
