@@ -15,6 +15,10 @@ use level_moments::{LevelMean, LevelMoments};
 /// Rows per parallel task of a sweep's row pass.
 const ROW_CHUNK: usize = 1 << 14;
 
+/// An entry of `X̃_t` within this of its row's largest is what rounding leaves of a 0. Left in, it
+/// is all a column has on that row, and can pass for a direction only that row identifies.
+const ENTRY_ROUNDING: f64 = 4.0 * f64::EPSILON;
+
 /// Levels per parallel task of a per-level pass.
 const LEVEL_GROUP: usize = 1024;
 
@@ -64,7 +68,7 @@ impl Slopes<'_> {
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
         let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
-        first.apply(term.levels(), &mut columns);
+        first.apply(term.levels(), &mut columns, false);
 
         // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
         let moments = LevelMoments::build(term, &views(&columns), weights);
@@ -75,7 +79,7 @@ impl Slopes<'_> {
             kept.iter().filter(|&&k| k).count(),
             "the second pass dropped a slope the first kept"
         );
-        second.apply(term.levels(), &mut columns);
+        second.apply(term.levels(), &mut columns, true);
 
         let (factor, shift) = first.compose(&second);
         Ok(OrthogonalSlopes {
@@ -264,8 +268,9 @@ impl Sweeps {
         )
     }
 
-    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep.
-    fn apply(&self, levels: &[u32], slopes: &mut [Vec<f64>]) {
+    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep. The `last` one
+    /// makes entries within [`ENTRY_ROUNDING`] 0 and leaves a row the first put at 0 there.
+    fn apply(&self, levels: &[u32], slopes: &mut [Vec<f64>], last: bool) {
         let v = self.v;
         let mut columns: Vec<_> = slopes.iter_mut().map(|c| c.chunks_mut(ROW_CHUNK)).collect();
         let chunks: Vec<Vec<&mut [f64]>> = (0..levels.len().div_ceil(ROW_CHUNK))
@@ -282,12 +287,23 @@ impl Sweeps {
             .for_each(|(mut columns, levels)| {
                 let mut z_row = vec![0.0; v];
                 for (r, &level) in levels.iter().enumerate() {
+                    if last && columns.iter().all(|col| col[r] == 0.0) {
+                        continue;
+                    }
                     let (w, center) = self.level(level as usize);
                     for ((zr, col), c) in z_row.iter_mut().zip(&columns).zip(center) {
                         *zr = c.centre(col[r]);
                     }
                     for (col, w_row) in columns.iter_mut().zip(w.chunks_exact(v)) {
                         col[r] = dot(w_row, &z_row);
+                    }
+                    if last {
+                        let largest = columns.iter().fold(0.0f64, |m, col| m.max(col[r].abs()));
+                        for col in &mut columns {
+                            if col[r].abs() <= ENTRY_ROUNDING * largest {
+                                col[r] = 0.0;
+                            }
+                        }
                     }
                 }
             });
