@@ -325,26 +325,35 @@ fn a_column_identified_by_light_rows_is_not_absorbed() {
 #[rstest]
 #[case::entry(
     [vec![0, 0, 0, 1, 1, 0], vec![2, 1, 2, 2, 1, 0]],
-    [vec![1.0, 0.0, 3.0, 0.0, 0.0, 3.0], vec![3.0, 2.0, 0.0, 0.0, 2.0, 2.0]],
+    false,
+    vec![vec![1.0, 0.0, 3.0, 0.0, 0.0, 3.0], vec![3.0, 2.0, 0.0, 0.0, 2.0, 2.0]],
+    vec![1.0; 6]
+)]
+#[case::entry_at_the_level_mean(
+    [vec![0, 1, 0, 1, 1, 1], vec![0, 0, 0, 0, 1, 1]],
+    true,
+    vec![vec![0.2, 0.3, 0.4, 0.3, 0.2, 0.4]],
     vec![1.0; 6]
 )]
 #[case::energy(
     [vec![2, 0, 1, 2, 1], vec![0; 5]],
-    [vec![2.0, 1.0, 3.0, 3.0, 3.0], vec![1.0, 1.0, 2.0, 2.0, 0.0]],
+    false,
+    vec![vec![2.0, 1.0, 3.0, 3.0, 3.0], vec![1.0, 1.0, 2.0, 2.0, 0.0]],
     vec![0.75, 1.0, 1.75, 1.0, 1.25]
 )]
 fn rounding_on_few_rows_identifies_nothing(
     #[case] levels: [Vec<u32>; 2],
-    #[case] slopes: [Vec<f64>; 2],
+    #[case] intercept: bool,
+    #[case] slopes: Vec<Vec<f64>>,
     #[case] weights: Vec<f64>,
     #[values(PreconditionerConfig::Diagonal, PreconditionerConfig::default())]
     preconditioner: PreconditionerConfig,
 ) {
-    let slopes = slopes.each_ref().map(Vec::as_slice);
     let effects: Vec<_> = levels
         .iter()
-        .map(|l| Effect::new(l, false, slopes).expect("effect"))
+        .map(|l| Effect::new(l, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"))
         .collect();
+    let ones = vec![1.0; weights.len()];
     let solver = Solver::new(effects, Some(&weights), &preconditioner).expect("build");
     for one in 0..weights.len() {
         let mut y = vec![0.0; weights.len()];
@@ -353,7 +362,7 @@ fn rounding_on_few_rows_identifies_nothing(
         assert!(result.converged, "row {one}");
         // The residual of a least-squares fit is orthogonal to every column.
         for term in &levels {
-            for z in slopes {
+            for z in slopes.iter().chain(intercept.then_some(&ones)) {
                 let mut moments = [0.0; 3];
                 for (i, &l) in term.iter().enumerate() {
                     moments[l as usize] += weights[i] * z[i] * result.demeaned[i];

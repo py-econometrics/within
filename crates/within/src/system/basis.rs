@@ -15,8 +15,9 @@ use level_moments::{LevelMean, LevelMoments};
 /// Rows per parallel task of a sweep's row pass.
 const ROW_CHUNK: usize = 1 << 14;
 
-/// An entry of `X̃_t` within this of its row's largest is what rounding leaves of a 0. Kept, it can
-/// be a column's only entry on a level of `e`, and pass for a direction that level identifies.
+/// An entry of `X̃_t` within this of its row's largest, the intercept's `1/√w_l` included, is what
+/// rounding leaves of a 0. Kept, it can be a column's only entry on a level of `e`, and pass for a
+/// direction that level identifies.
 const ENTRY_ROUNDING: f64 = 4.0 * f64::EPSILON;
 
 /// Levels per parallel task of a per-level pass.
@@ -61,6 +62,12 @@ impl Slopes<'_> {
                 unidentified: DroppedSlopes::default(),
             });
         }
+        let intercept: Vec<f64> = if layout.intercept() {
+            let weights = weights.level_weights(term).into_iter();
+            weights.map(|w| w.sqrt().recip()).collect()
+        } else {
+            vec![0.0; n_levels]
+        };
         let moments = LevelMoments::build(term, &views(&columns), weights);
         if let Some(slope) = moments.overflowed() {
             return Err(slope);
@@ -68,7 +75,7 @@ impl Slopes<'_> {
         let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
         let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
-        first.apply(term.levels(), &mut columns, false);
+        first.apply(term.levels(), &intercept, &mut columns);
 
         // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
         let moments = LevelMoments::build(term, &views(&columns), weights);
@@ -79,7 +86,7 @@ impl Slopes<'_> {
             kept.iter().filter(|&&k| k).count(),
             "the second pass dropped a slope the first kept"
         );
-        second.apply(term.levels(), &mut columns, true);
+        second.apply(term.levels(), &intercept, &mut columns);
 
         let (factor, shift) = first.compose(&second);
         Ok(OrthogonalSlopes {
@@ -268,9 +275,9 @@ impl Sweeps {
         )
     }
 
-    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep. The `last` one
-    /// also clears [`ENTRY_ROUNDING`].
-    fn apply(&self, levels: &[u32], slopes: &mut [Vec<f64>], last: bool) {
+    /// Rewrites each row of `slopes` (one `Vec` per column) by its level's sweep, less its
+    /// [`ENTRY_ROUNDING`]; `intercept` is each level's normalized intercept entry, 0 without one.
+    fn apply(&self, levels: &[u32], intercept: &[f64], slopes: &mut [Vec<f64>]) {
         let v = self.v;
         let mut columns: Vec<_> = slopes.iter_mut().map(|c| c.chunks_mut(ROW_CHUNK)).collect();
         let chunks: Vec<Vec<&mut [f64]>> = (0..levels.len().div_ceil(ROW_CHUNK))
@@ -287,24 +294,18 @@ impl Sweeps {
             .for_each(|(mut columns, levels)| {
                 let mut z_row = vec![0.0; v];
                 for (r, &level) in levels.iter().enumerate() {
-                    // The first sweep made this row 0; centring it again would leave only rounding.
-                    if last && columns.iter().all(|col| col[r] == 0.0) {
-                        continue;
-                    }
                     let (w, center) = self.level(level as usize);
                     for ((zr, col), c) in z_row.iter_mut().zip(&columns).zip(center) {
                         *zr = c.centre(col[r]);
                     }
-                    let mut largest = 0.0f64;
+                    let mut largest = intercept[level as usize];
                     for (col, w_row) in columns.iter_mut().zip(w.chunks_exact(v)) {
                         col[r] = dot(w_row, &z_row);
                         largest = largest.max(col[r].abs());
                     }
-                    if last {
-                        for col in &mut columns {
-                            if col[r].abs() <= ENTRY_ROUNDING * largest {
-                                col[r] = 0.0;
-                            }
+                    for col in &mut columns {
+                        if col[r].abs() <= ENTRY_ROUNDING * largest {
+                            col[r] = 0.0;
                         }
                     }
                 }
