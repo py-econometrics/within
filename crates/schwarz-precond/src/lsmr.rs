@@ -494,15 +494,10 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             let x = column.iterate(solution.last_correction(j));
             finite_entries(&x)?;
             triggers[j] = None;
-            let gradient = Magnitude::product(rhs_norm[j], recurrence.normar[j]);
-            column.done = Some(LsmrResult {
-                x,
-                iterations,
-                residual_norm: rhs_norm[j] * recurrence.residual[j],
-                normal_eq_residual: column.relative(gradient),
-                stop_reason,
-                true_residual: None,
-            });
+            column.iterations = iterations;
+            let residual_norm = rhs_norm[j] * recurrence.residual[j];
+            let gradient = column.relative(Magnitude::product(rhs_norm[j], recurrence.normar[j]));
+            column.done = Some(column.result(x, residual_norm, gradient, stop_reason));
         }
         if triggers.iter().all(Option::is_none) {
             return Ok(None);
@@ -545,27 +540,25 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             }
             finite_entries(&audited.x)?;
             triggers[j] = None;
-            let iterations = column.iterations + spent;
+            if K == 1 || audited.verdict.is_some() {
+                column.iterations += spent;
+            }
             if let Some(Verdict::Certified(stop_reason)) = audited.verdict {
                 let residual_norm = audited.staged.norm();
                 let r;
                 (r, bidiag) = audited.staged.into_residual();
                 column.b = Cow::default();
+                let gradient = column.relative(Magnitude::product(rhs_norm[j], normar));
                 column.done = Some(LsmrResult {
-                    x: audited.x,
-                    iterations,
-                    residual_norm,
-                    normal_eq_residual: column.relative(Magnitude::product(rhs_norm[j], normar)),
-                    stop_reason,
                     true_residual: Some(r),
+                    ..column.result(audited.x, residual_norm, gradient, stop_reason)
                 });
             } else if K == 1 {
-                column.iterations = iterations;
                 return Ok(Some((audited, step.norm)));
             } else {
                 bidiag = audited.staged.resume();
                 if audited.verdict.is_some() {
-                    (column.iterations, column.x) = (iterations, Some(Cow::Owned(audited.x)));
+                    column.x = Some(Cow::Owned(audited.x));
                 }
             }
         }
@@ -642,6 +635,24 @@ impl<'a> Column<'a> {
         (estimate / reference).to_f64()
     }
 
+    /// A result after the iterations so far.
+    fn result(
+        &self,
+        x: Vec<f64>,
+        residual_norm: f64,
+        normal_eq_residual: f64,
+        stop_reason: LsmrStopReason,
+    ) -> LsmrResult {
+        LsmrResult {
+            x,
+            iterations: self.iterations,
+            residual_norm,
+            normal_eq_residual,
+            stop_reason,
+            true_residual: None,
+        }
+    }
+
     /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where
     /// that ends in a false convergence or an overflow, the column goes back to its `start`, with the
     /// rest of its budget.
@@ -701,14 +712,7 @@ impl<'a> Column<'a> {
                 Some(x0) => (x0.into_owned(), LsmrStopReason::WarmStartExact),
                 None => (vec![0.0; operator.ncols()], LsmrStopReason::ZeroRhs),
             };
-            return Ok(LsmrResult {
-                x,
-                iterations: self.iterations,
-                residual_norm: 0.0,
-                normal_eq_residual: 0.0,
-                stop_reason,
-                true_residual: None,
-            });
+            return Ok(self.result(x, 0.0, 0.0, stop_reason));
         };
         if self.x.is_some() && self.b_norm > 0.0 && self.reference.is_none() {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
@@ -760,14 +764,8 @@ impl<'a> Column<'a> {
                 // measures `x`.
                 normal_eq_residual = self.relative(step1.gradient());
             }
-            return Ok(LsmrResult {
-                x,
-                iterations: self.iterations,
-                residual_norm,
-                normal_eq_residual,
-                stop_reason: LsmrStopReason::FalseConvergence,
-                true_residual: None,
-            });
+            let stop_reason = LsmrStopReason::FalseConvergence;
+            return Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
     }
@@ -797,18 +795,13 @@ impl<'a> Column<'a> {
                 (matches!(verdict, Some(Verdict::Certified(_))), relative)
             }
         };
-        Ok(LsmrResult {
-            x: (self.x.take()).map_or_else(|| vec![0.0; bidiag.v().len()], Cow::into_owned),
-            iterations: self.iterations,
-            residual_norm,
-            normal_eq_residual,
-            stop_reason: if converged {
-                LsmrStopReason::InitialNormalEquationResidualZero
-            } else {
-                LsmrStopReason::FalseConvergence
-            },
-            true_residual: None,
-        })
+        let stop_reason = if converged {
+            LsmrStopReason::InitialNormalEquationResidualZero
+        } else {
+            LsmrStopReason::FalseConvergence
+        };
+        let x = (self.x.take()).map_or_else(|| vec![0.0; bidiag.v().len()], Cow::into_owned);
+        Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason))
     }
 
     /// One `A` apply measures `r`; `Aᵀr` and the norm floor are measured if `r` alone falls short.
