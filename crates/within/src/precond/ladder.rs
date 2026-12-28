@@ -1,8 +1,6 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
-use std::time::Instant;
-
 use inflight::{Control, Interrupting, Scope};
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
@@ -163,7 +161,6 @@ impl Ladder {
         rung: Rung<'_>,
         scope: &Scope<'_, Step>,
     ) -> Built {
-        let started = Instant::now();
         let (map, own) = rung.build(design, scope)?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
@@ -173,7 +170,6 @@ impl Ladder {
                 config: self.config.clone(),
                 rung: at,
                 map,
-                build_duration: started.elapsed(),
             }),
             warnings,
         })

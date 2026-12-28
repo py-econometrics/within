@@ -3,7 +3,7 @@ use inflight::{Closed, Control, Listen, Opened, Reports, Timings as Summed};
 use rand::{rngs::SmallRng, RngExt, SeedableRng};
 use std::{collections::BTreeMap, sync::Mutex, time::{Duration, Instant}};
 use within::config::{LsmrOptions, PreconditionerConfig};
-use within::{Effect, Step, Timings};
+use within::{Effect, Step, Timer};
 
 /// Per path, inclusive time, summed; `self` is a path's time less its children's.
 #[derive(Default)]
@@ -46,11 +46,14 @@ fn main() {
         t.elapsed().as_secs_f64()
     };
     run(&());
-    let (sum, busy, tree) = (Summed::new(), Timings::default(), Tree::default());
+    let (sum, busy, tree) = (Summed::new(), Timer::default(), Tree::default());
     let wall = run(&(&sum, &(&busy, &tree)));
     println!("wall {wall:.4}\n{:<12} {:>8} {:>8}", "name", "summed", "busy");
     let summed = sum.totals();
-    for (n, d) in busy.totals() {
+    let t = busy.timings();
+    let parts = [("within", t.total), ("setup", t.setup), ("design", t.design), ("diagonal", t.diagonal), ("schwarz", t.schwarz),
+        ("solve", t.solve), ("rhs", t.rhs), ("lsmr", t.lsmr), ("fit", t.fit), ("escalation", t.escalation)];
+    for (n, d) in parts.into_iter().filter(|(_, d)| !d.is_zero()) {
         println!("{n:<12} {:8.4} {:8.4}", summed[n].as_secs_f64(), d.as_secs_f64());
     }
     let tree = tree.0.into_inner().unwrap();

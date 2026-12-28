@@ -202,7 +202,7 @@ where
     let work = |inner: inflight::Control<'_, within::Step>| match control {
         None => work(inner),
         Some(control) => {
-            let listen = (inner.listen(), &control.timings);
+            let listen = (inner.listen(), &control.timer);
             work(inflight::Control::new(inner.interrupt(), &listen))
         }
     };

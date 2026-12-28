@@ -72,6 +72,7 @@ from within._within import (
     solve,
     solve_batch,
 )
+from within._timings import Timings
 from within import config  # noqa: F401 — expose submodule on `within.config`
 
 __all__ = [
@@ -85,6 +86,7 @@ __all__ = [
     "PreconditionerConfig",
     "SolveResult",
     "Solver",
+    "Timings",
     "UnidentifiedDirection",
     "solve",
     "solve_batch",

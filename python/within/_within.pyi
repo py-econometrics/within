@@ -8,6 +8,8 @@ Most users should import from ``within`` directly rather than from
 import numpy as np
 from numpy.typing import NDArray
 
+from within._timings import Timings
+
 class PreconditionerConfig:
     """Preconditioner configuration for the LSMR solver.
 
@@ -114,27 +116,22 @@ class Control:
 
         control = within.Control(timeout=60)
         result = within.solve(categories, y, control=control)
-        control.timings["lsmr"]
+        control.timings.lsmr
 
     Args:
         timeout: Seconds a call may take; past them it stops at its next check and
             raises ``TimeoutError``. Each call has them anew. Default: no limit.
 
     Attributes:
-        timings: Seconds per part, by name, in the order the parts first ran, over all
-            calls it was passed to; a call that stopped or failed keeps what it took.
-            ``within`` is a whole :func:`solve` or :func:`solve_batch`; ``setup`` holds
-            ``design`` and ``diagonal`` or ``schwarz``; ``solve`` holds ``rhs``,
-            ``lsmr`` and ``fit``, and an ``escalation`` that builds ``schwarz``. Parts
-            hold others, so they do not add up to the call; columns that run at once
-            count once.
+        timings: What each part took so far, over all calls it was passed to, as a
+            :class:`Timings`; a call that stopped or failed keeps what it took.
     """
 
     def __init__(self, timeout: float | None = None) -> None: ...
     @property
     def timeout(self) -> float | None: ...
     @property
-    def timings(self) -> dict[str, float]: ...
+    def timings(self) -> Timings: ...
 
 class UnidentifiedDirection:
     """A per-level design direction the data cannot identify.
@@ -432,8 +429,6 @@ class Preconditioner:
     def ncols(self) -> int: ...
     @property
     def config(self) -> PreconditionerConfig: ...
-    @property
-    def build_duration_seconds(self) -> float: ...
     def __repr__(self) -> str: ...
     def __reduce__(self) -> tuple: ...
 

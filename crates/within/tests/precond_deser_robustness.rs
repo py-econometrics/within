@@ -42,11 +42,11 @@ fn deserializing_untrusted_bytes_returns_error_not_panic(#[case] bytes: &[u8]) {
 fn a_wrong_n_dofs_is_a_typed_error(#[case] n_dofs: u64) {
     let bytes = include_bytes!("fixtures/preconditioner_v27.postcard");
     let valid: Preconditioner = postcard::from_bytes(bytes).expect("the fixture decodes");
-    // Postcard writes the map's `n_dofs` and then the build duration last.
-    let tail = |n: u64| postcard::to_stdvec(&(n, valid.build_duration())).expect("serialize tail");
+    // Postcard writes the map's `n_dofs` last.
+    let tail = |n: u64| postcard::to_stdvec(&n).expect("serialize tail");
     let head = bytes
         .strip_suffix(tail(valid.nrows() as u64).as_slice())
-        .expect("the fixture ends in n_dofs and the build duration");
+        .expect("the fixture ends in n_dofs");
     let rewritten = [head, &tail(n_dofs)].concat();
     assert!(postcard::from_bytes::<Preconditioner>(&rewritten).is_err());
 }

@@ -158,21 +158,6 @@ class TestFePreconditioner:
         solver, precond, categories, y = solver_and_precond
         assert precond.nrows == precond.ncols == solver.n_dofs - 50
 
-    def test_preconditioner_exposes_build_duration(self):
-        categories = as_solver_categories(
-            [np.array([0, 1, 0, 1, 2, 2]), np.array([0, 0, 1, 1, 0, 1])]
-        )
-
-        for config in (
-            PreconditionerConfig.Additive(),
-            PreconditionerConfig.Diagonal(),
-        ):
-            precond = Solver(categories, preconditioner=config).preconditioner
-            assert precond is not None
-            assert isinstance(precond.build_duration_seconds, float)
-            assert np.isfinite(precond.build_duration_seconds)
-            assert precond.build_duration_seconds >= 0.0
-
     def test_preconditioner_constructor_roundtrip(self, solver_and_precond):
         solver, precond, categories, y = solver_and_precond
         data = pickle.dumps(precond)
@@ -180,7 +165,6 @@ class TestFePreconditioner:
         x = np.random.randn(precond.nrows)
         np.testing.assert_array_equal(precond.apply(x), precond2.apply(x))
         assert precond2.config == precond.config
-        assert precond2.build_duration_seconds == precond.build_duration_seconds
 
     def test_preconditioner_exposes_requested_config(self, solver_and_precond):
         solver, precond, categories, y = solver_and_precond

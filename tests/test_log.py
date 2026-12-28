@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 
@@ -232,12 +233,14 @@ def test_the_finest_level_is_named_trace(caplog):
     assert {record.levelname for record in caplog.records} >= {"INFO", "TRACE"}
 
 
-def _parts(control: within.Control) -> dict[str, float]:
-    # The clock's own reads can put a part a little past the whole.
-    parts = control.timings
-    whole = next(iter(parts.values()))
-    assert all(0 <= s <= whole + 1e-3 for s in parts.values())
-    return parts
+def _timings(control: within.Control) -> dict[str, float]:
+    timings = dataclasses.asdict(control.timings)
+    assert all(0 <= s <= timings["total"] for s in timings.values())
+    return timings
+
+
+def _ran(timings: dict[str, float]) -> set[str]:
+    return {name for name, seconds in timings.items() if seconds > 0}
 
 
 def test_a_control_says_what_each_part_of_a_call_took(caplog):
@@ -246,16 +249,28 @@ def test_a_control_says_what_each_part_of_a_call_took(caplog):
     # With no log on, on the caller's thread or beside it.
     for rows in (10_000, 200_000):
         design, control = np.asfortranarray(categories[:rows]), within.Control()
-        assert control.timings == {}
+        assert control.timings == within.Timings()
         within.solve(design, y[:rows], preconditioner=additive, control=control)
-        parts = _parts(control)
-        assert list(parts)[:3] == ["within", "setup", "design"]
-        assert {"schwarz", "domain", "solve", "rhs", "lsmr", "fit"} <= set(parts)
-        assert "diagonal" not in parts
-        assert parts["schwarz"] <= parts["setup"]
-        covered = parts["setup"] + parts["solve"]
-        assert covered == pytest.approx(parts["within"], rel=0.05, abs=1e-3)
+        timings = _timings(control)
+        assert _ran(timings) == set(timings) - {"diagonal", "escalation"}
+        assert timings["design"] + timings["schwarz"] <= timings["setup"]
+        solve = timings["rhs"] + timings["lsmr"] + timings["fit"]
+        assert solve <= timings["solve"]
+        covered = timings["setup"] + timings["solve"]
+        assert covered <= timings["total"]
+        assert covered == pytest.approx(timings["total"], rel=0.05, abs=1e-3)
     assert not caplog.records
+
+
+def test_a_solve_that_escalates_times_the_build_inside_it():
+    categories, y = _big(50_000)
+    stall = within.config.Staleness(window=1, threshold=0.0)
+    adaptive = within.PreconditionerConfig.Adaptive(stall=stall)
+    control = within.Control()
+    within.solve(categories, y, preconditioner=adaptive, control=control)
+    timings = _timings(control)
+    assert _ran(timings) == set(timings)
+    assert timings["schwarz"] <= timings["escalation"] <= timings["solve"]
 
 
 def test_columns_solved_at_once_count_once():
@@ -264,20 +279,34 @@ def test_columns_solved_at_once_count_once():
     # Loose enough that every column ends alone on the diagonal rung.
     options, control = within.LsmrOptions(tol=1e-2), within.Control()
     within.solve_batch(categories, Y, options=options, threads=4, control=control)
-    assert "column" in _parts(control)
+    assert _timings(control)["lsmr"] > 0
 
 
 def test_a_control_sums_the_calls_it_is_passed_to():
     categories, y = _big(50_000)
     control = within.Control()
     solver = within.Solver(categories, control=control)
-    assert list(control.timings) == ["setup", "design", "diagonal"]
+    built = _timings(control)
+    assert _ran(built) == {"total", "setup", "design", "diagonal"}
+    assert built["total"] == built["setup"]
     solver.solve(y, control=control)
-    first = control.timings
-    assert "within" not in first and first["solve"] > 0
+    first = _timings(control)
+    assert first["solve"] > 0
+    assert first["total"] == pytest.approx(first["setup"] + first["solve"])
     solver.solve(y, control=control)
-    assert control.timings["solve"] > first["solve"]
-    assert control.timings["setup"] == first["setup"]
+    second = _timings(control)
+    assert second["solve"] > first["solve"]
+    assert second["setup"] == first["setup"]
+
+
+def test_a_reused_preconditioner_takes_no_build_time():
+    categories, _ = _big(50_000)
+    additive = within.PreconditionerConfig.Additive()
+    building, reusing = within.Control(), within.Control()
+    built = within.Solver(categories, preconditioner=additive, control=building)
+    within.Solver(categories, preconditioner=built.preconditioner, control=reusing)
+    assert building.timings.schwarz > 0
+    assert reusing.timings.setup > 0 and reusing.timings.schwarz == 0
 
 
 def test_a_stopped_call_keeps_its_timings():
@@ -285,7 +314,7 @@ def test_a_stopped_call_keeps_its_timings():
     control = within.Control(timeout=0.02)
     with pytest.raises(TimeoutError):
         within.solve(categories, y, control=control)
-    assert control.timings["within"] >= 0.02
+    assert control.timings.total >= 0.02
 
 
 def test_a_control_can_be_read_while_its_call_runs():
@@ -297,11 +326,11 @@ def test_a_control_can_be_read_while_its_call_runs():
     call.start()
     readings = []
     while call.is_alive():
-        readings.append(control.timings.get("within", 0.0))
+        readings.append(control.timings.total)
         time.sleep(0.002)
     call.join()
     assert readings == sorted(readings)
-    assert 0 < readings[len(readings) // 2] < control.timings["within"]
+    assert 0 < readings[len(readings) // 2] < control.timings.total
 
 
 def test_a_control_refuses_a_bad_timeout():

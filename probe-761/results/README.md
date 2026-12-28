@@ -27,6 +27,6 @@ Added after the rest: results carry no times; a caller's `Control` collects them
 | [timings-hard.md](timings-hard.md) | the 720 comparisons with main again, all bit-identical |
 | [timings-speed.md](timings-speed.md) | Rust, 1M rows, per phase, main against this build unheard and at Debug |
 | [py-timings.md](py-timings.md) | Python, 1M rows: main, and this build without (*none*) and with a `Control` |
-| [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread, the same three: instructions per call and the fastest call |
+| [py-calls.md](py-calls.md) | Python, 1000 to 30,000 rows, one thread, the same three: instructions per call and the fastest call. Measured again once `timings` was a dataclass; the rows above are from cd24fe0d, before that |
 
 Scripts: `../breakdown`, `../py_calls.py` with `../py_calls_summary.py`.

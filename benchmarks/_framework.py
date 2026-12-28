@@ -109,11 +109,10 @@ def max_abs_group_mean(
 
 def phase_times(control: Control) -> dict[str, float]:
     """A call's ``setup_time``, a deferred build included, and the rest as ``solve_time``."""
-    parts = control.timings
-    built = parts.get("escalation", 0.0)
+    timings = control.timings
     return {
-        "setup_time": parts["setup"] + built,
-        "solve_time": parts["solve"] - built,
+        "setup_time": timings.setup + timings.escalation,
+        "solve_time": timings.solve - timings.escalation,
     }
 
 

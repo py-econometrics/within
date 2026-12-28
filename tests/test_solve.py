@@ -332,10 +332,6 @@ class TestSolverSerde:
         assert built.nrows > 0
 
         solver2 = Solver(categories, preconditioner=built)
-        assert (
-            solver2.preconditioner.build_duration_seconds
-            == built.build_duration_seconds
-        )
         r2 = solver2.solve(y)
         np.testing.assert_allclose(r2.x, r1.x, atol=1e-10)
 
@@ -356,7 +352,6 @@ class TestSolverSerde:
 
         built2 = pickle.loads(pickle.dumps(built))
         np.testing.assert_array_equal(built.apply(x), built2.apply(x))
-        assert built2.build_duration_seconds == built.build_duration_seconds
 
         solver2 = Solver(categories, preconditioner=built2)
         r2 = solver2.solve(y)

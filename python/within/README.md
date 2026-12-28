@@ -105,8 +105,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration whose ladder it belongs to as `.config` and its original build duration in
-seconds as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration whose ladder it belongs to as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced)
 
@@ -124,10 +123,11 @@ Every call takes `control=`, a `Control`:
 ```python
 control = within.Control(timeout=60)  # seconds; past them the call raises TimeoutError
 result = within.solve(categories, y, control=control)
-control.timings  # {"within": 0.140, "setup": 0.013, ..., "lsmr": 0.081, "fit": 0.005}
+control.timings  # Timings(total=0.140, setup=0.013, ..., lsmr=0.081, fit=0.005, escalation=0.0)
+control.timings.lsmr  # 0.081
 ```
 
-`timings` holds the seconds each part took, over all calls the control was passed to. A call that was stopped keeps what it took, and it can be read from another thread while a call runs. Parts hold others (`within` holds `setup` and `solve`), so they do not add up to the call.
+`timings` is a dataclass, `Timings`, with the seconds each part took over all calls the control was passed to: `total`, `setup`, `design`, `diagonal`, `schwarz`, `solve`, `rhs`, `lsmr`, `fit` and `escalation`. A part that did not run took 0. A call that was stopped keeps what it took, and `timings` can be read from another thread while a call runs. Parts hold others (`setup` holds `schwarz`, `solve` holds `lsmr`), so they do not add up to `total`. A preconditioner's build is `diagonal` or `schwarz`.
 
 ### Result types
 

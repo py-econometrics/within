@@ -2,7 +2,7 @@
 
 use inflight::Control;
 use rstest::rstest;
-use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness, Timings};
+use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness, Timer};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -208,9 +208,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal);
     let diagonal = alone(&diagonal.expect("solver"));
     let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
-    let timed =
-        |timings: &Timings| solver.solve_batch_with(&refs, &tight(), Control::listening(timings));
-    let building = Timings::default();
+    let timed = |timer: &Timer| solver.solve_batch_with(&refs, &tight(), Control::listening(timer));
+    let building = Timer::default();
     let batch = timed(&building).expect("adaptive batch");
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.converged.iter().all(|&c| c), "{:?}", batch.converged);
@@ -226,13 +225,12 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         solver.preconditioner().expect("built").variant_name(),
         "Additive"
     );
-    let built = building
-        .get("schwarz")
-        .expect("the batch that stalled builds");
-    assert!(built <= building.get("escalation").expect("inside the escalation"));
-    let resumed = Timings::default();
+    let building = building.timings();
+    assert!(!building.schwarz.is_zero(), "the batch that stalled builds");
+    assert!(building.schwarz <= building.escalation);
+    let resumed = Timer::default();
     let later = timed(&resumed).expect("second batch");
-    assert_eq!(resumed.get("escalation"), None, "built nothing");
+    assert!(resumed.timings().escalation.is_zero(), "built nothing");
     let (together, alone) = (later.iterations, alone(&solver));
     assert!(
         together.iter().sum::<usize>() < alone.iter().sum(),
