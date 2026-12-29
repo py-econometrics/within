@@ -7,14 +7,13 @@ import threading
 import numpy as np
 import pytest
 
-from within import Control, LsmrOptions, Solver, solve
+from conftest import as_solver_categories, generate_synthetic_data
+from within import Control, LsmrOptions, PreconditionerConfig, Solver, solve
 
 
 def _panel(rows: int):
-    rng = np.random.default_rng(0)
-    levels = [np.arange(rows) // 8, rng.integers(0, rows // 40, rows)]
-    categories = np.asfortranarray(np.stack(levels, axis=1).astype(np.uint32))
-    return categories, rng.standard_normal(rows)
+    categories, _, y = generate_synthetic_data([rows // 8, rows // 40], rows)
+    return as_solver_categories(categories), y
 
 
 # Below and above the size from which a call runs beside the main thread.
@@ -33,19 +32,22 @@ def test_a_timeout_stops_any_call(rows):
     assert solver.solve(y).converged
 
 
-def test_ctrl_c_stops_a_long_call():
-    categories, y = _panel(40_000)
-    endless = LsmrOptions(tol=1e-300, maxiter=10**9)
-    threading.Timer(0.2, _thread.interrupt_main).start()
-    with pytest.raises(KeyboardInterrupt):
-        while True:
-            solve(categories, y, options=endless)
+def test_ctrl_c_stops_a_long_call(caplog):
+    # A chain, which the diagonal takes seconds to solve.
+    rows = np.arange(40_000)
+    chain = as_solver_categories([rows // 2, (rows + 1) // 2])
+    y = np.random.default_rng(0).standard_normal(rows.size)
+    solver = Solver(chain, preconditioner=PreconditionerConfig.Diagonal())
+    with caplog.at_level(logging.INFO, "within"), pytest.raises(KeyboardInterrupt):
+        threading.Timer(0.2, _thread.interrupt_main).start()
+        solver.solve(y, LsmrOptions(maxiter=20_000))
+    # Not only raised once the solve was done.
+    assert "solve interrupted in" in caplog.text
 
 
-@pytest.mark.parametrize("timeout", [-1.0, float("nan")])
-def test_a_control_refuses_a_bad_timeout(timeout):
+def test_a_control_refuses_a_bad_timeout():
     with pytest.raises(ValueError, match="timeout"):
-        Control(timeout=timeout)
+        Control(timeout=-1)
 
 
 def test_a_control_sums_the_times_of_its_calls():

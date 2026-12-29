@@ -1,6 +1,6 @@
 //! What a caller hands a call beside its data: what stops it, and what hears it.
 
-use inflight::{Interrupting, Limits, Listen};
+use inflight::{Limits, Listen};
 use pyo3::prelude::*;
 use within::{Control, Step, Timings, WithinError};
 
@@ -31,10 +31,8 @@ impl PyControl {
     fn new(timeout: Option<f64>) -> PyResult<Self> {
         // Refused here, not at the first call.
         Limits::new(timeout)?;
-        Ok(Self {
-            timeout,
-            timings: Timings::new(),
-        })
+        let timings = Timings::new();
+        Ok(Self { timeout, timings })
     }
 
     #[getter]
@@ -77,14 +75,11 @@ pub(crate) fn run<T: Send>(
     let work = |inner: Control<'_, Step>| {
         let timings: &dyn Listen<Step> = control.map_or(&(), |control| &control.timings);
         work(Control::new(inner.interrupt(), &(inner.listen(), timings)))
+            .map_err(IntoPyErr::into_py_err)
     };
-    let done = if values < BESIDE_FROM {
-        inflight::logged_here(py, "within", timeout, |c| Ok(budget.run(py, || work(c))))
+    if values < BESIDE_FROM {
+        inflight::logged_here(py, "within", timeout, |c| budget.run(py, || work(c)))
     } else {
-        inflight::logged(py, "within", timeout, |c| Ok(budget.install(|| work(c))))
-    };
-    done?.map_err(|e| match e.interruption() {
-        Some(reason) => reason.into(),
-        None => e.into_py_err(),
-    })
+        inflight::logged(py, "within", timeout, |c| budget.install(|| work(c)))
+    }
 }

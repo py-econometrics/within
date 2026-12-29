@@ -110,7 +110,7 @@ with the largest float.
 
 `control` takes a `Control(timeout=None)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`.
 
-Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows a call's parts as they run, with bars on a terminal where `tqdm` is installed.
+Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
 ### Persistent solver
 

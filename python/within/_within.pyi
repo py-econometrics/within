@@ -242,7 +242,7 @@ class Design:
     def n_dofs(self) -> int: ...
 
 class Timings:
-    """Seconds the parts of the calls took that a :class:`Control` was passed to.
+    """Seconds each part took, summed over the calls a :class:`Control` was passed to.
 
     ``setup`` holds the ``preconditioner`` built in it; ``solve`` holds ``lsmr``
     and the ``preconditioner`` an ``Adaptive`` solve builds when it stalls.
@@ -262,14 +262,13 @@ class Control:
 
     Args:
         timeout: Seconds after which a call raises ``TimeoutError``; each call
-            has its own.
+            has its own. No stop ends a call's wait for another on the same
+            thread pool.
     """
 
     def __init__(self, timeout: float | None = None) -> None: ...
     @property
-    def timings(self) -> Timings:
-        """What the calls took so far, summed."""
-        ...
+    def timings(self) -> Timings: ...
 
 def solve(
     design: Design | NDArray[np.uint32] | list[Effect],

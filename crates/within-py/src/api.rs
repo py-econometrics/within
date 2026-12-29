@@ -45,9 +45,8 @@ pub fn solve<'py>(
     }
     let result = run(py, budget, control, y_arr.len(), move |control| {
         let columns = extract_columns(&y_arr);
-        let w_cow = w_view.map(coerce_to_slice);
-        let weights = w_cow.as_deref();
-        within::solve(design, &columns, weights, &params, precond, control)
+        let w = w_view.map(coerce_to_slice);
+        within::solve(design, &columns, w.as_deref(), &params, precond, control)
     })?;
     emit_build_warnings(py, &result.warnings)?;
     into_py_result(py, result, y.shape())
@@ -261,9 +260,8 @@ impl PySolver {
         let design = source.input();
         let rows = design.n_obs().unwrap_or(0);
         let solver = run(py, budget, control, rows, move |control| {
-            let w_cow = w_view.map(coerce_to_slice);
-            let weights = w_cow.as_deref();
-            Ok(Solver::new(Owned(design), weights, precond, control)?)
+            let w = w_view.map(coerce_to_slice);
+            Ok(Solver::new(Owned(design), w.as_deref(), precond, control)?)
         })?;
 
         emit_build_warnings(py, solver.warnings())?;
