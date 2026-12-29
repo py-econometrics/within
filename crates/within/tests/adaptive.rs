@@ -1,7 +1,15 @@
 //! Behavior of the `Adaptive` (diagonal→Schwarz) preconditioner strategy (#260).
 
+use std::fmt::Debug;
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+use inflight::parallel::testing::in_pool;
 use rstest::rstest;
-use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness};
+use within::{
+    Control, Design, Effect, Interrupt, Interrupting, Interruption, LsmrOptions,
+    PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Timings,
+};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -218,9 +226,14 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     );
     let diagonal = alone(&diagonal.expect("solver"));
     let solver = Solver::new(crossed_panel(), None, adaptive(stall), quiet()).expect("solver");
-    let batch = solver
-        .solve(&ys, &tight(), quiet())
-        .expect("adaptive batch");
+    let timed = || {
+        let timings = Timings::new();
+        let batch = solver.solve(&ys, &tight(), Control::listening(&timings));
+        let parts: Vec<_> = timings.totals().into_keys().collect();
+        (batch.expect("adaptive batch"), parts)
+    };
+    let (batch, parts) = timed();
+    assert_eq!(parts, ["lsmr", "preconditioner", "solve"]);
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.solutions.iter().all(|s| s.converged));
 
@@ -240,7 +253,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         batch.time_setup > 0.0,
         "the batch that built the rung must charge for it"
     );
-    let later = solver.solve(&ys, &tight(), quiet()).expect("second batch");
+    let (later, parts) = timed();
+    assert_eq!(parts, ["lsmr", "solve"]);
     assert_eq!(
         later.time_setup, 0.0,
         "a batch that built nothing reported {} s of setup",
@@ -333,4 +347,66 @@ fn concurrent_first_solves_all_finish_on_the_map(
             diagonal.iterations
         );
     }
+}
+
+/// Stops the call at the ask this many others came before.
+struct StopAfter(AtomicUsize);
+
+impl Interrupt for StopAfter {
+    fn check(&self) -> ControlFlow<Interruption> {
+        match self.0.fetch_sub(1, Relaxed) {
+            0 => ControlFlow::Break(Interruption::Deadline),
+            _ => ControlFlow::Continue(()),
+        }
+    }
+}
+
+/// Stops `call` at each of its asks in turn, until it ends before.
+fn stop_everywhere<R, E: Interrupting + Debug>(call: impl Fn(Control<'_, Step>) -> Result<R, E>) {
+    for asks in 0..10_000 {
+        let stop = StopAfter(asks.into());
+        let error = call(Control::new(&stop, &())).err();
+        if stop.0.into_inner() <= asks {
+            return assert!(asks > 3, "{asks}");
+        }
+        let reason = error.as_ref().and_then(E::interruption);
+        assert_eq!(reason, Some(Interruption::Deadline), "{asks}: {error:?}");
+    }
+    panic!("a later call still ends in a stop");
+}
+
+/// Wherever it comes: in the block of a covariate two terms share, which a build can do without, or
+/// beside a block that fails by itself.
+#[rstest]
+fn a_stop_ends_a_setup_with_its_reason(#[values(false, true)] fails: bool) {
+    let mut schwarz = Schwarz::default();
+    if fails {
+        let scaling = &mut schwarz.local_solver.scaling;
+        (scaling.max_iterations, scaling.on_failure) = (0, ScalingFailure::Error);
+    }
+    let levels = crossed_categories();
+    let year: Vec<f64> = (0..800).map(|i| f64::from(i % 8)).collect();
+    let term = |l| Effect::new(l, true, [&year[..]]).expect("effect");
+    let terms = || levels.iter().map(|l| term(&l[..800])).collect::<Vec<_>>();
+    let config = PreconditionerConfig::Schwarz(schwarz);
+    stop_everywhere(|control| Solver::new(terms(), None, &config, control));
+}
+
+/// And a later solve builds what the stopped one left unbuilt.
+#[test]
+fn a_stop_ends_a_solve_with_its_reason() {
+    let mut levels = crossed_categories();
+    levels.iter_mut().for_each(|l| l.truncate(2000));
+    let design = common::make_design(levels).expect("design");
+    let y = common::make_deterministic_y(&design);
+    // Each deferred build starts a pool of the current one's size.
+    in_pool(2, || {
+        stop_everywhere(|control| {
+            let config = adaptive(eager_stall());
+            let solver = Solver::new(&design, None, config, quiet()).expect("solver");
+            let stopped = solver.solve([&y], &tight(), control);
+            assert!(common::solve_one(&solver, &y, &tight()).converged && solver.has_escalated());
+            stopped
+        });
+    });
 }

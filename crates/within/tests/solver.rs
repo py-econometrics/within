@@ -1,11 +1,12 @@
 use inflight::pack::assert_columns_alone;
+use inflight::Collect;
 use ndarray::array;
 use rstest::rstest;
 use schwarz_precond::Operator;
 use within::{
-    solve, ApproxCholConfig, ApproxSchurConfig, Effect, LocalSolverConfig, LsmrOptions, MemBuffer,
-    MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure, SchurMode,
-    Solver,
+    solve, ApproxCholConfig, ApproxSchurConfig, Control, Effect, LocalSolverConfig, LsmrOptions,
+    MemBuffer, MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure,
+    SchurMode, Solver, StepEvent,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
@@ -185,6 +186,29 @@ fn test_solver_accepts_prebuilt_design() {
     let solver = Solver::new(design, None, &precond, quiet()).expect("prebuilt design");
     let result = common::solve_one(&solver, &y, &params);
     assert!(result.converged);
+}
+
+/// A zero response needs no iteration, and the other gets too few.
+#[test]
+fn a_solve_ends_with_how_many_responses_converged() {
+    let levels = vec![
+        (0..60).map(|i| i * i % 11).collect(),
+        (0..60).map(|i| i / 9).collect(),
+    ];
+    let design = common::make_design(levels).expect("design");
+    let ys = [vec![0.0; 60], common::make_deterministic_y(&design)];
+    let few = LsmrOptions {
+        maxiter: 1,
+        ..default_params()
+    };
+    let heard = Collect::new(|event: &StepEvent| Some(event.to_string()));
+    let solver = Solver::new(design, None, &PreconditionerConfig::Diagonal, quiet());
+    let result = solver
+        .expect("solver")
+        .solve(&ys, &few, Control::listening(&heard));
+    let solutions = result.expect("solve").solutions;
+    assert!(solutions[0].converged && !solutions[1].converged);
+    assert_eq!(heard.into_inner(), ["1 of 2 responses converged"]);
 }
 
 /// Locality sort vs. the same rows given already sorted, a slope included: equal in caller order.
