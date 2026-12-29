@@ -19,6 +19,7 @@ mod trigger;
 use std::borrow::Cow;
 
 use inflight::pack::{with_width, Packing};
+use inflight::{Control, Reports, Scope};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
@@ -345,6 +346,21 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
+/// One [`mlsmr`] call, as its [`Control`] hears it.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug)]
+pub struct Lsmr {
+    /// Its right-hand sides.
+    pub columns: usize,
+}
+
+impl Reports for Lsmr {
+    type Event = std::convert::Infallible;
+    fn name(&self) -> &'static str {
+        "lsmr"
+    }
+}
+
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
@@ -358,6 +374,9 @@ impl<'a> RightHandSide<'a> {
 /// the audits, or the `α₁ = 0` start's hidden-gradient check) miss the tolerance, the run does not
 /// report converged.
 ///
+/// `control` is asked once an iteration and may end the call. For a stop within a long product, an
+/// operator returns [`SolveError::Interrupted`] itself.
+///
 /// # Errors
 /// An error on one right-hand side is the call's, which then returns no results. Input is checked
 /// before the first iteration.
@@ -366,11 +385,31 @@ pub fn mlsmr<'a>(
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
+    control: Control<'_, Lsmr>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
+    let columns = rhs.len();
+    inflight::try_run(control, Lsmr { columns }, |scope| {
+        solve(operator, rhs, preconditioner, &Run { options, scope })
+    })
+}
+
+/// [`mlsmr`]'s run.
+#[derive(Clone, Copy)]
+struct Run<'r> {
+    options: MlsmrOptions<'r>,
+    scope: &'r Scope<'r, Lsmr>,
+}
+
+fn solve<'a>(
+    operator: &dyn Operator,
+    rhs: Vec<RightHandSide<'a>>,
+    preconditioner: &dyn Operator,
+    run: &Run<'_>,
+) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
         let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
-        Column::new(operator, rhs, options.tol).map_err(named)
+        Column::new(operator, rhs, run.options.tol).map_err(named)
     };
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
@@ -380,7 +419,7 @@ pub fn mlsmr<'a>(
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
-            [block] if K > 1 => together(operator, preconditioner, block, options),
+            [block] if K > 1 => together(operator, preconditioner, block, run),
             _ => Ok(()),
         });
         match solved {
@@ -389,7 +428,7 @@ pub fn mlsmr<'a>(
             solved => solved,
         }
     })?;
-    let finish = |_, column: Column<'a>, _| column.finish(operator, preconditioner, options);
+    let finish = |_, column: Column<'a>, _| column.finish(operator, preconditioner, run);
     let results = Threads::All.schedule(1).map(columns, finish);
     results.into_iter().collect()
 }
@@ -399,14 +438,14 @@ fn together<const K: usize>(
     operator: &dyn Operator,
     preconditioner: &dyn Operator,
     columns: &mut [Column<'_>; K],
-    options: MlsmrOptions<'_>,
+    run: &Run<'_>,
 ) -> Result<(), SolveError> {
     // Zero start vectors need no stream.
     let zero = |column: &Column<'_>| column.x().is_none() && column.b_norm == 0.0;
     if columns.iter().all(zero) {
         return Ok(());
     }
-    let local_size = options.local_size.unwrap_or(0);
+    let local_size = run.options.local_size.unwrap_or(0);
     let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
     for column in columns.iter_mut().filter(|column| column.x().is_some()) {
         column.reference = Some(stream.metric_reference(&column.b, column.b_norm)?);
@@ -416,7 +455,7 @@ fn together<const K: usize>(
         columns_of.map(|column| &*column.b),
         columns_of.map(|column| column.x()),
     )?;
-    pass(columns, stream, &step1, None, options)?;
+    pass(columns, stream, &step1, None, run)?;
     Ok(())
 }
 
@@ -503,7 +542,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     mut bidiag: B,
     step1: &BidiagStep<K>,
     ratio: Option<f64>,
-    options: MlsmrOptions<'_>,
+    run: &Run<'_>,
 ) -> Result<Option<(Audited<B, K>, f64)>, SolveError> {
     let mut recurrence = Recurrence::start(step1);
     let mut solution = SolutionState::init(bidiag.v());
@@ -516,7 +555,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
             Running {
                 trigger: Trigger::new(columns[j].tolerances, ratio, K),
-                rule: options.escalation.map(EscalationPolicy::handler),
+                rule: run.options.escalation.map(EscalationPolicy::handler),
                 stalled: false,
             }
         })
@@ -530,7 +569,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 continue;
             }
             let column = &mut columns[j];
-            let stop_reason = if column.iterations + spent >= options.maxiter {
+            let stop_reason = if column.iterations + spent >= run.options.maxiter {
                 LsmrStopReason::MaxIterations
             } else if escalated {
                 LsmrStopReason::Escalated
@@ -548,6 +587,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         if running.iter().all(Option::is_none) {
             return Ok(None);
         }
+        run.scope.check()?;
         let step = bidiag.step()?;
         let ended = match recurrence.step(&step) {
             Ok(taken) => {
@@ -725,11 +765,11 @@ impl<'a> Column<'a> {
         mut self,
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
-        options: MlsmrOptions<'_>,
+        run: &Run<'_>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         let result = match self.done.take() {
             Some(done) => done,
-            None => self.rest(operator, preconditioner, options)?,
+            None => self.rest(operator, preconditioner, run)?,
         };
         Ok(LsmrResult {
             b: (!result.converged()).then_some(self.b),
@@ -744,10 +784,10 @@ impl<'a> Column<'a> {
         &mut self,
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
-        options: MlsmrOptions<'_>,
+        run: &Run<'_>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         let from_block = self.measured.is_some();
-        let result = self.alone(operator, preconditioner, options);
+        let result = self.alone(operator, preconditioner, run);
         let misled = match &result {
             Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
             Err(error) => matches!(error, SolveError::NonFinite { .. }),
@@ -756,7 +796,7 @@ impl<'a> Column<'a> {
             return result;
         }
         self.measured = None;
-        let again = self.alone(operator, preconditioner, options)?;
+        let again = self.alone(operator, preconditioner, run)?;
         // Out of budget or misled again, it is no better than the first.
         let settled = again.converged() || again.stop_reason == LsmrStopReason::Escalated;
         Ok(match result {
@@ -773,9 +813,11 @@ impl<'a> Column<'a> {
         &mut self,
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
-        options: MlsmrOptions<'_>,
+        run: &Run<'_>,
     ) -> Result<LsmrResult<'a>, SolveError> {
-        let local_size = options.local_size.unwrap_or(0);
+        // Before the stream's vectors: every column left comes here after a stop.
+        run.scope.check()?;
+        let local_size = run.options.local_size.unwrap_or(0);
         // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
         let staged = match self.x() {
             None => (self.b_norm > 0.0)
@@ -798,7 +840,7 @@ impl<'a> Column<'a> {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
         }
         let (bidiag, step1) = staged.start()?;
-        self.passes(bidiag, step1, options)
+        self.passes(bidiag, step1, run)
     }
 
     /// Passes from `step1` until the column is done, restarting from any tolerance stop `b − A x`
@@ -807,12 +849,12 @@ impl<'a> Column<'a> {
         &mut self,
         mut bidiag: B,
         mut step1: BidiagStep<1>,
-        options: MlsmrOptions<'_>,
+        run: &Run<'_>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         // What the last refuted audit makes of the next pass's trigger.
         let (mut restarts, mut ratio) = (0, None);
         while step1.alpha.a != [[0.0]] {
-            let refuted = pass(std::array::from_mut(self), bidiag, &step1, ratio, options)?;
+            let refuted = pass(std::array::from_mut(self), bidiag, &step1, ratio, run)?;
             let Some((Audited { x, staged, verdict }, metric_norm)) = refuted else {
                 return Ok(self
                     .done
@@ -824,7 +866,7 @@ impl<'a> Column<'a> {
             let mut normal_eq_residual = f64::NAN;
             if let Some(Verdict::Refuted { backward_error }) = verdict {
                 (bidiag, step1) = staged.start()?;
-                if restarts < MAX_RESTARTS && self.iterations < options.maxiter {
+                if restarts < MAX_RESTARTS && self.iterations < run.options.maxiter {
                     restarts += 1;
                     self.measured = Some(x);
                     // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`

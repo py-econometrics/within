@@ -104,4 +104,22 @@ pub enum SolveError {
         /// The offending quantity and its value.
         message: String,
     },
+    /// Stopped by the call's [`Control`](inflight::Control), or by a product of its own accord.
+    #[error("interrupted by {0}")]
+    Interrupted(inflight::Interruption),
+}
+
+impl From<inflight::Interruption> for SolveError {
+    fn from(reason: inflight::Interruption) -> Self {
+        Self::Interrupted(reason)
+    }
+}
+
+impl inflight::Interrupting for SolveError {
+    fn interruption(&self) -> Option<inflight::Interruption> {
+        match self {
+            Self::Interrupted(reason) => Some(*reason),
+            _ => None,
+        }
+    }
 }
