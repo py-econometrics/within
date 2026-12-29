@@ -18,7 +18,7 @@ from typing import Callable
 import numpy as np
 from numpy.typing import NDArray
 
-from within import Effect, LsmrOptions, PreconditionerConfig, solve
+from within import Control, Effect, LsmrOptions, PreconditionerConfig, solve
 
 from .._framework import (
     BenchmarkResult,
@@ -26,6 +26,7 @@ from .._framework import (
     SolverConfig,
     SuiteOptions,
     max_abs_group_mean,
+    phase_times,
     suite,
 )
 from .._problems import AssortativeMobility, _make_response, _reindex
@@ -159,11 +160,13 @@ def run_akm_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
                 name = f"n={n_obs:,} {design_name} {spec_name}"
                 print(f"\n  {name}: Rows={len(case.y):,}")
                 try:
+                    control = Control()
                     r = solve(
                         case.effects,
                         case.y,
                         options=cfg.config,
                         preconditioner=cfg.preconditioner,
+                        control=control,
                     )
                 except Exception as e:  # noqa: BLE001 - report and continue the sweep
                     print(f"    WARNING: {cfg.label} failed: {e}")
@@ -174,8 +177,7 @@ def run_akm_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
                         config=cfg.label,
                         n_dofs=len(r.x),
                         n_rows=len(case.y),
-                        setup_time=r.time_setup,
-                        solve_time=r.time_solve,
+                        **phase_times(control),
                         iterations=r.iterations,
                         final_residual=r.residual,
                         demeaning_error=max_abs_group_mean(

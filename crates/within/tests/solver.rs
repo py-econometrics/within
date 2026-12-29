@@ -152,7 +152,6 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
     assert_eq!(precond2.config(), precond);
     assert_eq!(precond2.nrows(), precond_ref.nrows());
     assert_eq!(precond2.ncols(), precond_ref.ncols());
-    assert_eq!(precond2.build_duration(), precond_ref.build_duration());
 
     let x: Vec<f64> = (0..precond_ref.ncols()).map(|i| i as f64 + 0.25).collect();
     let mut y1 = vec![0.0; precond_ref.nrows()];
@@ -163,13 +162,6 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
 
     let solver2 = Solver::new(categories.view(), None, precond2, quiet())
         .expect("solver from preconditioner");
-    assert_eq!(
-        solver2
-            .preconditioner()
-            .expect("reused preconditioner")
-            .build_duration(),
-        precond_ref.build_duration(),
-    );
     let r2 = common::solve_one(&solver2, &y, &params);
     for (a, b) in r1.x.iter().zip(r2.x.iter()) {
         assert!((a - b).abs() < 1e-12, "serde roundtrip x mismatch");

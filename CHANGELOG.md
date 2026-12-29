@@ -13,6 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
 - Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784).
+- `SolveResult` loses its `time_*` fields and `Preconditioner` its build duration; read a `Control`'s timings (#788).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
 - Rust, `schwarz-precond`: `mlsmr` takes a `Vec<RightHandSide>` and returns one `LsmrResult` for each; pass `tol` and `maxiter` in `MlsmrOptions::new`, a start in `RightHandSide::with_start`, and `Control::default()` last (#771, #761).
 - Rust, `schwarz-precond`: `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`; drop your weights, as `SchwarzPreconditioner` now sets them (#752, #775).
@@ -35,8 +36,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
-- Python: `time_setup` and `time_total` include checking and copying slopes (#751).
-- `time_setup` of a single solve no longer includes preparing `y`; `time_total` does (#783).
 
 ### Fixed
 

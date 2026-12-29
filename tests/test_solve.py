@@ -7,6 +7,7 @@ import pytest
 
 from within import (
     CoefficientLayout,
+    Control,
     Design,
     Effect,
     LsmrOptions,
@@ -161,25 +162,6 @@ class TestSolveDefaults:
         )
         assert first > second > third > 0
 
-    def test_time_setup_counts_the_preconditioner_build(self):
-        # Four factors of 300 levels on 3000 rows: the build takes over ten times what the call
-        # does outside setup and solve, and would show up there if it went unreported.
-        cats, _, y = generate_synthetic_data([300] * 4, 3000)
-        categories = as_solver_categories(cats)
-
-        def reported() -> bool:
-            result = solve(
-                categories,
-                y,
-                options=LsmrOptions(maxiter=1),
-                preconditioner=PreconditionerConfig.Additive(),
-            )
-            rest = result.time_total - result.time_setup - result.time_solve
-            return result.time_setup > rest
-
-        # A machine busy at the wrong moment can spoil one timing.
-        assert any(reported() for _ in range(3))
-
 
 class TestPreconditioners:
     @every_preconditioner
@@ -204,9 +186,6 @@ class TestSolveResult:
         assert result.x.dtype == np.float64
         assert len(result.x) == 100  # 50 + 50 levels
         assert result.unidentified == []
-        assert result.time_total >= 0
-        assert result.time_setup >= 0
-        assert result.time_solve >= 0
 
 
 class TestContiguityWarning:
@@ -318,7 +297,6 @@ class TestSolverBatch:
         assert batch.converged == [True, False]
         assert batch.iterations == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
-        assert len(batch.time_solve) == 2
 
     def test_one_response_gives_plain_values(self, problem):
         cats, y = problem
@@ -346,12 +324,10 @@ class TestSolverSerde:
         assert isinstance(built, Preconditioner)
         assert built.nrows > 0
 
-        solver2 = Solver(categories, preconditioner=built)
-        assert (
-            solver2.preconditioner.build_duration_seconds
-            == built.build_duration_seconds
-        )
-        r2 = solver2.solve(y)
+        control = Control()
+        solver2 = Solver(categories, preconditioner=built, control=control)
+        r2 = solver2.solve(y, control=control)
+        assert control.timings.preconditioner == 0
         np.testing.assert_allclose(r2.x, r1.x, atol=1e-10)
 
     @every_preconditioner_map
@@ -371,7 +347,6 @@ class TestSolverSerde:
 
         built2 = pickle.loads(pickle.dumps(built))
         np.testing.assert_array_equal(built.apply(x), built2.apply(x))
-        assert built2.build_duration_seconds == built.build_duration_seconds
 
         solver2 = Solver(categories, preconditioner=built2)
         r2 = solver2.solve(y)

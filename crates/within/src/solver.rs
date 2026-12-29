@@ -1,8 +1,6 @@
 //! The solve API: the persistent [`Solver`] (caches the preconditioner across
 //! multiple solves on the same design) and the one-shot [`solve`] built on top of it.
 
-use std::time::{Duration, Instant};
-
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
@@ -114,10 +112,6 @@ pub struct SolveResult {
     pub warnings: Vec<BuildWarning>,
     /// Address ↔ flat-`x`-index translation for this design's coefficients.
     pub layout: CoefficientLayout,
-    /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
-    pub time_total: f64,
-    /// Setup seconds in this call: deferred Adaptive build, `Solver::new` via [`solve`]; else 0.
-    pub time_setup: f64,
 }
 
 /// The solution for one response.
@@ -153,8 +147,6 @@ pub struct Solution {
     /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
     pub residual: f64,
-    /// Wall-clock seconds in LSMR; responses solved together share them.
-    pub time_solve: f64,
 }
 
 /// Persistent solver that owns its preconditioner for reuse across multiple solves.
@@ -191,23 +183,19 @@ struct Column<'y> {
     y: &'y [f64],
     /// What to go on with from the rung below.
     stalled: Option<RightHandSide<'static>>,
-    /// Seconds in LSMR so far.
-    time_solve: f64,
     /// `None` while it is open.
     solution: Option<Solution>,
 }
 
 impl<'a> Solver<'a> {
-    /// Every RHS up the ladder from the rung the call starts on, a rung at a time; and what building
-    /// rungs took.
+    /// Every RHS up the ladder from the rung the call starts on, a rung at a time.
     fn solve_all(
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
-    ) -> Result<(Vec<Solution>, Duration), WithinError> {
+    ) -> Result<Vec<Solution>, WithinError> {
         let mut rung = self.ladder.current()?;
-        let mut build = Duration::ZERO;
         let column = |&y| Column {
             y,
             ..Column::default()
@@ -218,9 +206,7 @@ impl<'a> Solver<'a> {
             self.run(&rung, &mut open, lsmr, scope)?;
             open.retain(|column| column.solution.is_none());
             if !open.is_empty() {
-                let (above, built) = self.ladder.above(&self.design, &rung, scope)?;
-                build += built;
-                rung = above;
+                rung = self.ladder.above(&self.design, &rung, scope)?;
             }
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
@@ -233,7 +219,7 @@ impl<'a> Solver<'a> {
             converged,
             responses,
         });
-        Ok((solutions, build))
+        Ok(solutions)
     }
 
     /// `columns` on `rung`, from their iterates on the one below: each ends here or stays open.
@@ -251,12 +237,9 @@ impl<'a> Solver<'a> {
                 None => self.design.reduce(column.y).map(RightHandSide::new),
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
-        let started = Instant::now();
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
-        let solved = started.elapsed().as_secs_f64();
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
-            column.time_solve += solved;
             if result.stop_reason == LsmrStopReason::Escalated {
                 column.stalled = result.resume();
                 return Ok(());
@@ -275,7 +258,6 @@ impl<'a> Solver<'a> {
                 converged,
                 iterations,
                 residual,
-                time_solve: column.time_solve,
             });
             Ok(())
         })
@@ -362,13 +344,12 @@ impl<'a> Solver<'a> {
         lsmr: impl Into<Option<&'o LsmrOptions>>,
         control: Control<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
-        let t_start = Instant::now();
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
             let ys: Vec<_> = ys.into_iter().collect();
             let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
-            let (solutions, build) = self.solve_all(&ys, lsmr, scope)?;
+            let solutions = self.solve_all(&ys, lsmr, scope)?;
             let unidentified = self.design.unidentified();
             let address = |position| self.design.layout().caller_address(position);
             Ok(SolveResult {
@@ -377,8 +358,6 @@ impl<'a> Solver<'a> {
                 // Read after solving so a deferred Adaptive build's warnings are included.
                 warnings: self.warnings().to_vec(),
                 layout: self.design.layout().clone(),
-                time_total: t_start.elapsed().as_secs_f64(),
-                time_setup: build.as_secs_f64(),
             })
         })
     }
@@ -425,12 +404,5 @@ pub fn solve<'a, 'o>(
     preconditioner: impl Into<PreconditionerInput>,
     control: Control<'_, Step>,
 ) -> Result<SolveResult, WithinError> {
-    let t_start = Instant::now();
-    let solver = Solver::new(design, weights, preconditioner, control)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(ys, lsmr, control)?;
-    // Include solver construction (preconditioner build) in setup time
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok(result)
+    Solver::new(design, weights, preconditioner, control)?.solve(ys, lsmr, control)
 }

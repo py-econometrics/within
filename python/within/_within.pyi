@@ -144,7 +144,7 @@ class CoefficientLayout:
 class SolveResult:
     """Result of a fixed-effects solve.
 
-    With a 2-D ``y``, ``converged``, ``iterations``, ``residual`` and ``time_solve`` are
+    With a 2-D ``y``, ``converged``, ``iterations`` and ``residual`` are
     lists with one entry for each column (check ``all(result.converged)``), and ``x`` and
     ``demeaned`` are column-major.
 
@@ -181,12 +181,6 @@ class SolveResult:
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
-        time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
-        time_setup: Wall-clock time for the setup phase (design, operator and
-            preconditioner construction), in seconds. From :meth:`Solver.solve`
-            it covers only a Schwarz build deferred to this call, else 0.
-        time_solve: Wall-clock time for the iterative solve phase, in seconds;
-            columns solved together share it.
     """
 
     @property
@@ -203,12 +197,6 @@ class SolveResult:
     def iterations(self) -> int | Any: ...
     @property
     def residual(self) -> float | Any: ...
-    @property
-    def time_total(self) -> float: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_solve(self) -> float | Any: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -317,8 +305,8 @@ def solve(
         control: Stops the call, and times it.
 
     Returns:
-        A ``SolveResult`` with coefficients, demeaned response, convergence
-        info, and timing breakdown.
+        A ``SolveResult`` with coefficients, demeaned response and convergence
+        info.
 
     Raises:
         ValueError: If dimensions or values are inconsistent.
@@ -369,8 +357,6 @@ class Preconditioner:
     def ncols(self) -> int: ...
     @property
     def config(self) -> PreconditionerConfig: ...
-    @property
-    def build_duration_seconds(self) -> float: ...
     def __repr__(self) -> str: ...
     def __reduce__(self) -> tuple: ...
 

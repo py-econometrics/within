@@ -107,8 +107,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 Pass `None` (the default) for the adaptive ladder: diagonal, escalating to additive Schwarz on a stalled contraction.
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration whose ladder it belongs to as `.config` and its original build duration in
-seconds as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration whose ladder it belongs to as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced)
 
@@ -121,6 +120,6 @@ seconds as `.build_duration_seconds`; both are preserved across pickling and reu
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each; check `all(result.converged)`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.

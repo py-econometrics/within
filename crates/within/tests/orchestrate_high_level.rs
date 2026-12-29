@@ -15,9 +15,7 @@ fn a_solve_returns_a_solution_for_each_response() {
     let result = solve(categories.view(), [&y1, &y2], None, None, None, quiet()).expect("solve");
     common::assert_demeaned_is_residual(categories.view(), &[&y1, &y2], &result, 1e-10);
     for solution in &result.solutions {
-        assert!(solution.converged && solution.residual.is_finite() && solution.time_solve >= 0.0);
+        assert!(solution.converged && solution.residual.is_finite());
         assert_eq!(solution.x.len(), result.layout.n_dofs());
     }
-    // The solver's build counts as setup; dropped, it would read as exactly 0.
-    assert!(result.time_setup > 0.0 && result.time_setup <= result.time_total);
 }

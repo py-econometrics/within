@@ -15,7 +15,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use within::config::{LsmrOptions, PreconditionerConfig};
-use within::{Control, Solver};
+use within::{Control, Solver, Timings};
 
 #[path = "../benches/shared/fixest_dgp.rs"]
 mod fixest_dgp;
@@ -54,13 +54,14 @@ fn main() {
     );
 
     // Warmup + report convergence regime.
+    let timings = Timings::new();
     let r = solver
-        .solve([&y], &params, Control::default())
+        .solve([&y], &params, Control::listening(&timings))
         .expect("solve");
-    let s = &r.solutions[0];
+    let (s, times) = (&r.solutions[0], timings.totals());
     eprintln!(
-        "warmup: iterations={} converged={} residual={:.2e} time_solve={:.4}s time_setup={:.4}s",
-        s.iterations, s.converged, s.residual, s.time_solve, r.time_setup
+        "warmup: iterations={} converged={} residual={:.2e} {times:.4?}",
+        s.iterations, s.converged, s.residual
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).

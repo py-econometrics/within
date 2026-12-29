@@ -1,8 +1,6 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
-use std::time::{Duration, Instant};
-
 use inflight::Scope;
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
@@ -139,7 +137,6 @@ impl Ladder {
         rung: Rung<'_>,
         scope: &Scope<'_, Step>,
     ) -> Built {
-        let started = Instant::now();
         let (map, own) = scope.within(Step::Preconditioner, |scope| rung.build(design, scope))?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
@@ -149,7 +146,6 @@ impl Ladder {
                 config: self.config.clone(),
                 rung: at,
                 map,
-                build_duration: started.elapsed(),
             }),
             warnings,
         })
@@ -201,24 +197,21 @@ impl Ladder {
         Ok(Current { top, stall })
     }
 
-    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first, and
-    /// this call's build time. A solve climbs one rung at a time, whatever its siblings built.
+    /// The rung above the one `stalled` ran on, built once by whichever solve stalls first.
+    /// A solve climbs one rung at a time, whatever its siblings built.
     pub(crate) fn above<'l>(
         &'l self,
         design: &ReducedDesign<'_>,
         stalled: &Current<'l>,
         scope: &Scope<'_, Step>,
-    ) -> Result<(Current<'l>, Duration), BuildError> {
+    ) -> Result<Current<'l>, BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
-            return Ok((self.on(stalled.top)?, Duration::ZERO));
+            return self.on(stalled.top);
         };
-        let mut spent = Duration::ZERO;
         let built = self.built[next].get_or_try_init(|| {
-            let started = Instant::now();
             // A worker stealing a solve that waits on this build is the #371 deadlock.
             let built = inflight::parallel::isolated(|| self.build(design, next, rung, scope))
                 .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
-            spent = started.elapsed();
             match built {
                 // A stop settles nothing: a later solve builds it again.
                 Err(e @ BuildError::Interrupted(_)) => Err(e),
@@ -230,7 +223,7 @@ impl Ladder {
             Ok(RungBuild { map: None, .. }) => stalled.top,
             Err(e) => return Err(e.clone()),
         };
-        Ok((self.on(top)?, spent))
+        self.on(top)
     }
 
     /// The map a solve starts on: the highest rung built so far.

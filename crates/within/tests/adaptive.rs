@@ -199,8 +199,8 @@ fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: 
     assert_eq!(resumed.demeaned, original.demeaned);
 }
 
-/// The batch builds once, between passes, and every stalled RHS resumes on the map; the build
-/// is charged to that batch's `time_setup` and never again to a later one.
+/// The batch builds once, between passes, and every stalled RHS resumes on the map; a later
+/// batch builds nothing.
 #[test]
 fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let y = common::make_deterministic_y(&crossed_panel());
@@ -249,17 +249,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         solver.preconditioner().expect("built").variant_name(),
         "Additive"
     );
-    assert!(
-        batch.time_setup > 0.0,
-        "the batch that built the rung must charge for it"
-    );
     let (later, parts) = timed();
     assert_eq!(parts, ["lsmr", "solve"]);
-    assert_eq!(
-        later.time_setup, 0.0,
-        "a batch that built nothing reported {} s of setup",
-        later.time_setup
-    );
     let together: Vec<_> = later.solutions.iter().map(|s| s.iterations).collect();
     let alone = alone(&solver);
     assert!(
