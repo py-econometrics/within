@@ -37,14 +37,13 @@ fn f_order_view_matches_owned_columns() {
         f
     };
 
-    let result_view = solve(
+    let result_view = common::one(solve(
         cats_f.view(),
-        &y,
+        [&y],
         None,
         &default_params(),
         PreconditionerConfig::default(),
-    )
-    .expect("view solve");
+    ));
 
     let factor_cols: Vec<Vec<u32>> = (0..2)
         .map(|f| cats.column(f).iter().copied().collect())
@@ -52,7 +51,7 @@ fn f_order_view_matches_owned_columns() {
     let design = common::make_design(factor_cols).expect("valid design");
     let solver =
         within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
-    let result_owned = solver.solve(&y, &default_params()).expect("owned solve");
+    let result_owned = common::one(solver.solve([&y], &default_params()));
 
     assert!(result_view.converged);
     assert!(result_owned.converged);
@@ -71,22 +70,20 @@ fn c_order_view_matches_f_order_bitwise() {
         f
     };
 
-    let result_c = solve(
+    let result_c = common::one(solve(
         cats.view(),
-        &y,
+        [&y],
         None,
         &default_params(),
         PreconditionerConfig::default(),
-    )
-    .expect("C-order solve");
-    let result_f = solve(
+    ));
+    let result_f = common::one(solve(
         cats_f.view(),
-        &y,
+        [&y],
         None,
         &default_params(),
         PreconditionerConfig::default(),
-    )
-    .expect("F-order solve");
+    ));
 
     assert!(result_c.converged);
     assert_eq!(result_c.x, result_f.x, "must be bit-identical");
@@ -108,21 +105,20 @@ fn column_reversed_view_ingests_in_logical_order() {
     assert!(reversed.strides()[1] < 1, "column stride must be negative");
 
     let y = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-    let result_rev = solve(
+    let result_rev = common::one(solve(
         reversed,
-        &y,
+        [&y],
         None,
         &default_params(),
         PreconditionerConfig::default(),
-    )
-    .expect("reversed solve");
+    ));
 
     // Oracle: the same columns handed over owned, in swapped order.
     let design =
         common::make_design(vec![vec![1, 0, 1, 0, 2], vec![0, 1, 0, 1, 2]]).expect("valid design");
     let solver =
         within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
-    let result_owned = solver.solve(&y, &default_params()).expect("owned solve");
+    let result_owned = common::one(solver.solve([&y], &default_params()));
 
     assert_eq!(result_rev.x, result_owned.x, "must be bit-identical");
 }

@@ -12,8 +12,8 @@ use within::{BuildError, Design, Effect, IntoDesign, Solver};
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
 use crate::convert::{
-    coerce_to_slice, column_refs, extract_columns, readonly_f64_1d, readonly_f64_2d,
-    readonly_u32_2d, value_err, warn_c_contiguous, IntoPyErr,
+    coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_2d, readonly_u32_2d, value_err,
+    warn_c_contiguous, IntoPyErr,
 };
 use crate::results::{
     emit_build_warnings, into_py_batch_result, into_py_result, PyBatchSolveResult, PySolveResult,
@@ -46,7 +46,7 @@ pub fn solve<'py>(
             let w_cow = w_view.as_ref().map(coerce_to_slice);
             within::solve(
                 design,
-                &coerce_to_slice(&y_arr),
+                [coerce_to_slice(&y_arr)],
                 w_cow.as_deref(),
                 &params,
                 precond,
@@ -86,17 +86,11 @@ pub fn solve_batch<'py>(
         .run(py, move || {
             let columns = extract_columns(&y_arr);
             let w_cow = w_view.as_ref().map(coerce_to_slice);
-            within::solve_batch(
-                design,
-                &column_refs(&columns),
-                w_cow.as_deref(),
-                &params,
-                precond,
-            )
+            within::solve(design, &columns, w_cow.as_deref(), &params, precond)
         })
         .map_err(IntoPyErr::into_py_err)?;
     emit_build_warnings(py, &result.warnings)?;
-    into_py_batch_result(py, result)
+    into_py_batch_result(py, result, y_arr.nrows())
 }
 
 /// An empty batch would otherwise silently skip the per-column length check in `solve`.
@@ -331,7 +325,7 @@ impl PySolver {
         let params = resolve_lsmr_config(options)?;
 
         let result = budget
-            .run(py, || self.solver.solve(&coerce_to_slice(&y_arr), &params))
+            .run(py, || self.solver.solve([coerce_to_slice(&y_arr)], &params))
             .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
         Ok(into_py_result(py, result))
@@ -364,11 +358,11 @@ impl PySolver {
         let result = budget
             .run(py, || {
                 let columns = extract_columns(&y_arr);
-                self.solver.solve_batch(&column_refs(&columns), &params)
+                self.solver.solve(&columns, &params)
             })
             .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
-        into_py_batch_result(py, result)
+        into_py_batch_result(py, result, y_arr.nrows())
     }
 
     /// The preconditioner in use, or ``None`` if unconfigured; picklable and reusable. Under

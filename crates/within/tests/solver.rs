@@ -81,17 +81,22 @@ fn test_solver_batch_term_design_shares_drop_report() {
 
     let solver = Solver::new(effects, None, PreconditionerConfig::default()).expect("solver build");
     let batch = solver
-        .solve_batch(&[&ys[0], &ys[1]], &params)
+        .solve([&ys[0], &ys[1]], &params)
         .expect("solve batch");
     assert!(!batch.unidentified.is_empty(), "level 0 slope should drop");
 
     for (i, y) in ys.iter().enumerate() {
-        let single = solver.solve(y, &params).expect("single solve");
-        assert_eq!(batch.unidentified, single.unidentified);
-        for (a, b) in batch.x(i).iter().zip(single.x.iter()) {
+        let result = solver.solve([y], &params).expect("single solve");
+        let single = &result.solutions[0];
+        assert_eq!(batch.unidentified, result.unidentified);
+        for (a, b) in batch.solutions[i].x.iter().zip(single.x.iter()) {
             assert!((a - b).abs() < 1e-12, "batch x mismatch");
         }
-        for (a, b) in batch.demeaned(i).iter().zip(single.demeaned.iter()) {
+        for (a, b) in batch.solutions[i]
+            .demeaned
+            .iter()
+            .zip(single.demeaned.iter())
+        {
             assert!((a - b).abs() < 1e-12, "batch demeaned mismatch");
         }
     }
@@ -137,7 +142,7 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
     let params = default_params();
 
     let solver1 = Solver::new(categories.view(), None, &precond).expect("solver build");
-    let r1 = solver1.solve(&y, &params).expect("solve 1");
+    let r1 = common::one(solver1.solve([&y], &params));
 
     let precond_ref = solver1
         .preconditioner()
@@ -168,7 +173,7 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
             .build_duration(),
         precond_ref.build_duration(),
     );
-    let r2 = solver2.solve(&y, &params).expect("solve 2");
+    let r2 = common::one(solver2.solve([&y], &params));
     for (a, b) in r1.x.iter().zip(r2.x.iter()) {
         assert!((a - b).abs() < 1e-12, "serde roundtrip x mismatch");
     }
@@ -182,7 +187,7 @@ fn test_solver_accepts_prebuilt_design() {
     let precond = PreconditionerConfig::default();
 
     let solver = Solver::new(design, None, &precond).expect("prebuilt design");
-    let result = solver.solve(&y, &params).expect("solve");
+    let result = common::one(solver.solve([&y], &params));
     assert!(result.converged);
 }
 
@@ -211,7 +216,7 @@ fn test_internal_locality_sort_is_transparent(#[case] weighted: bool) {
         .expect("design");
         Solver::new(design, weights, &precond)
             .expect("solver")
-            .solve(y, &params)
+            .solve([y], &params)
             .expect("solve")
     };
 
@@ -219,18 +224,20 @@ fn test_internal_locality_sort_is_transparent(#[case] weighted: bool) {
     order.sort_by_key(|&i| col0[i]);
     let gather = |v: &[u32]| order.iter().map(|&i| v[i]).collect::<Vec<_>>();
     let gather_f = |v: &[f64]| order.iter().map(|&i| v[i]).collect::<Vec<_>>();
-    let presorted = solve(
+    let presorted_result = solve(
         vec![gather(&col0), gather(&col1)],
         &gather_f(&slope),
         &gather_f(&y),
         weights.as_deref().map(gather_f).as_deref(),
     );
-    let sorted = solve(
+    let presorted = &presorted_result.solutions[0];
+    let result = solve(
         vec![col0.clone(), col1.clone()],
         &slope,
         &y,
         weights.as_deref(),
     );
+    let sorted = &result.solutions[0];
     let mut oracle_demeaned = vec![0.0; n_obs];
     for (k, &i) in order.iter().enumerate() {
         oracle_demeaned[i] = presorted.demeaned[k];
@@ -260,7 +267,7 @@ fn test_demeaned_equals_residual_of_returned_x(
     let (categories, y) = categories_and_y();
     let result = solve(
         categories.view(),
-        &y,
+        [&y],
         weights.as_deref(),
         &default_params(),
         &precond,
@@ -279,7 +286,7 @@ fn large_weights_keep_an_exact_fit(#[case] precond: PreconditionerConfig) {
     let weights = [1e200; 4];
     let y = [0.0, 0.0, 1.0, 1.0];
     let solver = Solver::new(categories.view(), Some(&weights), &precond).expect("solver build");
-    let result = solver.solve(&y, &default_params()).expect("solve");
+    let result = common::one(solver.solve([&y], &default_params()));
     assert!(result.converged);
     assert!(
         result.demeaned.iter().all(|r| r.abs() < 1e-9),
@@ -311,7 +318,7 @@ fn a_column_identified_by_light_rows_is_not_absorbed() {
         &PreconditionerConfig::Diagonal,
     )
     .expect("solver build");
-    let result = solver.solve(&y, &tight).expect("solve");
+    let result = common::one(solver.solve([&y], &tight));
     assert!(result.converged);
     assert!(
         result.demeaned.iter().all(|r| r.abs() < 1e-6),
@@ -358,7 +365,7 @@ fn rounding_on_few_rows_identifies_nothing(
     for one in 0..weights.len() {
         let mut y = vec![0.0; weights.len()];
         y[one] = 1.0;
-        let result = solver.solve(&y, &default_params()).expect("solve");
+        let result = common::one(solver.solve([&y], &default_params()));
         assert!(result.converged, "row {one}");
         // The residual of a least-squares fit is orthogonal to every column.
         for term in &levels {
@@ -405,7 +412,7 @@ fn subnormal_level_weights_stay_finite(
         &PreconditionerConfig::Off,
     )
     .expect("solver build");
-    let result = solver.solve(&y, &default_params()).expect("solve");
+    let result = common::one(solver.solve([&y], &default_params()));
     assert!(result.converged);
     let heaviest = weights.iter().copied().fold(0.0, f64::max);
     for (r, &w) in result.demeaned.iter().zip(&weights) {
@@ -437,22 +444,18 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
     // The squares of the second underflow.
     for unit in [1.0, 1e-170] {
-        let alone = (solver.solve(&y.map(|y| y * unit), &default_params())).expect("solve");
+        let alone = common::one(solver.solve([&y.map(|y| y * unit)], &default_params()));
         assert!(alone.converged && alone.iterations == 0);
         let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
         common::assert_solutions_close(&demeaned, &left, 1e-12);
     }
     // Beside one that the effects do explain in part.
     let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
-    let expected = solver.solve(&other, &default_params()).expect("solve");
-    let batch = (solver.solve_batch(&[&y, &other], &default_params())).expect("batch");
-    assert!(expected.converged && batch.converged.iter().all(|&c| c));
-    for (demeaned, expected) in batch
-        .demeaned
-        .chunks(7)
-        .zip([&left[..], &expected.demeaned])
-    {
-        common::assert_solutions_close(demeaned, expected, 1e-7);
+    let expected = common::one(solver.solve([&other], &default_params()));
+    let batch = (solver.solve([&y, &other], &default_params())).expect("batch");
+    assert!(expected.converged && batch.solutions.iter().all(|s| s.converged));
+    for (solution, expected) in batch.solutions.iter().zip([&left[..], &expected.demeaned]) {
+        common::assert_solutions_close(&solution.demeaned, expected, 1e-7);
     }
 }
 
@@ -463,7 +466,7 @@ fn a_constant_response_under_large_weights_needs_no_iterations(#[values(1e-170, 
     let categories = array![[0u32, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]];
     let weights: Vec<f64> = (1..=6).map(|i| 1e280 * f64::from(i)).collect();
     let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
-    let result = solver.solve(&[y; 6], &default_params()).expect("solve");
+    let result = common::one(solver.solve([&[y; 6]], &default_params()));
     assert!(result.converged && result.iterations == 0);
     assert!(result.demeaned.iter().all(|r| r.abs() < 1e-12 * y));
 }
@@ -476,7 +479,7 @@ fn a_small_effect_on_long_levels_is_solved() {
     let categories = ndarray::Array2::from_shape_fn((rows, 2), |(i, t)| [i % 3, i % 2][t] as u32);
     let y: Vec<f64> = (0..rows).map(|i| 1.7e9 + effect * (i % 2) as f64).collect();
     let solver = Solver::new(categories.view(), None, None).expect("solver");
-    let result = solver.solve(&y, &default_params()).expect("solve");
+    let result = common::one(solver.solve([&y], &default_params()));
     assert!(result.converged);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(left < 1e-3 * effect, "{left}");
@@ -497,7 +500,7 @@ fn a_response_the_largest_term_explains_needs_no_iterations(
         .map(|i| unit * (1e15 + (i / 2) as f64 + signal * (i % 2) as f64))
         .collect();
     let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
-    let result = solver.solve(&y, &default_params()).expect("solve");
+    let result = common::one(solver.solve([&y], &default_params()));
     assert!(result.converged);
     assert_eq!(result.iterations == 0, signal == 0.0);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));

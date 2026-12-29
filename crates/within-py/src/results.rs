@@ -7,7 +7,7 @@ use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
+use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solution, SolveResult};
 
 use crate::convert::value_err;
 
@@ -140,33 +140,46 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-pub(crate) fn into_py_result(py: Python<'_>, result: SolveResult) -> PySolveResult {
+pub(crate) fn into_py_result(py: Python<'_>, mut result: SolveResult) -> PySolveResult {
+    let solution = result.solutions.pop().expect("one response, one solution");
     PySolveResult {
-        x: result.x.into_pyarray(py).unbind(),
+        x: solution.x.into_pyarray(py).unbind(),
         unidentified: directions(&result.unidentified),
         layout: PyCoefficientLayout {
             inner: result.layout,
         },
-        demeaned: result.demeaned.into_pyarray(py).unbind(),
-        converged: result.converged,
-        iterations: result.iterations,
-        residual: result.residual,
+        demeaned: solution.demeaned.into_pyarray(py).unbind(),
+        converged: solution.converged,
+        iterations: solution.iterations,
+        residual: solution.residual,
         time_total: result.time_total,
         time_setup: result.time_setup,
-        time_solve: result.time_solve,
+        time_solve: solution.time_solve,
     }
 }
 
+/// `n_obs` keeps an empty batch well-shaped at `(n_obs, 0)`.
 pub(crate) fn into_py_batch_result(
     py: Python<'_>,
-    result: within::BatchSolveResult,
+    result: SolveResult,
+    n_obs: usize,
 ) -> PyResult<PyBatchSolveResult> {
-    let n_rhs = result.converged.len();
-
-    // Source dimensions from the result, so empty batches stay well-shaped at `(n_dofs, 0)`.
-    let x = Array2::from_shape_vec((result.n_dofs, n_rhs).f(), result.x).map_err(value_err)?;
-    let demeaned =
-        Array2::from_shape_vec((result.n_obs, n_rhs).f(), result.demeaned).map_err(value_err)?;
+    let (n_dofs, n_rhs) = (result.layout.n_dofs(), result.solutions.len());
+    let each = |f: fn(&Solution) -> f64| result.solutions.iter().map(f).collect();
+    let (residual, time_solve) = (each(|s| s.residual), each(|s| s.time_solve));
+    let converged = result.solutions.iter().map(|s| s.converged).collect();
+    let iterations = result.solutions.iter().map(|s| s.iterations).collect();
+    let (x, demeaned) = py.detach(|| {
+        let mut x = Vec::with_capacity(n_dofs * n_rhs);
+        let mut demeaned = Vec::with_capacity(n_obs * n_rhs);
+        for solution in result.solutions {
+            x.extend(solution.x);
+            demeaned.extend(solution.demeaned);
+        }
+        (x, demeaned)
+    });
+    let x = Array2::from_shape_vec((n_dofs, n_rhs).f(), x).map_err(value_err)?;
+    let demeaned = Array2::from_shape_vec((n_obs, n_rhs).f(), demeaned).map_err(value_err)?;
 
     Ok(PyBatchSolveResult {
         x: x.into_pyarray(py).unbind(),
@@ -175,10 +188,10 @@ pub(crate) fn into_py_batch_result(
             inner: result.layout,
         },
         demeaned: demeaned.into_pyarray(py).unbind(),
-        converged: result.converged,
-        iterations: result.iterations,
-        residual: result.residual,
-        time_solve: result.time_solve,
+        converged,
+        iterations,
+        residual,
+        time_solve,
         time_setup: result.time_setup,
         time_total: result.time_total,
     })

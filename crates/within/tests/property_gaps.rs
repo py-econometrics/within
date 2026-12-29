@@ -70,7 +70,7 @@ proptest! {
             ..LsmrOptions::default()
         };
         // LSMR converges on the least-squares system min ||y - Dx||^2 for any y.
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = common::one(solve(cats.view(), [&y], None, &params, &precond));
         prop_assert!(
             result.converged,
             "4-factor solve did not converge (n_obs={}, residual={:.2e})",
@@ -95,11 +95,11 @@ proptest! {
         };
 
         // Path A: convenience `solve()` (ingests the view internally)
-        let result_a = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result_a = common::one(solve(cats.view(), [&y], None, &params, &precond));
 
         // Path B: Solver::new() — identical to solve() but without timing wrapper
         let solver_b = Solver::new(cats.view(), None, &precond).unwrap();
-        let result_b = solver_b.solve(&y, &params).unwrap();
+        let result_b = common::one(solver_b.solve([&y], &params));
 
         prop_assert_eq!(
             result_a.x.len(),
@@ -109,7 +109,7 @@ proptest! {
         for (i, (a, b)) in result_a.x.iter().zip(result_b.x.iter()).enumerate() {
             prop_assert!(
                 (a - b).abs() < 1e-12,
-                "x[{}] mismatch: solve()={} vs Solver::new().solve(, &params)={}",
+                "x[{}] mismatch: solve()={} vs Solver::new().solve([], &params)={}",
                 i, a, b
             );
         }
@@ -126,9 +126,9 @@ proptest! {
             tol: 1e-7,
             ..LsmrOptions::default()
         };
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
 
-        if !result.converged {
+        if !result.solutions[0].converged {
             return Ok(());
         }
 
@@ -146,7 +146,7 @@ proptest! {
             maxiter: n_levels + 10,
             ..LsmrOptions::default()
         };
-        let result = solve(cats.view(), &y, None, &params, None).unwrap();
+        let result = common::one(solve(cats.view(), [&y], None, &params, None));
 
         prop_assert!(
             result.converged,

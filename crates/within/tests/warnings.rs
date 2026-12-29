@@ -1,9 +1,8 @@
-//! One-shot `solve`/`solve_batch` entry points surface preconditioner
-//! [`BuildWarning`]s, not just [`Solver::warnings`] (#165).
+//! The one-shot `solve` surfaces preconditioner [`BuildWarning`]s, not just [`Solver::warnings`] (#165).
 
 use within::{
-    solve, solve_batch, BuildWarning, Effect, LocalSolverConfig, PreconditionerConfig,
-    ScalingConfig, ScalingFailure, Solver,
+    solve, BuildWarning, Effect, LocalSolverConfig, PreconditionerConfig, ScalingConfig,
+    ScalingFailure, Solver,
 };
 
 // Two crossed slope-only factors: level a0's cross entries sum to 4 > its diagonal 2,
@@ -33,29 +32,10 @@ fn free_solve_surfaces_build_warnings() {
     let y = [1.0, 2.0, 0.5, -1.0];
     let cfg = scaling(0.0, ScalingFailure::Warn);
 
-    let result = solve(warning_effects(), &y, None, None, &cfg).expect("solve");
+    let result = solve(warning_effects(), [&y], None, None, &cfg).expect("solve");
     assert!(
         has_scaling_warning(&result.warnings),
         "free solve dropped the preconditioner build warning: {:?}",
-        result.warnings,
-    );
-
-    // The result field mirrors the solver accessor exactly.
-    let solver = Solver::new(warning_effects(), None, &cfg).expect("solver");
-    assert_eq!(result.warnings.as_slice(), solver.warnings());
-}
-
-#[test]
-fn free_solve_batch_surfaces_build_warnings() {
-    let y0 = [1.0, 2.0, 0.5, -1.0];
-    let y1 = [0.2, -0.7, 1.3, 0.4];
-    let ys: [&[f64]; 2] = [&y0, &y1];
-    let cfg = scaling(0.0, ScalingFailure::Warn);
-
-    let result = solve_batch(warning_effects(), &ys, None, None, &cfg).expect("solve_batch");
-    assert!(
-        has_scaling_warning(&result.warnings),
-        "free solve_batch dropped the preconditioner build warning: {:?}",
         result.warnings,
     );
 

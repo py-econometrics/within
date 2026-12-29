@@ -34,22 +34,24 @@ fn test_intercept_only_effects_match_categories_bitwise() {
     let matrix = ndarray::Array2::from_shape_fn((n_obs, 2), |(i, f)| [&col0, &col1][f][i]);
     let categories = Design::from_categories(matrix.view()).expect("categories design");
     assert_eq!(categories.n_factors(), 2);
-    let cat = Solver::new(categories, None, &precond)
-        .expect("categories solver")
-        .solve(&y, &params)
-        .expect("categories solve");
+    let cat = common::one(
+        Solver::new(categories, None, &precond)
+            .expect("categories solver")
+            .solve([&y], &params),
+    );
 
-    let eff = Solver::new(
-        vec![
-            Effect::new(&col0, true, []).expect("effect 0"),
-            Effect::new(&col1, true, []).expect("effect 1"),
-        ],
-        None,
-        &precond,
-    )
-    .expect("effect solver")
-    .solve(&y, &params)
-    .expect("effect solve");
+    let eff = common::one(
+        Solver::new(
+            vec![
+                Effect::new(&col0, true, []).expect("effect 0"),
+                Effect::new(&col1, true, []).expect("effect 1"),
+            ],
+            None,
+            &precond,
+        )
+        .expect("effect solver")
+        .solve([&y], &params),
+    );
 
     // Bit-identity is only meaningful if both solves actually converged:
     // `Solver::solve` returns `Ok` even at `maxiter`, so without this the
@@ -105,7 +107,7 @@ fn test_slope_chain_design_converges_fast() {
         maxiter: 500,
         ..Default::default()
     };
-    let result = solver.solve(&y, &params).expect("solve");
+    let result = common::one(solver.solve([&y], &params));
 
     assert!(
         result.converged,

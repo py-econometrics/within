@@ -64,12 +64,12 @@ proptest! {
             tol: 1e-7,
             ..default_params()
         };
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
 
         prop_assert!(
-            result.converged,
+            result.solutions[0].converged,
             "Solver did not converge after {} iterations (residual: {:.2e}, n_obs: {})",
-            result.iterations, result.residual, y.len(),
+            result.solutions[0].iterations, result.solutions[0].residual, y.len(),
         );
     }
 
@@ -79,13 +79,13 @@ proptest! {
         precond in any_preconditioner(),
     ) {
         let params = default_params();
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
 
-        prop_assume!(result.converged);
+        prop_assume!(result.solutions[0].converged);
 
         let n_obs = y.len();
         let n_factors = cats.ncols();
-        let residual = &result.demeaned;
+        let residual = &result.solutions[0].demeaned;
 
         // D^T * residual should be ≈ 0
         for f in 0..n_factors {
@@ -136,12 +136,12 @@ proptest! {
         };
         let result = Solver::new(effects, Some(weights), PreconditionerConfig::default())
             .expect("build solver")
-            .solve(y.as_slice(), &params)
+            .solve([&y], &params)
             .expect("solve");
-        prop_assume!(result.converged);
+        prop_assume!(result.solutions[0].converged);
 
         // Reconstruct r = y − D x from the coefficients ALONE, sharing no code with within.
-        let x = &result.x;
+        let x = &result.solutions[0].x;
         let layout = &result.layout;
         let mut fitted = vec![0.0f64; n_obs];
         for (t, f) in factors.iter().enumerate() {
@@ -187,7 +187,7 @@ proptest! {
             "first-order optimality violated: ||DᵀW(y−Dx)|| / ||DᵀWy|| = {rel:.3e} \
              (n_obs={n_obs}, n_terms={}, iters={})",
             factors.len(),
-            result.iterations,
+            result.solutions[0].iterations,
         );
     }
 }

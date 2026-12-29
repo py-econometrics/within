@@ -2,7 +2,10 @@
 
 use ndarray::{Array2, ArrayView2};
 use within::config::Staleness;
-use within::{Channel, CoefficientAddress, Design, Effect, PreconditionerConfig, SolveResult};
+use within::{
+    Channel, CoefficientAddress, Design, Effect, PreconditionerConfig, Solution, SolveResult,
+    WithinError,
+};
 
 /// One-level additive Schwarz, pinned so a test names the rung the ladder would escalate to.
 pub fn additive() -> PreconditionerConfig {
@@ -24,7 +27,7 @@ pub fn test_categories() -> Vec<Vec<u32>> {
 }
 
 /// [`test_categories`] as the observation-major `(n_obs, n_factors)` matrix the
-/// high-level `solve` / `solve_batch` entry points consume.
+/// high-level `solve` entry point consumes.
 pub fn test_categories_array() -> Array2<u32> {
     let cats = test_categories();
     let (n_factors, n_obs) = (cats.len(), cats[0].len());
@@ -51,10 +54,17 @@ pub fn make_deterministic_y(design: &Design<'_>) -> Vec<f64> {
         .collect()
 }
 
+/// The solution of a solve for one response.
+pub fn one(result: Result<SolveResult, WithinError>) -> Solution {
+    let mut solutions = result.expect("solve").solutions;
+    assert_eq!(solutions.len(), 1);
+    solutions.remove(0)
+}
+
 /// The solve certified its tolerance. `result.residual` is an estimate that bounds the certified
 /// quantity in neither direction, so accuracy is checked against an oracle such as
 /// [`assert_normal_equations_satisfied`], never through it.
-pub fn assert_converged(result: &SolveResult) {
+pub fn assert_converged(result: &Solution) {
     assert!(
         result.converged,
         "solver did not converge in {} iterations",
@@ -72,7 +82,7 @@ pub fn assert_normal_equations_satisfied(
     categories: &[Vec<u32>],
     weights: Option<&[f64]>,
     y: &[f64],
-    result: &SolveResult,
+    result: &Solution,
     tol: f64,
 ) {
     // ‖DᵀW v‖² = Σ_f Σ_level (Σ_{i in level} w_i v_i)²  for a categorical D.
@@ -100,7 +110,7 @@ pub fn assert_normal_equations_satisfied(
     );
 }
 
-pub fn assert_solution_finite(result: &SolveResult) {
+pub fn assert_solution_finite(result: &Solution) {
     assert!(
         result.x.iter().all(|v| v.is_finite()),
         "Non-finite solution"
@@ -125,14 +135,18 @@ pub fn assert_demeaned_is_residual(
     result: &SolveResult,
     tol: f64,
 ) {
-    for (i, (&yi, &di)) in y.iter().zip(result.demeaned.iter()).enumerate() {
+    for (i, (&yi, &di)) in y
+        .iter()
+        .zip(result.solutions[0].demeaned.iter())
+        .enumerate()
+    {
         let dx: f64 = (0..result.layout.n_terms())
             .map(|term| {
                 let at = CoefficientAddress {
                     channel: Channel { term, column: 0 },
                     level: categories[[i, term]],
                 };
-                result.x[result
+                result.solutions[0].x[result
                     .layout
                     .index(at)
                     .expect("an observed label has a coefficient")]

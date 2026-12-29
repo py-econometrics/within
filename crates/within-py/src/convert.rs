@@ -89,11 +89,6 @@ pub(crate) fn readonly_u32_2d<'py>(
         .map_err(|_| dtype_err(name, "2-D uint32", obj))
 }
 
-/// Build a slice-of-slices reference view from borrowed-or-owned columns.
-pub(crate) fn column_refs<'a>(columns: &'a [Cow<'_, [f64]>]) -> Vec<&'a [f64]> {
-    columns.iter().map(|c| &**c).collect()
-}
-
 /// An F-contiguous column is contiguous so it is borrowed; a strided one is copied.
 pub(crate) fn extract_columns<'a>(
     arr: &numpy::ndarray::ArrayView2<'a, f64>,
