@@ -703,6 +703,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0787ee7a8fb535bd17f387e8f5939aa73cc37df168ceac8dc70ee47965ddd3b"
 dependencies = [
  "dyn-stack",
+ "pyo3",
  "rayon",
 ]
 
@@ -1742,6 +1743,7 @@ dependencies = [
 name = "within-py"
 version = "0.6.0"
 dependencies = [
+ "inflight",
  "numpy",
  "postcard",
  "pyo3",

@@ -102,11 +102,15 @@ with the largest float.
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?, control?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
 `threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
+
+`control` takes a `Control(timeout=None)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`.
+
+Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
 ### Persistent solver
 
@@ -130,8 +134,8 @@ weighted = solve(design, y, weights=np.ones(n))
 | Property / Method | Description |
 |---|---|
 | `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
-| `Solver(design, weights?, preconditioner?, threads?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
+| `Solver(design, weights?, preconditioner?, threads?, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
+| `.solve(y, options?, threads?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 

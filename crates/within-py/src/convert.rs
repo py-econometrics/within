@@ -28,7 +28,8 @@ pub(crate) fn runtime_err(e: impl std::fmt::Display) -> PyErr {
     PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string())
 }
 
-/// Input-validation failures become `ValueError`, runtime failures `RuntimeError`.
+/// Input-validation failures become `ValueError`, runtime failures `RuntimeError`, and stops the
+/// exception of their reason.
 pub(crate) trait IntoPyErr {
     fn into_py_err(self) -> PyErr;
 }
@@ -37,6 +38,7 @@ impl IntoPyErr for SolveError {
     fn into_py_err(self) -> PyErr {
         match self {
             SolveError::InvalidInput { .. } => value_err(self),
+            SolveError::Interrupted(reason) => reason.into(),
             _ => runtime_err(self),
         }
     }
@@ -47,6 +49,7 @@ impl IntoPyErr for WithinError {
         match self {
             WithinError::Solve(e) => e.into_py_err(),
             WithinError::Build(BuildError::ThreadPool(_)) => runtime_err(self),
+            WithinError::Build(BuildError::Interrupted(reason)) => reason.into(),
             _ => value_err(self),
         }
     }
