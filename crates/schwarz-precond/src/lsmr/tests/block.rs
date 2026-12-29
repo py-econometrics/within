@@ -7,27 +7,27 @@ use rstest::rstest;
 use super::determinism::fingerprint;
 use crate::lsmr::fixtures::{
     consistent_rhs, jacobi, lsmr, noise, normal_equation_residual, residual, scaled, single,
-    DenseOp, DiagOp, FixedIterations,
+    watched, DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
     mlsmr, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
     LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
-use crate::SolveError;
+use crate::{Control, SolveError};
 
 const TOL: f64 = 1e-10;
 
-fn dense() -> DenseOp {
+pub(super) fn dense() -> DenseOp {
     scaled(60, 20, 0.7, 1)
 }
 
-fn columns(count: usize) -> Vec<Vec<f64>> {
+pub(super) fn columns(count: usize) -> Vec<Vec<f64>> {
     (0..count)
         .map(|j| (0..60).map(noise(2 + j)).collect())
         .collect()
 }
 
-const OPTIONS: MlsmrOptions<'static> = MlsmrOptions::new(TOL, 200);
+pub(super) const OPTIONS: MlsmrOptions<'static> = MlsmrOptions::new(TOL, 200);
 
 fn assert_solved(op: &DenseOp, b: &[f64], result: &LsmrResult) {
     assert!(result.converged(), "{:?}", result.stop_reason);
@@ -60,7 +60,7 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
             ..RightHandSide::new(b)
         })
         .collect();
-    let results = mlsmr(&op, rhs.clone(), &m, OPTIONS).unwrap();
+    let results = mlsmr(&op, rhs.clone(), &m, OPTIONS, Control::default()).unwrap();
     assert_eq!(results.len(), count);
     for ((b, rhs), result) in bs.iter().zip(&rhs).zip(&results) {
         assert_solved(&op, b, result);
@@ -68,7 +68,7 @@ fn every_column_is_solved(#[values(1, 2, 3, 5, 8, 11)] count: usize) {
         assert!(result.iterations < alone.iterations || count == 1);
     }
     assert_pool_independent(|| {
-        let results = mlsmr(&op, rhs.clone(), &m, OPTIONS).unwrap();
+        let results = mlsmr(&op, rhs.clone(), &m, OPTIONS, Control::default()).unwrap();
         results.iter().map(fingerprint).collect::<Vec<_>>()
     });
 }
@@ -92,7 +92,7 @@ fn a_column_the_block_leaves_ends_as_it_does_alone() {
         RightHandSide::new(&twice),
         RightHandSide::new(&nearly),
     ];
-    let results = mlsmr(&op, rhs.to_vec(), &m, OPTIONS).unwrap();
+    let results = mlsmr(&op, rhs.to_vec(), &m, OPTIONS, Control::default()).unwrap();
     let stops = [1, 2].map(|j| results[j].stop_reason);
     assert_eq!(
         stops,
@@ -117,7 +117,7 @@ fn an_error_of_the_block_is_no_columns() {
             ..RightHandSide::new(b)
         }
     });
-    let results = mlsmr(&op, rhs.collect(), &m, OPTIONS).unwrap();
+    let results = mlsmr(&op, rhs.collect(), &m, OPTIONS, Control::default()).unwrap();
     assert!(results.iter().all(LsmrResult::converged));
 }
 
@@ -152,7 +152,7 @@ fn a_block_escalates_once_every_column_left_has_asked() {
         escalation: Some(&policy),
         ..OPTIONS
     };
-    let results = mlsmr(&op, rhs, &jacobi(&op), options).unwrap();
+    let results = mlsmr(&op, rhs, &jacobi(&op), options, Control::default()).unwrap();
     let stops = [0, 1, 2, 3].map(|j| (results[j].stop_reason, results[j].iterations));
     let escalated = (LsmrStopReason::Escalated, 4);
     let zero = (LsmrStopReason::ZeroRhs, 0);
@@ -162,7 +162,7 @@ fn a_block_escalates_once_every_column_left_has_asked() {
         .filter_map(LsmrResult::resume)
         .collect();
     assert_eq!(left.len(), 3);
-    let results = mlsmr(&op, left, &jacobi(&op), OPTIONS).unwrap();
+    let results = mlsmr(&op, left, &jacobi(&op), OPTIONS, Control::default()).unwrap();
     for (b, result) in bs.iter().zip(&results) {
         assert_solved(&op, b, result);
         assert!(result.iterations > 4);
@@ -176,13 +176,20 @@ fn a_refuted_column_goes_on_alone() {
     let op = dense();
     let m = DiagOp((0..20).map(|i| 0.03f64.powi(i % 3)).collect());
     let bs = columns(3);
-    let mut block = [0, 1, 2].map(|j| Column::new(&op, RightHandSide::new(&bs[j]), TOL).unwrap());
-    together(&op, &m, &mut block, OPTIONS).unwrap();
+    let mut block =
+        [0, 1, 2].map(|j| Column::new(&op, j, RightHandSide::new(&bs[j]), TOL).unwrap());
+    watched(OPTIONS, 3, Control::default(), |watch| {
+        together(&op, &m, &mut block, watch)
+    })
+    .unwrap();
     for (b, column) in bs.iter().zip(block).take(2) {
         assert!(column.done.is_none() && column.iterations > 0);
         let left = normal_equation_residual(&op, column.x().unwrap(), b);
         assert!(left < 1e-6 * vec_norm(b), "{left:e}");
-        let result = column.finish(&op, &m, OPTIONS).unwrap();
+        let result = watched(OPTIONS, 3, Control::default(), |watch| {
+            column.finish(&op, &m, watch)
+        })
+        .unwrap();
         assert_solved(&op, b, &result);
     }
 }
@@ -200,9 +207,12 @@ fn a_column_the_block_misleads_starts_over() {
         ([f64::MAX; 2], 10, solved),
     ] {
         let options = MlsmrOptions::new(TOL, maxiter);
-        let mut column = Column::new(&op, RightHandSide::new(&b), TOL).unwrap();
+        let mut column = Column::new(&op, 0, RightHandSide::new(&b), TOL).unwrap();
         (column.iterations, column.measured) = (1, Some(left.to_vec()));
-        let result = column.finish(&op, &m, options).unwrap();
+        let result = watched(options, 1, Control::default(), |watch| {
+            column.finish(&op, &m, watch)
+        })
+        .unwrap();
         assert_eq!(
             (result.converged(), &result.x[..]),
             (ends == solved, &ends[..])
@@ -219,9 +229,12 @@ fn a_column_that_starts_over_may_escalate() {
         ..OPTIONS
     };
     let rhs = RightHandSide::new(&[0.0, 1.0, 1.0]);
-    let mut column = Column::new(&op, rhs, TOL).unwrap();
+    let mut column = Column::new(&op, 0, rhs, TOL).unwrap();
     (column.iterations, column.measured) = (1, Some(vec![1.0; 3]));
-    let result = column.finish(&op, &m, options).unwrap();
+    let result = watched(options, 1, Control::default(), |watch| {
+        column.finish(&op, &m, watch)
+    })
+    .unwrap();
     assert_eq!(result.stop_reason, LsmrStopReason::Escalated);
     assert_eq!(
         result.x[0], 0.0,
@@ -238,7 +251,7 @@ fn a_column_has_the_budget_it_has_left() {
     let mut rhs = bs.iter().map(RightHandSide::new).collect::<Vec<_>>();
     (rhs[0].before, rhs[1].before) = (200, 198);
     rhs[0].start = Some((&[0.5; 20]).into());
-    let results = mlsmr(&op, rhs, &m, OPTIONS).unwrap();
+    let results = mlsmr(&op, rhs, &m, OPTIONS, Control::default()).unwrap();
     for j in [0, 1] {
         assert_eq!(results[j].stop_reason, LsmrStopReason::MaxIterations);
         assert_eq!(results[j].iterations, 200);
@@ -261,7 +274,14 @@ fn a_refused_step_is_not_charged() {
         RightHandSide::new(&[0.0, 1.0, 1e-10]),
     ];
     rhs[0].before = 199;
-    let results = mlsmr(&op, rhs, &m, MlsmrOptions::new(1e-12, 200)).unwrap();
+    let results = mlsmr(
+        &op,
+        rhs,
+        &m,
+        MlsmrOptions::new(1e-12, 200),
+        Control::default(),
+    )
+    .unwrap();
     assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
 }
 
@@ -274,9 +294,9 @@ fn an_error_that_is_no_overflow_surfaces() {
         RightHandSide::new(&[0.0, 1.2, 1.0]),
     ];
     rhs.iter_mut().for_each(|rhs| rhs.before = 200);
-    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS);
+    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS, Control::default());
     assert!(one.is_ok());
-    let both = mlsmr(&op, rhs, &m, OPTIONS);
+    let both = mlsmr(&op, rhs, &m, OPTIONS, Control::default());
     assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
 }
 
@@ -287,7 +307,7 @@ fn a_block_out_of_space_leaves_its_columns_their_budget() {
     let op = scaled(8, 8, 0.03, 3);
     let bs = [20, 21, 22, 23].map(|seed| (0..8).map(noise(seed)).collect::<Vec<_>>());
     let rhs = bs.iter().map(RightHandSide::new).collect();
-    let results = mlsmr(&op, rhs, &IdentityOp { n: 8 }, OPTIONS).unwrap();
+    let results = mlsmr(&op, rhs, &IdentityOp { n: 8 }, OPTIONS, Control::default()).unwrap();
     assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
 }
 
@@ -295,7 +315,7 @@ fn a_block_out_of_space_leaves_its_columns_their_budget() {
 #[test]
 fn any_number_of_columns_is_checked_first() {
     let op = dense();
-    let solve = |rhs| mlsmr(&op, rhs, &IdentityOp { n: 20 }, OPTIONS);
+    let solve = |rhs| mlsmr(&op, rhs, &IdentityOp { n: 20 }, OPTIONS, Control::default());
     assert!(solve(vec![]).unwrap().is_empty());
     let [good, mut bad] = columns(2).try_into().unwrap();
     bad[7] = f64::NAN;

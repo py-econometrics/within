@@ -1,5 +1,9 @@
 //! Operators and helpers shared by the LSMR test modules.
 
+use std::sync::Mutex;
+
+use inflight::{Convergence, Listen};
+
 use super::*;
 use crate::{Operator, SolveError};
 
@@ -21,9 +25,38 @@ pub(crate) fn single(
     if let Some(start) = start {
         rhs = rhs.with_start(start.to_vec());
     }
-    let mut results = mlsmr(op, vec![rhs], preconditioner, options)?;
+    let mut results = mlsmr(op, vec![rhs], preconditioner, options, Control::default())?;
     assert_eq!(results.len(), 1);
     Ok(results.remove(0))
+}
+
+/// `body` in a run of `columns` columns under `options` and `control`.
+pub(crate) fn watched<R>(
+    options: MlsmrOptions<'_>,
+    columns: usize,
+    control: Control<'_, Lsmr>,
+    body: impl FnOnce(&Watch<'_>) -> Result<R, SolveError>,
+) -> Result<R, SolveError> {
+    let root = Lsmr {
+        n: 1,
+        columns,
+        tol: options.tol,
+        maxiter: options.maxiter,
+        warm: false,
+    };
+    inflight::try_run(control, root, |scope| {
+        body(&Watch::new(scope, options, columns))
+    })
+}
+
+/// The convergence a run reports, in order.
+#[derive(Default)]
+pub(crate) struct Readings(pub(crate) Mutex<Vec<f64>>);
+
+impl Listen<Lsmr> for Readings {
+    fn converge(&self, convergence: Convergence) {
+        self.0.lock().unwrap().push(convergence.estimate);
+    }
 }
 
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].

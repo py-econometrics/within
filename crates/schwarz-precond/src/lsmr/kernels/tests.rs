@@ -1,12 +1,17 @@
 //! The kernels on a block against the plain loops they stand for, at every shape of the sums: an
 //! empty block, a tail shorter than the lanes, chunks and threads.
 
-use inflight::parallel::testing::assert_pool_independent;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+use inflight::parallel::testing::{assert_pool_independent, in_pool};
+use inflight::Interruption;
 use rstest::rstest;
 
 use crate::lsmr::fixtures::noise_rows;
 
-use super::{cross, gram, transform, turn, zip_rows, Square};
+use super::{
+    cross, gram, gram_checked, transform, turn, turn_checked, zip_rows, Check, Square, CHUNK,
+};
 
 /// Small integers: every product and sum is exact, so any order gives the same bits.
 fn block<const K: usize>(rows: usize, seed: usize) -> Vec<[f64; K]> {
@@ -90,4 +95,22 @@ fn no_bit_of_a_sum_depends_on_threads() {
     check_rounding::<6>();
     check_rounding::<7>();
     check_rounding::<8>();
+}
+
+#[test]
+fn a_failed_check_ends_the_pass_with_its_error() {
+    let deadline = Err(Interruption::Deadline);
+    // On one thread the first ask goes through and the second does not.
+    let asks = AtomicUsize::new(0);
+    let check: Check = &|| match asks.fetch_add(1, Relaxed) {
+        0 => Ok(()),
+        _ => deadline,
+    };
+    let (mut x, t) = (vec![[1.0]; 3 * CHUNK], [[2.0]]);
+    let ended = in_pool(1, || turn_checked(&mut x, &t, check));
+    let turned = x.iter().filter(|x| x[0] == 2.0).count();
+    assert_eq!((ended, turned), (deadline, CHUNK));
+    asks.store(0, Relaxed);
+    let ended = in_pool(1, || gram_checked(&x, check));
+    assert_eq!(ended.map(|_| ()), deadline);
 }

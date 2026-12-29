@@ -52,6 +52,8 @@ pub(super) struct Asked {
 /// a first pass, and the calibration audits the pass has made and may make.
 pub(super) struct Trigger {
     tolerances: Tolerances,
+    /// The metric backward error over the unpreconditioned one, as last measured; 1 until then.
+    ratio: f64,
     level: f64,
     early: Option<f64>,
     calibrations: usize,
@@ -78,11 +80,18 @@ impl Trigger {
         };
         Self {
             tolerances,
+            ratio: ratio.filter(|ratio| ratio.is_finite()).unwrap_or(1.0),
             level,
             early,
             calibrations: 0,
             most: MAX_CALIBRATIONS * width,
         }
+    }
+
+    /// The stream's backward-error `estimate` over the measured ratio: the unpreconditioned error
+    /// the tolerance is for. Not finite at a ratio of 0, which leaves nothing to tell it by.
+    pub(super) fn calibrated(&self, estimate: f64) -> f64 {
+        estimate / self.ratio
     }
 
     /// The pass's next move after an iteration whose stream reads `‖r_k‖ = residual` and the
@@ -135,6 +144,7 @@ impl Trigger {
         });
         match moves {
             Some(ratio) => {
+                self.ratio = ratio;
                 self.level = self.tolerances.rel_tol() * if asked.last { 1.0 } else { ratio };
                 false
             }
@@ -251,6 +261,16 @@ mod tests {
         audit_asked(&mut trigger, FAR, level);
     }
 
+    /// A block's margin is no measured ratio: until an audit measures one, its estimate stands.
+    #[test]
+    fn a_reading_takes_only_a_measured_ratio() {
+        let mut trigger = Trigger::new(tolerances(), None, 4);
+        assert_eq!(trigger.calibrated(50.0 * TOL), 50.0 * TOL);
+        let asked = audit_asked(&mut trigger, FAR, 64.0 * TOL);
+        assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
+        assert_eq!(trigger.calibrated(32.0 * TOL), TOL);
+    }
+
     /// An audit asked at `(residual, estimate)`, on a first pass or on one `loosened` to 8·tol:
     /// where the trigger moves, and whether the pass ends. The ratio is the estimate over the
     /// refuted backward error.
@@ -294,5 +314,7 @@ mod tests {
         assert!(asked.last);
         assert!(!trigger.ends_pass(asked, refuted(TOL).as_ref()));
         assert_eq!(trigger.level, TOL);
+        // What it measured still tells what an estimate means.
+        assert_eq!(trigger.calibrated(2.0 * TOL), TOL);
     }
 }

@@ -23,7 +23,7 @@ cargo add schwarz-precond
 
 ```rust
 use schwarz_precond::{
-    mlsmr, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, RightHandSide,
+    mlsmr, Control, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut, RightHandSide,
     SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 
@@ -83,7 +83,8 @@ fn main() {
     let precond = SchwarzPreconditioner::new(subdomains, n).expect("valid subdomains");
     // One result per right-hand side
     let rhs = vec![RightHandSide::new(&b)];
-    let results = mlsmr(&a, rhs, &precond, MlsmrOptions::new(1e-10, 500)).expect("valid input");
+    let options = MlsmrOptions::new(1e-10, 500);
+    let results = mlsmr(&a, rhs, &precond, options, Control::default()).expect("valid input");
     let result = &results[0];
 
     println!("converged={} iters={} res={:.3e}",

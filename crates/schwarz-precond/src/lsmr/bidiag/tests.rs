@@ -20,8 +20,8 @@ fn cold_stream<'a, A: Operator>(
     b: &[f64],
     local_size: usize,
 ) -> Result<(ModifiedGolubKahan<'a, A, IdentityOp, 1>, BidiagStep<1>), SolveError> {
-    let staged = Staged::cold(op, identity, b, crate::lsmr::vec_norm(b), local_size);
-    staged.start()
+    let stream = ModifiedGolubKahan::new(op, identity, local_size, &|| Ok(()));
+    Staged::cold(stream, b, crate::lsmr::vec_norm(b)).start()
 }
 
 /// `beta == 0.0` and `alpha > 0.0` are both false for NaN; unguarded, it poisons the run.
@@ -333,7 +333,7 @@ fn run_block<const K: usize>(
     window: usize,
     solved: f64,
 ) -> (usize, usize) {
-    let mut stream = ModifiedGolubKahan::<_, _, K>::new(op, m, window);
+    let mut stream = ModifiedGolubKahan::<_, _, K>::new(op, m, window, &|| Ok(()));
     stream.bufs.u.copy_from_slice(b);
     let mut step = stream.start_block(gram(b, None)).unwrap();
     let (width, mut steps) = (step.beta.r, 0);
@@ -425,7 +425,7 @@ fn a_null_space_stays_out_of_the_solution() {
 fn an_overflowing_ratio_keeps_the_next_direction() {
     let two = |e| ldexp(1.0, e);
     let op = DiagOp(vec![two(800), two(-400)]);
-    let mut stream = ModifiedGolubKahan::<_, _, 1>::new(&op, &IdentityOp { n: 2 }, 0);
+    let mut stream = ModifiedGolubKahan::<_, _, 1>::new(&op, &IdentityOp { n: 2 }, 0, &|| Ok(()));
     stream.bufs.u = vec![[two(-1030)], [1.0]];
     let first = stream.start_block([[1.0]]).unwrap();
     let second = stream.step().unwrap();
@@ -440,7 +440,7 @@ fn a_column_without_a_gradient_starts_no_direction() {
     let mut op = scaled(30, 20, 1.0, 1);
     (op.rows, op.data) = (60, op.data.repeat(2));
     let b = noise_rows::<2>(30, 2);
-    let mut stream = ModifiedGolubKahan::<_, _, 2>::new(&op, &IdentityOp { n: 20 }, 0);
+    let mut stream = ModifiedGolubKahan::<_, _, 2>::new(&op, &IdentityOp { n: 20 }, 0, &|| Ok(()));
     let odd = b.iter().map(|&[x, y]| [x, -y]);
     stream.bufs.u = b.iter().copied().chain(odd).collect();
     let step = stream.start_block(gram(&stream.bufs.u, None)).unwrap();

@@ -210,7 +210,9 @@ fn test_mlsmr_ladder_warm_starts_and_escalates() {
 
     let resume = |below: LsmrResult<'static>, m: &dyn Operator, options| {
         let rhs = below.resume().expect("unconverged");
-        mlsmr(&op, vec![rhs], m, options).expect("a rung").remove(0)
+        mlsmr(&op, vec![rhs], m, options, Control::default())
+            .expect("a rung")
+            .remove(0)
     };
     let first = single(&op, &b, &weak, None, rung).expect("first rung");
     let x = first.x.clone();

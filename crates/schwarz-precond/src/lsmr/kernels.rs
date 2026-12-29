@@ -5,6 +5,7 @@
 mod tests;
 
 use inflight::parallel::{Blocks, Chunks, Split, Threads};
+use inflight::Interruption;
 
 use crate::PackMut;
 
@@ -19,6 +20,9 @@ const PAR_ENTRIES: usize = 10_000;
 /// Below this many a sum does, whose tree forks more often.
 const SUM_PAR_ENTRIES: usize = 1 << 16;
 
+/// Asked before each chunk of a long pass over the rows, which its first error ends.
+pub(super) type Check<'a> = &'a (dyn Fn() -> Result<(), Interruption> + Sync);
+
 fn threads(entries: usize, least: usize) -> Threads {
     match entries >= least {
         true => Threads::All,
@@ -30,6 +34,20 @@ fn threads(entries: usize, least: usize) -> Threads {
 pub(super) fn each<const K: usize, P: Split>(input: P, f: impl Fn(P) + Sync) {
     let threads = threads(input.n_items() * K, PAR_ENTRIES);
     threads.for_each_chunk(input, CHUNK / K, |_, rows| f(rows));
+}
+
+/// `f(start, rows)`, as [`each`], under `check`.
+fn try_each<const K: usize, P: Split>(
+    input: P,
+    check: Check,
+    f: impl Fn(usize, P) + Sync,
+) -> Result<(), Interruption> {
+    let threads = threads(input.n_items() * K, PAR_ENTRIES);
+    threads.try_for_each_item(Blocks::new(input, CHUNK / K), |_, (start, rows)| {
+        check()?;
+        f(start, rows);
+        Ok(())
+    })
 }
 
 /// `x ← f(x, y)`, row by row.
@@ -45,13 +63,16 @@ pub(super) fn zip_rows<const K: usize>(
 }
 
 /// `x ← [columns]`, zero for a column there is none of.
-pub(super) fn interleave<const K: usize>(x: &mut [[f64; K]], columns: [Option<&[f64]>; K]) {
-    let threads = threads(x.len() * K, PAR_ENTRIES);
-    threads.for_each_chunk(x, CHUNK / K, |start, rows: &mut [[f64; K]]| {
+pub(super) fn interleave<const K: usize>(
+    x: &mut [[f64; K]],
+    columns: [Option<&[f64]>; K],
+    check: Check,
+) -> Result<(), Interruption> {
+    try_each::<K, _>(x, check, |start, rows: &mut [[f64; K]]| {
         for (i, x) in rows.iter_mut().enumerate() {
             *x = columns.map(|column| column.map_or(0.0, |column| column[start + i]));
         }
-    });
+    })
 }
 
 /// `x · m`.
@@ -127,9 +148,31 @@ pub(super) fn gram<const K: usize>(x: &[[f64; K]], p: Option<&[[f64; K]]>) -> Sq
     sum((x, p.unwrap_or(x)), |(x, p)| products::<K, true>(x, p))
 }
 
+/// [`gram`] of `x`, under `check`.
+pub(super) fn gram_checked<const K: usize>(
+    x: &[[f64; K]],
+    check: Check,
+) -> Result<Square<K>, Interruption> {
+    let threads = threads(x.len() * K, SUM_PAR_ENTRIES);
+    let part = |(_, x): (usize, &[[f64; K]])| {
+        check()?;
+        Ok(products::<K, true>(x, x))
+    };
+    threads.fold_tree(Blocks::new(x, CHUNK / K), part, |a, b| Ok(plus(a?, b?)))
+}
+
 /// `x ← x·t`.
 pub(super) fn turn<const K: usize>(x: &mut [[f64; K]], t: &Square<K>) {
     each::<K, _>(x, |x: &mut [[f64; K]]| turn_rows(x, t));
+}
+
+/// [`turn`] under `check`.
+pub(super) fn turn_checked<const K: usize>(
+    x: &mut [[f64; K]],
+    t: &Square<K>,
+    check: Check,
+) -> Result<(), Interruption> {
+    try_each::<K, _>(x, check, |_, x: &mut [[f64; K]]| turn_rows(x, t))
 }
 
 /// [`turn`] on the calling thread.

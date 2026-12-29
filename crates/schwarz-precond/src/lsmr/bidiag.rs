@@ -12,7 +12,8 @@ use std::collections::VecDeque;
 
 use super::basis::{metric_norm, ortho, tolerance, Basis, Block};
 use super::kernels::{
-    cross, gram, interleave, norm, normalize, row_mul, turn, turn_rows, zip_rows, Square,
+    cross, gram, gram_checked, interleave, norm, normalize, row_mul, turn, turn_checked, turn_rows,
+    zip_rows, Check, Square,
 };
 use super::magnitude::{exponent, ldexp, Magnitude};
 use super::mat::Mat;
@@ -236,13 +237,14 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
 {
     /// `U_{k+1}β_{k+1} = A V_k − U_kα_k` and `P̃_{k+1}α_{k+1}ᵀ = AᵀU_{k+1} − P̃_kβ_{k+1}ᵀ`.
     fn step(&mut self) -> Result<BidiagStep<K>, SolveError> {
+        (self.check)()?;
         let bufs = &mut self.bufs;
         let alpha = self.right.coeff.t();
         let minus = self.tu.mul(&alpha).a.map(|row| row.map(|a| -a));
         let carry = |u: PackMut| turn_rows(u.into_rows(), &minus);
         let (u, stack) = ((&mut bufs.u[..]).into(), MemStack::new(&mut bufs.stack));
         (self.operator).update_with((&bufs.v[..]).into(), u, &carry, stack)?;
-        let g = gram(&bufs.u, None);
+        let g = gram_checked(&bufs.u, self.check)?;
         let image = Block::new(&mut bufs.u, None, BETA);
         let left = ortho(image, alpha.c, g, Some(self.norm), tolerance(alpha.c))?;
         let beta = left.coeff;
@@ -273,6 +275,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
     }
 
     fn stage(mut self, x: &[f64], rhs: &[f64]) -> Result<Staged<Self, K>, SolveError> {
+        (self.check)()?;
         let mut r = vec![[0.0]; rhs.len()];
         let stack = MemStack::new(&mut self.bufs.stack);
         (self.operator).apply_with(x.into(), (&mut r[..]).into(), stack)?;
@@ -285,6 +288,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
         &mut self,
         staged: &TrueResidual,
     ) -> Result<Magnitude, SolveError> {
+        (self.check)()?;
         let bufs = &mut self.bufs;
         let n = bufs.atu.len();
         // The stream needs `u`, and the staged `r` must stay exact for `start` and `into_residual`.
@@ -302,7 +306,10 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized, const K: usize> Bidiagonalizati
     fn norm_floor(&mut self) -> Result<f64, SolveError> {
         match self.floor {
             Some(floor) => Ok(floor),
-            None => Ok(*self.floor.insert(self.operator.norm_floor()?)),
+            None => {
+                (self.check)()?;
+                Ok(*self.floor.insert(self.operator.norm_floor()?))
+            }
         }
     }
 }
@@ -323,6 +330,7 @@ impl<A: Operator + ?Sized, M: Operator + ?Sized> Restart for ModifiedGolubKahan<
         if gradient_per_unit_residual == 0.0 {
             return Ok(None);
         }
+        (self.check)()?;
         let bufs = &mut self.bufs;
         let stack = MemStack::new(&mut bufs.stack);
         let b_image = adjoint_image(
@@ -369,33 +377,17 @@ pub(super) struct ModifiedGolubKahan<'a, A: Operator + ?Sized, M: Operator + ?Si
     norm: f64,
     /// The operator's norm floor, kept across restarts once an audit asked for it.
     floor: Option<f64>,
+    /// Asked before each product or norm floor, and inside the passes over the rows of `u` that every
+    /// step or start makes; not in `ortho`'s further rounds, which are rare.
+    check: Check<'a>,
 }
 
 /// A run's start, staged before its first step.
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'a, A, M, 1>, 1> {
     /// `x₀ = 0`: `b` staged with `b_norm`, its norm as the caller measured it.
-    pub(super) fn cold(
-        operator: &'a A,
-        preconditioner: &'a M,
-        b: &[f64],
-        b_norm: f64,
-        local_size: usize,
-    ) -> Self {
-        let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
+    pub(super) fn cold(stream: ModifiedGolubKahan<'a, A, M, 1>, b: &[f64], b_norm: f64) -> Self {
         let r = b.as_chunks().0.to_vec();
         Self::new(stream, TrueResidual { r, norm: b_norm })
-    }
-
-    /// `b − A x₀` staged, the way a refuted stop restarts.
-    pub(super) fn warm(
-        operator: &'a A,
-        preconditioner: &'a M,
-        x0: &[f64],
-        b: &[f64],
-        local_size: usize,
-    ) -> Result<Self, SolveError> {
-        let stream = ModifiedGolubKahan::new(operator, preconditioner, local_size);
-        stream.stage(x0, b)
     }
 
     /// [`ModifiedGolubKahan::metric_reference`], on scratch that spares the staged start.
@@ -411,7 +403,12 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized> Staged<ModifiedGolubKahan<'
 impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     ModifiedGolubKahan<'a, A, M, K>
 {
-    pub(super) fn new(operator: &'a A, preconditioner: &'a M, local_size: usize) -> Self {
+    pub(super) fn new(
+        operator: &'a A,
+        preconditioner: &'a M,
+        local_size: usize,
+        check: Check<'a>,
+    ) -> Self {
         let (m, n) = (operator.nrows(), operator.ncols());
         let rows = |n: usize| vec![[0.0; K]; n];
         // An apply of the block, or an audit's of one column.
@@ -419,6 +416,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         Self {
             operator,
             preconditioner,
+            check,
             bufs: ModifiedGolubKahanBuffers {
                 stack: MemBuffer::new(scratch(K).or(scratch(1)).or(operator.update_scratch(K))),
                 u: rows(m),
@@ -443,15 +441,16 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         b: [&[f64]; K],
         x0: [Option<&[f64]>; K],
     ) -> Result<BidiagStep<K>, SolveError> {
+        let check = self.check;
         let bufs = &mut self.bufs;
-        interleave(&mut bufs.u, b.map(Some));
+        interleave(&mut bufs.u, b.map(Some), check)?;
         if x0.iter().any(Option::is_some) {
-            interleave(&mut bufs.v, x0);
+            interleave(&mut bufs.v, x0, check)?;
             turn(&mut bufs.v, &Mat::diagonal(K, -1.0).a);
             let (u, stack) = ((&mut bufs.u[..]).into(), MemStack::new(&mut bufs.stack));
             (self.operator).update_with((&bufs.v[..]).into(), u, &|_| (), stack)?;
         }
-        let g = gram(&bufs.u, None);
+        let g = gram_checked(&bufs.u, check)?;
         self.start_block(g)
     }
 
@@ -462,6 +461,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         rhs: &[f64],
         rhs_norm: f64,
     ) -> Result<Magnitude, SolveError> {
+        (self.check)()?;
         let bufs = &mut self.bufs;
         let (m, n) = (bufs.u.len(), bufs.v.len());
         let g = &mut bufs.atu.as_flattened_mut()[..n];
@@ -487,6 +487,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         normalize(g, scale);
         let (g, mv) = (g.as_chunks_mut().0, mv.as_chunks_mut().0);
         let mut apply = |g: &[[f64; 1]], mv: &mut [[f64; 1]]| {
+            (self.check)()?;
             let stack = MemStack::new(&mut bufs.stack);
             (self.preconditioner).apply_with(g.into(), mv.into(), stack)
         };
@@ -499,7 +500,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
     fn start_block(&mut self, g: Square<K>) -> Result<BidiagStep<K>, SolveError> {
         let u = &mut self.bufs.u;
         let basis = ortho(Block::new(u, None, BETA), K, g, None, ROUNDING)?;
-        turn(u, &basis.t().a);
+        turn_checked(u, &basis.t().a, self.check)?;
         let beta = basis.coeff;
         (self.tu, self.norm) = (Mat::diagonal(beta.r, 1.0), 0.0);
         self.bufs.window.blocks.clear();
@@ -513,7 +514,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
         let bufs = &mut self.bufs;
         let (width, norms) = (self.tu.c, self.tu.norms());
         if !norms[..width].iter().all(|n| RAW_U_NORMS.contains(n)) {
-            turn(&mut bufs.u, &self.tu.a);
+            turn_checked(&mut bufs.u, &self.tu.a, self.check)?;
             self.tu = Mat::diagonal(width, 1.0);
         }
         let stack = MemStack::new(&mut bufs.stack);
@@ -530,6 +531,7 @@ impl<'a, A: Operator + ?Sized, M: Operator + ?Sized, const K: usize>
             ..
         } = &mut self.bufs;
         let mut image = |p: &[[f64; K]], v: &mut [[f64; K]]| {
+            (self.check)()?;
             (self.preconditioner).apply_with(p.into(), v.into(), MemStack::new(stack))
         };
         image(p, v)?;

@@ -9,9 +9,11 @@ use super::super::{
     Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
     RightHandSide,
 };
-use crate::lsmr::fixtures::{lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
+use crate::lsmr::fixtures::{
+    lsmr, single, watched, DenseOp, DiagOp, FixedIterations, OverdeterminedOp, Readings,
+};
 use crate::lsmr::IdentityOp;
-use crate::{MemStack, Operator, Pack, PackMut, SolveError};
+use crate::{Control, Lsmr, MemStack, Operator, Pack, PackMut, SolveError};
 
 /// Takes `step` every iteration and answers each audit from `audits`, `(‖r‖, ‖Aᵀr‖)` against
 /// `‖A‖₂ ≥ 1`, logging the iteration it came at. Step `(0, 0)` zeroes `φ̄`, so the
@@ -83,7 +85,7 @@ impl EscalationPolicy for CountingPolicy {
 /// A column with `‖b‖ = 1` for its tolerance, not started yet.
 fn scripted_column(tol: f64) -> Column<'static> {
     let rhs = RightHandSide::new(vec![1.0, 0.0]);
-    Column::new(&IdentityOp { n: 2 }, rhs, tol).expect("valid")
+    Column::new(&IdentityOp { n: 2 }, 0, rhs, tol).expect("valid")
 }
 
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
@@ -93,6 +95,20 @@ fn run_script(
     tol: f64,
     maxiter: usize,
     escalation: Option<&dyn EscalationPolicy>,
+) -> (LsmrResult<'static>, Vec<usize>) {
+    let options = MlsmrOptions {
+        escalation,
+        ..MlsmrOptions::new(tol, maxiter)
+    };
+    run_heard(step, audits, options, Control::default())
+}
+
+/// [`run_script`] under `options` and `control`.
+fn run_heard(
+    step: (f64, f64),
+    audits: &[(f64, f64)],
+    options: MlsmrOptions<'_>,
+    control: Control<'_, Lsmr>,
 ) -> (LsmrResult<'static>, Vec<usize>) {
     let audited = std::cell::RefCell::new(Vec::new());
     let stream = ScriptedStream {
@@ -104,14 +120,11 @@ fn run_script(
         audited: &audited,
     };
     let step1 = scripted_step((1.0, 1.0), 1.0);
-    let options = MlsmrOptions {
-        escalation,
-        ..MlsmrOptions::new(tol, maxiter)
-    };
-    let r = scripted_column(tol)
-        .passes(stream, step1, options)
-        .expect("scripted run");
-    (r, audited.into_inner())
+    let mut column = scripted_column(options.tol);
+    let r = watched(options, 1, control, |watch| {
+        column.passes(stream, step1, watch)
+    });
+    (r.expect("scripted run"), audited.into_inner())
 }
 
 /// Triggers an audit at every pass's first step, `tol = 1e-10`: `true_residuals` scripts each
@@ -129,6 +142,14 @@ fn scripted_run(
 /// `tol = 1e-4`; returns the run and the iterations its audits came at.
 fn calibration_run(step: (f64, f64), audits: &[(f64, f64)]) -> (LsmrResult<'static>, Vec<usize>) {
     run_script(step, audits, 1e-4, 100, None)
+}
+
+/// [`calibration_run`]'s convergence, with whether it converged.
+fn calibration_readings(step: (f64, f64), audits: &[(f64, f64)]) -> (bool, Vec<f64>) {
+    let readings = Readings::default();
+    let control = Control::listening(&readings);
+    let (r, _) = run_heard(step, audits, MlsmrOptions::new(1e-4, 100), control);
+    (r.converged(), readings.0.into_inner().unwrap())
 }
 
 #[test]
@@ -431,6 +452,34 @@ fn an_early_audit_that_certifies_ends_the_run() {
     assert!(r.converged());
     assert_eq!(audited_at, [6]);
     assert_eq!(r.iterations, 6);
+}
+
+/// The audit certified what the tolerance asks, so the convergence reads as met, though the
+/// metric estimate stands 64 times above `tol`.
+#[test]
+fn a_certified_early_audit_reads_the_tolerance_met() {
+    let (converged, readings) = calibration_readings((0.5, 1.0), &[(1.0, 1e-6)]);
+    assert!(converged);
+    let (last, before) = readings.split_last().unwrap();
+    assert!(before.iter().all(|&e| e > 1e-4), "{readings:?}");
+    assert!(*last <= 1e-4, "{readings:?}");
+}
+
+/// An audit that refutes reads what it measured, and the estimates after it read on that scale:
+/// the early audit finds the metric 125 times the unpreconditioned error's 1.25e-4, the trigger
+/// moves to where the estimate meets `tol` on that scale, and the next iteration's meets it.
+#[test]
+fn a_refuted_audit_reads_what_it_measured_and_calibrates_the_estimate() {
+    let (converged, readings) = calibration_readings((0.5, 1.0), &[(1.0, 1.25e-4), (1.0, 1e-6)]);
+    assert!(converged);
+    // The first audit's measurement, the next iteration's estimate at half of it, and its audit's
+    // certificate.
+    let &[.., measured, next, certified] = &readings[..] else {
+        panic!("{readings:?}")
+    };
+    assert_eq!(measured, 1.25e-4, "{readings:?}");
+    assert!(0.5e-4 < next && next <= 1e-4, "{readings:?}");
+    assert!(certified <= 1e-4, "{readings:?}");
 }
 
 /// A trigger whose audit finds the metric reading low ends the pass: the restart measures that

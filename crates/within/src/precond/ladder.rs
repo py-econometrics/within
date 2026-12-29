@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, RightHandSide,
-    SolveError,
+    mlsmr, Control, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator,
+    RightHandSide, SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
@@ -55,7 +55,7 @@ impl Current<'_> {
             escalation: self.stall.map(|stall| stall as &dyn EscalationPolicy),
             local_size: lsmr.local_size,
         };
-        mlsmr(a, rhs, m, options)
+        mlsmr(a, rhs, m, options, Control::default())
     }
 }
 
