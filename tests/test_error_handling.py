@@ -9,7 +9,6 @@ from within import (
     PreconditionerConfig,
     Solver,
     solve,
-    solve_batch,
 )
 from within._within import ApproxSchurConfig
 
@@ -22,13 +21,6 @@ class TestErrorHandling:
         cats = np.empty((0, 2), dtype=np.uint32, order="F")
         y = np.array([], dtype=np.float64)
         with pytest.raises(ValueError):
-            solve(cats, y)
-
-    def test_mismatched_y_length_raises(self):
-        """len(y) != n_obs should raise."""
-        cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
-        y = np.array([1.0, 2.0])  # wrong length
-        with pytest.raises((ValueError, BaseException)):
             solve(cats, y)
 
     def test_mismatched_weights_length_raises(self):
@@ -82,6 +74,20 @@ class TestErrorHandling:
         with pytest.raises(TypeError):
             solve(cats, y, options="invalid")
 
+    @pytest.mark.parametrize("shape", [(), (3, 1, 1)])
+    def test_response_of_another_rank_raises(self, shape):
+        cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
+        for call in (lambda y: solve(cats, y), Solver(cats).solve):
+            with pytest.raises(TypeError, match="y must be a 1-D or 2-D float64 array"):
+                call(np.ones(shape))
+
+    @pytest.mark.parametrize("shape", [(2,), (2, 1), (2, 0)])
+    def test_response_of_another_length_raises(self, shape):
+        cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
+        for call in (lambda y: solve(cats, y), Solver(cats).solve):
+            with pytest.raises(ValueError, match="y has 2 rows but the design has 3"):
+                call(np.ones(shape))
+
     def test_invalid_preconditioner_type_raises(self):
         """String preconditioner should raise TypeError."""
         cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
@@ -94,10 +100,9 @@ class TestErrorHandling:
         "call",
         [
             lambda design: solve(design, np.array([1.0, 2.0, 3.0])),
-            lambda design: solve_batch(design, np.ones((3, 2))),
             lambda design: Solver(design),
         ],
-        ids=["solve", "solve_batch", "Solver"],
+        ids=["solve", "Solver"],
     )
     def test_invalid_design_type_raises(self, call):
         """An unsupported design input should raise TypeError naming the accepted forms."""

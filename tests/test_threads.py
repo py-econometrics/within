@@ -33,7 +33,7 @@ def test_every_entry_point_takes_a_thread_count(panel) -> None:
     one = solver.solve(y, threads=1)
     assert solver.solve(y, threads=2).x.tobytes() == one.x.tobytes()
     assert within.solve(categories, y, threads=2).converged
-    assert all(solver.solve_batch(ys, threads=2).converged)
+    assert all(solver.solve(ys, threads=2).converged)
     m = solver.preconditioner
     x = y[: m.ncols]
     assert m.apply(x, threads=1).tobytes() == m.apply(x, threads=2).tobytes()

@@ -1,10 +1,9 @@
-//! Free `#[pyfunction]`s exposed via `within._within`: [`solve`] and
-//! [`solve_batch`].
+//! The free `#[pyfunction]` exposed via `within._within`: [`solve`].
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use numpy::ndarray::ArrayView2;
-use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray};
+use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 
 use within::{BuildError, Design, Effect, IntoDesign, Solver};
@@ -12,12 +11,10 @@ use within::{BuildError, Design, Effect, IntoDesign, Solver};
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
 use crate::convert::{
-    coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_2d, readonly_u32_2d, value_err,
-    warn_c_contiguous, IntoPyErr,
+    as_columns, coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d,
+    readonly_u32_2d, value_err, warn_c_contiguous, IntoPyErr,
 };
-use crate::results::{
-    emit_build_warnings, into_py_batch_result, into_py_result, PyBatchSolveResult, PySolveResult,
-};
+use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
 
 #[pyfunction]
 #[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None))]
@@ -33,54 +30,15 @@ pub fn solve<'py>(
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
     let precond = resolve_precond_input(preconditioner)?;
-    let y = readonly_f64_1d("y", y)?;
+    let y = readonly_f64_1d_or_2d("y", y)?;
     let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
 
-    // Defer slice coercion into the released closure, so the F-contiguous path copies nothing.
-    let y_arr = y.as_array();
+    let y_arr = as_columns(y.as_array());
     let w_view = weights.as_ref().map(|w| w.as_array());
-    let source = extract_design(py, design)?;
-    let design = source.input();
-    let result = budget
-        .run(py, move || {
-            let w_cow = w_view.as_ref().map(coerce_to_slice);
-            within::solve(
-                design,
-                [coerce_to_slice(&y_arr)],
-                w_cow.as_deref(),
-                &params,
-                precond,
-            )
-        })
-        .map_err(IntoPyErr::into_py_err)?;
-    emit_build_warnings(py, &result.warnings)?;
-    Ok(into_py_result(py, result))
-}
-
-#[pyfunction]
-#[pyo3(signature = (design, Y, weights=None, options=None, preconditioner=None, threads=None))]
-pub fn solve_batch<'py>(
-    py: Python<'py>,
-    design: &Bound<'py, PyAny>,
-    #[allow(non_snake_case)] Y: &Bound<'py, PyAny>,
-    weights: Option<&Bound<'py, PyAny>>,
-    options: Option<&Bound<'py, PyAny>>,
-    preconditioner: Option<&Bound<'py, PyAny>>,
-    threads: Option<isize>,
-) -> PyResult<PyBatchSolveResult> {
-    let budget = ThreadBudget::new(threads)?;
-    let params = resolve_lsmr_config(options)?;
-    let precond = resolve_precond_input(preconditioner)?;
-    let y = readonly_f64_2d("Y", Y)?;
-    let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
-
-    let y_arr = y.as_array();
-    let w_view = weights.as_ref().map(|w| w.as_array());
-
     let source = extract_design(py, design)?;
     let design = source.input();
     if let Some(n_obs) = design.n_obs() {
-        validate_batch_rows(y_arr.nrows(), n_obs)?;
+        validate_rows(&y_arr, n_obs)?;
     }
     let result = budget
         .run(py, move || {
@@ -90,14 +48,15 @@ pub fn solve_batch<'py>(
         })
         .map_err(IntoPyErr::into_py_err)?;
     emit_build_warnings(py, &result.warnings)?;
-    into_py_batch_result(py, result, y_arr.nrows())
+    into_py_result(py, result, y.shape())
 }
 
-/// An empty batch would otherwise silently skip the per-column length check in `solve`.
-fn validate_batch_rows(y_rows: usize, n_obs: usize) -> PyResult<()> {
-    if y_rows != n_obs {
+/// Without a column, nothing in the solve would check the rows.
+fn validate_rows(y: &ArrayView2<'_, f64>, n_obs: usize) -> PyResult<()> {
+    if y.nrows() != n_obs {
         return Err(value_err(format!(
-            "Y has {y_rows} rows but the design has {n_obs} observations"
+            "y has {} rows but the design has {n_obs} observations",
+            y.nrows()
         )));
     }
     Ok(())
@@ -310,7 +269,7 @@ impl PySolver {
         })
     }
 
-    /// Solve for a single response vector with the given LSMR tuning.
+    /// `y` is `(n_obs,)`, or `(n_obs, k)` with one response per column.
     #[pyo3(name = "solve", signature = (y, options=None, threads=None))]
     fn solve_py<'py>(
         &self,
@@ -320,49 +279,16 @@ impl PySolver {
         threads: Option<isize>,
     ) -> PyResult<PySolveResult> {
         let budget = ThreadBudget::new(threads)?;
-        let y = readonly_f64_1d("y", y)?;
-        let y_arr = y.as_array();
+        let y = readonly_f64_1d_or_2d("y", y)?;
+        let y_arr = as_columns(y.as_array());
+        validate_rows(&y_arr, self.solver.n_obs())?;
         let params = resolve_lsmr_config(options)?;
 
         let result = budget
-            .run(py, || self.solver.solve([coerce_to_slice(&y_arr)], &params))
+            .run(py, || self.solver.solve(extract_columns(&y_arr), &params))
             .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
-        Ok(into_py_result(py, result))
-    }
-
-    /// `Y` is `(n_obs, k)` with one response per column.
-    #[pyo3(name = "solve_batch", signature = (Y, options=None, threads=None))]
-    fn solve_batch_py<'py>(
-        &self,
-        py: Python<'py>,
-        #[allow(non_snake_case)] Y: &Bound<'py, PyAny>,
-        options: Option<&Bound<'py, PyAny>>,
-        threads: Option<isize>,
-    ) -> PyResult<PyBatchSolveResult> {
-        let budget = ThreadBudget::new(threads)?;
-        let y = readonly_f64_2d("Y", Y)?;
-        let y_arr = y.as_array();
-
-        let n_obs = self.solver.n_obs();
-        if y_arr.nrows() != n_obs {
-            return Err(value_err(format!(
-                "Y has {} rows but solver has {} observations",
-                y_arr.nrows(),
-                n_obs
-            )));
-        }
-
-        let params = resolve_lsmr_config(options)?;
-
-        let result = budget
-            .run(py, || {
-                let columns = extract_columns(&y_arr);
-                self.solver.solve(&columns, &params)
-            })
-            .map_err(IntoPyErr::into_py_err)?;
-        self.emit_deferred_warnings(py)?;
-        into_py_batch_result(py, result, y_arr.nrows())
+        into_py_result(py, result, y.shape())
     }
 
     /// The preconditioner in use, or ``None`` if unconfigured; picklable and reusable. Under

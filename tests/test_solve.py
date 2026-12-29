@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from within import (
-    BatchSolveResult,
     CoefficientLayout,
     Design,
     Effect,
@@ -109,13 +108,12 @@ def test_free_solve_positional_order_is_weights_then_options():
 
 def test_one_shot_solve_surfaces_build_warnings():
     # A frustrated slope design with scaling certification disabled emits a
-    # build warning; the one-shot solve/solve_batch must re-emit it, matching
+    # build warning; the one-shot solve must re-emit it, matching
     # the persistent Solver (#103).
     f = np.array([0, 0, 0, 1, 1, 1], np.uint32)
     g = np.array([0, 1, 2, 0, 1, 2], np.uint32)
     z = np.array([-2.0, 1.0, 1.0, -1.0, -1.0, 2.0])
     y = np.array([1.0, -2.0, 0.5, 3.0, -1.5, 2.5])
-    from within import solve_batch
 
     design = [Effect(f, True, [z]), Effect(g, True)]
     precond = PreconditionerConfig.Additive(
@@ -133,7 +131,7 @@ def test_one_shot_solve_surfaces_build_warnings():
     assert user_warnings(lambda: solve(design, y, preconditioner=precond)) == persistent
     assert (
         user_warnings(
-            lambda: solve_batch(design, np.column_stack([y, y]), preconditioner=precond)
+            lambda: solve(design, np.column_stack([y, y]), preconditioner=precond)
         )
         == persistent
     )
@@ -306,11 +304,10 @@ class TestSolverBatch:
         y2 = np.random.randn(10_000)
         Y = np.column_stack([y, y2])
 
-        batch = solver.solve_batch(Y)
+        batch = solver.solve(Y)
         r1 = solver.solve(y)
         r2 = solver.solve(y2)
 
-        assert isinstance(batch, BatchSolveResult)
         assert batch.x.shape == (100, 2)
         assert batch.demeaned.shape == (10_000, 2)
         np.testing.assert_allclose(batch.x[:, 0], r1.x, atol=1e-10)
@@ -322,7 +319,7 @@ class TestSolverBatch:
         cats, y = problem
         solver = Solver(as_solver_categories(cats))
         Y = np.column_stack([y, y])
-        batch = solver.solve_batch(Y)
+        batch = solver.solve(Y)
         assert len(batch.converged) == 2
         assert len(batch.iterations) == 2
         assert len(batch.residual) == 2
@@ -336,11 +333,19 @@ class TestSolverBatch:
         cats, y = problem
         solver = Solver(as_solver_categories(cats))
         options = LsmrOptions(maxiter=1)
-        batch = solver.solve_batch(np.column_stack([np.zeros_like(y), y]), options)
+        batch = solver.solve(np.column_stack([np.zeros_like(y), y]), options)
         single = solver.solve(y, options)
         assert batch.converged == [True, False]
         assert batch.iterations == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
+
+    def test_one_response_gives_plain_values(self, problem):
+        cats, y = problem
+        result = solve(as_solver_categories(cats), y)
+        assert result.x.shape == (100,) and result.demeaned.shape == y.shape
+        assert result.converged is True
+        assert isinstance(result.iterations, int)
+        assert isinstance(result.residual, float)
 
 
 class TestSolverSerde:
@@ -389,49 +394,32 @@ class TestSolverSerde:
         np.testing.assert_allclose(r2.x, r1.x, atol=1e-10)
 
 
-class TestSolveBatchFreeFunction:
-    """Tests for the free-function solve_batch()."""
+class TestFreeSolveOfSeveral:
+    """Tests for the free function with a matrix of responses."""
 
-    def test_solve_batch_basic(self, problem):
+    def test_reports_the_build_as_setup(self, problem):
         cats, y = problem
         categories = as_solver_categories(cats)
         Y = np.column_stack([y, np.random.randn(len(y))])
-        from within import solve_batch
-
-        result = solve_batch(categories, Y)
+        result = solve(categories, Y)
         assert all(result.converged)
-        # The free solve_batch folds the shared preconditioner build into
+        # The free solve folds the shared preconditioner build into
         # time_setup; a dropped build cost would read as exactly 0.
         assert result.time_setup > 0
         assert result.time_setup <= result.time_total
-
-    def test_solve_batch_matches_individual(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        y2 = np.random.randn(len(y))
-        Y = np.column_stack([y, y2])
-        from within import solve_batch
-
-        batch = solve_batch(categories, Y)
-        r1 = solve(categories, y)
-        r2 = solve(categories, y2)
-        np.testing.assert_allclose(batch.x[:, 0], r1.x, atol=1e-10)
-        np.testing.assert_allclose(batch.x[:, 1], r2.x, atol=1e-10)
 
     def test_persistent_design_matches_raw_input(self, problem):
         cats, y = problem
         categories = as_solver_categories(cats)
         weights = np.linspace(0.5, 1.5, len(y))
         Y = np.column_stack([y, -y])
-        from within import solve_batch
-
-        expected = solve_batch(categories, Y, weights=weights)
-        actual = solve_batch(Design(categories), Y, weights=weights)
+        expected = solve(categories, Y, weights=weights)
+        actual = solve(Design(categories), Y, weights=weights)
 
         np.testing.assert_allclose(actual.x, expected.x, atol=1e-10)
         np.testing.assert_allclose(actual.demeaned, expected.demeaned, atol=1e-10)
 
-    def test_solve_batch_effect_terms_match_individual(self):
+    def test_effect_terms_match_individual(self):
         # Far more rows than coefficients, or the weights would not change the fit.
         rng = np.random.default_rng(0)
         f = rng.integers(0, 5, size=200, dtype=np.uint32)
@@ -439,10 +427,10 @@ class TestSolveBatchFreeFunction:
         z = rng.standard_normal(200)
         weights = rng.uniform(0.1, 10.0, size=200)
         Y = rng.standard_normal((200, 2))
-        from within import Effect, solve_batch
+        from within import Effect
 
         effects = [Effect(f, True, [z]), Effect(g, True)]
-        batch = solve_batch(effects, Y, weights=weights)
+        batch = solve(effects, Y, weights=weights)
         for j in range(Y.shape[1]):
             single = solve(effects, Y[:, j].copy(), weights=weights)
             np.testing.assert_allclose(batch.x[:, j], single.x, atol=1e-10)

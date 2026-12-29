@@ -58,7 +58,6 @@ For Rust-level internals, build the API docs with ``cargo doc --open``.
 """
 
 from within._within import (
-    BatchSolveResult,
     CoefficientLayout,
     Design,
     Effect,
@@ -69,12 +68,10 @@ from within._within import (
     Solver,
     UnidentifiedDirection,
     solve,
-    solve_batch,
 )
 from within import config  # noqa: F401 — expose submodule on `within.config`
 
 __all__ = [
-    "BatchSolveResult",
     "CoefficientLayout",
     "Design",
     "Effect",
@@ -85,6 +82,5 @@ __all__ = [
     "Solver",
     "UnidentifiedDirection",
     "solve",
-    "solve_batch",
     "config",
 ]

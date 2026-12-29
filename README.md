@@ -28,7 +28,7 @@ musllinux ships no PyPy wheel at all — the `musllinux_1_2` build image bundles
 
 ```python
 import numpy as np
-from within import solve, solve_batch, LsmrOptions, PreconditionerConfig
+from within import solve, LsmrOptions, PreconditionerConfig
 
 np.random.seed(1)
 n = 100_000
@@ -58,8 +58,8 @@ beta_true = np.array([1.0, -2.0, 0.5])
 X = np.random.randn(n, 3)
 y = X @ beta_true + np.random.randn(n)
 
-Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: solve_batch needs no copy of it
-result = solve_batch(fe, Y)
+Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: needs no copy
+result = solve(fe, Y)
 y_tilde, X_tilde = result.demeaned[:, 0], result.demeaned[:, 1:]
 beta_hat = np.linalg.lstsq(X_tilde, y_tilde, rcond=None)[0]
 print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
@@ -102,8 +102,7 @@ with the largest float.
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve a single right-hand side. Returns `SolveResult`. |
-| `solve_batch(design, Y, weights?, options?, preconditioner?, threads?)` | Solve multiple RHS vectors together, which takes hard problems fewer iterations. `Y` has shape `(n_obs, k)`; pass it F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `BatchSolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve for `y` of shape `(n_obs,)`, or `(n_obs, k)` for several responses together, which takes hard problems fewer iterations. Pass a matrix F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `SolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
@@ -119,7 +118,7 @@ from within import Design, Solver, solve
 design = Design(fe)
 solver = Solver(design)
 r = solver.solve(y)                            # reuses preconditioner
-r = solver.solve_batch(Y)
+r = solver.solve(Y)                            # several responses, one per column
 
 precond = solver.preconditioner                # picklable property
 solver2 = Solver(design, preconditioner=precond)  # skip re-factorization
@@ -132,8 +131,7 @@ weighted = solve(design, y, weights=np.ones(n))
 |---|---|
 | `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
 | `Solver(design, weights?, preconditioner?, threads?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?)` | Solve a single RHS with the given LSMR tuning. Returns `SolveResult`. |
-| `.solve_batch(Y, options?, threads?)` | Solve multiple RHS columns together. Returns `BatchSolveResult`. |
+| `.solve(y, options?, threads?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 
@@ -175,7 +173,7 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 
 **`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its flat `x` index and back), `demeaned` (residuals), `converged`, `iterations`, `residual`, `time_total`, `time_setup`, `time_solve`.
 
-**`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
 

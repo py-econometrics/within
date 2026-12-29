@@ -3,7 +3,8 @@
 
 use std::borrow::Cow;
 
-use numpy::{PyReadonlyArray1, PyReadonlyArray2};
+use numpy::ndarray::{ArrayView2, ArrayViewD, Axis};
+use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 use within::{BuildError, SolveError, WithinError};
 
@@ -71,13 +72,23 @@ pub(crate) fn readonly_f64_1d<'py>(
         .map_err(|_| dtype_err(name, "1-D float64", obj))
 }
 
-/// Extract a `float64` 2-D array, or raise a `TypeError` naming the dtype.
-pub(crate) fn readonly_f64_2d<'py>(
+/// Extract a `float64` 1-D or 2-D array, or raise a `TypeError` naming the dtype.
+pub(crate) fn readonly_f64_1d_or_2d<'py>(
     name: &str,
     obj: &Bound<'py, PyAny>,
-) -> PyResult<PyReadonlyArray2<'py, f64>> {
-    obj.extract()
-        .map_err(|_| dtype_err(name, "2-D float64", obj))
+) -> PyResult<PyReadonlyArrayDyn<'py, f64>> {
+    let array = obj.extract::<PyReadonlyArrayDyn<'py, f64>>();
+    (array.ok().filter(|array| matches!(array.ndim(), 1 | 2)))
+        .ok_or_else(|| dtype_err(name, "1-D or 2-D float64", obj))
+}
+
+/// A 1-D array as the one column of a matrix, a 2-D one as it is.
+pub(crate) fn as_columns(array: ArrayViewD<'_, f64>) -> ArrayView2<'_, f64> {
+    let array = match array.ndim() {
+        1 => array.insert_axis(Axis(1)),
+        _ => array,
+    };
+    array.into_dimensionality().expect("1-D or 2-D")
 }
 
 /// Extract a `uint32` 2-D array, or raise a `TypeError` naming the dtype.

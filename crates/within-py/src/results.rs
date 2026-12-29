@@ -2,43 +2,35 @@
 
 use std::ffi::CString;
 
-use numpy::ndarray::{Array2, ShapeBuilder};
+use numpy::ndarray::{ArrayD, ShapeBuilder};
 use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
+use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solution, SolveResult};
 
 use crate::convert::value_err;
+
+/// A value for the one response of a 1-D `y`, a list with one for each column of a 2-D one.
+#[derive(Clone, IntoPyObject)]
+pub enum PerResponse<T> {
+    One(T),
+    Each(Vec<T>),
+}
 
 #[pyclass(get_all, module = "within._within")]
 #[pyo3(name = "SolveResult")]
 pub struct PySolveResult {
-    pub x: Py<numpy::PyArray1<f64>>,
+    pub x: Py<numpy::PyArrayDyn<f64>>,
     pub unidentified: Vec<PyUnidentifiedDirection>,
     pub layout: PyCoefficientLayout,
-    pub demeaned: Py<numpy::PyArray1<f64>>,
-    pub converged: bool,
-    pub iterations: usize,
-    pub residual: f64,
+    pub demeaned: Py<numpy::PyArrayDyn<f64>>,
+    pub converged: PerResponse<bool>,
+    pub iterations: PerResponse<usize>,
+    pub residual: PerResponse<f64>,
     pub time_total: f64,
     pub time_setup: f64,
-    pub time_solve: f64,
-}
-
-#[pyclass(get_all, module = "within._within")]
-#[pyo3(name = "BatchSolveResult")]
-pub struct PyBatchSolveResult {
-    pub x: Py<numpy::PyArray2<f64>>,
-    pub unidentified: Vec<PyUnidentifiedDirection>,
-    pub layout: PyCoefficientLayout,
-    pub demeaned: Py<numpy::PyArray2<f64>>,
-    pub converged: Vec<bool>,
-    pub iterations: Vec<usize>,
-    pub residual: Vec<f64>,
-    pub time_solve: Vec<f64>,
-    pub time_setup: f64,
-    pub time_total: f64,
+    pub time_solve: PerResponse<f64>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -140,60 +132,57 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-pub(crate) fn into_py_result(py: Python<'_>, mut result: SolveResult) -> PySolveResult {
-    let solution = result.solutions.pop().expect("one response, one solution");
-    PySolveResult {
-        x: solution.x.into_pyarray(py).unbind(),
-        unidentified: directions(&result.unidentified),
-        layout: PyCoefficientLayout {
-            inner: result.layout,
-        },
-        demeaned: solution.demeaned.into_pyarray(py).unbind(),
-        converged: solution.converged,
-        iterations: solution.iterations,
-        residual: solution.residual,
-        time_total: result.time_total,
-        time_setup: result.time_setup,
-        time_solve: solution.time_solve,
-    }
-}
-
-/// `n_obs` keeps an empty batch well-shaped at `(n_obs, 0)`.
-pub(crate) fn into_py_batch_result(
+/// `shape` is that of `y`: `x` and `demeaned` have its columns, a value for each response its rank.
+pub(crate) fn into_py_result(
     py: Python<'_>,
     result: SolveResult,
-    n_obs: usize,
-) -> PyResult<PyBatchSolveResult> {
-    let (n_dofs, n_rhs) = (result.layout.n_dofs(), result.solutions.len());
-    let converged = result.solutions.iter().map(|s| s.converged).collect();
-    let iterations = result.solutions.iter().map(|s| s.iterations).collect();
-    let residual = result.solutions.iter().map(|s| s.residual).collect();
-    let time_solve = result.solutions.iter().map(|s| s.time_solve).collect();
+    shape: &[usize],
+) -> PyResult<PySolveResult> {
+    fn each<T>(of: &SolveResult, one: bool, value: fn(&Solution) -> T) -> PerResponse<T> {
+        let mut values: Vec<_> = of.solutions.iter().map(value).collect();
+        match one {
+            true => PerResponse::One(values.remove(0)),
+            false => PerResponse::Each(values),
+        }
+    }
+    let one = shape.len() == 1;
+    let converged = each(&result, one, |s| s.converged);
+    let iterations = each(&result, one, |s| s.iterations);
+    let residual = each(&result, one, |s| s.residual);
+    let time_solve = each(&result, one, |s| s.time_solve);
+    let n_rhs = result.solutions.len();
+    let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let (x, demeaned) = py.detach(|| {
-        let mut x = Vec::with_capacity(n_dofs * n_rhs);
-        let mut demeaned = Vec::with_capacity(n_obs * n_rhs);
-        for solution in result.solutions {
+        let mut solutions = result.solutions.into_iter();
+        // The first solution's buffers take the others, so a single one is not copied.
+        let first = solutions.next().map(|s| (s.x, s.demeaned));
+        let (mut x, mut demeaned) = first.unwrap_or_default();
+        x.reserve_exact(n_dofs * n_rhs - x.len());
+        demeaned.reserve_exact(n_obs * n_rhs - demeaned.len());
+        for solution in solutions {
             x.extend(solution.x);
             demeaned.extend(solution.demeaned);
         }
         (x, demeaned)
     });
-    let x = Array2::from_shape_vec((n_dofs, n_rhs).f(), x).map_err(value_err)?;
-    let demeaned = Array2::from_shape_vec((n_obs, n_rhs).f(), demeaned).map_err(value_err)?;
-
-    Ok(PyBatchSolveResult {
-        x: x.into_pyarray(py).unbind(),
+    let array = |rows: usize, values: Vec<f64>| {
+        let shape = [&[rows], &shape[1..]].concat();
+        let array = ArrayD::from_shape_vec(shape.f(), values).map_err(value_err)?;
+        PyResult::Ok(array.into_pyarray(py).unbind())
+    };
+    Ok(PySolveResult {
+        x: array(n_dofs, x)?,
         unidentified: directions(&result.unidentified),
         layout: PyCoefficientLayout {
             inner: result.layout,
         },
-        demeaned: demeaned.into_pyarray(py).unbind(),
+        demeaned: array(n_obs, demeaned)?,
         converged,
         iterations,
         residual,
-        time_solve,
-        time_setup: result.time_setup,
         time_total: result.time_total,
+        time_setup: result.time_setup,
+        time_solve,
     })
 }
 
