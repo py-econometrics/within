@@ -93,3 +93,16 @@ fn a_call_tells_each_iteration(#[values(1, 3, 9)] count: usize) {
         assert!(last.backward_error < own[0].backward_error);
     }
 }
+
+/// `b = 0` has no norm to divide by: its errors are relative to the start's residual.
+#[test]
+fn a_zero_right_hand_side_has_finite_errors() {
+    let op = dense();
+    let rhs = RightHandSide::new(vec![0.0; 60]).with_start(vec![1.0; 20]);
+    let heard = Collect::new(|at: &Iteration| Some(at.relative_residual));
+    let control = Control::listening(&heard);
+    mlsmr(&op, vec![rhs], &jacobi(&op), OPTIONS, control).unwrap();
+    let heard = heard.into_inner();
+    assert!(heard.iter().all(|at| (0.0..=1.0).contains(at)), "{heard:?}");
+    assert!(heard.last() < heard.first(), "{heard:?}");
+}

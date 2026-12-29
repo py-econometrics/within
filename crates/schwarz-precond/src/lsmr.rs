@@ -364,7 +364,8 @@ pub struct Iteration {
     /// after an overflow, and one is left out where a step breaks down on it alone, which leaves no
     /// estimate.
     pub iteration: usize,
-    /// `‖r‖ / ‖b‖`, with `r = b − A x`. It stays large where `A` cannot explain `b`.
+    /// `‖r‖ / ‖b‖`, with `r = b − A x`, or over the `‖r‖` its call starts from if `b = 0`. It stays
+    /// large where `A` cannot explain `b`.
     pub relative_residual: f64,
     /// `‖Aᵀr‖ / (‖A‖ ‖r‖)`, in the `M⁻¹` metric when preconditioned, so it jumps where the
     /// preconditioner changes. Infinite where it means nothing, as at `r = 0`.
@@ -642,7 +643,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
-                let relative = rhs_norm[j] * residual / column.b_norm;
+                let relative = column.tolerances.relative(rhs_norm[j] * residual);
                 // Either leg may end the column.
                 furthest = furthest.max(estimate.min(relative));
                 scope.trace(|| Iteration {
