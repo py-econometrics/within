@@ -38,6 +38,8 @@ pub use config::{
 };
 pub use design::{Channel, ChannelPair, CoefficientAddress, CoefficientLayout, Design, Effect};
 pub use error::{BuildError, BuildWarning, SolveError, WithinError};
+pub use inflight;
+pub use inflight::{Control, Deadline, Flag, Interrupt, Interrupting, Interruption, Timings};
 pub use precond::Preconditioner;
 pub use schwarz_precond::{MemBuffer, MemStack, StackReq};
 pub use solver::{solve, IntoDesign, PreconditionerInput, Solution, SolveResult, Solver};

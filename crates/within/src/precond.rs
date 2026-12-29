@@ -1,6 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
+use inflight::Control;
 use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -123,7 +124,8 @@ impl Rung<'_> {
         Ok(match self {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
-                let (schwarz, warnings) = schwarz::build(design, &schwarz.local_solver)?;
+                let (schwarz, warnings) =
+                    schwarz::build(design, &schwarz.local_solver, Control::default())?;
                 (schwarz.map(|map| Map::Schwarz(Arc::new(map))), warnings)
             }
         })
