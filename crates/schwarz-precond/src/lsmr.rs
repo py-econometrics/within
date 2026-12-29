@@ -72,6 +72,8 @@ pub struct LsmrResult<'a> {
     pub true_residual: Option<Vec<f64>>,
     /// The right-hand side, set where [`mlsmr`] returns the result unconverged.
     b: Option<Cow<'a, [f64]>>,
+    /// As in [`Iteration::response`].
+    response: usize,
 }
 
 impl<'a> LsmrResult<'a> {
@@ -97,6 +99,7 @@ impl<'a> LsmrResult<'a> {
             b: self.b?,
             start: self.residual_norm.is_finite().then(|| self.x.into()),
             before: self.iterations,
+            response: Some(self.response),
         })
     }
 }
@@ -323,6 +326,8 @@ pub struct RightHandSide<'a> {
     start: Option<Cow<'a, [f64]>>,
     /// Iterations of earlier calls.
     before: usize,
+    /// Its place in the first of them.
+    response: Option<usize>,
 }
 
 impl<'a> RightHandSide<'a> {
@@ -333,6 +338,7 @@ impl<'a> RightHandSide<'a> {
             b: b.into(),
             start: None,
             before: 0,
+            response: None,
         }
     }
 
@@ -346,14 +352,34 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
+/// One iteration on one right-hand side, by LSMR's own estimates. They tell when to measure `x`,
+/// and only what is measured must meet [`tol`](MlsmrOptions::tol): the last ones may lie above it.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Iteration {
+    /// The place of the right-hand side in its call. One that goes on after a
+    /// [`resume`](LsmrResult::resume) keeps its first, which a new one beside it may share.
+    pub response: usize,
+    /// Its iterations so far, this one included. Numbers repeat where it goes back to an earlier `x`
+    /// after an overflow, and one is left out where a step breaks down on it alone, which leaves no
+    /// estimate.
+    pub iteration: usize,
+    /// `‖r‖ / ‖b‖`, with `r = b − A x`. It stays large where `A` cannot explain `b`.
+    pub relative_residual: f64,
+    /// `‖Aᵀr‖ / (‖A‖ ‖r‖)`, in the `M⁻¹` metric when preconditioned, so it jumps where the
+    /// preconditioner changes. Infinite where it means nothing, as at `r = 0`.
+    pub backward_error: f64,
+}
+
 /// The scope of an [`mlsmr`] call. Its [`Control`] can stop it, and hears how many of several columns
-/// ended and, from each block or lone column that runs, the error of its column furthest from `tol`.
+/// ended, each [`Iteration`] at [`Level::Trace`](inflight::Level::Trace) and, from each block or lone
+/// column that runs, the error of its column furthest from `tol`.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct LsmrScope;
 
 impl Reports for LsmrScope {
-    type Event = std::convert::Infallible;
+    type Event = Iteration;
     fn name(&self) -> &'static str {
         "lsmr"
     }
@@ -400,7 +426,7 @@ fn solve<'a>(
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
         let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
-        Column::new(operator, rhs, options.tol).map_err(named)
+        Column::new(operator, j, rhs, options.tol).map_err(named)
     };
     let ended = (rhs.len() > 1).then(|| scope.count(rhs.len(), "columns"));
     let tell_ended = |columns| ended.iter().for_each(|ended| ended.advance(columns));
@@ -522,6 +548,8 @@ struct Column<'a> {
     measured: Option<Vec<f64>>,
     /// Iterations so far, those of earlier calls included.
     iterations: usize,
+    /// As in [`Iteration::response`].
+    response: usize,
     done: Option<LsmrResult<'a>>,
 }
 
@@ -614,8 +642,15 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
+                let relative = rhs_norm[j] * residual / column.b_norm;
                 // Either leg may end the column.
-                furthest = furthest.max(estimate.min(rhs_norm[j] * residual / column.b_norm));
+                furthest = furthest.max(estimate.min(relative));
+                scope.trace(|| Iteration {
+                    response: column.response,
+                    iteration: column.iterations + spent,
+                    relative_residual: relative,
+                    backward_error: estimate,
+                });
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
@@ -674,10 +709,16 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
 }
 
 impl<'a> Column<'a> {
-    /// A column not started yet, or what is wrong with its right-hand side.
+    /// A column not started yet, of the call's `j`-th right-hand side, or what is wrong with that.
     fn new(
         operator: &dyn Operator,
-        RightHandSide { b, start, before }: RightHandSide<'a>,
+        j: usize,
+        RightHandSide {
+            b,
+            start,
+            before,
+            response,
+        }: RightHandSide<'a>,
         tol: f64,
     ) -> Result<Self, String> {
         let finite_entry = |what: &str, v: &[f64]| {
@@ -716,6 +757,7 @@ impl<'a> Column<'a> {
             start,
             measured: None,
             iterations: before,
+            response: response.unwrap_or(j),
             done: None,
         })
     }
@@ -765,6 +807,7 @@ impl<'a> Column<'a> {
             stop_reason,
             true_residual: None,
             b: None,
+            response: self.response,
         }
     }
 

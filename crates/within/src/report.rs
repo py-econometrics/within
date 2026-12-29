@@ -3,7 +3,7 @@
 use std::fmt;
 
 use inflight::{Nests, Reports};
-use schwarz_precond::LsmrScope;
+use schwarz_precond::{Iteration, LsmrScope};
 
 /// A part of a call. Parts nest: `Setup` holds a `Preconditioner`, and `Solve` its `Lsmr` runs and
 /// the `Preconditioner` a stalled one builds.
@@ -22,8 +22,10 @@ pub enum Step {
 
 /// What happens in a [`Step`].
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StepEvent {
+    /// LSMR ends an iteration on a response.
+    Iterated(Iteration),
     /// A [`Step::Solve`] ends.
     #[non_exhaustive]
     Solved {
@@ -36,11 +38,17 @@ pub enum StepEvent {
 
 impl fmt::Display for StepEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self::Solved {
-            converged,
-            responses,
-        } = self;
-        write!(f, "{converged} of {responses} responses converged")
+        match self {
+            Self::Iterated(at) => write!(
+                f,
+                "response {}, iteration {}: relative residual {:.1e}, backward error {:.1e}",
+                at.response, at.iteration, at.relative_residual, at.backward_error
+            ),
+            Self::Solved {
+                converged,
+                responses,
+            } => write!(f, "{converged} of {responses} responses converged"),
+        }
     }
 }
 
@@ -67,7 +75,7 @@ impl Nests<LsmrScope> for Step {
     fn scope(_: &LsmrScope) -> Self {
         Self::Lsmr
     }
-    fn event(event: &std::convert::Infallible) -> StepEvent {
-        match *event {}
+    fn event(event: &Iteration) -> StepEvent {
+        StepEvent::Iterated(*event)
     }
 }
