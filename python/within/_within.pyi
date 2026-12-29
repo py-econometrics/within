@@ -148,7 +148,9 @@ class SolveResult:
             ``term_offset + c * n_levels + p``, with columns ordered
             ``[intercept?, slopes...]``. Use ``layout`` to translate caller
             labels to these slots. Slots for unidentified directions hold the
-            minimal-norm value ``0``, never NaN.
+            minimal-norm value ``0``, never NaN. Determined only up to shifts
+            between terms that change no fitted value: which ``x`` is returned
+            can depend on the preconditioner and change between versions.
         unidentified: Per-level directions the data cannot identify, as
             :class:`UnidentifiedDirection` records.
         layout: Address <-> flat-``x``-index translation for the coefficients.

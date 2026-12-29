@@ -177,7 +177,9 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 
 **`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
 
-Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). This is why `x` can differ from reference tools that instead drop a reference level; the identified fit — `demeaned` — is unaffected by the choice.
+Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
+
+The data also leave shifts between terms open: adding a constant to every worker's coefficient and subtracting it from every firm's changes no fitted value. Which of these equally good `x` you get can depend on the preconditioner and change between versions, and differs from tools that drop a reference level. `demeaned` is unaffected. To compare coefficients, normalize them first.
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
