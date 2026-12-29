@@ -66,6 +66,20 @@ def test_a_control_sums_the_times_of_its_calls():
     assert repr(once).startswith(f"Timings(setup={once.setup}, ")
 
 
+def test_a_control_keeps_the_history_it_is_asked_for():
+    categories, y = _panel(1_000)
+    control = Control(history=True)
+    result = solve(categories, np.column_stack([y, y**2]), control=control)
+    history = control.history
+    for response, iterations in enumerate(result.iterations):
+        own = history.response == response
+        assert list(history.iteration[own]) == list(range(1, iterations + 1))
+    # The effects explain `y` but not `y**2`, whose normal equations are still solved.
+    assert history.backward_error[-1] < 1e-6 < history.relative_residual[-1]
+    assert history.relative_residual[history.response == 0][-1] < 1e-6
+    assert Control().history is None
+
+
 def test_the_log_shows_the_parts_and_leaves_the_results_alone(caplog):
     categories, y = _panel(1_000)
     quiet = solve(categories, y)

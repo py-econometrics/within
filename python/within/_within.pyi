@@ -245,18 +245,60 @@ class Timings:
     @property
     def lsmr(self) -> float: ...
 
+class History:
+    """How each response converged: one entry for each iteration of each, by response.
+
+    The errors are LSMR's own estimates. They tell when to measure the solution, and
+    only what is measured must meet ``tol``: the last ones may lie above it.
+    """
+
+    @property
+    def response(self) -> NDArray[np.int64]:
+        """The column of ``y``."""
+    @property
+    def iteration(self) -> NDArray[np.int64]:
+        """The response's iterations so far, this one included.
+
+        Numbers repeat where it goes back to an earlier solution after an overflow, and
+        one is left out where a step breaks down on the response alone, which leaves
+        no estimate.
+        """
+    @property
+    def relative_residual(self) -> NDArray[np.float64]:
+        """Weighted norm of the residual over that of ``y`` without its largest term.
+
+        That term is partialled out first; where it has an intercept, the mean of ``y``
+        does not count. The ratio stays large where the effects cannot explain ``y``.
+        """
+    @property
+    def backward_error(self) -> NDArray[np.float64]:
+        """How far the normal equations are from solved.
+
+        It jumps where an ``Adaptive`` solve changes its preconditioner, and is
+        ``inf`` where it means nothing, as at a zero residual.
+        """
+
 class Control:
-    """Stops the calls it is passed to, and times them.
+    """Stops the calls it is passed to, times them and keeps how they converged.
 
     Args:
         timeout: Seconds after which a call raises ``TimeoutError``; each call
             has its own. No stop ends a call's wait for another on the same
             thread pool.
+        history: Whether to keep a :class:`History`, about 32 bytes for each
+            iteration of each response.
     """
 
-    def __init__(self, timeout: float | None = None) -> None: ...
+    def __init__(self, timeout: float | None = None, history: bool = False) -> None: ...
     @property
     def timings(self) -> Timings: ...
+    @property
+    def history(self) -> History | None:
+        """The iterations so far, or ``None`` without ``history=True``.
+
+        Those of a later call follow for each response, so pass each call its own
+        ``Control`` to tell them apart. Each read copies them.
+        """
 
 def solve(
     design: Design | NDArray[np.uint32] | list[Effect],
@@ -302,7 +344,7 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool. The result is the same at any count.
-        control: Stops the call, and times it.
+        control: Stops the call, times it and keeps how it converged.
 
     Returns:
         A ``SolveResult`` with coefficients, demeaned response and convergence info.

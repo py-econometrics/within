@@ -1,8 +1,9 @@
 //! What a caller hands a call beside its data: what stops it, and what hears it.
 
 use inflight::{Limits, Listen};
+use numpy::PyArray1;
 use pyo3::prelude::*;
-use within::{Control, Step, Timings, WithinError};
+use within::{Control, History, Iteration, Step, Timings, WithinError};
 
 use crate::budget::ThreadBudget;
 use crate::convert::IntoPyErr;
@@ -12,6 +13,7 @@ use crate::convert::IntoPyErr;
 pub struct PyControl {
     timeout: Option<f64>,
     timings: Timings,
+    history: Option<History>,
 }
 
 /// Seconds each part of the calls took.
@@ -24,15 +26,28 @@ pub struct PyTimings {
     lsmr: f64,
 }
 
+/// One entry for each iteration of each response.
+#[pyclass(frozen, get_all, module = "within._within")]
+#[pyo3(name = "History")]
+pub struct PyHistory {
+    response: Py<PyArray1<i64>>,
+    iteration: Py<PyArray1<i64>>,
+    relative_residual: Py<PyArray1<f64>>,
+    backward_error: Py<PyArray1<f64>>,
+}
+
 #[pymethods]
 impl PyControl {
     #[new]
-    #[pyo3(signature = (timeout=None))]
-    fn new(timeout: Option<f64>) -> PyResult<Self> {
+    #[pyo3(signature = (timeout=None, history=false))]
+    fn new(timeout: Option<f64>, history: bool) -> PyResult<Self> {
         // Refused here, not at the first call.
         Limits::new(timeout)?;
-        let timings = Timings::new();
-        Ok(Self { timeout, timings })
+        Ok(Self {
+            timeout,
+            timings: Timings::new(),
+            history: history.then(History::new),
+        })
     }
 
     #[getter]
@@ -45,6 +60,22 @@ impl PyControl {
             solve: part("solve"),
             lsmr: part("lsmr"),
         }
+    }
+
+    #[getter]
+    fn history(&self, py: Python<'_>) -> Option<PyHistory> {
+        let records = self.history.as_ref()?.records();
+        let counts = |of: fn(&Iteration) -> usize| {
+            PyArray1::from_iter(py, records.iter().map(|at| of(at) as i64)).unbind()
+        };
+        let errors =
+            |of: fn(&Iteration) -> f64| PyArray1::from_iter(py, records.iter().map(of)).unbind();
+        Some(PyHistory {
+            response: counts(|at| at.response),
+            iteration: counts(|at| at.iteration),
+            relative_residual: errors(|at| at.relative_residual),
+            backward_error: errors(|at| at.backward_error),
+        })
     }
 }
 
@@ -63,7 +94,7 @@ impl PyTimings {
 const BESIDE_FROM: usize = 1 << 15;
 
 /// Runs `work` on `values` response values, detached from the interpreter: its log goes to the
-/// `within` logger, and `control` can stop it and times it.
+/// `within` logger, and `control` can stop it and hears it.
 pub(crate) fn run<T: Send>(
     py: Python<'_>,
     budget: ThreadBudget,
@@ -74,8 +105,10 @@ pub(crate) fn run<T: Send>(
     let timeout = control.and_then(|control| control.timeout);
     let work = |inner: Control<'_, Step>| {
         let timings: &dyn Listen<Step> = control.map_or(&(), |control| &control.timings);
-        work(Control::new(inner.interrupt(), &(inner.listen(), timings)))
-            .map_err(IntoPyErr::into_py_err)
+        let history = control.and_then(|control| control.history.as_ref());
+        let history: &dyn Listen<Step> = history.map_or(&(), |history| history);
+        let heard = (inner.listen(), (timings, history));
+        work(Control::new(inner.interrupt(), &heard)).map_err(IntoPyErr::into_py_err)
     };
     if values < BESIDE_FROM {
         inflight::logged_here(py, "within", timeout, |c| budget.run(py, || work(c)))

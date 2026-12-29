@@ -24,7 +24,7 @@ use config::{
     PyApproxCholConfig, PyApproxSchurConfig, PyLocalSolverConfig, PyLsmrOptions, PyPreconditioner,
     PyPreconditionerConfig, PyScalingConfig, PySchur, PyStaleness,
 };
-use control::{PyControl, PyTimings};
+use control::{PyControl, PyHistory, PyTimings};
 use results::{PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
@@ -34,6 +34,7 @@ fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
     m.add_class::<PyControl>()?;
+    m.add_class::<PyHistory>()?;
     m.add_class::<PyTimings>()?;
     m.add_class::<PyLsmrOptions>()?;
     m.add_class::<PyStaleness>()?;
