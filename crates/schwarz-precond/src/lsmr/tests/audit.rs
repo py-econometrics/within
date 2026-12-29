@@ -444,16 +444,25 @@ fn a_trigger_the_metric_reads_low_ends_the_pass() {
     assert_eq!(audited_at, [6, 7, 19]);
 }
 
-/// Three refuted audits at 6, 7 and 8 each find the metric high, the first moving the trigger from
-/// 12 to 7; the third sets it back to `tol`. Past the cap, a refuted exit audit at 12 restarts as
-/// main's does, the next pass meeting its trigger 12 iterations in.
+/// The ratio drifts, so the audits at the moved trigger miss the tolerance by a little: the pass goes on
+/// from each to one soon after, and ends without a restart or a trigger back at `tol`, 12 iterations in.
 #[test]
-fn a_refuted_exit_audit_past_the_cap_restarts() {
-    let refuted = (1.0, 1.5e-4);
-    let (r, audited_at) = calibration_run(
-        (0.5, 1.0),
-        &[(1.0, 1.25e-4), refuted, refuted, (1.0, 1e-3), (1.0, 1e-6)],
-    );
+fn near_misses_go_on_in_the_same_pass() {
+    let near = (1.0, 1.01e-4);
+    let (r, audited_at) =
+        calibration_run((0.5, 1.0), &[(1.0, 1.25e-4), near, near, near, (1.0, 1e-4)]);
     assert!(r.converged());
-    assert_eq!(audited_at, [6, 7, 8, 12, 24]);
+    assert_eq!(audited_at, [6, 7, 8, 9, 10]);
+}
+
+/// A backward error that falls no further is audited until the estimate reads below it, at 12: the pass
+/// ends, and the next one meets its trigger 12 iterations in.
+#[test]
+fn a_backward_error_that_stays_ends_the_pass() {
+    let stuck = (1.0, 1.5e-4);
+    let mut audits = vec![stuck; 7];
+    audits.push((1.0, 1e-6));
+    let (r, audited_at) = calibration_run((0.5, 1.0), &audits);
+    assert!(r.converged());
+    assert_eq!(audited_at, [6, 7, 8, 9, 10, 11, 12, 24]);
 }

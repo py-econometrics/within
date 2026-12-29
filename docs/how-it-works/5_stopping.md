@@ -94,12 +94,13 @@ $$
 \text{trigger} \leftarrow \mathtt{tol}\cdot\frac{\text{metric estimate}}{\text{measured backward error}} ,
 $$
 
-the metric level at which the true backward error should meet `tol`. The first pass makes an
-early one when the estimate falls to 100× its trigger, and at most 3 per pass in all; the last of
-them sets the trigger back to `tol`, and past it a trigger ends the pass in an exit audit. Both
-numbers were chosen on #606's panels: an early audit at 10× or 1000× cost more iterations than at
-100× (47,200 and 31,071 iterations against 21,776), and five calibrations saved under 0.5% over
-three. An audit that
+the metric level at which the true backward error should meet `tol`, or 0.97 times the estimate just
+read where that is lower. The first pass makes an
+early one when the estimate falls to 100× its trigger, which was chosen on #606's panels: at 10× or
+1000× they cost more iterations than at 100× (47,200 and 31,071 against 21,776). The bias drifts as
+the solve goes on, so an audit at the moved trigger can miss `tol` by a percent, and so can the
+next. The factor 0.97 spaces them and so bounds their number: about 150 with a bias of 100. Most
+solves make one to four. An audit that
 shows the estimate reading *better* than the truth at a trigger (drift, not bias) ends the pass
 instead. On #606's 19 panels at `tol` $10^{-8}$, under the ladder and under Schwarz from the
 start, calibration
@@ -176,7 +177,7 @@ reported as converged.
 | Step | Where |
 |---|---|
 | The pass loop: calibration and exit audits, restarts | `crates/schwarz-precond/src/lsmr.rs` (`pass`, `Column::passes`, `MAX_RESTARTS`) |
-| A pass's trigger: its legs, the early audit, recalibration | `crates/schwarz-precond/src/lsmr/trigger.rs` (`Trigger`, `CALIBRATION_LEVEL`, `MAX_CALIBRATIONS`) |
+| A pass's trigger: its legs, the early audit, recalibration | `crates/schwarz-precond/src/lsmr/trigger.rs` (`Trigger`, `CALIBRATION_LEVEL`, `SPACING`) |
 | Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`Recurrence`, `Tolerances`) |
 | Measured residual, unpreconditioned gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
 | $\nu$ for $A_r$: the largest column norm | `crates/within/src/system.rs` (`Design::reduce`), read by `crates/within/src/system/operator.rs` (`norm_floor`) |
