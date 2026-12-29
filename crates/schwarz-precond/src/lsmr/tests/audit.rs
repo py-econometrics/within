@@ -9,7 +9,9 @@ use super::super::{
     Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
     RightHandSide,
 };
-use crate::lsmr::fixtures::{lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp};
+use crate::lsmr::fixtures::{
+    in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
+};
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -108,9 +110,8 @@ fn run_script(
         escalation,
         ..MlsmrOptions::new(tol, maxiter)
     };
-    let r = scripted_column(tol)
-        .passes(stream, step1, options)
-        .expect("scripted run");
+    let mut column = scripted_column(tol);
+    let r = in_scope(|scope| column.passes(stream, step1, options, scope)).expect("scripted run");
     (r, audited.into_inner())
 }
 

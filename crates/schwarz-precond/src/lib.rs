@@ -14,7 +14,8 @@
 //!
 //! ```
 //! use schwarz_precond::{
-//!     mlsmr, IdentityOp, MemStack, MlsmrOptions, Operator, Pack, PackMut, RightHandSide, SolveError,
+//!     mlsmr, Control, IdentityOp, MemStack, MlsmrOptions, Operator, Pack, PackMut, RightHandSide,
+//!     SolveError,
 //! };
 //!
 //! struct Diag(Vec<f64>);
@@ -41,7 +42,8 @@
 //! let a = Diag(vec![2.0, 3.0]);
 //! let none = IdentityOp { n: 2 };
 //! let rhs = vec![RightHandSide::new(&[4.0, 9.0])];
-//! let r = &mlsmr(&a, rhs, &none, MlsmrOptions::new(1e-10, 50)).unwrap()[0];
+//! let options = MlsmrOptions::new(1e-10, 50);
+//! let r = &mlsmr(&a, rhs, &none, options, Control::default()).unwrap()[0];
 //! assert!(r.converged());
 //! assert!((r.x[0] - 2.0).abs() < 1e-6);
 //! assert!((r.x[1] - 3.0).abs() < 1e-6);
@@ -149,10 +151,10 @@ pub use error::{BuildError, LocalSolveError, SolveError};
 pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
 /// Interleaved columns an [`Operator`] writes.
 pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
-pub use inflight::parallel::Threads;
+pub use inflight::{parallel::Threads, Control, Deadline, Flag, Interrupt, Interruption};
 pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
-    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrStopReason,
+    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrScope, LsmrStopReason,
     MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
 pub use schwarz::SchwarzPreconditioner;

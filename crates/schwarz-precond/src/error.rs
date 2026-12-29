@@ -7,7 +7,8 @@
 //!   index checks.
 //! - **Solve** ([`SolveError`]) — runtime failures during a solve, including
 //!   operator/preconditioner application (e.g. a local solver diverges),
-//!   iterative-solver input validation, and a computed value that is not finite.
+//!   iterative-solver input validation, and a computed value that is not finite;
+//!   also a requested stop.
 //!
 //! [`crate::error::LocalSolveError`] is the narrow trait contract returned by
 //! [`crate::LocalSolver::solve_local`]. The Schwarz apply lifts it into
@@ -104,4 +105,22 @@ pub enum SolveError {
         /// The offending quantity and its value.
         message: String,
     },
+    /// Stopped by the call's [`Control`](inflight::Control), or by a product of its own accord.
+    #[error("interrupted by {0}")]
+    Interrupted(inflight::Interruption),
+}
+
+impl From<inflight::Interruption> for SolveError {
+    fn from(reason: inflight::Interruption) -> Self {
+        Self::Interrupted(reason)
+    }
+}
+
+impl inflight::Interrupting for SolveError {
+    fn interruption(&self) -> Option<inflight::Interruption> {
+        match self {
+            Self::Interrupted(reason) => Some(*reason),
+            _ => None,
+        }
+    }
 }

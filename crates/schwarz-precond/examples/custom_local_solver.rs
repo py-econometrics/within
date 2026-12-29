@@ -6,7 +6,7 @@
 use faer::{MatRef, Side};
 
 use schwarz_precond::{
-    mlsmr, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut,
+    mlsmr, Control, LocalSolveError, LocalSolver, MemStack, MlsmrOptions, Operator, Pack, PackMut,
     RightHandSide, SchwarzPreconditioner, SolveError, StackReq, Subdomain, Threads,
 };
 // ---------------------------------------------------------------------------
@@ -165,7 +165,8 @@ fn main() {
     let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
     let rhs = vec![RightHandSide::new(&rhs)];
     let options = MlsmrOptions::new(1e-10, 200);
-    let result = &mlsmr(&a, rhs, &precond, options).expect("preconditioned lsmr")[0];
+    let result =
+        &mlsmr(&a, rhs, &precond, options, Control::default()).expect("preconditioned lsmr")[0];
     println!(
         "Dense Cholesky Schwarz LSMR: converged={}, iterations={:>3}, residual={:.3e}",
         result.converged(),

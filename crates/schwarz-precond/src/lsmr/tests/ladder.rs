@@ -3,7 +3,7 @@
 use rstest::rstest;
 
 use super::super::*;
-use crate::lsmr::fixtures::*;
+use crate::lsmr::fixtures::{mlsmr, *};
 use crate::{Operator, SolveError};
 
 #[test]

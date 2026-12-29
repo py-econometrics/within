@@ -26,6 +26,23 @@ pub(crate) fn single(
     Ok(results.remove(0))
 }
 
+/// [`super::mlsmr`] that nothing stops.
+pub(crate) fn mlsmr<'a>(
+    op: &dyn Operator,
+    rhs: Vec<RightHandSide<'a>>,
+    preconditioner: &dyn Operator,
+    options: MlsmrOptions<'_>,
+) -> Result<Vec<LsmrResult<'a>>, SolveError> {
+    super::mlsmr(op, rhs, preconditioner, options, Control::default())
+}
+
+/// `body` in a call's scope.
+pub(crate) fn in_scope<R>(
+    body: impl FnOnce(&Scope<'_, LsmrScope>) -> Result<R, SolveError>,
+) -> Result<R, SolveError> {
+    inflight::try_run(Control::default(), LsmrScope, body)
+}
+
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
 pub(crate) fn lsmr(
     op: &dyn Operator,
