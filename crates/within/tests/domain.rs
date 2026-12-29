@@ -107,7 +107,7 @@ fn test_slope_chain_design_converges_fast() {
         maxiter: 500,
         ..Default::default()
     };
-    let result = common::one(solver.solve([&y], &params));
+    let result = common::solve_one(&solver, &y, &params);
 
     assert!(
         result.converged,

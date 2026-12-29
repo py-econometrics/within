@@ -1,4 +1,4 @@
-use within::{solve, Channel, CoefficientAddress};
+use within::solve;
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -12,19 +12,10 @@ fn a_solve_returns_a_solution_for_each_response() {
     assert!(result.solutions.is_empty());
 
     let result = solve(categories.view(), [&y1, &y2], None, None, None).expect("solve");
-    assert_eq!(result.solutions.len(), 2);
-    for (solution, y) in result.solutions.iter().zip([y1, y2]) {
+    common::assert_demeaned_is_residual(categories.view(), &[&y1, &y2], &result, 1e-10);
+    for solution in &result.solutions {
         assert!(solution.converged && solution.residual.is_finite() && solution.time_solve >= 0.0);
         assert_eq!(solution.x.len(), result.layout.n_dofs());
-        for (row, (y, demeaned)) in y.iter().zip(&solution.demeaned).enumerate() {
-            let level = |term| CoefficientAddress {
-                channel: Channel { term, column: 0 },
-                level: categories[[row, term]],
-            };
-            let at = |term| result.layout.index(level(term)).expect("observed");
-            let fitted = solution.x[at(0)] + solution.x[at(1)];
-            assert!((y - fitted - demeaned).abs() < 1e-10);
-        }
     }
     // The solver's build counts as setup; dropped, it would read as exactly 0.
     assert!(result.time_setup > 0.0 && result.time_setup <= result.time_total);

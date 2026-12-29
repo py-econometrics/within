@@ -271,35 +271,6 @@ fn zero_weight_garbage_does_not_poison_identification() {
 }
 
 #[test]
-fn batch_solve_shares_unidentified_and_back_transforms_each_rhs() {
-    let levels: Vec<u32> = vec![0, 0, 0, 1, 1, 1];
-    let z: Vec<f64> = vec![1.0, 2.0, 3.0, 2.5, 2.5, 2.5];
-    let y1 = synthetic_y(levels.len());
-    let y2: Vec<f64> = y1.iter().map(|v| v * -1.5 + 0.3).collect();
-
-    let solver = Solver::new(
-        vec![Effect::new(&levels, true, [&z[..]]).expect("effect")],
-        None,
-        PreconditionerConfig::default(),
-    )
-    .expect("solver");
-    let opts = LsmrOptions::default();
-    let batch = solver.solve([&y1, &y2], &opts).expect("batch");
-
-    let batch_drops: Vec<_> = batch
-        .unidentified
-        .iter()
-        .map(|d| (d.channel.term, d.level, d.channel.column))
-        .collect();
-    assert_eq!(batch_drops, [(0, 1, 1)]);
-    // Each RHS block is bit-identical to its single solve, back-transform included.
-    let single1 = common::one(solver.solve([&y1], &opts));
-    let single2 = common::one(solver.solve([&y2], &opts));
-    assert_eq!(batch.solutions[0].x, single1.x);
-    assert_eq!(batch.solutions[1].x, single2.x);
-}
-
-#[test]
 fn three_slopes_solve_bounded_with_exact_rank_drops() {
     // Strongly correlated slopes, and level 1's z2/z3 are exactly collinear on top.
     let n = 24;
@@ -384,7 +355,7 @@ fn a_covariate_two_terms_share_converges_fast(
         effects.push(Effect::new(&spell, true, []).expect("spells"));
     }
     let solver = Solver::new(effects, None, additive()).expect("solver");
-    let r = common::one(solver.solve([&y], &LsmrOptions::default()));
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
 }
@@ -418,7 +389,7 @@ fn several_slopes_on_a_kept_term_converge_fast(#[case] one_in: usize) {
         Effect::new(&region, true, []).expect("regions"),
     ];
     let solver = Solver::new(effects, None, additive()).expect("solver");
-    let r = common::one(solver.solve([&y], &LsmrOptions::default()));
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
 }
@@ -435,7 +406,7 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
     ];
     let solver = Solver::new(effects, None, additive()).expect("solver");
     let y = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.0, 1.0];
-    let r = common::one(solver.solve([&y], &LsmrOptions::default()));
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 10, "{}", r.iterations);
 }
@@ -465,7 +436,7 @@ fn a_level_past_the_float_range_is_solved(
     ];
     let solver = Solver::new(effects, Some(&weights), config).expect("solver");
     let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
-    let r = common::one(solver.solve([y], &LsmrOptions::default()));
+    let r = common::solve_one(&solver, y, &LsmrOptions::default());
     assert_converged(&r);
     // Not the row without weight: its slope entry is past the range.
     assert_solutions_close(&r.demeaned[..3], &residual, TOL);

@@ -134,10 +134,6 @@ pub struct Solution {
     /// returned can depend on the preconditioner and change between versions.
     pub x: Vec<f64>,
     /// Demeaned response: `y - D x` (length = n_obs), in caller order.
-    ///
-    /// Invariant: any per-observation field added here must be translated
-    /// back from internal order via `RowOrder::permute_out` before being
-    /// stored, or it leaks the locality-sorted row order to the caller.
     pub demeaned: Vec<f64>,
     /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
     /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
@@ -162,10 +158,10 @@ pub struct Solution {
 
 /// Persistent solver that owns its preconditioner for reuse across multiple solves.
 ///
-/// Build once with [`Solver::new`], then call [`Solver::solve`] repeatedly
-/// with different RHS vectors. The expensive preconditioner factorization happens at construction time, except under
-/// [`PreconditionerConfig::Adaptive`], which defers it to the first stalled solve;
-/// LSMR tuning ([`LsmrOptions`]) is supplied per call.
+/// Build once with [`Solver::new`], then call [`Solver::solve`] repeatedly with different
+/// responses. The expensive preconditioner factorization happens at construction time, except
+/// under [`PreconditionerConfig::Adaptive`], which defers it to the first stalled solve; LSMR
+/// tuning ([`LsmrOptions`]) is supplied per call.
 ///
 /// Ownership: each observation column is borrowed or owned independently
 /// (`Cow`); a solver that outlives its inputs — e.g. one returned across the
@@ -188,7 +184,7 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// One RHS on its way up the ladder.
+/// One response on its way up the ladder.
 #[derive(Default)]
 struct Column<'y> {
     y: &'y [f64],
@@ -205,11 +201,16 @@ impl<'a> Solver<'a> {
     /// rungs took.
     fn solve_all(
         &self,
-        mut columns: Vec<Column<'_>>,
+        ys: &[&[f64]],
         lsmr: &LsmrOptions,
     ) -> Result<(Vec<Solution>, Duration), WithinError> {
         let mut rung = self.ladder.current()?;
         let mut build = Duration::ZERO;
+        let column = |&y| Column {
+            y,
+            ..Column::default()
+        };
+        let mut columns: Vec<_> = ys.iter().map(column).collect();
         let mut open: Vec<_> = columns.iter_mut().collect();
         while !open.is_empty() {
             self.run(&rung, &mut open, lsmr)?;
@@ -284,8 +285,7 @@ impl<'a> Solver<'a> {
     /// in caller observation order, then retained internally only as `√w` in the
     /// design's internal observation order.
     ///
-    /// LSMR tuning ([`LsmrOptions`]) is supplied per call to [`Solver::solve`], not at
-    /// construction; preconditioner factorization state is the only expensive thing built here.
+    /// LSMR tuning ([`LsmrOptions`]) is supplied per call to [`Solver::solve`].
     pub fn new(
         design: impl IntoDesign<'a>,
         weights: Option<&[f64]>,
@@ -314,15 +314,6 @@ impl<'a> Solver<'a> {
         self.ladder.has_escalated()
     }
 
-    /// Per-level directions the data cannot identify, shared across all RHS:
-    /// identification depends only on the design and weights, never on `y`.
-    fn unidentified(&self) -> Vec<CoefficientAddress> {
-        self.design
-            .unidentified()
-            .map(|position| self.design.layout().caller_address(position))
-            .collect()
-    }
-
     /// Solve for one response, `[&y]`, or for several, each to the tolerance it meets alone.
     ///
     /// Responses solved together share Krylov spaces, which takes hard problems fewer iterations. So
@@ -337,15 +328,13 @@ impl<'a> Solver<'a> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
         let ys: Vec<_> = ys.into_iter().collect();
-        let column = |y| Column {
-            y,
-            ..Column::default()
-        };
-        let columns = ys.iter().map(AsRef::as_ref).map(column).collect();
-        let (solutions, build) = self.solve_all(columns, lsmr)?;
+        let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
+        let (solutions, build) = self.solve_all(&ys, lsmr)?;
+        let unidentified = self.design.unidentified();
+        let address = |position| self.design.layout().caller_address(position);
         Ok(SolveResult {
             solutions,
-            unidentified: self.unidentified(),
+            unidentified: unidentified.map(address).collect(),
             // Read after solving so a deferred Adaptive build's warnings are included.
             warnings: self.warnings().to_vec(),
             layout: self.design.layout().clone(),

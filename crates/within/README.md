@@ -70,7 +70,7 @@ The crate is organized in four layers, each depending only on the ones above it:
    framework.
 
 4. **`solver`** — `Solver` (a design and its preconditioner, reused across
-   right-hand sides) and the one-shot entry point `solve`,
+   responses) and the one-shot entry point `solve`,
    with typed configuration (`LsmrOptions`, `PreconditionerConfig`).
 
 ## License

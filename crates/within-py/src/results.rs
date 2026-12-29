@@ -7,7 +7,7 @@ use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solution, SolveResult};
+use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, SolveResult};
 
 use crate::convert::value_err;
 
@@ -165,10 +165,10 @@ pub(crate) fn into_py_batch_result(
     n_obs: usize,
 ) -> PyResult<PyBatchSolveResult> {
     let (n_dofs, n_rhs) = (result.layout.n_dofs(), result.solutions.len());
-    let each = |f: fn(&Solution) -> f64| result.solutions.iter().map(f).collect();
-    let (residual, time_solve) = (each(|s| s.residual), each(|s| s.time_solve));
     let converged = result.solutions.iter().map(|s| s.converged).collect();
     let iterations = result.solutions.iter().map(|s| s.iterations).collect();
+    let residual = result.solutions.iter().map(|s| s.residual).collect();
+    let time_solve = result.solutions.iter().map(|s| s.time_solve).collect();
     let (x, demeaned) = py.detach(|| {
         let mut x = Vec::with_capacity(n_dofs * n_rhs);
         let mut demeaned = Vec::with_capacity(n_obs * n_rhs);

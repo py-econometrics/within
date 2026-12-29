@@ -3,8 +3,8 @@
 use ndarray::{Array2, ArrayView2};
 use within::config::Staleness;
 use within::{
-    Channel, CoefficientAddress, Design, Effect, PreconditionerConfig, Solution, SolveResult,
-    WithinError,
+    Channel, CoefficientAddress, Design, Effect, LsmrOptions, PreconditionerConfig, Solution,
+    SolveResult, Solver, WithinError,
 };
 
 /// One-level additive Schwarz, pinned so a test names the rung the ladder would escalate to.
@@ -52,6 +52,15 @@ pub fn make_deterministic_y(design: &Design<'_>) -> Vec<f64> {
     (0..design.n_obs())
         .map(|i| (i as f64 * 0.17 + 1.0).sin())
         .collect()
+}
+
+/// [`one`] of a solver.
+pub fn solve_one<'o>(
+    solver: &Solver<'_>,
+    y: &[f64],
+    lsmr: impl Into<Option<&'o LsmrOptions>>,
+) -> Solution {
+    one(solver.solve([y], lsmr))
 }
 
 /// The solution of a solve for one response.
@@ -131,31 +140,31 @@ pub fn assert_solutions_close(a: &[f64], b: &[f64], tol: f64) {
 /// `demeaned[i] == y[i] − Σ_q x[dof(i, q)]`, the identity every solve path owes its caller.
 pub fn assert_demeaned_is_residual(
     categories: ArrayView2<u32>,
-    y: &[f64],
+    ys: &[&[f64]],
     result: &SolveResult,
     tol: f64,
 ) {
-    for (i, (&yi, &di)) in y
-        .iter()
-        .zip(result.solutions[0].demeaned.iter())
-        .enumerate()
-    {
-        let dx: f64 = (0..result.layout.n_terms())
-            .map(|term| {
-                let at = CoefficientAddress {
-                    channel: Channel { term, column: 0 },
-                    level: categories[[i, term]],
-                };
-                result.solutions[0].x[result
-                    .layout
-                    .index(at)
-                    .expect("an observed label has a coefficient")]
-            })
-            .sum();
-        assert!(
-            (di - (yi - dx)).abs() <= tol,
-            "row {i}: demeaned {di} but y − D x is {}",
-            yi - dx
-        );
+    assert_eq!(result.solutions.len(), ys.len());
+    for (y, solution) in ys.iter().zip(&result.solutions) {
+        assert_eq!(solution.demeaned.len(), y.len());
+        for (i, (&yi, &di)) in y.iter().zip(&solution.demeaned).enumerate() {
+            let dx: f64 = (0..result.layout.n_terms())
+                .map(|term| {
+                    let at = CoefficientAddress {
+                        channel: Channel { term, column: 0 },
+                        level: categories[[i, term]],
+                    };
+                    solution.x[result
+                        .layout
+                        .index(at)
+                        .expect("an observed label has a coefficient")]
+                })
+                .sum();
+            assert!(
+                (di - (yi - dx)).abs() <= tol,
+                "row {i}: demeaned {di} but y − D x is {}",
+                yi - dx
+            );
+        }
     }
 }

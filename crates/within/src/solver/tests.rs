@@ -38,10 +38,7 @@ fn an_alias_its_scaling_misses_keeps_its_surplus() {
     ];
     let solver = Solver::new(effects, None, additive()).expect("solver");
     let out = solve_tight(&solver, &[0.3, 0.7]);
-    let worst = out.solutions[0]
-        .demeaned
-        .iter()
-        .fold(0.0f64, |m, r| m.max(r.abs()));
+    let worst = out.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(
         worst < 1e-12,
         "the design fits exactly: residual {worst:.3e}"
@@ -268,7 +265,7 @@ fn additive() -> PreconditionerConfig {
     PreconditionerConfig::Schwarz(crate::config::Schwarz::default())
 }
 
-fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::SolveResult {
+fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::Solution {
     solver
         .solve(
             [y],
@@ -279,6 +276,8 @@ fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::SolveResult {
             },
         )
         .expect("solve")
+        .solutions
+        .remove(0)
 }
 
 #[rstest]
@@ -298,14 +297,14 @@ fn an_aliased_slope_converges(#[case] spec: SlopeSpec) {
     let solver = Solver::new(panel.effects(), None, additive()).expect("solver");
     let out = solve_tight(&solver, &panel.y);
     // A floating component grounded by mistake reports a false convergence at an O(1) mean.
-    let group_mean = max_abs_group_mean(&solver.design, &out.solutions[0].demeaned);
+    let group_mean = max_abs_group_mean(&solver.design, &out.demeaned);
     // At δ = 1e-8 and 1e-6 no solve certifies 1e-12: the measured backward error stalls a few times
     // above it (gm ~1e-10 and ~1e-12), and the audit rightly reports it unconverged (#544).
     let attainable = !matches!(spec, SlopeSpec::NearYearIndex(d) if d == 1e-8 || d == 1e-6);
     assert!(
-        out.solutions[0].converged == attainable && group_mean < 1e-9,
+        out.converged == attainable && group_mean < 1e-9,
         "converged={}, gm={group_mean:.3e}",
-        out.solutions[0].converged
+        out.converged
     );
 }
 
@@ -392,7 +391,7 @@ fn residual_share(effects: Vec<Effect<'_>>, y: &[f64]) -> f64 {
     let solver = Solver::new(effects, None, None).expect("solver");
     let out = solve_tight(&solver, y);
     let energy = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>();
-    energy(&out.solutions[0].demeaned) / energy(y)
+    energy(&out.demeaned) / energy(y)
 }
 
 /// A near-duplicate slope whose remainder the other term does not span still residualizes fully.
@@ -455,11 +454,11 @@ fn an_alias_through_a_zero_loading_still_converges() {
     let schwarz = PreconditionerConfig::Schwarz(crate::config::Schwarz::default());
     let solver = Solver::new(effects, None, schwarz).expect("solver");
     let out = solve_tight(&solver, &y);
-    let group_mean = max_abs_group_mean(&solver.design, &out.solutions[0].demeaned);
+    let group_mean = max_abs_group_mean(&solver.design, &out.demeaned);
     assert!(
-        out.solutions[0].converged && group_mean < 1e-9,
+        out.converged && group_mean < 1e-9,
         "converged={}, iterations={}, gm={group_mean:.3e}",
-        out.solutions[0].converged,
-        out.solutions[0].iterations
+        out.converged,
+        out.iterations
     );
 }

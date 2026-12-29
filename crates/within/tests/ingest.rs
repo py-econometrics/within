@@ -51,7 +51,7 @@ fn f_order_view_matches_owned_columns() {
     let design = common::make_design(factor_cols).expect("valid design");
     let solver =
         within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
-    let result_owned = common::one(solver.solve([&y], &default_params()));
+    let result_owned = common::solve_one(&solver, &y, &default_params());
 
     assert!(result_view.converged);
     assert!(result_owned.converged);
@@ -118,7 +118,7 @@ fn column_reversed_view_ingests_in_logical_order() {
         common::make_design(vec![vec![1, 0, 1, 0, 2], vec![0, 1, 0, 1, 2]]).expect("valid design");
     let solver =
         within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
-    let result_owned = common::one(solver.solve([&y], &default_params()));
+    let result_owned = common::solve_one(&solver, &y, &default_params());
 
     assert_eq!(result_rev.x, result_owned.x, "must be bit-identical");
 }

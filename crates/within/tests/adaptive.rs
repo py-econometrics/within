@@ -55,9 +55,9 @@ fn the_escalated_answer_matches_a_cold_additive_solve(#[values(false, true)] wei
 
     let ladder =
         Solver::new(crossed_panel(), weights.as_deref(), adaptive(eager_stall())).expect("solver");
-    let escalated = common::one(ladder.solve([&y], &tight()));
+    let escalated = common::solve_one(&ladder, &y, &tight());
     let cold = Solver::new(crossed_panel(), weights.as_deref(), additive()).expect("solver");
-    let reference = common::one(cold.solve([&y], &tight()));
+    let reference = common::solve_one(&cold, &y, &tight());
 
     // Visible in the solver's lifecycle...
     assert!(ladder.has_escalated(), "eager stall must hand off");
@@ -83,7 +83,7 @@ fn without_a_target_it_behaves_like_diagonal() {
         solver.preconditioner().expect("a base map").variant_name(),
         "Diagonal"
     );
-    let first = common::one(solver.solve([&y], None));
+    let first = common::solve_one(&solver, &y, None);
     let diagonal = common::one(
         Solver::new(design(), None, &PreconditionerConfig::Diagonal)
             .expect("solver")
@@ -114,7 +114,7 @@ fn the_ladder_spends_exactly_the_callers_budget(#[case] maxiter: usize, #[case] 
         ..Default::default()
     };
     let solver = Solver::new(crossed_panel(), None, adaptive(eager_stall())).expect("solver");
-    let result = common::one(solver.solve([&y], &budget));
+    let result = common::solve_one(&solver, &y, &budget);
 
     assert_eq!(solver.has_escalated(), escalates);
     assert!(
@@ -136,12 +136,12 @@ fn later_solves_cost_the_same_as_a_cold_schwarz_solver() {
     // A wide window makes the wasted streak long, so a re-probe cannot hide in the noise.
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
     let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
-    let escalating = common::one(solver.solve([&y], &tight()));
+    let escalating = common::solve_one(&solver, &y, &tight());
     assert!(solver.has_escalated(), "the ladder must hand off");
-    let later = common::one(solver.solve([&y], &tight()));
+    let later = common::solve_one(&solver, &y, &tight());
 
     let cold = Solver::new(crossed_panel(), None, additive()).expect("solver");
-    let cold = common::one(cold.solve([&y], &tight()));
+    let cold = common::solve_one(&cold, &y, &tight());
 
     assert_eq!(
         later.iterations, cold.iterations,
@@ -172,8 +172,8 @@ fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: 
     };
 
     let reused = Solver::new(crossed_panel(), None, taken).expect("solver");
-    let resumed = common::one(reused.solve([&y], &tight()));
-    let original = common::one(source.solve([&y], &tight()));
+    let resumed = common::solve_one(&reused, &y, &tight());
+    let original = common::solve_one(&source, &y, &tight());
 
     assert!(
         reused.has_escalated(),
@@ -196,17 +196,16 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
                 .collect()
         })
         .collect();
-    let refs: Vec<&[f64]> = ys.iter().map(Vec::as_slice).collect();
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
 
     let alone = |solver: &Solver<'_>| -> Vec<usize> {
-        let solve = |y: &&[f64]| common::one(solver.solve([y], &tight())).iterations;
-        refs.iter().map(solve).collect()
+        let solve = |y: &Vec<f64>| common::solve_one(solver, y, &tight()).iterations;
+        ys.iter().map(solve).collect()
     };
     let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal);
     let diagonal = alone(&diagonal.expect("solver"));
     let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
-    let batch = solver.solve(&refs, &tight()).expect("adaptive batch");
+    let batch = solver.solve(&ys, &tight()).expect("adaptive batch");
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.solutions.iter().all(|s| s.converged));
 
@@ -226,7 +225,7 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         batch.time_setup > 0.0,
         "the batch that built the rung must charge for it"
     );
-    let later = solver.solve(&refs, &tight()).expect("second batch");
+    let later = solver.solve(&ys, &tight()).expect("second batch");
     assert_eq!(
         later.time_setup, 0.0,
         "a batch that built nothing reported {} s of setup",
@@ -290,7 +289,7 @@ fn concurrent_first_solves_all_finish_on_the_map(
             .map(|_| {
                 s.spawn(|| {
                     gate.wait();
-                    let solve = || common::one(solver.solve([&y], &tight()));
+                    let solve = || common::solve_one(&solver, &y, &tight());
                     match &pool {
                         Some(pool) => pool.install(solve),
                         None => solve(),

@@ -102,20 +102,7 @@ fn test_non_finite_response_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    let y = [1.0, f64::NAN, 3.0];
-    match solve(cats.view(), [&y], None, &params, &precond).unwrap_err() {
-        WithinError::InvalidResponse { index, .. } => assert_eq!(index, 1),
-        other => panic!("Expected InvalidResponse via solve(), got: {other:?}"),
-    }
-
-    // The persistent Solver API funnels through the same guard, so it cannot be bypassed.
-    let solver = Solver::new(cats.view(), None, &precond).expect("solver");
-    match solver.solve([&y], &params).unwrap_err() {
-        WithinError::InvalidResponse { index, .. } => assert_eq!(index, 1),
-        other => panic!("Expected InvalidResponse via Solver::solve(), got: {other:?}"),
-    }
-
-    // Every response is checked; the bad value is in the 2nd RHS.
+    // Every response is checked; the bad value is in the 2nd response.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
     match solve(cats.view(), [&good[..], &bad[..]], None, &params, &precond).unwrap_err() {

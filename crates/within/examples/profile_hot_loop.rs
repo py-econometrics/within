@@ -55,13 +55,10 @@ fn main() {
 
     // Warmup + report convergence regime.
     let r = solver.solve([&y], &params).expect("solve");
+    let s = &r.solutions[0];
     eprintln!(
         "warmup: iterations={} converged={} residual={:.2e} time_solve={:.4}s time_setup={:.4}s",
-        r.solutions[0].iterations,
-        r.solutions[0].converged,
-        r.solutions[0].residual,
-        r.solutions[0].time_solve,
-        r.time_setup
+        s.iterations, s.converged, s.residual, s.time_solve, r.time_setup
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).

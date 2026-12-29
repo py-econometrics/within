@@ -168,7 +168,7 @@ fn test_maxiter_1_partial_result() {
         ..LsmrOptions::default()
     };
     let solver = Solver::new(design, None, None).expect("solver build");
-    let result = common::one(solver.solve([&y], &params));
+    let result = common::solve_one(&solver, &y, &params);
 
     // Convergence is not expected (tolerance is unreachable in 1 iteration),
     // but all values must be finite.
@@ -200,7 +200,7 @@ fn test_zero_rhs_zero_solution() {
 
     let params = LsmrOptions::default();
     let solver = Solver::new(design, None, None).expect("solver build");
-    let result = common::one(solver.solve([&y], &params));
+    let result = common::solve_one(&solver, &y, &params);
 
     assert!(result.converged, "zero RHS should trivially converge");
     assert_eq!(result.iterations, 0, "zero RHS should need 0 iterations");

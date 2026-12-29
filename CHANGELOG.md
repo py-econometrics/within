@@ -10,7 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Breaking changes
 
 - Preconditioners saved by 0.5 no longer load; rebuild them (#752).
-- Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; use them for `solve_batch` and `BatchSolveResult`, which are removed (#783).
+- Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
 - Rust, `schwarz-precond`: `mlsmr` takes a `Vec<RightHandSide>` and returns one `LsmrResult` for each; pass `tol` and `maxiter` in `MlsmrOptions::new`, a start in `RightHandSide::with_start`, and `Control::default()` last (#771, #761).
 - Rust, `schwarz-precond`: `Subdomain { dofs, solver }` replaces `SubdomainEntry`, `SubdomainCore` and `PartitionWeights`; drop your weights, as `SchwarzPreconditioner` now sets them (#752, #775).
@@ -27,12 +27,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `solve_batch` solves columns together, up to 7× faster on hard panels and with up to 1.4× the peak memory. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660).
+- Several responses (Python: `solve_batch`) are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660).
 - Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
 - Python: `time_setup` and `time_total` include checking and copying slopes (#751).
+- `time_setup` of a single solve no longer includes preparing `y`; `time_total` does (#783).
 
 ### Fixed
 
