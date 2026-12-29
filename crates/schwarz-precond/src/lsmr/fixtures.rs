@@ -36,14 +36,11 @@ pub(crate) fn mlsmr<'a>(
     super::mlsmr(op, rhs, preconditioner, options, Control::default())
 }
 
-/// `body` in a run under `options`.
-pub(crate) fn in_run<R>(
-    options: MlsmrOptions<'_>,
-    body: impl FnOnce(&Run<'_>) -> Result<R, SolveError>,
+/// `body` in a call's scope.
+pub(crate) fn in_scope<R>(
+    body: impl FnOnce(&Scope<'_, LsmrScope>) -> Result<R, SolveError>,
 ) -> Result<R, SolveError> {
-    inflight::try_run(Control::default(), LsmrScope, |scope| {
-        body(&Run { options, scope })
-    })
+    inflight::try_run(Control::default(), LsmrScope, body)
 }
 
 /// Unpreconditioned LSMR: [`mlsmr`] with [`IdentityOp`].
