@@ -154,11 +154,13 @@ pub(super) fn gram_checked<const K: usize>(
     check: Check,
 ) -> Result<Square<K>, Interruption> {
     let threads = threads(x.len() * K, SUM_PAR_ENTRIES);
-    let part = |(_, x): (usize, &[[f64; K]])| {
+    // A pair, as `gram` takes: of one slice, LLVM leaves half the sums of four columns scalar.
+    let blocks = Blocks::new((x, x), CHUNK / K);
+    let part = |(x, y): (&[_], &[_])| {
         check()?;
-        Ok(products::<K, true>(x, x))
+        Ok(products::<K, true>(x, y))
     };
-    threads.fold_tree(Blocks::new(x, CHUNK / K), part, |a, b| Ok(plus(a?, b?)))
+    threads.fold_tree(blocks, |(_, rows)| part(rows), |a, b| Ok(plus(a?, b?)))
 }
 
 /// `x ← x·t`.
