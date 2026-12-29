@@ -3,14 +3,16 @@
 
 use std::borrow::Cow;
 
-use numpy::ndarray::{ArrayView2, ArrayViewD, Axis};
-use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArrayMethods};
+use numpy::ndarray::{ArrayView1, ArrayViewD, Axis};
+use numpy::{
+    PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods,
+};
 use pyo3::prelude::*;
 use within::{BuildError, SolveError, WithinError};
 
 /// Convert a numpy array view to a contiguous slice, copying only if non-contiguous.
-pub(crate) fn coerce_to_slice<'a>(arr: &'a numpy::ndarray::ArrayView1<'_, f64>) -> Cow<'a, [f64]> {
-    match arr.as_slice() {
+pub(crate) fn coerce_to_slice(arr: ArrayView1<'_, f64>) -> Cow<'_, [f64]> {
+    match arr.to_slice() {
         Some(s) => Cow::Borrowed(s),
         None => Cow::Owned(arr.to_vec()),
     }
@@ -50,20 +52,18 @@ impl IntoPyErr for WithinError {
     }
 }
 
-/// The opaque PyO3 extraction failure names neither the expected dtype nor the actual one.
+/// The opaque PyO3 extraction failure names neither the expected array nor the actual one.
 fn dtype_err(name: &str, expected: &str, obj: &Bound<'_, PyAny>) -> PyErr {
-    let got = obj
-        .getattr("dtype")
-        .and_then(|d| d.str())
-        .and_then(|s| s.extract::<String>())
-        .map(|s| format!(", got dtype {s}"))
-        .unwrap_or_default();
+    let got = match obj.cast::<PyUntypedArray>() {
+        Ok(array) => format!("a {}-D array of dtype {}", array.ndim(), array.dtype()),
+        Err(_) => obj.get_type().to_string(),
+    };
     PyErr::new::<pyo3::exceptions::PyTypeError, _>(format!(
-        "{name} must be a {expected} array{got}"
+        "{name} must be a {expected} array, got {got}"
     ))
 }
 
-/// Extract a `float64` 1-D array, or raise a `TypeError` naming the dtype.
+/// Extract a `float64` 1-D array, or raise a `TypeError` naming what came instead.
 pub(crate) fn readonly_f64_1d<'py>(
     name: &str,
     obj: &Bound<'py, PyAny>,
@@ -72,7 +72,7 @@ pub(crate) fn readonly_f64_1d<'py>(
         .map_err(|_| dtype_err(name, "1-D float64", obj))
 }
 
-/// Extract a `float64` 1-D or 2-D array, or raise a `TypeError` naming the dtype.
+/// Extract a `float64` 1-D or 2-D array, or raise a `TypeError` naming what came instead.
 pub(crate) fn readonly_f64_1d_or_2d<'py>(
     name: &str,
     obj: &Bound<'py, PyAny>,
@@ -82,16 +82,7 @@ pub(crate) fn readonly_f64_1d_or_2d<'py>(
         .ok_or_else(|| dtype_err(name, "1-D or 2-D float64", obj))
 }
 
-/// A 1-D array as the one column of a matrix, a 2-D one as it is.
-pub(crate) fn as_columns(array: ArrayViewD<'_, f64>) -> ArrayView2<'_, f64> {
-    let array = match array.ndim() {
-        1 => array.insert_axis(Axis(1)),
-        _ => array,
-    };
-    array.into_dimensionality().expect("1-D or 2-D")
-}
-
-/// Extract a `uint32` 2-D array, or raise a `TypeError` naming the dtype.
+/// Extract a `uint32` 2-D array, or raise a `TypeError` naming what came instead.
 pub(crate) fn readonly_u32_2d<'py>(
     name: &str,
     obj: &Bound<'py, PyAny>,
@@ -100,19 +91,9 @@ pub(crate) fn readonly_u32_2d<'py>(
         .map_err(|_| dtype_err(name, "2-D uint32", obj))
 }
 
-/// An F-contiguous column is contiguous so it is borrowed; a strided one is copied.
-pub(crate) fn extract_columns<'a>(
-    arr: &numpy::ndarray::ArrayView2<'a, f64>,
-) -> Vec<Cow<'a, [f64]>> {
-    (0..arr.ncols())
-        .map(|j| {
-            let col = arr.index_axis_move(numpy::ndarray::Axis(1), j);
-            match col.to_slice() {
-                Some(s) => Cow::Borrowed(s),
-                None => Cow::Owned(col.iter().copied().collect()),
-            }
-        })
-        .collect()
+/// The one response of a 1-D `y`, or each column of a 2-D one; only a strided one is copied.
+pub(crate) fn extract_columns<'a>(y: &'a ArrayViewD<'_, f64>) -> Vec<Cow<'a, [f64]>> {
+    y.lanes(Axis(0)).into_iter().map(coerce_to_slice).collect()
 }
 
 pub(crate) fn warn_c_contiguous(

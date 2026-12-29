@@ -55,7 +55,7 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve for `y` of shape `(n_obs,)`, or `(n_obs, k)` for several responses together, which takes hard problems fewer iterations. Pass a matrix F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `SolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a 2-D `uint32` array of category codes with shape `(n_obs, n_factors)`, or a list of `Effect` terms for varying slopes. A `UserWarning` is emitted when a C-contiguous array is passed — if the data is already sorted by the largest factor, `np.asfortranarray(design)` gives faster solves; unsorted input is copied internally either way.
 
@@ -119,4 +119,4 @@ seconds as `.build_duration_seconds`; both are preserved across pickling and reu
 
 **`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`, `time_total`, `time_setup`, `time_solve`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each; check `all(result.converged)`.

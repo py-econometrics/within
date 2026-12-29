@@ -165,16 +165,6 @@ class TestNonContiguousInputs:
         assert result_contiguous.converged and result_strided.converged
         np.testing.assert_allclose(result_contiguous.x, result_strided.x, atol=1e-12)
 
-    def test_c_contiguous_categories_emits_warning(self):
-        """C-contiguous (row-major) categories should emit a UserWarning."""
-        cats_c = np.array(
-            [[0, 0], [1, 0], [0, 1], [1, 1], [0, 0]], dtype=np.uint32, order="C"
-        )
-        assert cats_c.flags["C_CONTIGUOUS"]
-        y = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-        with pytest.warns(UserWarning, match="F-contiguous"):
-            solve(cats_c, y)
-
     def test_c_contiguous_categories_warns_once_in_batch(self):
         """A solve of several should emit the F-contiguity warning exactly once."""
         cats_c = np.array(

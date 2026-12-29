@@ -11,8 +11,8 @@ use within::{BuildError, Design, Effect, IntoDesign, Solver};
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
 use crate::convert::{
-    as_columns, coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d,
-    readonly_u32_2d, value_err, warn_c_contiguous, IntoPyErr,
+    coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d, readonly_u32_2d,
+    value_err, warn_c_contiguous, IntoPyErr,
 };
 use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
 
@@ -33,17 +33,17 @@ pub fn solve<'py>(
     let y = readonly_f64_1d_or_2d("y", y)?;
     let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
 
-    let y_arr = as_columns(y.as_array());
+    let y_arr = y.as_array();
     let w_view = weights.as_ref().map(|w| w.as_array());
     let source = extract_design(py, design)?;
     let design = source.input();
     if let Some(n_obs) = design.n_obs() {
-        validate_rows(&y_arr, n_obs)?;
+        validate_rows(y.shape()[0], n_obs)?;
     }
     let result = budget
         .run(py, move || {
             let columns = extract_columns(&y_arr);
-            let w_cow = w_view.as_ref().map(coerce_to_slice);
+            let w_cow = w_view.map(coerce_to_slice);
             within::solve(design, &columns, w_cow.as_deref(), &params, precond)
         })
         .map_err(IntoPyErr::into_py_err)?;
@@ -52,11 +52,10 @@ pub fn solve<'py>(
 }
 
 /// Without a column, nothing in the solve would check the rows.
-fn validate_rows(y: &ArrayView2<'_, f64>, n_obs: usize) -> PyResult<()> {
-    if y.nrows() != n_obs {
+fn validate_rows(y_rows: usize, n_obs: usize) -> PyResult<()> {
+    if y_rows != n_obs {
         return Err(value_err(format!(
-            "y has {} rows but the design has {n_obs} observations",
-            y.nrows()
+            "y has {y_rows} rows but the design has {n_obs} observations"
         )));
     }
     Ok(())
@@ -139,12 +138,16 @@ impl DesignSource<'_> {
 }
 
 impl DesignInput<'_> {
-    /// `None` without a term, which the build refuses.
+    /// `None` for terms the build refuses: none at all, or of different lengths.
     fn n_obs(&self) -> Option<usize> {
         match self {
             Self::Persistent(design) => Some(design.n_obs()),
             Self::Categories(categories) => Some(categories.nrows()),
-            Self::Effects(terms) => terms.first().map(|term| term.get().levels.len()),
+            Self::Effects(terms) => {
+                let mut lens = terms.iter().map(|term| term.get().levels.len());
+                let n_obs = lens.next()?;
+                lens.all(|len| len == n_obs).then_some(n_obs)
+            }
         }
     }
 }
@@ -257,7 +260,7 @@ impl PySolver {
         // `BuildError` carries no Python types, so it maps to an exception once the GIL is back.
         let solver = budget
             .run(py, move || -> Result<Solver<'static>, BuildError> {
-                let w_cow = w_view.as_ref().map(coerce_to_slice);
+                let w_cow = w_view.map(coerce_to_slice);
                 Solver::new(design, w_cow.as_deref(), precond)
             })
             .map_err(value_err)?;
@@ -280,8 +283,8 @@ impl PySolver {
     ) -> PyResult<PySolveResult> {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d_or_2d("y", y)?;
-        let y_arr = as_columns(y.as_array());
-        validate_rows(&y_arr, self.solver.n_obs())?;
+        let y_arr = y.as_array();
+        validate_rows(y.shape()[0], self.solver.n_obs())?;
         let params = resolve_lsmr_config(options)?;
 
         let result = budget

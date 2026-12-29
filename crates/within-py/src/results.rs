@@ -12,7 +12,7 @@ use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solut
 use crate::convert::value_err;
 
 /// A value for the one response of a 1-D `y`, a list with one for each column of a 2-D one.
-#[derive(Clone, IntoPyObject)]
+#[derive(IntoPyObjectRef)]
 pub enum PerResponse<T> {
     One(T),
     Each(Vec<T>),
@@ -53,7 +53,7 @@ impl PyUnidentifiedDirection {
     }
 }
 
-/// Translates a ``(term, level, column)`` address to its flat ``SolveResult.x`` index.
+/// Translates a ``(term, level, column)`` address to its index along ``SolveResult.x``'s first axis.
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "CoefficientLayout")]
 #[derive(Clone)]
@@ -138,21 +138,20 @@ pub(crate) fn into_py_result(
     result: SolveResult,
     shape: &[usize],
 ) -> PyResult<PySolveResult> {
-    fn each<T>(of: &SolveResult, one: bool, value: fn(&Solution) -> T) -> PerResponse<T> {
-        let mut values: Vec<_> = of.solutions.iter().map(value).collect();
-        match one {
-            true => PerResponse::One(values.remove(0)),
-            false => PerResponse::Each(values),
+    fn each<T>(of: &[Solution], one: bool, value: fn(&Solution) -> T) -> PerResponse<T> {
+        match of {
+            [solution] if one => PerResponse::One(value(solution)),
+            _ => PerResponse::Each(of.iter().map(value).collect()),
         }
     }
     let one = shape.len() == 1;
-    let converged = each(&result, one, |s| s.converged);
-    let iterations = each(&result, one, |s| s.iterations);
-    let residual = each(&result, one, |s| s.residual);
-    let time_solve = each(&result, one, |s| s.time_solve);
+    let converged = each(&result.solutions, one, |s| s.converged);
+    let iterations = each(&result.solutions, one, |s| s.iterations);
+    let residual = each(&result.solutions, one, |s| s.residual);
+    let time_solve = each(&result.solutions, one, |s| s.time_solve);
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
-    let (x, demeaned) = py.detach(|| {
+    let join = || {
         let mut solutions = result.solutions.into_iter();
         // The first solution's buffers take the others, so a single one is not copied.
         let first = solutions.next().map(|s| (s.x, s.demeaned));
@@ -164,7 +163,9 @@ pub(crate) fn into_py_result(
             demeaned.extend(solution.demeaned);
         }
         (x, demeaned)
-    });
+    };
+    // One response has nothing to copy, and taking the GIL back can wait for another thread.
+    let (x, demeaned) = if n_rhs > 1 { py.detach(join) } else { join() };
     let array = |rows: usize, values: Vec<f64>| {
         let shape = [&[rows], &shape[1..]].concat();
         let array = ArrayD::from_shape_vec(shape.f(), values).map_err(value_err)?;

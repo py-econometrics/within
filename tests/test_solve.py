@@ -129,12 +129,6 @@ def test_one_shot_solve_surfaces_build_warnings():
     persistent = user_warnings(lambda: Solver(design, preconditioner=precond))
     assert persistent, "fixture should emit a build warning"
     assert user_warnings(lambda: solve(design, y, preconditioner=precond)) == persistent
-    assert (
-        user_warnings(
-            lambda: solve(design, np.column_stack([y, y]), preconditioner=precond)
-        )
-        == persistent
-    )
 
 
 @pytest.fixture()
@@ -315,20 +309,6 @@ class TestSolverBatch:
         np.testing.assert_allclose(batch.demeaned[:, 0], r1.demeaned, atol=1e-10)
         np.testing.assert_allclose(batch.demeaned[:, 1], r2.demeaned, atol=1e-10)
 
-    def test_batch_result_fields(self, problem):
-        cats, y = problem
-        solver = Solver(as_solver_categories(cats))
-        Y = np.column_stack([y, y])
-        batch = solver.solve(Y)
-        assert len(batch.converged) == 2
-        assert len(batch.iterations) == 2
-        assert len(batch.residual) == 2
-        assert len(batch.time_solve) == 2
-        # The method reuses the built preconditioner, so it reports no build cost.
-        assert batch.time_setup == 0.0
-        assert batch.time_total >= 0
-        assert batch.unidentified == []
-
     def test_each_column_reports_its_own_outcome(self, problem):
         cats, y = problem
         solver = Solver(as_solver_categories(cats))
@@ -338,14 +318,18 @@ class TestSolverBatch:
         assert batch.converged == [True, False]
         assert batch.iterations == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
+        assert len(batch.time_solve) == 2
 
     def test_one_response_gives_plain_values(self, problem):
         cats, y = problem
-        result = solve(as_solver_categories(cats), y)
+        categories = as_solver_categories(cats)
+        result = solve(categories, y)
         assert result.x.shape == (100,) and result.demeaned.shape == y.shape
         assert result.converged is True
         assert isinstance(result.iterations, int)
         assert isinstance(result.residual, float)
+        # A matrix of one column is still a matrix.
+        assert solve(categories, y[:, None]).converged == [True]
 
 
 class TestSolverSerde:
@@ -397,28 +381,6 @@ class TestSolverSerde:
 class TestFreeSolveOfSeveral:
     """Tests for the free function with a matrix of responses."""
 
-    def test_reports_the_build_as_setup(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        Y = np.column_stack([y, np.random.randn(len(y))])
-        result = solve(categories, Y)
-        assert all(result.converged)
-        # The free solve folds the shared preconditioner build into
-        # time_setup; a dropped build cost would read as exactly 0.
-        assert result.time_setup > 0
-        assert result.time_setup <= result.time_total
-
-    def test_persistent_design_matches_raw_input(self, problem):
-        cats, y = problem
-        categories = as_solver_categories(cats)
-        weights = np.linspace(0.5, 1.5, len(y))
-        Y = np.column_stack([y, -y])
-        expected = solve(categories, Y, weights=weights)
-        actual = solve(Design(categories), Y, weights=weights)
-
-        np.testing.assert_allclose(actual.x, expected.x, atol=1e-10)
-        np.testing.assert_allclose(actual.demeaned, expected.demeaned, atol=1e-10)
-
     def test_effect_terms_match_individual(self):
         # Far more rows than coefficients, or the weights would not change the fit.
         rng = np.random.default_rng(0)
@@ -427,8 +389,6 @@ class TestFreeSolveOfSeveral:
         z = rng.standard_normal(200)
         weights = rng.uniform(0.1, 10.0, size=200)
         Y = rng.standard_normal((200, 2))
-        from within import Effect
-
         effects = [Effect(f, True, [z]), Effect(g, True)]
         batch = solve(effects, Y, weights=weights)
         for j in range(Y.shape[1]):

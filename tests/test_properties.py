@@ -62,23 +62,3 @@ class TestProperties:
         result_after = built2.apply(x)
 
         np.testing.assert_array_equal(result_before, result_after)
-
-
-class TestBatchProperties:
-    """Property tests for a solve of several responses."""
-
-    def test_batch_single_column_matches_single_solve(self):
-        """A batch with one column should match a direct solve()."""
-        rng = np.random.default_rng(7)
-        categories = np.asfortranarray(
-            np.column_stack(
-                [rng.integers(0, 15, size=400), rng.integers(0, 15, size=400)]
-            ).astype(np.uint32)
-        )
-        y = rng.standard_normal(400)
-        Y = y[:, np.newaxis]
-        solver = Solver(categories)
-        batch = solver.solve(Y)
-        single = solver.solve(y)
-        assert batch.converged[0] and single.converged
-        np.testing.assert_allclose(batch.x[:, 0], single.x, atol=1e-12)

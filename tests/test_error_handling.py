@@ -78,7 +78,7 @@ class TestErrorHandling:
     def test_response_of_another_rank_raises(self, shape):
         cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
         for call in (lambda y: solve(cats, y), Solver(cats).solve):
-            with pytest.raises(TypeError, match="y must be a 1-D or 2-D float64 array"):
+            with pytest.raises(TypeError, match=f"1-D or 2-D .* got a {len(shape)}-D"):
                 call(np.ones(shape))
 
     @pytest.mark.parametrize("shape", [(2,), (2, 1), (2, 0)])
@@ -140,6 +140,11 @@ class TestEffectErrors:
         levels = np.array([0, 1, 0], dtype=np.uint32)
         with pytest.raises(ValueError, match="slope 0"):
             Effect(levels, intercept=True, slopes=[np.array([1.0, 2.0])])
+
+    def test_terms_of_another_length_are_not_blamed_on_the_response(self):
+        terms = [Effect(np.zeros(n, dtype=np.uint32), intercept=True) for n in (2, 3)]
+        with pytest.raises(ValueError, match="has 3 observations, expected 2"):
+            solve(terms, np.ones(3))
 
     def test_slope_term_alongside_other_terms_solves(self):
         levels = np.array([0, 1, 0], dtype=np.uint32)

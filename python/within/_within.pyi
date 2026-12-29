@@ -5,6 +5,8 @@ Most users should import from ``within`` directly rather than from
 ``within._within``.
 """
 
+from typing import Any
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -124,9 +126,9 @@ class UnidentifiedDirection:
     def column(self) -> int: ...
 
 class CoefficientLayout:
-    """Translate a ``(term, level, column)`` coefficient address to its flat
-    ``SolveResult.x`` index and back, so callers need not reconstruct the
-    term-major offset formula.
+    """Translate a ``(term, level, column)`` coefficient address to its index
+    along the first axis of ``SolveResult.x`` and back, so callers need not
+    reconstruct the term-major offset formula.
 
     ``n_levels``, ``n_columns``, ``index``, and ``address`` raise ``IndexError``
     on an out-of-range coordinate rather than returning a wrong value.
@@ -142,9 +144,9 @@ class CoefficientLayout:
 class SolveResult:
     """Result of a fixed-effects solve.
 
-    With a 2-D ``y`` of ``k`` columns, ``x`` and ``demeaned`` have ``k`` columns too
-    (column-major), and ``converged``, ``iterations``, ``residual`` and ``time_solve``
-    are lists with one entry for each.
+    With a 2-D ``y``, ``converged``, ``iterations``, ``residual`` and ``time_solve`` are
+    lists with one entry for each column (check ``all(result.converged)``), and ``x`` and
+    ``demeaned`` are column-major.
 
     Attributes:
         x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
@@ -156,8 +158,8 @@ class SolveResult:
             between terms that change no fitted value: which ``x`` is returned
             can depend on the preconditioner and change between versions.
         unidentified: Per-level directions the data cannot identify, as
-            :class:`UnidentifiedDirection` records.
-        layout: Address <-> flat-``x``-index translation for the coefficients.
+            :class:`UnidentifiedDirection` records, the same for every response.
+        layout: Translation between an address and its index along ``x``'s first axis.
         demeaned: Response vector after subtracting estimated fixed effects,
             in the shape of ``y``.
         converged: Whether the solve stopped certified: on the reduced, weighted
@@ -196,17 +198,17 @@ class SolveResult:
     @property
     def demeaned(self) -> NDArray[np.float64]: ...
     @property
-    def converged(self) -> bool | list[bool]: ...
+    def converged(self) -> bool | Any: ...
     @property
-    def iterations(self) -> int | list[int]: ...
+    def iterations(self) -> int | Any: ...
     @property
-    def residual(self) -> float | list[float]: ...
+    def residual(self) -> float | Any: ...
     @property
     def time_total(self) -> float: ...
     @property
     def time_setup(self) -> float: ...
     @property
-    def time_solve(self) -> float | list[float]: ...
+    def time_solve(self) -> float | Any: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -253,9 +255,8 @@ def solve(
     ``D^T W D x = D^T W y`` where ``D`` is the dummy-variable design matrix
     implied by ``categories`` and ``W`` is the diagonal weight matrix.
 
-    Several responses, the columns of a 2-D ``y``, share one setup phase and Krylov
-    spaces, which takes hard problems fewer iterations. So a column's result depends
-    on the others, within ``tol``, but not on ``threads``.
+    The columns of a 2-D ``y`` are solved together, which takes hard problems fewer
+    iterations; a column's result depends on the others, within ``tol``.
 
     Args:
         design: A persistent :class:`Design`, a ``(n_obs, n_factors)``
@@ -263,8 +264,7 @@ def solve(
             performance; a ``UserWarning`` is emitted otherwise), or a list of
             :class:`Effect` terms.
         y: Response vector, shape ``(n_obs,)``, or one for each column, shape
-            ``(n_obs, k)``; dtype ``float64``. Pass a matrix F-contiguous: a C-order
-            one with several columns is copied in full on every call.
+            ``(n_obs, k)``; dtype ``float64``. A C-order matrix is copied on every call.
         weights: Observation weights, shape ``(n_obs,)``, dtype ``float64``.
             Default: unit weights (unweighted).
         options: LSMR solver tuning. Pass ``LsmrOptions(...)`` to override
