@@ -241,6 +241,36 @@ class Design:
     @property
     def n_dofs(self) -> int: ...
 
+class Timings:
+    """Seconds the parts of the calls took that a :class:`Control` was passed to.
+
+    ``setup`` holds the ``preconditioner`` built in it; ``solve`` holds ``lsmr``
+    and the ``preconditioner`` an ``Adaptive`` solve builds when it stalls.
+    """
+
+    @property
+    def setup(self) -> float: ...
+    @property
+    def preconditioner(self) -> float: ...
+    @property
+    def solve(self) -> float: ...
+    @property
+    def lsmr(self) -> float: ...
+
+class Control:
+    """Stops the calls it is passed to, and times them.
+
+    Args:
+        timeout: Seconds after which a call raises ``TimeoutError``; each call
+            has its own.
+    """
+
+    def __init__(self, timeout: float | None = None) -> None: ...
+    @property
+    def timings(self) -> Timings:
+        """What the calls took so far, summed."""
+        ...
+
 def solve(
     design: Design | NDArray[np.uint32] | list[Effect],
     y: NDArray[np.float64],
@@ -248,6 +278,7 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for one response vector or several.
 
@@ -284,6 +315,7 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool. The result is the same at any count.
+        control: Stops the call, and times it.
 
     Returns:
         A ``SolveResult`` with coefficients, demeaned response, convergence
@@ -294,6 +326,7 @@ def solve(
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges, the iteration overflows, or a thread pool cannot be created).
+        TimeoutError: Past the ``timeout`` of ``control``.
 
     Example::
 
@@ -355,6 +388,7 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> None:
         """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
         ...
@@ -363,6 +397,7 @@ class Solver:
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> SolveResult:
         """Solve for one response vector or several, as :func:`solve` does."""
         ...
