@@ -85,7 +85,7 @@ impl EscalationPolicy for CountingPolicy {
 /// A column with `‖b‖ = 1` for its tolerance, not started yet.
 fn scripted_column(tol: f64) -> Column<'static> {
     let rhs = RightHandSide::new(vec![1.0, 0.0]);
-    Column::new(&IdentityOp { n: 2 }, 0, rhs, tol).expect("valid")
+    Column::new(&IdentityOp { n: 2 }, rhs, tol).expect("valid")
 }
 
 /// A scripted run against `‖b‖ = 1`; returns it and the iterations its audits came at.
@@ -111,8 +111,7 @@ fn run_script(
         ..MlsmrOptions::new(tol, maxiter)
     };
     let mut column = scripted_column(tol);
-    let r =
-        in_scope(|headway| column.passes(stream, step1, options, headway)).expect("scripted run");
+    let r = in_scope(|scope| column.passes(stream, step1, options, scope)).expect("scripted run");
     (r, audited.into_inner())
 }
 

@@ -85,11 +85,6 @@ impl Trigger {
         }
     }
 
-    /// `estimate` where the backward-error leg would meet its level at the tolerance.
-    pub(super) fn scaled(&self, estimate: f64) -> f64 {
-        estimate / self.level * self.tolerances.rel_tol()
-    }
-
     /// The pass's next move after an iteration whose stream reads `‖r_k‖ = residual` and the
     /// backward error `estimate`; the residual leg first. Only measuring `x` can certify a stop.
     pub(super) fn ask(&mut self, residual: f64, estimate: f64) -> Next {

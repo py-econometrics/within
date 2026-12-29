@@ -17,10 +17,9 @@ mod tests;
 mod trigger;
 
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use inflight::pack::{with_width, Packing};
-use inflight::{Control, Reports, Scope, Work};
+use inflight::{Control, Reports, Scope};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
@@ -347,9 +346,8 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
-/// The scope of an [`mlsmr`] call, which its [`Control`] can stop and hears: how many of its columns
-/// ended, where it has several, and the backward error of the running one furthest from `tol`, on the
-/// scale of the next audit's trigger.
+/// The scope of an [`mlsmr`] call. Its [`Control`] can stop it, and hears how many of several columns
+/// ended and, from each block or lone column that runs, the error of its column furthest from `tol`.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct LsmrScope;
@@ -388,55 +386,9 @@ pub fn mlsmr<'a>(
     control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
-    let columns = rhs.len();
     inflight::try_run(control, LsmrScope, |scope| {
-        let headway = Headway::new(scope, options.tol, columns);
-        solve(operator, rhs, preconditioner, options, &headway)
+        solve(operator, rhs, preconditioner, options, scope)
     })
-}
-
-/// How far an [`mlsmr`] call is, told to its scope.
-struct Headway<'r> {
-    scope: &'r Scope<'r, LsmrScope>,
-    tol: f64,
-    ended: Option<Work<'r, LsmrScope>>,
-    /// The bits of each running column's backward error, else of 0.
-    errors: Vec<AtomicU64>,
-    reads: AtomicUsize,
-}
-
-impl<'r> Headway<'r> {
-    fn new(scope: &'r Scope<'r, LsmrScope>, tol: f64, columns: usize) -> Self {
-        Self {
-            scope,
-            tol,
-            ended: (columns > 1).then(|| scope.count(columns, "columns")),
-            errors: (0..columns).map(|_| AtomicU64::new(0)).collect(),
-            reads: AtomicUsize::new(0),
-        }
-    }
-
-    /// Column `at` reads `error`. The furthest is told once in as many reads as there are columns, so
-    /// that an iteration costs the same however many there are.
-    fn read(&self, at: usize, error: f64) {
-        if !error.is_finite() {
-            return;
-        }
-        self.errors[at].store(error.to_bits(), Relaxed);
-        let read = self.reads.fetch_add(1, Relaxed);
-        if read.is_multiple_of(self.errors.len()) {
-            let errors = self.errors.iter().map(|e| f64::from_bits(e.load(Relaxed)));
-            let furthest = errors.fold(0.0, f64::max);
-            self.scope.converge(self.tol).estimate(furthest);
-        }
-    }
-
-    fn end(&self, at: usize) {
-        self.errors[at].store(0, Relaxed);
-        if let Some(ended) = &self.ended {
-            ended.advance(1);
-        }
-    }
 }
 
 fn solve<'a>(
@@ -444,12 +396,14 @@ fn solve<'a>(
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
-    headway: &Headway<'_>,
+    scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
         let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
-        Column::new(operator, j, rhs, options.tol).map_err(named)
+        Column::new(operator, rhs, options.tol).map_err(named)
     };
+    let ended = (rhs.len() > 1).then(|| scope.count(rhs.len(), "columns"));
+    let tell_ended = |columns| ended.iter().for_each(|ended| ended.advance(columns));
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
@@ -458,19 +412,22 @@ fn solve<'a>(
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
-            [block] if K > 1 => together(operator, preconditioner, block, options, headway),
+            [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
         });
-        let done = block.iter().filter(|column| column.done.is_some());
-        done.for_each(|column| headway.end(column.at));
+        tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
             // An overflow of the block need not be one of its columns, which go on alone.
             Err(SolveError::NonFinite { .. }) => Ok(()),
             solved => solved,
         }
     })?;
-    let finish =
-        |_, column: Column<'a>, _| column.finish(operator, preconditioner, options, headway);
+    let finish = |_, column: Column<'a>, _| {
+        let left = column.done.is_none();
+        let result = column.finish(operator, preconditioner, options, scope);
+        tell_ended(usize::from(left));
+        result
+    };
     let results = Threads::All.schedule(1).map(columns, finish);
     results.into_iter().collect()
 }
@@ -481,9 +438,9 @@ fn together<const K: usize>(
     preconditioner: &dyn Operator,
     columns: &mut [Column<'_>; K],
     options: MlsmrOptions<'_>,
-    headway: &Headway<'_>,
+    scope: &Scope<'_, LsmrScope>,
 ) -> Result<(), SolveError> {
-    headway.scope.check()?;
+    scope.check()?;
     // Zero start vectors need no stream.
     let zero = |column: &Column<'_>| column.x().is_none() && column.b_norm == 0.0;
     if columns.iter().all(zero) {
@@ -499,7 +456,7 @@ fn together<const K: usize>(
         columns_of.map(|column| &*column.b),
         columns_of.map(|column| column.x()),
     )?;
-    pass(columns, stream, &step1, None, options, headway)?;
+    pass(columns, stream, &step1, None, options, scope)?;
     Ok(())
 }
 
@@ -553,8 +510,6 @@ const MAX_RESTARTS: usize = 2;
 
 /// A column on its way through the passes: its fixed references, and what a pass leaves the next.
 struct Column<'a> {
-    /// Its place in the call.
-    at: usize,
     b: Cow<'a, [f64]>,
     /// `‖b‖`, measured once with [`vec_norm`]: the cold start's `β₁` and the reference of an `α₁ = 0`
     /// start's hidden gradient.
@@ -589,7 +544,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
     step1: &BidiagStep<K>,
     ratio: Option<f64>,
     options: MlsmrOptions<'_>,
-    headway: &Headway<'_>,
+    scope: &Scope<'_, LsmrScope>,
 ) -> Result<Option<(Audited<B, K>, f64)>, SolveError> {
     let mut recurrence = Recurrence::start(step1);
     let mut solution = SolutionState::init(bidiag.v());
@@ -634,7 +589,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         if running.iter().all(Option::is_none) {
             return Ok(None);
         }
-        headway.scope.check()?;
+        scope.check()?;
         let step = bidiag.step()?;
         let ended = match recurrence.step(&step) {
             Ok(taken) => {
@@ -646,6 +601,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         };
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
+        let mut furthest = 0.0f64;
         for j in 0..K {
             let Some(Running { trigger, .. }) = &mut running[j] else {
                 continue;
@@ -658,7 +614,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
-                headway.read(column.at, trigger.scaled(estimate));
+                // Either leg may end the column.
+                furthest = furthest.max(estimate.min(rhs_norm[j] * residual / column.b_norm));
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
@@ -696,6 +653,9 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 }
             }
         }
+        if !ended {
+            scope.converge(options.tol).estimate(furthest);
+        }
         for (j, running) in running.iter_mut().enumerate() {
             let Some(Running {
                 rule: Some(rule),
@@ -717,7 +677,6 @@ impl<'a> Column<'a> {
     /// A column not started yet, or what is wrong with its right-hand side.
     fn new(
         operator: &dyn Operator,
-        at: usize,
         RightHandSide { b, start, before }: RightHandSide<'a>,
         tol: f64,
     ) -> Result<Self, String> {
@@ -750,7 +709,6 @@ impl<'a> Column<'a> {
             return Err(format!("norm must be finite, got {b_norm}"));
         }
         Ok(Self {
-            at,
             b,
             b_norm,
             reference: None,
@@ -816,15 +774,11 @@ impl<'a> Column<'a> {
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
         options: MlsmrOptions<'_>,
-        headway: &Headway<'_>,
+        scope: &Scope<'_, LsmrScope>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         let result = match self.done.take() {
             Some(done) => done,
-            None => {
-                let result = self.rest(operator, preconditioner, options, headway)?;
-                headway.end(self.at);
-                result
-            }
+            None => self.rest(operator, preconditioner, options, scope)?,
         };
         Ok(LsmrResult {
             b: (!result.converged()).then_some(self.b),
@@ -840,10 +794,10 @@ impl<'a> Column<'a> {
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
         options: MlsmrOptions<'_>,
-        headway: &Headway<'_>,
+        scope: &Scope<'_, LsmrScope>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         let from_block = self.measured.is_some();
-        let result = self.alone(operator, preconditioner, options, headway);
+        let result = self.alone(operator, preconditioner, options, scope);
         let misled = match &result {
             Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
             Err(error) => matches!(error, SolveError::NonFinite { .. }),
@@ -852,7 +806,7 @@ impl<'a> Column<'a> {
             return result;
         }
         self.measured = None;
-        let again = self.alone(operator, preconditioner, options, headway)?;
+        let again = self.alone(operator, preconditioner, options, scope)?;
         // Out of budget or misled again, it is no better than the first.
         let settled = again.converged() || again.stop_reason == LsmrStopReason::Escalated;
         Ok(match result {
@@ -870,10 +824,10 @@ impl<'a> Column<'a> {
         operator: &dyn Operator,
         preconditioner: &dyn Operator,
         options: MlsmrOptions<'_>,
-        headway: &Headway<'_>,
+        scope: &Scope<'_, LsmrScope>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         // Before the stream's vectors: every column left comes here after a stop.
-        headway.scope.check()?;
+        scope.check()?;
         let local_size = options.local_size.unwrap_or(0);
         // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
         let staged = match self.x() {
@@ -897,7 +851,7 @@ impl<'a> Column<'a> {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
         }
         let (bidiag, step1) = staged.start()?;
-        self.passes(bidiag, step1, options, headway)
+        self.passes(bidiag, step1, options, scope)
     }
 
     /// Passes from `step1` until the column is done, restarting from any tolerance stop `b − A x`
@@ -907,7 +861,7 @@ impl<'a> Column<'a> {
         mut bidiag: B,
         mut step1: BidiagStep<1>,
         options: MlsmrOptions<'_>,
-        headway: &Headway<'_>,
+        scope: &Scope<'_, LsmrScope>,
     ) -> Result<LsmrResult<'a>, SolveError> {
         // What the last refuted audit makes of the next pass's trigger.
         let (mut restarts, mut ratio) = (0, None);
@@ -918,7 +872,7 @@ impl<'a> Column<'a> {
                 &step1,
                 ratio,
                 options,
-                headway,
+                scope,
             )?;
             let Some((Audited { x, staged, verdict }, metric_norm)) = refuted else {
                 return Ok(self
