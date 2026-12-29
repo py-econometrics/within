@@ -305,8 +305,7 @@ def solve(
         control: Stops the call, and times it.
 
     Returns:
-        A ``SolveResult`` with coefficients, demeaned response and convergence
-        info.
+        A ``SolveResult`` with coefficients, demeaned response and convergence info.
 
     Raises:
         ValueError: If dimensions or values are inconsistent.

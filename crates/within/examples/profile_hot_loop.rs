@@ -46,18 +46,12 @@ fn main() {
     };
     let precond = PreconditionerConfig::Schwarz(within::Schwarz::default());
 
-    let t_build = Instant::now();
-    let solver = Solver::new(design, None, &precond, Control::default()).expect("solver build");
-    eprintln!(
-        "preconditioner build: {:.3}s",
-        t_build.elapsed().as_secs_f64()
-    );
+    let timings = Timings::new();
+    let control = Control::listening(&timings);
+    let solver = Solver::new(design, None, &precond, control).expect("solver build");
 
     // Warmup + report convergence regime.
-    let timings = Timings::new();
-    let r = solver
-        .solve([&y], &params, Control::listening(&timings))
-        .expect("solve");
+    let r = solver.solve([&y], &params, control).expect("solve");
     let (s, times) = (&r.solutions[0], timings.totals());
     eprintln!(
         "warmup: iterations={} converged={} residual={:.2e} {times:.4?}",

@@ -23,7 +23,6 @@ from .._framework import (
     SuiteOptions,
     benchmark_lsmr,
     max_abs_group_mean,
-    phase_times,
     suite,
 )
 from .._problems import (
@@ -188,7 +187,8 @@ def run_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
                     config=cfg.label,
                     n_dofs=len(r.x),
                     n_rows=len(case.y),
-                    **phase_times(control),
+                    setup_time=control.timings.setup,
+                    solve_time=control.timings.lsmr,
                     iterations=r.iterations,
                     final_residual=r.residual,
                     demeaning_error=max_abs_group_mean(

@@ -107,12 +107,6 @@ def max_abs_group_mean(
     return worst
 
 
-def phase_times(control: Control) -> dict[str, float]:
-    """LSMR's time, and that of all else the timed call did."""
-    t = control.timings
-    return {"setup_time": t.setup + t.solve - t.lsmr, "solve_time": t.lsmr}
-
-
 def _solve_once(
     categories: list[NDArray[np.int64]],
     n_levels: list[int],
@@ -136,7 +130,8 @@ def _solve_once(
         config=config.label,
         n_dofs=sum(n_levels),
         n_rows=len(categories[0]),
-        **phase_times(control),
+        setup_time=control.timings.setup,
+        solve_time=control.timings.lsmr,
         iterations=result.iterations,
         final_residual=result.residual,
         demeaning_error=demean_err,
