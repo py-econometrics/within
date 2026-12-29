@@ -346,7 +346,8 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
-/// The scope of an [`mlsmr`] call, which its [`Control`] can stop.
+/// The scope of an [`mlsmr`] call. Its [`Control`] can stop it, and hears how many of several columns
+/// ended and, from each block or lone column that runs, the error of its column furthest from `tol`.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct LsmrScope;
@@ -401,6 +402,8 @@ fn solve<'a>(
         let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
         Column::new(operator, rhs, options.tol).map_err(named)
     };
+    let ended = (rhs.len() > 1).then(|| scope.count(rhs.len(), "columns"));
+    let tell_ended = |columns| ended.iter().for_each(|ended| ended.advance(columns));
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
@@ -412,13 +415,19 @@ fn solve<'a>(
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
         });
+        tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
             // An overflow of the block need not be one of its columns, which go on alone.
             Err(SolveError::NonFinite { .. }) => Ok(()),
             solved => solved,
         }
     })?;
-    let finish = |_, column: Column<'a>, _| column.finish(operator, preconditioner, options, scope);
+    let finish = |_, column: Column<'a>, _| {
+        let left = column.done.is_none();
+        let result = column.finish(operator, preconditioner, options, scope);
+        tell_ended(usize::from(left));
+        result
+    };
     let results = Threads::All.schedule(1).map(columns, finish);
     results.into_iter().collect()
 }
@@ -592,6 +601,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         };
         // A step refused in a block is the block's limit, which costs its columns nothing.
         spent += usize::from(K == 1 || !ended);
+        let mut furthest = 0.0f64;
         for j in 0..K {
             let Some(Running { trigger, .. }) = &mut running[j] else {
                 continue;
@@ -604,6 +614,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
+                // Either leg may end the column.
+                furthest = furthest.max(estimate.min(rhs_norm[j] * residual / column.b_norm));
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
@@ -640,6 +652,9 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                     column.measured = Some(audited.x);
                 }
             }
+        }
+        if !ended {
+            scope.converge(options.tol).estimate(furthest);
         }
         for (j, running) in running.iter_mut().enumerate() {
             let Some(Running {
