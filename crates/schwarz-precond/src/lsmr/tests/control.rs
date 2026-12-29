@@ -5,12 +5,12 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
 
 use inflight::parallel::testing::in_pool;
-use inflight::{Convergence, Listen, Tally};
+use inflight::{Collect, Convergence, Listen, Tally};
 use rstest::rstest;
 
 use super::block::{columns, dense, OPTIONS};
 use crate::lsmr::fixtures::jacobi;
-use crate::lsmr::{mlsmr, RightHandSide};
+use crate::lsmr::{mlsmr, vec_norm, Iteration, MlsmrOptions, RightHandSide};
 use crate::{Control, Interrupt, Interruption, LsmrScope, SolveError};
 
 /// Stops the run at the ask this many others came before.
@@ -65,4 +65,44 @@ fn a_call_counts_its_columns_and_converges(#[values(1, 3, 9)] count: usize) {
     let most = results.iter().map(|result| result.iterations).max();
     assert!(most <= Some(errors.len()), "{errors:?}");
     assert!(errors.last() < errors.first(), "{errors:?}");
+}
+
+/// Each right-hand side under its first place and with its count, also where a later call gets them
+/// in another order.
+#[rstest]
+fn a_call_tells_each_iteration(#[values(1, 3, 9)] count: usize) {
+    let (op, bs) = (dense(), columns(count));
+    let m = jacobi(&op);
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let few = MlsmrOptions::new(OPTIONS.tol, 3);
+    let heard = Collect::new(|at: &Iteration| Some(*at));
+    let control = Control::listening(&heard);
+    let first = mlsmr(&op, rhs, &m, few, control).unwrap();
+    let rest = first.into_iter().rev().map(|r| r.resume().unwrap());
+    let results = mlsmr(&op, rest.collect(), &m, OPTIONS, control).unwrap();
+    let heard = heard.into_inner();
+    for (j, (b, result)) in bs.iter().zip(results.iter().rev()).enumerate() {
+        let own: Vec<_> = heard.iter().filter(|at| at.response == j).collect();
+        assert!(own.iter().map(|at| at.iteration).eq(1..=result.iterations));
+        let last = own.last().unwrap();
+        let relative = result.residual_norm / vec_norm(b);
+        assert!(
+            (last.relative_residual - relative).abs() <= 1e-6,
+            "{last:?}, {relative}"
+        );
+        assert!(last.backward_error < own[0].backward_error);
+    }
+}
+
+/// `b = 0` has no norm to divide by: its errors are relative to the start's residual.
+#[test]
+fn a_zero_right_hand_side_has_finite_errors() {
+    let op = dense();
+    let rhs = RightHandSide::new(vec![0.0; 60]).with_start(vec![1.0; 20]);
+    let heard = Collect::new(|at: &Iteration| Some(at.relative_residual));
+    let control = Control::listening(&heard);
+    mlsmr(&op, vec![rhs], &jacobi(&op), OPTIONS, control).unwrap();
+    let heard = heard.into_inner();
+    assert!(heard.iter().all(|at| (0.0..=1.0).contains(at)), "{heard:?}");
+    assert!(heard.last() < heard.first(), "{heard:?}");
 }
