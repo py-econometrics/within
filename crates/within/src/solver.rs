@@ -113,6 +113,9 @@ pub struct SolveResult {
     /// `[intercept?, slopes…]`. Use [`SolveResult::layout`] to translate caller
     /// labels to these slots. Slots for unidentified directions hold the
     /// minimal-norm value `0`, never NaN; see [`SolveResult::unidentified`].
+    ///
+    /// Determined only up to shifts between terms that change no fitted value: which `x` is
+    /// returned can depend on the preconditioner and change between versions.
     pub x: Vec<f64>,
     /// Per-level directions the data cannot identify.
     pub unidentified: Vec<CoefficientAddress>,
