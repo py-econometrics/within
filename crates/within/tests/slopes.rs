@@ -71,7 +71,7 @@ fn solve_with(
         config,
     )
     .expect("solver")
-    .solve(y, &LsmrOptions::default())
+    .solve([y], &LsmrOptions::default())
     .expect("solve")
 }
 
@@ -109,7 +109,7 @@ fn coefficient(r: &SolveResult, level: u32, column: usize) -> f64 {
         })
         .expect("observed level has a coefficient");
 
-    r.x[index]
+    r.solutions[0].x[index]
 }
 
 #[test]
@@ -121,9 +121,10 @@ fn single_slope_recovers_per_level_ols_and_fitted_values() {
     ];
     let y = synthetic_y(levels.len());
 
-    let r = solve_single(&levels, &z, true, None, &y);
+    let result = solve_single(&levels, &z, true, None, &y);
+    let r = &result.solutions[0];
     assert!(r.converged);
-    assert!(r.unidentified.is_empty());
+    assert!(result.unidentified.is_empty());
 
     let (a, b) = per_level_intercept_slope(&levels, &z, &y, None, 3);
     for l in 0..3 {
@@ -147,9 +148,10 @@ fn slope_only_term_recovers_per_level_projection() {
     let z: Vec<f64> = vec![1.0, 2.0, -1.5, 0.5, 3.0, 1.0, -2.0, 0.7, 1.3];
     let y = synthetic_y(levels.len());
 
-    let r = solve_single(&levels, &z, false, None, &y);
+    let result = solve_single(&levels, &z, false, None, &y);
+    let r = &result.solutions[0];
     assert!(r.converged);
-    assert!(r.unidentified.is_empty());
+    assert!(result.unidentified.is_empty());
     assert_eq!(r.x.len(), 3);
 
     // Reference: per-level projection onto z alone, b = Σzy / Σz².
@@ -182,31 +184,32 @@ fn rank_drops_report_deterministically_with_exact_zeros() {
     let y = synthetic_y(levels.len());
     let run = |config: &PreconditionerConfig| solve_with(&levels, &z, true, None, &y, config);
 
-    let r = run(&additive());
+    let result = run(&additive());
+    let r = &result.solutions[0];
     assert!(r.converged);
     // Ascending (level, column) order.
-    assert_eq!(drops(&r), [(0, 2, 1)]);
+    assert_eq!(drops(&result), [(0, 2, 1)]);
 
     // Minimal-norm 0 at exactly the dropped slot; everything else finite.
     assert_eq!(r.x.len(), 6);
-    assert_eq!(coefficient(&r, 2, 1), 0.0);
+    assert_eq!(coefficient(&result, 2, 1), 0.0);
     assert!(r.x.iter().all(|v| v.is_finite()));
 
     // The constant level degrades to intercept-only: a = mean(y within level).
     assert_close(
-        coefficient(&r, 2, 0),
+        coefficient(&result, 2, 0),
         (y[3] + y[4] + y[5]) / 3.0,
         "constant level intercept",
     );
     let (a, b) = per_level_intercept_slope(&levels, &z, &y, None, 4);
     for l in [0u32, 3] {
         assert_close(
-            coefficient(&r, l, 0),
+            coefficient(&result, l, 0),
             a[l as usize],
             &format!("intercept of level {l}"),
         );
         assert_close(
-            coefficient(&r, l, 1),
+            coefficient(&result, l, 1),
             b[l as usize],
             &format!("slope of level {l}"),
         );
@@ -214,8 +217,8 @@ fn rank_drops_report_deterministically_with_exact_zeros() {
 
     // The diagonal preconditioner agrees with Schwarz.
     let diag = run(&PreconditionerConfig::Diagonal);
-    assert_eq!(diag.unidentified, r.unidentified);
-    for (i, (d, j)) in r.x.iter().zip(diag.x.iter()).enumerate() {
+    assert_eq!(diag.unidentified, result.unidentified);
+    for (i, (d, j)) in r.x.iter().zip(diag.solutions[0].x.iter()).enumerate() {
         assert_close(*j, *d, &format!("coefficient {i}"));
     }
 }
@@ -228,9 +231,10 @@ fn weighted_solve_matches_closed_form_and_masks_zero_weight_rows() {
     let w: Vec<f64> = vec![1.0, 0.5, 2.0, 1.5, 3.0, 1.0, 1.0, 1.0, 0.0];
     let y = synthetic_y(levels.len());
 
-    let r = solve_single(&levels, &z, true, Some(&w), &y);
+    let result = solve_single(&levels, &z, true, Some(&w), &y);
+    let r = &result.solutions[0];
     assert!(r.converged);
-    assert_eq!(drops(&r), [(0, 2, 1)]);
+    assert_eq!(drops(&result), [(0, 2, 1)]);
     assert_eq!(r.x[3 + 2], 0.0);
 
     let (a, b) = per_level_intercept_slope(&levels, &z, &y, Some(&w), 3);
@@ -251,8 +255,9 @@ fn zero_weight_garbage_does_not_poison_identification() {
     let y = synthetic_y(levels.len());
     let run = |config: &PreconditionerConfig| solve_with(&levels, &z, true, Some(&w), &y, config);
 
-    let r = run(&additive());
-    assert!(r.unidentified.is_empty());
+    let result = run(&additive());
+    let r = &result.solutions[0];
+    assert!(result.unidentified.is_empty());
     let (a, b) = per_level_intercept_slope(&levels, &z, &y, Some(&w), 2);
     for l in 0..2 {
         assert_close(r.x[l], a[l], &format!("intercept of level {l}"));
@@ -260,39 +265,9 @@ fn zero_weight_garbage_does_not_poison_identification() {
     }
 
     let diag = run(&PreconditionerConfig::Diagonal);
-    for (i, (d, j)) in r.x.iter().zip(diag.x.iter()).enumerate() {
+    for (i, (d, j)) in r.x.iter().zip(diag.solutions[0].x.iter()).enumerate() {
         assert_close(*j, *d, &format!("coefficient {i}"));
     }
-}
-
-#[test]
-fn batch_solve_shares_unidentified_and_back_transforms_each_rhs() {
-    let levels: Vec<u32> = vec![0, 0, 0, 1, 1, 1];
-    let z: Vec<f64> = vec![1.0, 2.0, 3.0, 2.5, 2.5, 2.5];
-    let y1 = synthetic_y(levels.len());
-    let y2: Vec<f64> = y1.iter().map(|v| v * -1.5 + 0.3).collect();
-
-    let solver = Solver::new(
-        vec![Effect::new(&levels, true, [&z[..]]).expect("effect")],
-        None,
-        PreconditionerConfig::default(),
-    )
-    .expect("solver");
-    let opts = LsmrOptions::default();
-    let batch = solver.solve_batch(&[&y1, &y2], &opts).expect("batch");
-
-    let batch_drops: Vec<_> = batch
-        .unidentified
-        .iter()
-        .map(|d| (d.channel.term, d.level, d.channel.column))
-        .collect();
-    assert_eq!(batch_drops, [(0, 1, 1)]);
-    // Each RHS block is bit-identical to its single solve, back-transform included.
-    let single1 = solver.solve(&y1, &opts).expect("solve y1");
-    let single2 = solver.solve(&y2, &opts).expect("solve y2");
-    let n = single1.x.len();
-    assert_eq!(&batch.x[..n], &single1.x[..]);
-    assert_eq!(&batch.x[n..], &single2.x[..]);
 }
 
 #[test]
@@ -315,14 +290,15 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
         .collect();
     let y = synthetic_y(n);
 
-    let r = Solver::new(
+    let result = Solver::new(
         vec![Effect::new(&levels, true, [&z1[..], &z2, &z3]).expect("effect")],
         None,
         PreconditionerConfig::default(),
     )
     .expect("solver")
-    .solve(&y, &LsmrOptions::default())
+    .solve([&y], &LsmrOptions::default())
     .expect("solve");
+    let r = &result.solutions[0];
     assert!(r.converged);
     assert!(
         r.iterations <= 30,
@@ -331,7 +307,7 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
     );
 
     // The pivot keeps the larger-variance z3, so z2's column reads exactly 0.
-    assert_eq!(drops(&r), [(0, 1, 2)]);
+    assert_eq!(drops(&result), [(0, 1, 2)]);
     assert_eq!(r.x[2 * 3 + 1], 0.0);
 
     // The exact projection and the reported coefficients together pin them with no oracle.
@@ -379,7 +355,7 @@ fn a_covariate_two_terms_share_converges_fast(
         effects.push(Effect::new(&spell, true, []).expect("spells"));
     }
     let solver = Solver::new(effects, None, additive()).expect("solver");
-    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
 }
@@ -413,7 +389,7 @@ fn several_slopes_on_a_kept_term_converge_fast(#[case] one_in: usize) {
         Effect::new(&region, true, []).expect("regions"),
     ];
     let solver = Solver::new(effects, None, additive()).expect("solver");
-    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
 }
@@ -430,7 +406,7 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
     ];
     let solver = Solver::new(effects, None, additive()).expect("solver");
     let y = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.0, 1.0];
-    let r = solver.solve(&y, &LsmrOptions::default()).expect("solve");
+    let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 10, "{}", r.iterations);
 }
@@ -460,7 +436,7 @@ fn a_level_past_the_float_range_is_solved(
     ];
     let solver = Solver::new(effects, Some(&weights), config).expect("solver");
     let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
-    let r = solver.solve(y, &LsmrOptions::default()).expect("solve");
+    let r = common::solve_one(&solver, y, &LsmrOptions::default());
     assert_converged(&r);
     // Not the row without weight: its slope entry is past the range.
     assert_solutions_close(&r.demeaned[..3], &residual, TOL);

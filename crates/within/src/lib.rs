@@ -10,8 +10,8 @@
 //!
 //! let categories = Array2::<u32>::zeros((10_000, 2));
 //! let y = vec![0.0; 10_000];
-//! let r = solve(categories.view(), &y, None, &LsmrOptions::default(), None).unwrap();
-//! assert!(r.converged);
+//! let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None).unwrap();
+//! assert!(r.solutions[0].converged);
 //! ```
 //!
 //! # Reproducibility
@@ -40,9 +40,7 @@ pub use design::{Channel, ChannelPair, CoefficientAddress, CoefficientLayout, De
 pub use error::{BuildError, BuildWarning, SolveError, WithinError};
 pub use precond::Preconditioner;
 pub use schwarz_precond::{MemBuffer, MemStack, StackReq};
-pub use solver::{
-    solve, solve_batch, BatchSolveResult, IntoDesign, PreconditionerInput, SolveResult, Solver,
-};
+pub use solver::{solve, IntoDesign, PreconditionerInput, Solution, SolveResult, Solver};
 
 /// Rows from which a sweep over observations runs in parallel.
 pub(crate) const PAR_THRESHOLD: usize = 10_000;

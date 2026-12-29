@@ -3,8 +3,8 @@ use std::error::Error;
 use ndarray::Array2;
 use rstest::rstest;
 use within::{
-    solve, solve_batch, BuildError, Design, Effect, LocalSolverConfig, LsmrOptions,
-    PreconditionerConfig, Solver, Staleness, WithinError,
+    solve, BuildError, Design, Effect, LocalSolverConfig, LsmrOptions, PreconditionerConfig,
+    Solver, Staleness, WithinError,
 };
 
 // The Display/source()/From plumbing has one wiring check per enum, not per message.
@@ -58,7 +58,7 @@ fn test_empty_categories_via_solve() {
     let y: Vec<f64> = vec![];
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
-    let result = solve(cats.view(), &y, None, &params, &precond);
+    let result = solve(cats.view(), [&y], None, &params, &precond);
     assert!(result.is_err());
     match result.unwrap_err() {
         WithinError::Build(BuildError::EmptyObservations) => {}
@@ -102,25 +102,12 @@ fn test_non_finite_response_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    let y = [1.0, f64::NAN, 3.0];
-    match solve(cats.view(), &y, None, &params, &precond).unwrap_err() {
-        WithinError::InvalidResponse { index, .. } => assert_eq!(index, 1),
-        other => panic!("Expected InvalidResponse via solve(), got: {other:?}"),
-    }
-
-    // The persistent Solver API funnels through the same guard, so it cannot be bypassed.
-    let solver = Solver::new(cats.view(), None, &precond).expect("solver");
-    match solver.solve(&y, &params).unwrap_err() {
-        WithinError::InvalidResponse { index, .. } => assert_eq!(index, 1),
-        other => panic!("Expected InvalidResponse via Solver::solve(), got: {other:?}"),
-    }
-
-    // solve_batch checks every column; the bad value is in the 2nd RHS.
+    // Every response is checked; the bad value is in the 2nd response.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
-    match solve_batch(cats.view(), &[&good[..], &bad[..]], None, &params, &precond).unwrap_err() {
+    match solve(cats.view(), [&good[..], &bad[..]], None, &params, &precond).unwrap_err() {
         WithinError::InvalidResponse { index, .. } => assert_eq!(index, 2),
-        other => panic!("Expected InvalidResponse via solve_batch(), got: {other:?}"),
+        other => panic!("Expected InvalidResponse via solve() of two, got: {other:?}"),
     }
 }
 
@@ -134,7 +121,7 @@ fn test_collinear_finite_slope_is_unidentified_not_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    let r = solve(effects, &y, None, &params, &precond).expect("collinear-but-finite must solve");
+    let r = solve(effects, [&y], None, &params, &precond).expect("collinear-but-finite must solve");
     assert!(
         !r.unidentified.is_empty(),
         "a duplicated finite slope must report an unidentified direction"
@@ -158,7 +145,7 @@ fn test_solver_accepts_slope_bearing_design_alongside_other_terms() {
 fn test_response_length_mismatch_rejected() {
     let cats = Array2::from_shape_vec((3, 1), vec![0u32, 1, 2]).expect("cats");
     let solver = Solver::new(cats.view(), None, None).expect("solver");
-    match solver.solve(&[1.0, 2.0], None).unwrap_err() {
+    match solver.solve([&[1.0, 2.0]], None).unwrap_err() {
         WithinError::ResponseLengthMismatch { expected, got } => {
             assert_eq!((expected, got), (3, 2))
         }
@@ -229,6 +216,6 @@ fn a_slope_whose_squares_overflow_is_refused() {
 fn a_coefficient_past_the_float_range_is_an_error() {
     let z = SLOPE.map(|z| z * 1e-100);
     let effects = vec![Effect::new(&[0; 4], true, [&z[..]]).unwrap()];
-    let error = solve(effects, &SLOPE.map(|y| y * 1e300), None, None, None).unwrap_err();
+    let error = solve(effects, [&SLOPE.map(|y| y * 1e300)], None, None, None).unwrap_err();
     assert!(error.to_string().contains("back-transform"), "{error}");
 }

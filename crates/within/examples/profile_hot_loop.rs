@@ -54,18 +54,19 @@ fn main() {
     );
 
     // Warmup + report convergence regime.
-    let r = solver.solve(&y, &params).expect("solve");
+    let r = solver.solve([&y], &params).expect("solve");
+    let s = &r.solutions[0];
     eprintln!(
         "warmup: iterations={} converged={} residual={:.2e} time_solve={:.4}s time_setup={:.4}s",
-        r.iterations, r.converged, r.residual, r.time_solve, r.time_setup
+        s.iterations, s.converged, s.residual, s.time_solve, r.time_setup
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).
     let t_loop = Instant::now();
     let mut acc = 0.0f64;
     for _ in 0..n_solves {
-        let r = solver.solve(&y, &params).expect("solve");
-        acc += black_box(r.x[0]);
+        let r = solver.solve([&y], &params).expect("solve");
+        acc += black_box(r.solutions[0].x[0]);
     }
     let elapsed = t_loop.elapsed().as_secs_f64();
     eprintln!(

@@ -145,7 +145,7 @@ impl std::fmt::Display for BuildWarning {
     }
 }
 
-/// Top-level error type returned by [`crate::solve`] and [`crate::solve_batch`].
+/// Top-level error type returned by [`crate::solve`].
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum WithinError {

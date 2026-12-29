@@ -196,19 +196,19 @@ let categories = /* Array2<u32> of shape (n_obs, n_factors) */;
 let y: &[f64] = /* response vector */;
 
 // Default: LSMR + the adaptive ladder (None → library default)
-let r = solve(categories.view(), &y, None, &LsmrOptions::default(), None)?;
-assert!(r.converged);
+let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None)?;
+assert!(r.solutions[0].converged);
 
 // Tighter tolerance with Schwarz built up front
 let lsmr = LsmrOptions { tol: 1e-10, ..LsmrOptions::default() };
 let precond = PreconditionerConfig::Schwarz(Schwarz {
     local_solver: LocalSolverConfig::default(),
 });
-let r = solve(categories.view(), &y, None, &lsmr, &precond)?;
+let r = solve(categories.view(), [&y], None, &lsmr, &precond)?;
 
 // Opt into diagonal/Jacobi preconditioning
 let diagonal = PreconditionerConfig::Diagonal;
-let r = solve(categories.view(), &y, None, &lsmr, &diagonal)?;
+let r = solve(categories.view(), [&y], None, &lsmr, &diagonal)?;
 ```
 
 Persistent solver — build once, solve many:
@@ -232,10 +232,10 @@ let unweighted = Solver::new(&design, None, None)?;
 let weights = [1.0, 2.0, 1.0, 2.0];
 let weighted = Solver::new(&design, Some(&weights), None)?;
 
-let result = unweighted.solve(&y, None)?;
-let weighted_result = weighted.solve(&y, None)?;
-let one_shot_result = solve(&design, &y, None, None, None)?;
-assert!(weighted_result.converged && one_shot_result.converged);
+let result = unweighted.solve([&y], None)?;
+let weighted_result = weighted.solve([&y], None)?;
+let one_shot_result = solve(&design, [&y], None, None, None)?;
+assert!(weighted_result.solutions[0].converged && one_shot_result.solutions[0].converged);
 
 // Internal factor positions stay private; result lookup uses caller labels.
 let address = CoefficientAddress {
@@ -244,14 +244,15 @@ let address = CoefficientAddress {
 };
 let slot = result.layout.index(address).expect("observed label");
 assert_eq!(result.layout.address(slot), Some(address));
-assert_eq!(result.x.len(), 4); // two observed levels in each of two factors
+assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of two factors
 ```
 
 `solve` and `Solver::new` take the preconditioner as `impl Into<PreconditionerInput>`:
 `None` (library default), a `&PreconditionerConfig` or owned `PreconditionerConfig`
 (e.g. `PreconditionerConfig::Off` for the identity), or an owned/borrowed
 `Preconditioner` for reuse. LSMR options are `impl Into<Option<&LsmrOptions>>`, so
-`None` accepts the defaults and `&opts` overrides them.
+`None` accepts the defaults and `&opts` overrides them. Several responses are solved together,
+`solver.solve([&y, &x], None)?`, with a `Solution` for each in `solutions`.
 
 | Type | Variants / Fields |
 |---|---|
@@ -283,11 +284,11 @@ let terms = vec![
     Effect::new(firm, true, [x])?,  // firm intercept + firm-specific x slope
     Effect::new(year, true, [])?,   // year intercept
 ];
-let r = solve(terms, &y, None, None, None)?;
+let r = solve(terms, [&y], None, None, None)?;
 
 // Read firm level 3's x-slope via the layout map (column 0 = intercept, 1 = first slope):
 let at = CoefficientAddress { channel: Channel { term: 0, column: 1 }, level: 3 };
-println!("{}", r.x[r.layout.index(at).unwrap()]);
+println!("{}", r.solutions[0].x[r.layout.index(at).unwrap()]);
 ```
 
 `Solver::new` takes the same `Vec<Effect>`, so a slope design can be reused

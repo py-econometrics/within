@@ -1,6 +1,5 @@
 //! The solve API: the persistent [`Solver`] (caches the preconditioner across
-//! multiple solves on the same design) and the one-shot [`solve`] / [`solve_batch`]
-//! convenience wrappers built on top of it.
+//! multiple solves on the same design) and the one-shot [`solve`] built on top of it.
 
 use std::time::{Duration, Instant};
 
@@ -102,10 +101,27 @@ impl From<&Preconditioner> for PreconditionerInput {
     }
 }
 
-/// Common solve output for all orchestration entry points.
+/// What a solve returns: one [`Solution`] for each response, and what they share.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct SolveResult {
+    /// One for each response, in their order.
+    pub solutions: Vec<Solution>,
+    /// Per-level directions the data cannot identify: they depend only on the design and weights.
+    pub unidentified: Vec<CoefficientAddress>,
+    /// Non-fatal build warnings (see [`Solver::warnings`]).
+    pub warnings: Vec<BuildWarning>,
+    /// Address ↔ flat-`x`-index translation for this design's coefficients.
+    pub layout: CoefficientLayout,
+    /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
+    pub time_total: f64,
+    /// Setup seconds in this call: deferred Adaptive build, `Solver::new` via [`solve`]; else 0.
+    pub time_setup: f64,
+}
+
+/// The solution for one response.
+#[derive(Debug, Clone)]
+pub struct Solution {
     /// Fixed-effect coefficients (length = total DOFs across all factors).
     ///
     /// Term-major by compact level position `p`: coefficient column `c` sits at
@@ -117,17 +133,7 @@ pub struct SolveResult {
     /// Determined only up to shifts between terms that change no fitted value: which `x` is
     /// returned can depend on the preconditioner and change between versions.
     pub x: Vec<f64>,
-    /// Per-level directions the data cannot identify.
-    pub unidentified: Vec<CoefficientAddress>,
-    /// Non-fatal build warnings (see [`Solver::warnings`]).
-    pub warnings: Vec<BuildWarning>,
-    /// Address ↔ flat-`x`-index translation for this design's coefficients.
-    pub layout: CoefficientLayout,
     /// Demeaned response: `y - D x` (length = n_obs), in caller order.
-    ///
-    /// Invariant: any per-observation field added here must be translated
-    /// back from internal order via `RowOrder::permute_out` before being
-    /// stored, or it leaks the locality-sorted row order to the caller.
     pub demeaned: Vec<f64>,
     /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
     /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
@@ -146,69 +152,16 @@ pub struct SolveResult {
     /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
     /// whether the tolerance was met.
     pub residual: f64,
-    /// Wall-clock time for the entire solve (setup + LSMR), in seconds.
-    pub time_total: f64,
-    /// Setup seconds in this call: RHS gather, deferred Adaptive build, `Solver::new` via [`solve`].
-    pub time_setup: f64,
-    /// Wall-clock time for the LSMR solve phase, in seconds.
+    /// Wall-clock seconds in LSMR; responses solved together share them.
     pub time_solve: f64,
-}
-
-/// Result of a batch solve across multiple RHS vectors.
-#[derive(Debug, Clone)]
-pub struct BatchSolveResult {
-    /// All coefficient vectors concatenated (length = n_dofs * n_rhs), each
-    /// block laid out as in [`SolveResult::x`].
-    ///
-    /// Slots for unidentified directions hold the minimal-norm value `0`,
-    /// never NaN; see [`BatchSolveResult::unidentified`].
-    pub x: Vec<f64>,
-    /// Per-level directions the data cannot identify, shared across all RHS:
-    /// identification depends only on the design and weights, never on `y`.
-    pub unidentified: Vec<CoefficientAddress>,
-    /// Non-fatal build warnings, shared across all RHS; see [`SolveResult::warnings`].
-    pub warnings: Vec<BuildWarning>,
-    /// Address ↔ flat-`x`-index translation for this design's coefficients.
-    pub layout: CoefficientLayout,
-    /// All demeaned responses concatenated (length = n_obs * n_rhs).
-    pub demeaned: Vec<f64>,
-    /// Per-RHS certified stops; see [`SolveResult::converged`].
-    pub converged: Vec<bool>,
-    /// Per-RHS iteration counts.
-    pub iterations: Vec<usize>,
-    /// Per-RHS relative normal-equation residual, usually the recurrence's estimate; see
-    /// [`SolveResult::residual`] for the exits that report a measured value.
-    pub residual: Vec<f64>,
-    /// Per-RHS wall-clock seconds in LSMR; columns solved together share them.
-    pub time_solve: Vec<f64>,
-    /// Setup seconds in this call: deferred Adaptive build, `Solver::new` via [`solve_batch`]; else 0.
-    pub time_setup: f64,
-    /// Total wall-clock time for the entire batch (setup + all solves), in seconds.
-    pub time_total: f64,
-    /// Number of coefficients per RHS (columns of the underlying design).
-    pub n_dofs: usize,
-    /// Number of observations (rows of the underlying design).
-    pub n_obs: usize,
-}
-
-impl BatchSolveResult {
-    /// Coefficient vector for the `i`-th RHS.
-    pub fn x(&self, i: usize) -> &[f64] {
-        &self.x[i * self.n_dofs..(i + 1) * self.n_dofs]
-    }
-    /// Demeaned response for the `i`-th RHS.
-    pub fn demeaned(&self, i: usize) -> &[f64] {
-        &self.demeaned[i * self.n_obs..(i + 1) * self.n_obs]
-    }
 }
 
 /// Persistent solver that owns its preconditioner for reuse across multiple solves.
 ///
-/// Build once with [`Solver::new`], then call [`Solver::solve`] or
-/// [`Solver::solve_batch`] repeatedly with different RHS vectors. The expensive
-/// preconditioner factorization happens at construction time, except under
-/// [`PreconditionerConfig::Adaptive`], which defers it to the first stalled solve;
-/// LSMR tuning ([`LsmrOptions`]) is supplied per call.
+/// Build once with [`Solver::new`], then call [`Solver::solve`] repeatedly with different
+/// responses. The expensive preconditioner factorization happens at construction time, except
+/// under [`PreconditionerConfig::Adaptive`], which defers it to the first stalled solve; LSMR
+/// tuning ([`LsmrOptions`]) is supplied per call.
 ///
 /// Ownership: each observation column is borrowed or owned independently
 /// (`Cow`); a solver that outlives its inputs — e.g. one returned across the
@@ -231,36 +184,16 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Wall-clock seconds one RHS spent being prepared and in LSMR; columns solved together share them.
-#[derive(Clone, Copy, Default)]
-struct Seconds {
-    /// Validation, gather and weighting recur per solve, so they count as setup.
-    prepare: f64,
-    lsmr: f64,
-}
-
-/// Per-RHS output shared by [`Solver::solve`] and [`Solver::solve_batch`].
-///
-/// The shared fields (`layout`, `warnings`, `unidentified`) are identical
-/// across RHS, so the batch path attaches them once instead of cloning them per
-/// RHS as it would if each worker returned a full [`SolveResult`].
-struct RhsSolution {
-    fit: Fit,
-    converged: bool,
-    iterations: usize,
-    residual: f64,
-    seconds: Seconds,
-}
-
-/// One RHS on its way up the ladder.
+/// One response on its way up the ladder.
 #[derive(Default)]
 struct Column<'y> {
     y: &'y [f64],
     /// What to go on with from the rung below.
     stalled: Option<RightHandSide<'static>>,
-    seconds: Seconds,
+    /// Seconds in LSMR so far.
+    time_solve: f64,
     /// `None` while it is open.
-    solution: Option<RhsSolution>,
+    solution: Option<Solution>,
 }
 
 impl<'a> Solver<'a> {
@@ -270,7 +203,7 @@ impl<'a> Solver<'a> {
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
-    ) -> Result<(Vec<RhsSolution>, Duration), WithinError> {
+    ) -> Result<(Vec<Solution>, Duration), WithinError> {
         let mut rung = self.ladder.current()?;
         let mut build = Duration::ZERO;
         let column = |&y| Column {
@@ -299,7 +232,6 @@ impl<'a> Solver<'a> {
         columns: &mut [&mut Column<'_>],
         lsmr: &LsmrOptions,
     ) -> Result<(), WithinError> {
-        let started = Instant::now();
         let rhs = columns
             .par_iter_mut()
             .map(|column| match column.stalled.take() {
@@ -307,13 +239,12 @@ impl<'a> Solver<'a> {
                 None => self.design.reduce(column.y).map(RightHandSide::new),
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
-        let prepared = started.elapsed();
+        let started = Instant::now();
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr)?;
-        let solved = started.elapsed() - prepared;
+        let solved = started.elapsed().as_secs_f64();
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
-            column.seconds.prepare += prepared.as_secs_f64();
-            column.seconds.lsmr += solved.as_secs_f64();
+            column.time_solve += solved;
             if result.stop_reason == LsmrStopReason::Escalated {
                 column.stalled = result.resume();
                 return Ok(());
@@ -321,16 +252,18 @@ impl<'a> Solver<'a> {
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
             // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
-            // final refuted-audit exits, NaN without one. See `SolveResult::residual`.
+            // final refuted-audit exits, NaN without one. See `Solution::residual`.
             let residual = result.normal_eq_residual;
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
-            column.solution = Some(RhsSolution {
-                fit: self.design.fit(column.y, &x, measured)?,
+            let Fit { x, demeaned } = self.design.fit(column.y, &x, measured)?;
+            column.solution = Some(Solution {
+                x,
+                demeaned,
                 converged,
                 iterations,
                 residual,
-                seconds: column.seconds,
+                time_solve: column.time_solve,
             });
             Ok(())
         })
@@ -352,9 +285,7 @@ impl<'a> Solver<'a> {
     /// in caller observation order, then retained internally only as `√w` in the
     /// design's internal observation order.
     ///
-    /// LSMR tuning ([`LsmrOptions`]) is supplied per call to [`Solver::solve`] /
-    /// [`Solver::solve_batch`], not at construction; preconditioner factorization
-    /// state is the only expensive thing built here.
+    /// LSMR tuning ([`LsmrOptions`]) is supplied per call to [`Solver::solve`].
     pub fn new(
         design: impl IntoDesign<'a>,
         weights: Option<&[f64]>,
@@ -383,97 +314,32 @@ impl<'a> Solver<'a> {
         self.ladder.has_escalated()
     }
 
-    /// Per-level directions the data cannot identify, shared across all RHS:
-    /// identification depends only on the design and weights, never on `y`.
-    fn unidentified(&self) -> Vec<CoefficientAddress> {
-        self.design
-            .unidentified()
-            .map(|position| self.design.layout().caller_address(position))
-            .collect()
-    }
-
-    /// Solve for a single RHS vector with the given LSMR tuning.
+    /// Solve for one response, `[&y]`, or for several, each to the tolerance it meets alone.
+    ///
+    /// Responses solved together share Krylov spaces, which takes hard problems fewer iterations. So
+    /// a solution depends on the other responses, within the tolerance, but not on the thread count.
+    /// A shared iteration counts against `maxiter` of each response in it.
     pub fn solve<'o>(
         &self,
-        y: &[f64],
+        ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
         lsmr: impl Into<Option<&'o LsmrOptions>>,
     ) -> Result<SolveResult, WithinError> {
+        let t_start = Instant::now();
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
-
-        let t_start = Instant::now();
-        let (solutions, build) = self.solve_all(&[y], lsmr)?;
-        let solution = solutions
-            .into_iter()
-            .next()
-            .expect("one RHS yields one solution");
-
+        let ys: Vec<_> = ys.into_iter().collect();
+        let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
+        let (solutions, build) = self.solve_all(&ys, lsmr)?;
+        let unidentified = self.design.unidentified();
+        let address = |position| self.design.layout().caller_address(position);
         Ok(SolveResult {
-            x: solution.fit.x,
-            unidentified: self.unidentified(),
+            solutions,
+            unidentified: unidentified.map(address).collect(),
             // Read after solving so a deferred Adaptive build's warnings are included.
             warnings: self.warnings().to_vec(),
             layout: self.design.layout().clone(),
-            demeaned: solution.fit.demeaned,
-            converged: solution.converged,
-            iterations: solution.iterations,
-            residual: solution.residual,
             time_total: t_start.elapsed().as_secs_f64(),
-            // A deferred Schwarz build happens between two runs: it is setup, not solve.
-            time_setup: solution.seconds.prepare + build.as_secs_f64(),
-            time_solve: solution.seconds.lsmr,
-        })
-    }
-
-    /// Solve for multiple RHS vectors, each to the tolerance [`Solver::solve`] meets.
-    ///
-    /// Columns solved together share Krylov spaces, which takes hard problems fewer iterations. So a
-    /// column's result depends on the others, within the tolerance, but not on the thread count. A
-    /// shared iteration counts against `maxiter` of each column in it.
-    pub fn solve_batch<'o>(
-        &self,
-        ys: &[&[f64]],
-        lsmr: impl Into<Option<&'o LsmrOptions>>,
-    ) -> Result<BatchSolveResult, WithinError> {
-        let t_start = Instant::now();
-        let default = LsmrOptions::default();
-        let lsmr = lsmr.into().unwrap_or(&default);
-        let n_rhs = ys.len();
-
-        let (solutions, build) = self.solve_all(ys, lsmr)?;
-
-        let mut x = Vec::with_capacity(self.design.layout().n_dofs() * n_rhs);
-        let mut demeaned = Vec::with_capacity(self.design.n_obs() * n_rhs);
-        let mut converged = Vec::with_capacity(n_rhs);
-        let mut iterations = Vec::with_capacity(n_rhs);
-        let mut residual = Vec::with_capacity(n_rhs);
-        let mut time_solve = Vec::with_capacity(n_rhs);
-
-        for solution in solutions {
-            x.extend_from_slice(&solution.fit.x);
-            demeaned.extend_from_slice(&solution.fit.demeaned);
-            converged.push(solution.converged);
-            iterations.push(solution.iterations);
-            residual.push(solution.residual);
-            time_solve.push(solution.seconds.lsmr);
-        }
-
-        Ok(BatchSolveResult {
-            x,
-            unidentified: self.unidentified(),
-            // Read after solving so a deferred Adaptive build's warnings are included.
-            warnings: self.warnings().to_vec(),
-            layout: self.design.layout().clone(),
-            demeaned,
-            converged,
-            iterations,
-            residual,
-            time_solve,
-            // The deferred build is the batch's only setup, so this is zero when it built nothing.
             time_setup: build.as_secs_f64(),
-            time_total: t_start.elapsed().as_secs_f64(),
-            n_dofs: self.design.layout().n_dofs(),
-            n_obs: self.design.n_obs(),
         })
     }
 
@@ -500,7 +366,7 @@ impl<'a> Solver<'a> {
 /// `(n_obs, n_factors)` categories array (arbitrary `u32` labels per factor,
 /// compacted internally), a list of [`Effect`] terms, or an owned or borrowed
 /// [`Design`].
-/// `y` is the response vector (length = n_obs).
+/// `ys` is one response, `[&y]`, or several (each of length n_obs); see [`Solver::solve`].
 ///
 /// Zero-copy for F-order category arrays with labels `0..n_levels` whose dominant
 /// factor is already sorted. Label compaction copies a factor's column at ingest;
@@ -513,7 +379,7 @@ impl<'a> Solver<'a> {
 /// This is a convenience wrapper around [`Solver::new`] + [`Solver::solve`].
 pub fn solve<'a, 'o>(
     design: impl IntoDesign<'a>,
-    y: &[f64],
+    ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
     weights: Option<&[f64]>,
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
@@ -521,27 +387,8 @@ pub fn solve<'a, 'o>(
     let t_start = Instant::now();
     let solver = Solver::new(design, weights, preconditioner)?;
     let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(y, lsmr)?;
+    let mut result = solver.solve(ys, lsmr)?;
     // Include solver construction (preconditioner build) in setup time
-    result.time_setup += time_setup;
-    result.time_total = t_start.elapsed().as_secs_f64();
-    Ok(result)
-}
-
-/// Solve fixed-effects least squares for multiple response vectors.
-///
-/// Same as [`solve`] with one preconditioner for all; see [`Solver::solve_batch`].
-pub fn solve_batch<'a, 'o>(
-    design: impl IntoDesign<'a>,
-    ys: &[&[f64]],
-    weights: Option<&[f64]>,
-    lsmr: impl Into<Option<&'o LsmrOptions>>,
-    preconditioner: impl Into<PreconditionerInput>,
-) -> Result<BatchSolveResult, WithinError> {
-    let t_start = Instant::now();
-    let solver = Solver::new(design, weights, preconditioner)?;
-    let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve_batch(ys, lsmr)?;
     result.time_setup += time_setup;
     result.time_total = t_start.elapsed().as_secs_f64();
     Ok(result)

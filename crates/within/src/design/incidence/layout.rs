@@ -14,7 +14,7 @@ pub(crate) enum Column {
     Slope(usize),
 }
 
-/// Translates a [`CoefficientAddress`] to its flat index in [`SolveResult::x`](crate::SolveResult::x)
+/// Translates a [`CoefficientAddress`] to its flat index in [`Solution::x`](crate::Solution::x)
 /// and back, including the translation between caller-visible labels and
 /// internal compact level positions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +78,7 @@ impl TermLayout {
 }
 
 impl CoefficientLayout {
-    /// Total number of coefficients (the length of [`SolveResult::x`](crate::SolveResult::x)).
+    /// Total number of coefficients (the length of [`Solution::x`](crate::Solution::x)).
     pub fn n_dofs(&self) -> usize {
         self.terms.iter().map(TermLayout::n_dofs).sum()
     }
@@ -99,7 +99,7 @@ impl CoefficientLayout {
         self.terms.get(term).map(TermLayout::n_columns)
     }
 
-    /// Flat [`SolveResult::x`](crate::SolveResult::x) index of `at`, or `None` if its term,
+    /// Flat [`Solution::x`](crate::Solution::x) index of `at`, or `None` if its term,
     /// column, or caller-visible level label is out of range.
     pub fn index(&self, at: CoefficientAddress) -> Option<usize> {
         let term = self.terms.get(at.channel.term)?;

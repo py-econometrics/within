@@ -105,10 +105,10 @@ fn solvers_built_from_a_borrowed_design_share_its_storage() {
 
     let unweighted = Solver::new(&design, None, &PreconditionerConfig::Diagonal).unwrap();
     let weighted = Solver::new(&design, Some(&w), &PreconditionerConfig::Diagonal).unwrap();
-    let a = unweighted.solve(&y, None).unwrap();
-    let b = weighted.solve(&y, None).unwrap();
-    assert!(a.converged && b.converged);
-    assert_ne!(a.x, b.x);
+    let a = unweighted.solve([&y], None).unwrap();
+    let b = weighted.solve([&y], None).unwrap();
+    assert!(a.solutions[0].converged && b.solutions[0].converged);
+    assert_ne!(a.solutions[0].x, b.solutions[0].x);
 }
 
 /// Worker/firm/year AKM panel; each worker is observed every year and moves firm
@@ -265,10 +265,10 @@ fn additive() -> PreconditionerConfig {
     PreconditionerConfig::Schwarz(crate::config::Schwarz::default())
 }
 
-fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::SolveResult {
+fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::Solution {
     solver
         .solve(
-            y,
+            [y],
             &LsmrOptions {
                 tol: 1e-12,
                 maxiter: 20_000,
@@ -276,6 +276,8 @@ fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::SolveResult {
             },
         )
         .expect("solve")
+        .solutions
+        .remove(0)
 }
 
 #[rstest]
@@ -364,14 +366,14 @@ fn a_failed_deferred_build_is_kept_and_reported_again() {
             Err(WithinError::Build(BuildError::UnscalableComponent { .. }))
         )
     };
-    let first = solver.solve(&panel.y, None);
+    let first = solver.solve([&panel.y], None);
     assert!(unscalable(&first), "{first:?}");
     // The ladder reports the kept error before any further solve could rebuild.
     assert!(matches!(
         solver.ladder.current(),
         Err(BuildError::UnscalableComponent { .. })
     ));
-    assert!(unscalable(&solver.solve(&panel.y, None)));
+    assert!(unscalable(&solver.solve([&panel.y], None)));
     assert!(!solver.has_escalated());
 }
 

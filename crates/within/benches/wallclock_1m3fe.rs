@@ -38,7 +38,7 @@ fn main() {
     for _ in 0..RUNS {
         let start = Instant::now();
         let solver = Solver::new(design.clone(), None, &precond).expect("solver build");
-        let result = solver.solve(&y, &params).expect("solve");
+        let result = solver.solve([&y], &params).expect("solve");
         best = best.min(start.elapsed().as_nanos());
         black_box(&result);
     }

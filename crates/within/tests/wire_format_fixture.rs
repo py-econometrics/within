@@ -56,17 +56,13 @@ fn wire_format_fixture_deserializes_and_solves() {
 
     let solver = Solver::new(fixture_effects(&f, &g, &z), None, prebuilt)
         .expect("build solver from fixture");
-    let result = solver
-        .solve(&y, &LsmrOptions::default())
-        .expect("solve with fixture preconditioner");
+    let result = common::solve_one(&solver, &y, &LsmrOptions::default());
 
     assert!(result.converged, "fixture-built solver should converge");
 
     // Compare against a fresh build to detect any semantic regression.
     let fresh = Solver::new(fixture_effects(&f, &g, &z), None, additive()).expect("fresh solver");
-    let fresh_result = fresh
-        .solve(&y, &LsmrOptions::default())
-        .expect("fresh solve");
+    let fresh_result = common::solve_one(&fresh, &y, &LsmrOptions::default());
     for (a, b) in result.x.iter().zip(fresh_result.x.iter()) {
         assert!(
             (a - b).abs() < 1e-9,
@@ -102,7 +98,7 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
         ],
     };
     let solver1 = Solver::new(effects(), None, additive()).expect("build solver");
-    let r1 = solver1.solve(&y, &LsmrOptions::default()).expect("solve 1");
+    let r1 = common::solve_one(&solver1, &y, &LsmrOptions::default());
     let original = solver1.preconditioner().expect("has preconditioner");
     let bytes = postcard::to_stdvec(original).expect("serialize");
     let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
@@ -118,7 +114,7 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
     assert_eq!(before, after);
 
     let solver2 = Solver::new(effects(), None, restored).expect("solver from round-trip");
-    let r2 = solver2.solve(&y, &LsmrOptions::default()).expect("solve 2");
+    let r2 = common::solve_one(&solver2, &y, &LsmrOptions::default());
     assert!(r1.converged && r2.converged);
     assert_eq!(r1.x.len(), r2.x.len());
     for (a, b) in r1.x.iter().zip(r2.x.iter()) {
@@ -161,11 +157,9 @@ fn level_fixture_deserializes_and_solves() {
         postcard::from_bytes(LEVELS_BYTES).expect("deserialize level fixture");
     let solver = Solver::new(level_effects(&workers, &firms, &t), None, prebuilt)
         .expect("build solver from level fixture");
-    let result = solver.solve(&y, &LsmrOptions::default()).expect("solve");
-    let fresh = Solver::new(level_effects(&workers, &firms, &t), None, additive())
-        .expect("fresh solver")
-        .solve(&y, &LsmrOptions::default())
-        .expect("fresh solve");
+    let result = common::solve_one(&solver, &y, &LsmrOptions::default());
+    let fresh = Solver::new(level_effects(&workers, &firms, &t), None, additive()).expect("solver");
+    let fresh = common::solve_one(&fresh, &y, &LsmrOptions::default());
     assert!(result.converged && fresh.converged);
     for (a, b) in result.x.iter().zip(&fresh.x) {
         assert!((a - b).abs() < 1e-9, "level fixture vs fresh: {a} vs {b}");

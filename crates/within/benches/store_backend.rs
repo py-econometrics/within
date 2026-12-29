@@ -98,8 +98,8 @@ fn bench_store_backends(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("Array(C)", &p.label), |b| {
             b.iter(|| {
                 let solver = Solver::new(p.categories_c.view(), None, precond_ref).unwrap();
-                let r = solver.solve(&p.y, &p.params).unwrap();
-                assert!(r.converged);
+                let r = solver.solve([&p.y], &p.params).unwrap();
+                assert!(r.solutions[0].converged);
             });
         });
 
@@ -107,8 +107,8 @@ fn bench_store_backends(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("Array(F)", &p.label), |b| {
             b.iter(|| {
                 let solver = Solver::new(p.categories_f.view(), None, precond_ref).unwrap();
-                let r = solver.solve(&p.y, &p.params).unwrap();
-                assert!(r.converged);
+                let r = solver.solve([&p.y], &p.params).unwrap();
+                assert!(r.solutions[0].converged);
             });
         });
     }

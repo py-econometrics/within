@@ -5,7 +5,7 @@ use rand::rngs::SmallRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 use rstest::{fixture, rstest};
-use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solver, Staleness};
+use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solution, Solver, Staleness};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -60,14 +60,14 @@ fn panel() -> Panel {
     }
 }
 
-/// Everything a caller reads off a batch solve, floats as bits.
+/// Everything a caller reads off a solution, floats as bits.
 #[derive(PartialEq, Eq)]
 struct Fingerprint {
     x: Vec<u64>,
     demeaned: Vec<u64>,
-    residual: Vec<u64>,
-    iterations: Vec<usize>,
-    converged: Vec<bool>,
+    residual: u64,
+    iterations: usize,
+    converged: bool,
 }
 
 impl Panel {
@@ -85,7 +85,7 @@ impl Panel {
         Solver::new(self.design(), weights, precond).expect("solver")
     }
 
-    fn fingerprint(&self, solver: &Solver<'_>) -> Fingerprint {
+    fn fingerprint(&self, solver: &Solver<'_>) -> Vec<Fingerprint> {
         let lsmr = LsmrOptions {
             tol: 1e-6,
             // Enough: a sum cut by the thread count, in a level's sum, a level reduction or LSMR's
@@ -94,17 +94,16 @@ impl Panel {
             maxiter: 4,
             local_size: None,
         };
-        let r = solver
-            .solve_batch(&self.ys.each_ref().map(Vec::as_slice), &lsmr)
-            .expect("solve");
+        let r = solver.solve(&self.ys, &lsmr).expect("solve");
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect();
-        Fingerprint {
-            x: bits(&r.x),
-            demeaned: bits(&r.demeaned),
-            residual: bits(&r.residual),
-            iterations: r.iterations,
-            converged: r.converged,
-        }
+        let fingerprint = |s: &Solution| Fingerprint {
+            x: bits(&s.x),
+            demeaned: bits(&s.demeaned),
+            residual: s.residual.to_bits(),
+            iterations: s.iterations,
+            converged: s.converged,
+        };
+        r.solutions.iter().map(fingerprint).collect()
     }
 }
 

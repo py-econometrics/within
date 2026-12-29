@@ -41,14 +41,15 @@ fn two_factor_slope_solves_with_bounded_iterations() {
         Effect::new(&f, true, [&z[..]]).expect("slope effect"),
         Effect::new(&g, true, []).expect("plain effect"),
     ];
-    let r = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive())
         .expect("signed routing builds")
-        .solve(&y, &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default())
         .expect("solve");
+    let r = &result.solutions[0];
 
     assert!(r.converged);
     assert!(r.iterations <= 50, "iterations = {}", r.iterations);
-    assert!(r.unidentified.is_empty());
+    assert!(result.unidentified.is_empty());
 }
 
 #[test]
@@ -74,10 +75,11 @@ fn unit_trends_plus_time_effects_boundary() {
         Effect::new(&unit, true, [&t[..]]).expect("trend effect"),
         Effect::new(&time, true, []).expect("time effect"),
     ];
-    let r = Solver::new(effects, None, additive())
-        .expect("PSD-boundary routing builds")
-        .solve(&y, &LsmrOptions::default())
-        .expect("solve");
+    let r = common::one(
+        Solver::new(effects, None, additive())
+            .expect("PSD-boundary routing builds")
+            .solve([&y], &LsmrOptions::default()),
+    );
 
     assert!(r.converged);
     assert!(r.iterations <= 60, "iterations = {}", r.iterations);
@@ -95,12 +97,13 @@ fn frustrated_component_solves_via_cover() {
         Effect::new(&g, true, []).expect("plain effect"),
     ];
 
-    let r = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive())
         .expect("frustrated component builds via its Gremban cover")
-        .solve(&y, &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default())
         .expect("solve");
+    let r = &result.solutions[0];
     assert!(r.converged);
-    assert!(r.unidentified.is_empty());
+    assert!(result.unidentified.is_empty());
 
     for level in 0..2u32 {
         for slope in [None, Some(&z)] {
@@ -152,14 +155,15 @@ fn frustrated_two_factor_slope_solves_with_bounded_iterations() {
         Effect::new(&f, true, [&z[..]]).expect("slope effect"),
         Effect::new(&g, true, []).expect("plain effect"),
     ];
-    let r = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive())
         .expect("frustrated routing builds")
-        .solve(&y, &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default())
         .expect("solve");
+    let r = &result.solutions[0];
 
     assert!(r.converged);
     assert!(r.iterations <= 80, "iterations = {}", r.iterations);
-    assert!(r.unidentified.is_empty());
+    assert!(result.unidentified.is_empty());
 }
 
 #[test]
@@ -174,10 +178,11 @@ fn near_collinear_cross_term_direction_survives_routing() {
         Effect::new(&f, false, [&z1[..]]).unwrap(),
         Effect::new(&f, false, [&z2[..]]).unwrap(),
     ];
-    let r = Solver::new(effects, None, additive())
-        .expect("near-collinear pair builds")
-        .solve(&y, &LsmrOptions::default())
-        .expect("solve");
+    let r = common::one(
+        Solver::new(effects, None, additive())
+            .expect("near-collinear pair builds")
+            .solve([&y], &LsmrOptions::default()),
+    );
     assert!(r.converged);
     assert!(
         (r.x[0] - 1.0).abs() < 1e-6 && (r.x[1] + 1.0).abs() < 1e-6,
@@ -224,17 +229,19 @@ fn surplus_component_sampled_matches_exact_reduction() {
         });
         Solver::new(effects, None, config)
             .expect("build")
-            .solve(&y, &LsmrOptions::default())
+            .solve([&y], &LsmrOptions::default())
             .expect("solve")
     };
 
-    let sampled = solve(SchurMode::Approximate(
+    let sampled_result = solve(SchurMode::Approximate(
         within::config::ApproxSchurConfig::default(),
     ));
-    let exact = solve(SchurMode::Exact);
+    let sampled = &sampled_result.solutions[0];
+    let result = solve(SchurMode::Exact);
+    let exact = &result.solutions[0];
     assert!(sampled.converged, "sampled arm did not converge");
     assert!(exact.converged, "exact arm did not converge");
-    assert!(sampled.unidentified.is_empty());
+    assert!(sampled_result.unidentified.is_empty());
     assert!(
         sampled.iterations <= 30,
         "iterations = {}",
@@ -289,12 +296,14 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
     let precond = solver.preconditioner().expect("has a preconditioner");
     assert_eq!((precond.nrows(), precond.ncols()), (kept, kept));
 
-    let r = solver
-        .solve(&y, &LsmrOptions::default())
+    let result = solver
+        .solve([&y], &LsmrOptions::default())
         .expect("Schwarz solve");
+    let r = &result.solutions[0];
     assert!(r.converged);
     assert_eq!(
-        r.unidentified
+        result
+            .unidentified
             .iter()
             .map(|d| (d.channel.term, d.level, d.channel.column))
             .collect::<Vec<_>>(),
@@ -305,9 +314,14 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
     for cfg in [PreconditionerConfig::Off, PreconditionerConfig::Diagonal] {
         let alt = Solver::new(effects(), None, cfg)
             .expect("alt preconditioner builds")
-            .solve(&y, &LsmrOptions::default())
+            .solve([&y], &LsmrOptions::default())
             .expect("alt solve");
-        for (i, (&d, &a)) in r.demeaned.iter().zip(&alt.demeaned).enumerate() {
+        for (i, (&d, &a)) in r
+            .demeaned
+            .iter()
+            .zip(&alt.solutions[0].demeaned)
+            .enumerate()
+        {
             assert!(
                 (d - a).abs() < 1e-8,
                 "fit mismatch at obs {i}: default {d} vs alt {a}"
@@ -318,10 +332,11 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
     // A dropped column would trip Solver::new's dimension check after the round-trip.
     let bytes = postcard::to_stdvec(precond).expect("serialize");
     let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
-    let reused = Solver::new(effects(), None, restored)
-        .expect("reused preconditioner accepted")
-        .solve(&y, &LsmrOptions::default())
-        .expect("reused solve");
+    let reused = common::one(
+        Solver::new(effects(), None, restored)
+            .expect("reused preconditioner accepted")
+            .solve([&y], &LsmrOptions::default()),
+    );
     for (i, (&a, &b)) in r.x.iter().zip(&reused.x).enumerate() {
         assert!(
             (a - b).abs() < 1e-9,
@@ -364,9 +379,10 @@ fn dual_factor_slopes_build_across_loading_shapes(
         Effect::new(&year, true, []).expect("year effect"),
         Effect::new(&firm, true, [&z_firm[..]]).expect("firm slope"),
     ];
-    let r = Solver::new(effects, None, additive())
-        .expect("build")
-        .solve(&y, &LsmrOptions::default())
-        .expect("solve");
+    let r = common::one(
+        Solver::new(effects, None, additive())
+            .expect("build")
+            .solve([&y], &LsmrOptions::default()),
+    );
     assert!(r.converged);
 }

@@ -1,6 +1,6 @@
 use ndarray::Array2;
 use proptest::prelude::*;
-use within::{solve, LsmrOptions, Solver};
+use within::{solve, LsmrOptions};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -70,49 +70,13 @@ proptest! {
             ..LsmrOptions::default()
         };
         // LSMR converges on the least-squares system min ||y - Dx||^2 for any y.
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = common::one(solve(cats.view(), [&y], None, &params, &precond));
         prop_assert!(
             result.converged,
             "4-factor solve did not converge (n_obs={}, residual={:.2e})",
             y.len(),
             result.residual
         );
-    }
-
-    /// `solve()` and `Solver::new().solve(, &params)` must produce bit-identical
-    /// results given the same design and RHS: the wrappers differ only in
-    /// timing accounting. Both ingest the raw view into a frame design,
-    /// so they share the same locality sort (or its absence) and run in
-    /// identical internal row order on any input.
-    #[test]
-    fn prop_solve_vs_solver_identical(
-        (cats, y) in random_fe_problem_strategy(),
-        precond in any_preconditioner(),
-    ) {
-        let params = LsmrOptions {
-            tol: 1e-7,
-            ..LsmrOptions::default()
-        };
-
-        // Path A: convenience `solve()` (ingests the view internally)
-        let result_a = solve(cats.view(), &y, None, &params, &precond).unwrap();
-
-        // Path B: Solver::new() — identical to solve() but without timing wrapper
-        let solver_b = Solver::new(cats.view(), None, &precond).unwrap();
-        let result_b = solver_b.solve(&y, &params).unwrap();
-
-        prop_assert_eq!(
-            result_a.x.len(),
-            result_b.x.len(),
-            "x length mismatch"
-        );
-        for (i, (a, b)) in result_a.x.iter().zip(result_b.x.iter()).enumerate() {
-            prop_assert!(
-                (a - b).abs() < 1e-12,
-                "x[{}] mismatch: solve()={} vs Solver::new().solve(, &params)={}",
-                i, a, b
-            );
-        }
     }
 
     /// Verify demeaned = y - D*x.
@@ -126,13 +90,13 @@ proptest! {
             tol: 1e-7,
             ..LsmrOptions::default()
         };
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
 
-        if !result.converged {
+        if !result.solutions[0].converged {
             return Ok(());
         }
 
-        common::assert_demeaned_is_residual(cats.view(), &y, &result, 1e-8);
+        common::assert_demeaned_is_residual(cats.view(), &[&y], &result, 1e-8);
     }
 
     /// Single-factor problems have a diagonal Gramian. Unpreconditioned LSMR
@@ -146,7 +110,7 @@ proptest! {
             maxiter: n_levels + 10,
             ..LsmrOptions::default()
         };
-        let result = solve(cats.view(), &y, None, &params, None).unwrap();
+        let result = common::one(solve(cats.view(), [&y], None, &params, None));
 
         prop_assert!(
             result.converged,

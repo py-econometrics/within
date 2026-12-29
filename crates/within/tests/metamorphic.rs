@@ -1,7 +1,7 @@
 use ndarray::Array2;
 use proptest::prelude::*;
 use rstest::rstest;
-use within::{solve, solve_batch, Channel, CoefficientAddress, LsmrOptions, PreconditionerConfig};
+use within::{solve, Channel, CoefficientAddress, LsmrOptions, PreconditionerConfig};
 
 #[path = "common/property_strategies.rs"]
 mod strategies;
@@ -61,16 +61,16 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let base = solve(cats.view(), &y, None, &params, &precond).unwrap();
-        prop_assert!(base.converged);
+        let base = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        prop_assert!(base.solutions[0].converged);
 
         let y_scaled: Vec<f64> = y.iter().map(|v| c * v).collect();
-        let scaled = solve(cats.view(), &y_scaled, None, &params, &precond).unwrap();
-        prop_assert!(scaled.converged);
+        let scaled = solve(cats.view(), [&y_scaled], None, &params, &precond).unwrap();
+        prop_assert!(scaled.solutions[0].converged);
 
-        let expected: Vec<f64> = base.demeaned.iter().map(|v| c * v).collect();
+        let expected: Vec<f64> = base.solutions[0].demeaned.iter().map(|v| c * v).collect();
         let floor = residual_bound(&y_scaled, None) + c.abs() * residual_bound(&y, None);
-        let (num, tol) = l2_close(&scaled.demeaned, &expected, floor);
+        let (num, tol) = l2_close(&scaled.solutions[0].demeaned, &expected, floor);
         prop_assert!(
             num <= tol,
             "response-scaling equivariance violated: |Δ| = {num:.3e} > tol {tol:.3e} (c={c})"
@@ -91,24 +91,22 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let base = solve(cats.view(), &y, Some(w.as_slice()), &params, &precond).unwrap();
-        prop_assert!(base.converged);
+        let base = solve(cats.view(), [&y], Some(w.as_slice()), &params, &precond).unwrap();
+        prop_assert!(base.solutions[0].converged);
 
         let w_scaled: Vec<f64> = w.iter().map(|v| k * v).collect();
-        let scaled = solve(cats.view(), &y, Some(w_scaled.as_slice()), &params, &precond).unwrap();
-        prop_assert!(scaled.converged);
+        let scaled = solve(cats.view(), [&y], Some(w_scaled.as_slice()), &params, &precond).unwrap();
+        prop_assert!(scaled.solutions[0].converged);
 
         let floor = residual_bound(&y, Some(&w_scaled)) + residual_bound(&y, Some(&w));
-        let (num, tol) = l2_close(&scaled.demeaned, &base.demeaned, floor);
+        let (num, tol) = l2_close(&scaled.solutions[0].demeaned, &base.solutions[0].demeaned, floor);
         prop_assert!(
             num <= tol,
             "weight-scaling invariance violated: |Δ| = {num:.3e} > tol {tol:.3e} (k={k})"
         );
     }
 
-    /// `solve_batch` must agree column-for-column with independent `solve` calls
-    /// on the same design: what columns share must not change the fit of any
-    /// single RHS beyond the tolerance.
+    /// A batch must agree with a solve of each response alone, within the tolerance.
     #[test]
     fn prop_batch_matches_columnwise_solve(
         (cats, ys) in random_fe_problem_strategy().prop_flat_map(|(cats, y0)| {
@@ -122,14 +120,13 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let refs: Vec<&[f64]> = ys.iter().map(Vec::as_slice).collect();
-        let batch = solve_batch(cats.view(), &refs, None, &params, &precond).unwrap();
-        prop_assert!(batch.converged.iter().all(|&c| c));
+        let batch = solve(cats.view(), &ys, None, &params, &precond).unwrap();
+        prop_assert!(batch.solutions.iter().all(|s| s.converged));
 
         for (j, y) in ys.iter().enumerate() {
-            let single = solve(cats.view(), y, None, &params, &precond).unwrap();
-            prop_assert!(single.converged);
-            let (num, tol) = l2_close(batch.demeaned(j), &single.demeaned, 2.0 * residual_bound(y, None));
+            let single = solve(cats.view(), [y], None, &params, &precond).unwrap();
+            prop_assert!(single.solutions[0].converged);
+            let (num, tol) = l2_close(&batch.solutions[j].demeaned, &single.solutions[0].demeaned, 2.0 * residual_bound(y, None));
             prop_assert!(
                 num <= tol,
                 "batch vs column-wise residual mismatch (column {j}): |Δ| = {num:.3e} > tol {tol:.3e}"
@@ -148,19 +145,19 @@ proptest! {
         precond in any_preconditioner(),
     ) {
         let params = tight_params();
-        let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
-        prop_assert!(result.converged);
+        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        prop_assert!(result.solutions[0].converged);
 
         for u in &result.unidentified {
             let slot = result.layout.index(*u).unwrap();
             prop_assert_eq!(
-                result.x[slot],
+                result.solutions[0].x[slot],
                 0.0,
                 "unidentified slot (term {}, level {:?}, col {}) = {}, expected exactly 0",
                 u.channel.term,
                 u.level,
                 u.channel.column,
-                result.x[slot]
+                result.solutions[0].x[slot]
             );
         }
     }
@@ -186,16 +183,16 @@ fn saturated_single_factor_recovers_level_means(
     let cats = Array2::from_shape_vec((6, 1), vec![0u32, 0, 1, 1, 1, 2]).unwrap();
     let y = vec![1.0, 3.0, 2.0, 4.0, 6.0, 5.0];
     let params = tight_params();
-    let result = solve(cats.view(), &y, None, &params, &precond).unwrap();
-    assert!(result.converged);
+    let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+    assert!(result.solutions[0].converged);
 
     for (level, &mean) in [2.0, 4.0, 5.0].iter().enumerate() {
         let label = u32::try_from(level).expect("fixture level fits u32");
         let slot = result.layout.index(at(0, label, 0)).unwrap();
         assert!(
-            (result.x[slot] - mean).abs() < 1e-6,
+            (result.solutions[0].x[slot] - mean).abs() < 1e-6,
             "level {level}: coefficient {} != level mean {mean}",
-            result.x[slot]
+            result.solutions[0].x[slot]
         );
     }
 }
