@@ -11,6 +11,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Preconditioners saved by 0.5 no longer load; rebuild them (#752).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
+- Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
 - Rust, `schwarz-precond`: `mlsmr` takes a `Vec<RightHandSide>` and returns one `LsmrResult` for each; pass `tol` and `maxiter` in `MlsmrOptions::new`, a start in `RightHandSide::with_start`, and `Control::default()` last (#771, #761).

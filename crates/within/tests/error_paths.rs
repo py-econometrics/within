@@ -7,6 +7,10 @@ use within::{
     Solver, Staleness, WithinError,
 };
 
+#[path = "common/orchestrate_helpers.rs"]
+mod common;
+use common::quiet;
+
 // The Display/source()/From plumbing has one wiring check per enum, not per message.
 
 #[test]
@@ -44,7 +48,7 @@ fn test_weight_count_mismatch_error() {
         Effect::new(&[0, 1, 0], true, []).expect("effect 1"),
     ])
     .expect("valid design");
-    let result = Solver::new(design, Some(&[1.0, 2.0]), None);
+    let result = Solver::new(design, Some(&[1.0, 2.0]), None, quiet());
     let err = result.expect_err("expected WeightCountMismatch error, got Ok");
     match err {
         BuildError::WeightCountMismatch { .. } => {}
@@ -58,7 +62,7 @@ fn test_empty_categories_via_solve() {
     let y: Vec<f64> = vec![];
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
-    let result = solve(cats.view(), [&y], None, &params, &precond);
+    let result = solve(cats.view(), [&y], None, &params, &precond, quiet());
     assert!(result.is_err());
     match result.unwrap_err() {
         WithinError::Build(BuildError::EmptyObservations) => {}
@@ -75,13 +79,13 @@ fn test_preconditioner_dimension_mismatch_error() {
     let big = Array2::from_shape_vec((4, 2), vec![0u32, 0, 1, 1, 2, 0, 3, 1]).expect("big array");
     let small = Array2::from_shape_vec((3, 2), vec![0u32, 0, 1, 0, 0, 0]).expect("small array");
 
-    let big_solver = Solver::new(big.view(), None, None).expect("big solver");
+    let big_solver = Solver::new(big.view(), None, None, quiet()).expect("big solver");
     let prebuilt = big_solver
         .preconditioner()
         .expect("default solver has a preconditioner")
         .clone();
 
-    let result = Solver::new(small.view(), None, prebuilt);
+    let result = Solver::new(small.view(), None, prebuilt, quiet());
     let err = result.expect_err("expected PreconditionerDimensionMismatch, got Ok");
     match err {
         BuildError::PreconditionerDimensionMismatch {
@@ -105,7 +109,16 @@ fn test_non_finite_response_rejected() {
     // Every response is checked; the bad value is in the 2nd response.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
-    match solve(cats.view(), [&good[..], &bad[..]], None, &params, &precond).unwrap_err() {
+    match solve(
+        cats.view(),
+        [&good[..], &bad[..]],
+        None,
+        &params,
+        &precond,
+        quiet(),
+    )
+    .unwrap_err()
+    {
         WithinError::InvalidResponse { index, .. } => assert_eq!(index, 2),
         other => panic!("Expected InvalidResponse via solve() of two, got: {other:?}"),
     }
@@ -121,7 +134,8 @@ fn test_collinear_finite_slope_is_unidentified_not_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    let r = solve(effects, [&y], None, &params, &precond).expect("collinear-but-finite must solve");
+    let r = solve(effects, [&y], None, &params, &precond, quiet())
+        .expect("collinear-but-finite must solve");
     assert!(
         !r.unidentified.is_empty(),
         "a duplicated finite slope must report an unidentified direction"
@@ -138,14 +152,14 @@ fn test_solver_accepts_slope_bearing_design_alongside_other_terms() {
     ];
     // Cross-factor routing (#61): slope terms alongside other terms build.
     let design = Design::new(effects).expect("slope design builds");
-    Solver::new(design, None, None).expect("signed routing builds");
+    Solver::new(design, None, None, quiet()).expect("signed routing builds");
 }
 
 #[test]
 fn test_response_length_mismatch_rejected() {
     let cats = Array2::from_shape_vec((3, 1), vec![0u32, 1, 2]).expect("cats");
-    let solver = Solver::new(cats.view(), None, None).expect("solver");
-    match solver.solve([&[1.0, 2.0]], None).unwrap_err() {
+    let solver = Solver::new(cats.view(), None, None, quiet()).expect("solver");
+    match solver.solve([&[1.0, 2.0]], None, quiet()).unwrap_err() {
         WithinError::ResponseLengthMismatch { expected, got } => {
             assert_eq!((expected, got), (3, 2))
         }
@@ -191,7 +205,7 @@ fn test_invalid_local_solver_rejected(
     if n_factors == 2 {
         effects.push(Effect::new(&g, true, []).expect("g"));
     }
-    let err = Solver::new(effects, None, &precond).expect_err("rejected");
+    let err = Solver::new(effects, None, &precond, quiet()).expect_err("rejected");
     let BuildError::InvalidScalingTolerance { value: rejected } = err else {
         panic!("expected an invalid tolerance, got {err:?}");
     };
@@ -204,7 +218,7 @@ const SLOPE: [f64; 4] = [1.0, 2.0, 3.0, 5.0];
 fn a_slope_whose_squares_overflow_is_refused() {
     let z = SLOPE.map(|z| z * 1e155);
     let effects = vec![Effect::new(&[0; 4], true, [&SLOPE[..], &z]).unwrap()];
-    let error = Solver::new(effects, None, None).expect_err("overflow");
+    let error = Solver::new(effects, None, None, quiet()).expect_err("overflow");
     assert!(matches!(
         error,
         BuildError::SlopeOverflow { term: 0, slope: 1 }
@@ -216,6 +230,14 @@ fn a_slope_whose_squares_overflow_is_refused() {
 fn a_coefficient_past_the_float_range_is_an_error() {
     let z = SLOPE.map(|z| z * 1e-100);
     let effects = vec![Effect::new(&[0; 4], true, [&z[..]]).unwrap()];
-    let error = solve(effects, [&SLOPE.map(|y| y * 1e300)], None, None, None).unwrap_err();
+    let error = solve(
+        effects,
+        [&SLOPE.map(|y| y * 1e300)],
+        None,
+        None,
+        None,
+        quiet(),
+    )
+    .unwrap_err();
     assert!(error.to_string().contains("back-transform"), "{error}");
 }

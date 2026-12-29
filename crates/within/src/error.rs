@@ -126,6 +126,14 @@ pub enum BuildError {
 
 impl InterruptingError for BuildError {}
 
+impl From<Interruption> for WithinError {
+    fn from(reason: Interruption) -> Self {
+        Self::Solve(reason.into())
+    }
+}
+
+impl InterruptingError for WithinError {}
+
 /// A non-fatal solver-build event.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]

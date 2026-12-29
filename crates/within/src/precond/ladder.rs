@@ -3,16 +3,17 @@
 
 use std::time::{Duration, Instant};
 
+use inflight::Scope;
 use once_cell::sync::OnceCell;
 use schwarz_precond::{
-    mlsmr, Control, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator,
-    RightHandSide, SolveError,
+    mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, RightHandSide,
+    SolveError,
 };
 
 use crate::config::{LsmrOptions, PreconditionerConfig, Rung, Staleness};
 use crate::precond::Preconditioner;
 use crate::system::{ReducedDesign, SystemMatrix};
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Step};
 
 /// A rung's settled build: its map, or `None` where it has nothing to act on.
 type Built = Result<RungBuild, BuildError>;
@@ -26,7 +27,7 @@ struct RungBuild {
 pub(crate) struct Ladder {
     config: PreconditionerConfig,
     /// One cell per rung; a rung the system does not offer settles without a map at construction,
-    /// a design's own build failure settles too, a failed isolation pool retries.
+    /// a design's own build failure settles too, a failed isolation pool or a stopped build retries.
     built: Vec<OnceCell<Built>>,
 }
 
@@ -43,6 +44,7 @@ impl Current<'_> {
         a: &SystemMatrix<'_>,
         rhs: Vec<RightHandSide<'b>>,
         lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
     ) -> Result<Vec<LsmrResult<'b>>, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
         let m: &dyn Operator = match self.top {
@@ -55,7 +57,7 @@ impl Current<'_> {
             escalation: self.stall.map(|stall| stall as &dyn EscalationPolicy),
             local_size: lsmr.local_size,
         };
-        mlsmr(a, rhs, m, options, Control::default())
+        scope.nest(|control| mlsmr(a, rhs, m, options, control))
     }
 }
 
@@ -69,6 +71,7 @@ impl Ladder {
     pub(crate) fn new(
         design: &ReducedDesign<'_>,
         config: PreconditionerConfig,
+        scope: &Scope<'_, Step>,
     ) -> Result<Self, BuildError> {
         // Fail before the first build, so a deferred rung never meets an invalid config.
         validate(&config)?;
@@ -79,7 +82,7 @@ impl Ladder {
             .next()
             .filter(|(r, _)| r.offers(design))
         {
-            let first = ladder.build(design, 0, rung)?;
+            let first = ladder.build(design, 0, rung, scope)?;
             let _ = ladder.built[0].set(Ok(first));
         }
         ladder.decline_unoffered(design);
@@ -129,9 +132,15 @@ impl Ladder {
         }
     }
 
-    fn build(&self, design: &ReducedDesign<'_>, at: usize, rung: Rung<'_>) -> Built {
+    fn build(
+        &self,
+        design: &ReducedDesign<'_>,
+        at: usize,
+        rung: Rung<'_>,
+        scope: &Scope<'_, Step>,
+    ) -> Built {
         let started = Instant::now();
-        let (map, own) = rung.build(design)?;
+        let (map, own) = scope.within(Step::Preconditioner, |scope| rung.build(design, scope))?;
         // Each build carries the warnings below it, so `warnings()` only ever grows.
         let mut warnings = self.warnings().to_vec();
         warnings.extend(own);
@@ -198,6 +207,7 @@ impl Ladder {
         &'l self,
         design: &ReducedDesign<'_>,
         stalled: &Current<'l>,
+        scope: &Scope<'_, Step>,
     ) -> Result<(Current<'l>, Duration), BuildError> {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
             return Ok((self.on(stalled.top)?, Duration::ZERO));
@@ -206,10 +216,14 @@ impl Ladder {
         let built = self.built[next].get_or_try_init(|| {
             let started = Instant::now();
             // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(design, next, rung))
+            let built = inflight::parallel::isolated(|| self.build(design, next, rung, scope))
                 .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
             spent = started.elapsed();
-            Ok::<_, BuildError>(built)
+            match built {
+                // A stop settles nothing: a later solve builds it again.
+                Err(e @ BuildError::Interrupted(_)) => Err(e),
+                built => Ok(built),
+            }
         })?;
         let top = match built {
             Ok(RungBuild { map: Some(map), .. }) => Some((next, map)),

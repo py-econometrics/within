@@ -9,7 +9,7 @@ use within::{
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::{additive, assert_converged, assert_solutions_close};
+use common::{additive, assert_converged, assert_solutions_close, quiet};
 
 const TOL: f64 = 1e-6;
 
@@ -69,9 +69,10 @@ fn solve_with(
         vec![Effect::new(levels, intercept, [z]).expect("effect")],
         weights,
         config,
+        quiet(),
     )
     .expect("solver")
-    .solve([y], &LsmrOptions::default())
+    .solve([y], &LsmrOptions::default(), quiet())
     .expect("solve")
 }
 
@@ -294,9 +295,10 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
         vec![Effect::new(&levels, true, [&z1[..], &z2, &z3]).expect("effect")],
         None,
         PreconditionerConfig::default(),
+        quiet(),
     )
     .expect("solver")
-    .solve([&y], &LsmrOptions::default())
+    .solve([&y], &LsmrOptions::default(), quiet())
     .expect("solve");
     let r = &result.solutions[0];
     assert!(r.converged);
@@ -354,7 +356,7 @@ fn a_covariate_two_terms_share_converges_fast(
     if third_term {
         effects.push(Effect::new(&spell, true, []).expect("spells"));
     }
-    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let solver = Solver::new(effects, None, additive(), quiet()).expect("solver");
     let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
@@ -388,7 +390,7 @@ fn several_slopes_on_a_kept_term_converge_fast(#[case] one_in: usize) {
         Effect::new(&firm, true, slopes.each_ref().map(|z| &z[..])).expect("firms"),
         Effect::new(&region, true, []).expect("regions"),
     ];
-    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let solver = Solver::new(effects, None, additive(), quiet()).expect("solver");
     let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
     assert!(r.iterations <= 40, "{}", r.iterations);
@@ -404,7 +406,7 @@ fn a_shared_covariate_at_its_mean_couples_nothing() {
         effect(&[0, 2, 1, 2, 1, 1, 0, 1]),
         effect(&[0, 2, 0, 2, 2, 1, 2, 1]),
     ];
-    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let solver = Solver::new(effects, None, additive(), quiet()).expect("solver");
     let y = [1.0, -2.0, 0.5, 3.0, -1.5, 2.5, 0.0, 1.0];
     let r = common::solve_one(&solver, &y, &LsmrOptions::default());
     assert_converged(&r);
@@ -434,7 +436,7 @@ fn a_level_past_the_float_range_is_solved(
         Effect::new(&level, true, []).expect("effect"),
         Effect::new(&level, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"),
     ];
-    let solver = Solver::new(effects, Some(&weights), config).expect("solver");
+    let solver = Solver::new(effects, Some(&weights), config, quiet()).expect("solver");
     let y = &[3.0, 1.0, 2.0, 0.0][..weights.len()];
     let r = common::solve_one(&solver, y, &LsmrOptions::default());
     assert_converged(&r);

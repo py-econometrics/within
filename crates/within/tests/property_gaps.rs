@@ -4,6 +4,7 @@ use within::{solve, LsmrOptions};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
+use common::quiet;
 #[path = "common/property_strategies.rs"]
 mod strategies;
 use strategies::{any_preconditioner, random_fe_problem_strategy};
@@ -70,7 +71,7 @@ proptest! {
             ..LsmrOptions::default()
         };
         // LSMR converges on the least-squares system min ||y - Dx||^2 for any y.
-        let result = common::one(solve(cats.view(), [&y], None, &params, &precond));
+        let result = common::one(solve(cats.view(), [&y], None, &params, &precond, quiet()));
         prop_assert!(
             result.converged,
             "4-factor solve did not converge (n_obs={}, residual={:.2e})",
@@ -90,7 +91,7 @@ proptest! {
             tol: 1e-7,
             ..LsmrOptions::default()
         };
-        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond, quiet()).unwrap();
 
         if !result.solutions[0].converged {
             return Ok(());
@@ -110,7 +111,7 @@ proptest! {
             maxiter: n_levels + 10,
             ..LsmrOptions::default()
         };
-        let result = common::one(solve(cats.view(), [&y], None, &params, None));
+        let result = common::one(solve(cats.view(), [&y], None, &params, None, quiet()));
 
         prop_assert!(
             result.converged,

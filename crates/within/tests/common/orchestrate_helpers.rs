@@ -3,8 +3,8 @@
 use ndarray::{Array2, ArrayView2};
 use within::config::Staleness;
 use within::{
-    Channel, CoefficientAddress, Design, Effect, LsmrOptions, PreconditionerConfig, Solution,
-    SolveResult, Solver, WithinError,
+    Channel, CoefficientAddress, Control, Design, Effect, LsmrOptions, PreconditionerConfig,
+    Solution, SolveResult, Solver, Step, WithinError,
 };
 
 /// One-level additive Schwarz, pinned so a test names the rung the ladder would escalate to.
@@ -54,13 +54,18 @@ pub fn make_deterministic_y(design: &Design<'_>) -> Vec<f64> {
         .collect()
 }
 
+/// Nothing stops the call or hears it.
+pub fn quiet() -> Control<'static, Step> {
+    Control::default()
+}
+
 /// [`one`] of a solver.
 pub fn solve_one<'o>(
     solver: &Solver<'_>,
     y: &[f64],
     lsmr: impl Into<Option<&'o LsmrOptions>>,
 ) -> Solution {
-    one(solver.solve([y], lsmr))
+    one(solver.solve([y], lsmr, quiet()))
 }
 
 /// The solution of a solve for one response.

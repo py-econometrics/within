@@ -12,7 +12,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use within::config::{LsmrOptions, PreconditionerConfig};
-use within::Solver;
+use within::{Control, Solver};
 
 #[path = "shared/fixest_dgp.rs"]
 mod fixest_dgp;
@@ -37,8 +37,11 @@ fn main() {
     let mut best = u128::MAX;
     for _ in 0..RUNS {
         let start = Instant::now();
-        let solver = Solver::new(design.clone(), None, &precond).expect("solver build");
-        let result = solver.solve([&y], &params).expect("solve");
+        let solver =
+            Solver::new(design.clone(), None, &precond, Control::default()).expect("solver build");
+        let result = solver
+            .solve([&y], &params, Control::default())
+            .expect("solve");
         best = best.min(start.elapsed().as_nanos());
         black_box(&result);
     }

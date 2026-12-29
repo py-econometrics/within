@@ -9,6 +9,7 @@ use within::{Design, Effect, LsmrOptions, PreconditionerConfig, Solution, Solver
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
+use common::quiet;
 
 /// Worker + firm with a slope + region, rows in no term's order: the design sorts them by the worker,
 /// its sort term, before it solves, and both unsorted level reductions run.
@@ -82,7 +83,7 @@ impl Panel {
 
     fn solver(&self, precond: &PreconditionerConfig, weighted: bool) -> Solver<'_> {
         let weights = weighted.then_some(&self.weights[..]);
-        Solver::new(self.design(), weights, precond).expect("solver")
+        Solver::new(self.design(), weights, precond, quiet()).expect("solver")
     }
 
     fn fingerprint(&self, solver: &Solver<'_>) -> Vec<Fingerprint> {
@@ -94,7 +95,7 @@ impl Panel {
             maxiter: 4,
             local_size: None,
         };
-        let r = solver.solve(&self.ys, &lsmr).expect("solve");
+        let r = solver.solve(&self.ys, &lsmr, quiet()).expect("solve");
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect();
         let fingerprint = |s: &Solution| Fingerprint {
             x: bits(&s.x),

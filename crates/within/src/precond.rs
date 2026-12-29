@@ -1,7 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
-use inflight::Control;
+use inflight::{Control, Scope};
 use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use crate::config::{PreconditionerConfig, Rung};
 use crate::system::ReducedDesign;
-use crate::{BuildError, BuildWarning};
+use crate::{BuildError, BuildWarning, Step};
 use schwarz::SchwarzMap;
 
 mod ladder;
@@ -120,12 +120,16 @@ impl Rung<'_> {
     fn build(
         &self,
         design: &ReducedDesign<'_>,
+        scope: &Scope<'_, Step>,
     ) -> Result<(Option<Map>, Vec<BuildWarning>), BuildError> {
         Ok(match self {
             Self::Diagonal => (Some(Map::Diagonal(diagonal_map(design)?)), Vec::new()),
             Self::Schwarz(schwarz) => {
-                let (schwarz, warnings) =
-                    schwarz::build(design, &schwarz.local_solver, Control::default())?;
+                // Its stages can be stopped, and are not heard.
+                let (schwarz, warnings) = scope.nest(|control: Control<'_, Step>| {
+                    let control = Control::new(control.interrupt(), &());
+                    schwarz::build(design, &schwarz.local_solver, control)
+                })?;
                 (schwarz.map(|map| Map::Schwarz(Arc::new(map))), warnings)
             }
         })
