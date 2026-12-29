@@ -25,9 +25,9 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "approx-chol"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1caee96bff931eeb7a16845e82c9a46616fb66b97d559b0ff1391e62c51e21d"
+checksum = "9108b4cb25946da6cdc160daaf5a5876d49db7ee2e1d110e1fbce9551f3d9ca5"
 dependencies = [
  "dyn-stack",
  "inflight",
