@@ -248,8 +248,9 @@ singular Laplacian only when it is balanced (Zaslavsky, 1982;
 This matters for chapter 5's kernel rule: grounded local solves add nothing to $\ker M^{-1}$, and
 with slopes, as without, the kernel the floating ones add stays inside $\ker A_r$
 ([A.9](../appendix_proofs.md#a9-the-kernel-rule), part 3). Whether a component floats is decided
-from its scaled rows, within a rounding band; a grounded component inside that band, treated as
-floating, is one way a local solve gets a kernel its operator lacks (chapter 5, 5.5).
+from its scaled rows, within a rounding band where an observation that grounds it, such as one with
+slope 0, still counts; a grounded component inside that band, treated as floating, is one way a
+local solve gets a kernel its operator lacks (chapter 5, 5.5).
 
 ## 6.8 A covariate two terms share
 

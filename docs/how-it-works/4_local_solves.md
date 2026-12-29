@@ -214,7 +214,7 @@ components share the build's threads equally, and the solve's threads by size.
 | Dense GTH Cholesky | approx-chol `src/factor/cholesky/dense.rs` |
 | Floating components: projection and gauge | approx-chol `src/factor.rs` |
 
-`within` builds against approx-chol 0.11.3 (`Cargo.lock`).
+`within` builds against approx-chol 0.11.5 (`Cargo.lock`).
 
 ## References
 
