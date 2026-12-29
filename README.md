@@ -161,8 +161,7 @@ The `preconditioner` argument accepts any of:
 
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration used to construct it as `.config` and its original build duration in seconds
-as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration used to construct it as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced — `within.config`)
 
@@ -175,9 +174,9 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `converged`, `iterations`, `residual`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `converged`, `iterations`, `residual`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each; check `all(result.converged)`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
 

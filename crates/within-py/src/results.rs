@@ -28,9 +28,6 @@ pub struct PySolveResult {
     pub converged: PerResponse<bool>,
     pub iterations: PerResponse<usize>,
     pub residual: PerResponse<f64>,
-    pub time_total: f64,
-    pub time_setup: f64,
-    pub time_solve: PerResponse<f64>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -148,7 +145,6 @@ pub(crate) fn into_py_result(
     let converged = each(&result.solutions, one, |s| s.converged);
     let iterations = each(&result.solutions, one, |s| s.iterations);
     let residual = each(&result.solutions, one, |s| s.residual);
-    let time_solve = each(&result.solutions, one, |s| s.time_solve);
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let join = || {
@@ -181,9 +177,6 @@ pub(crate) fn into_py_result(
         converged,
         iterations,
         residual,
-        time_total: result.time_total,
-        time_setup: result.time_setup,
-        time_solve,
     })
 }
 

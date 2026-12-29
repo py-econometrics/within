@@ -5,7 +5,6 @@ use inflight::{Control, Scope};
 use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::config::{PreconditionerConfig, Rung};
 use crate::system::ReducedDesign;
@@ -80,7 +79,6 @@ pub struct Preconditioner {
     /// Its position among `config`'s rungs.
     rung: usize,
     map: Map,
-    build_duration: Duration,
 }
 
 /// The map a rung builds.
@@ -150,19 +148,13 @@ struct PreconditionerWire {
     config: PreconditionerConfig,
     rung: usize,
     map: Map,
-    build_duration: Duration,
 }
 
 impl TryFrom<PreconditionerWire> for Preconditioner {
     type Error = String;
 
     fn try_from(wire: PreconditionerWire) -> Result<Self, String> {
-        let PreconditionerWire {
-            config,
-            rung,
-            map,
-            build_duration,
-        } = wire;
+        let PreconditionerWire { config, rung, map } = wire;
         if !config
             .rungs()
             .nth(rung)
@@ -170,12 +162,7 @@ impl TryFrom<PreconditionerWire> for Preconditioner {
         {
             return Err(format!("the map is not rung {rung} of {config:?}"));
         }
-        Ok(Self {
-            config,
-            rung,
-            map,
-            build_duration,
-        })
+        Ok(Self { config, rung, map })
     }
 }
 
@@ -223,11 +210,6 @@ impl Preconditioner {
         stack: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         <Self as Operator>::apply_with(self, x.into(), y.into(), stack)
-    }
-
-    /// Time spent building this preconditioner.
-    pub fn build_duration(&self) -> Duration {
-        self.build_duration
     }
 }
 
