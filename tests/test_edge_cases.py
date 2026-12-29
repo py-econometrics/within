@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pytest
 
-from within import LsmrOptions, PreconditionerConfig, solve, solve_batch
+from within import LsmrOptions, PreconditionerConfig, solve
 
 from conftest import as_solver_categories
 
@@ -115,7 +115,7 @@ class TestMinimalProblemSizes:
         """Y with zero columns returns well-shaped (n, 0) results."""
         cats = as_solver_categories([np.array([0, 0, 1, 1]), np.array([0, 1, 0, 1])])
         Y = np.empty((4, 0), dtype=np.float64)
-        result = solve_batch(cats, Y)
+        result = solve(cats, Y)
         assert result.demeaned.shape == (4, 0)
         assert result.x.shape[1] == 0
         assert len(result.converged) == 0
@@ -165,24 +165,14 @@ class TestNonContiguousInputs:
         assert result_contiguous.converged and result_strided.converged
         np.testing.assert_allclose(result_contiguous.x, result_strided.x, atol=1e-12)
 
-    def test_c_contiguous_categories_emits_warning(self):
-        """C-contiguous (row-major) categories should emit a UserWarning."""
-        cats_c = np.array(
-            [[0, 0], [1, 0], [0, 1], [1, 1], [0, 0]], dtype=np.uint32, order="C"
-        )
-        assert cats_c.flags["C_CONTIGUOUS"]
-        y = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-        with pytest.warns(UserWarning, match="F-contiguous"):
-            solve(cats_c, y)
-
     def test_c_contiguous_categories_warns_once_in_batch(self):
-        """solve_batch should emit the F-contiguity warning exactly once."""
+        """A solve of several should emit the F-contiguity warning exactly once."""
         cats_c = np.array(
             [[0, 0], [1, 0], [0, 1], [1, 1], [0, 0]], dtype=np.uint32, order="C"
         )
         Y = np.column_stack([np.arange(5.0), np.arange(5.0) ** 2])
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
-            solve_batch(cats_c, Y)
+            solve(cats_c, Y)
         contiguity = [w for w in record if "F-contiguous" in str(w.message)]
         assert len(contiguity) == 1

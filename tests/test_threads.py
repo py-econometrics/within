@@ -5,7 +5,6 @@ import subprocess
 import sys
 import textwrap
 
-import numpy as np
 import pytest
 
 import within
@@ -19,13 +18,11 @@ def panel():
     """60k rows: long enough that every sum splits across threads."""
     cats, _, y = generate_synthetic_data([20_000, 1_500, 300], 60_000, seed=511)
     categories = as_solver_categories(cats)
-    ys = np.column_stack([y, np.sin(np.arange(y.size) * 0.1)])
-    return categories, ys
+    return categories, y
 
 
 def test_every_entry_point_takes_a_thread_count(panel) -> None:
-    categories, ys = panel
-    y = np.ascontiguousarray(ys[:, 0])
+    categories, y = panel
     design = within.Design(categories, threads=2)
     solver = within.Solver(
         design, preconditioner=PreconditionerConfig.Additive(), threads=2
@@ -33,7 +30,6 @@ def test_every_entry_point_takes_a_thread_count(panel) -> None:
     one = solver.solve(y, threads=1)
     assert solver.solve(y, threads=2).x.tobytes() == one.x.tobytes()
     assert within.solve(categories, y, threads=2).converged
-    assert all(solver.solve_batch(ys, threads=2).converged)
     m = solver.preconditioner
     x = y[: m.ncols]
     assert m.apply(x, threads=1).tobytes() == m.apply(x, threads=2).tobytes()
@@ -41,14 +37,13 @@ def test_every_entry_point_takes_a_thread_count(panel) -> None:
 
 @pytest.mark.parametrize("threads", [0, -1])
 def test_a_count_below_one_is_rejected(panel, threads) -> None:
-    categories, ys = panel
+    categories, y = panel
     with pytest.raises(ValueError, match="threads must be at least 1"):
-        within.solve(categories, np.ascontiguousarray(ys[:, 0]), threads=threads)
+        within.solve(categories, y, threads=threads)
 
 
 def test_a_count_above_the_available_parallelism_runs_on_all_of_it(panel) -> None:
-    categories, ys = panel
-    y = np.ascontiguousarray(ys[:, 0])
+    categories, y = panel
     reference = within.solve(categories, y, threads=1)
     assert (
         within.solve(categories, y, threads=10**6).x.tobytes() == reference.x.tobytes()

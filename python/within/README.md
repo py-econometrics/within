@@ -19,7 +19,7 @@ pip install within_py
 `within`'s main user-facing function is `solve`. Provide a 2-D `uint32` array of category codes (one column per fixed-effect factor) and a response vector `y`. The solver finds x in the normal equations **D'D x = D'y**, where D is the sparse categorical design matrix.
 
 ```python
-from within import PreconditionerConfig, solve, solve_batch
+from within import PreconditionerConfig, solve
 import numpy as np
 
 np.random.seed(1)
@@ -42,8 +42,8 @@ beta_true = np.array([1.0, -2.0, 0.5])
 X = np.random.randn(n, 3)
 y = X @ beta_true + np.random.randn(n)
 
-Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: solve_batch needs no copy of it
-result = solve_batch(fe, Y)
+Y = np.asfortranarray(np.column_stack([y, X]))  # F-contiguous: needs no copy
+result = solve(fe, Y)
 y_tilde, X_tilde = result.demeaned[:, 0], result.demeaned[:, 1:]
 beta_hat = np.linalg.lstsq(X_tilde, y_tilde, rcond=None)[0]
 print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
@@ -55,8 +55,7 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?)` | Solve a single right-hand side. Returns `SolveResult`. |
-| `solve_batch(design, Y, weights?, options?, preconditioner?, threads?)` | Solve multiple RHS vectors together, which takes hard problems fewer iterations. `Y` has shape `(n_obs, k)`; pass it F-contiguous, as a C-order one with several columns is copied in full on every call. Returns `BatchSolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a 2-D `uint32` array of category codes with shape `(n_obs, n_factors)`, or a list of `Effect` terms for varying slopes. A `UserWarning` is emitted when a C-contiguous array is passed — if the data is already sorted by the largest factor, `np.asfortranarray(design)` gives faster solves; unsorted input is copied internally either way.
 
@@ -71,7 +70,7 @@ from within import Solver
 
 solver = Solver(fe)
 r = solver.solve(y)                            # reuses preconditioner
-r = solver.solve_batch(Y)
+r = solver.solve(Y)                            # several responses, one per column
 
 precond = solver.preconditioner                # picklable property
 solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
@@ -80,8 +79,7 @@ solver2 = Solver(fe, preconditioner=precond)   # skip re-factorization
 | Property / Method | Description |
 |---|---|
 | `Solver(design, weights?, preconditioner?, threads?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?)` | Solve a single RHS with the given LSMR tuning. Returns `SolveResult`. |
-| `.solve_batch(Y, options?, threads?)` | Solve multiple RHS columns together. Returns `BatchSolveResult`. |
+| `.solve(y, options?, threads?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(..., preconditioner=p)`. |
 
 
@@ -121,4 +119,4 @@ seconds as `.build_duration_seconds`; both are preserved across pickling and reu
 
 **`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`, `time_total`, `time_setup`, `time_solve`.
 
-**`BatchSolveResult`**: Same fields, with `converged`, `iterations`, `residual`, and `time_solve` as lists (one entry per RHS).
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each; check `all(result.converged)`.

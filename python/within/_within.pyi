@@ -5,6 +5,8 @@ Most users should import from ``within`` directly rather than from
 ``within._within``.
 """
 
+from typing import Any
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -124,9 +126,9 @@ class UnidentifiedDirection:
     def column(self) -> int: ...
 
 class CoefficientLayout:
-    """Translate a ``(term, level, column)`` coefficient address to its flat
-    ``SolveResult.x`` index and back, so callers need not reconstruct the
-    term-major offset formula.
+    """Translate a ``(term, level, column)`` coefficient address to its index
+    along the first axis of ``SolveResult.x`` and back, so callers need not
+    reconstruct the term-major offset formula.
 
     ``n_levels``, ``n_columns``, ``index``, and ``address`` raise ``IndexError``
     on an out-of-range coordinate rather than returning a wrong value.
@@ -140,10 +142,14 @@ class CoefficientLayout:
     def address(self, index: int) -> tuple[int, int, int]: ...
 
 class SolveResult:
-    """Result of a single fixed-effects solve.
+    """Result of a fixed-effects solve.
+
+    With a 2-D ``y``, ``converged``, ``iterations``, ``residual`` and ``time_solve`` are
+    lists with one entry for each column (check ``all(result.converged)``), and ``x`` and
+    ``demeaned`` are column-major.
 
     Attributes:
-        x: Fixed-effect coefficients, shape ``(n_dofs,)``. Term-major by
+        x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
             compact level position ``p``: coefficient column ``c`` sits at
             ``term_offset + c * n_levels + p``, with columns ordered
             ``[intercept?, slopes...]``. Use ``layout`` to translate caller
@@ -152,10 +158,10 @@ class SolveResult:
             between terms that change no fitted value: which ``x`` is returned
             can depend on the preconditioner and change between versions.
         unidentified: Per-level directions the data cannot identify, as
-            :class:`UnidentifiedDirection` records.
-        layout: Address <-> flat-``x``-index translation for the coefficients.
+            :class:`UnidentifiedDirection` records, the same for every response.
+        layout: Translation between an address and its index along ``x``'s first axis.
         demeaned: Response vector after subtracting estimated fixed effects,
-            shape ``(n_obs,)``.
+            in the shape of ``y``.
         converged: Whether the solve stopped certified: on the reduced, weighted
             system LSMR iterates on, a measured residual ``||r|| <= tol * ||b||``
             or backward error within ``tol``; or nothing to do (a zero
@@ -179,7 +185,8 @@ class SolveResult:
         time_setup: Wall-clock time for the setup phase (design, operator and
             preconditioner construction), in seconds. From :meth:`Solver.solve`
             it covers only a Schwarz build deferred to this call, else 0.
-        time_solve: Wall-clock time for the iterative solve phase, in seconds.
+        time_solve: Wall-clock time for the iterative solve phase, in seconds;
+            columns solved together share it.
     """
 
     @property
@@ -191,65 +198,17 @@ class SolveResult:
     @property
     def demeaned(self) -> NDArray[np.float64]: ...
     @property
-    def converged(self) -> bool: ...
+    def converged(self) -> bool | Any: ...
     @property
-    def iterations(self) -> int: ...
+    def iterations(self) -> int | Any: ...
     @property
-    def residual(self) -> float: ...
+    def residual(self) -> float | Any: ...
     @property
     def time_total(self) -> float: ...
     @property
     def time_setup(self) -> float: ...
     @property
-    def time_solve(self) -> float: ...
-
-class BatchSolveResult:
-    """Result of a batch solve across multiple response vectors.
-
-    Per-RHS fields are lists of length ``k`` (one entry per column of ``Y``).
-
-    Attributes:
-        x: Fixed-effect coefficients, shape ``(n_dofs, k)`` (column-major).
-            Slots for unidentified directions hold the minimal-norm value
-            ``0``, never NaN.
-        unidentified: Per-level directions the data cannot identify, as
-            :class:`UnidentifiedDirection` records; shared across all RHS.
-        layout: Address <-> flat-``x``-index translation for the coefficients.
-        demeaned: Demeaned responses, shape ``(n_obs, k)`` (column-major).
-        converged: Whether each RHS stopped certified (see ``SolveResult.converged``).
-        iterations: Total LSMR iterations for each RHS.
-        residual: Per-RHS relative normal-equation residual estimate
-            (see ``SolveResult.residual``).
-        time_solve: Wall-clock time of the solves each RHS was in, in seconds; columns
-            solved together share it.
-        time_setup: Wall-clock time for the shared setup phase (design, solver
-            and preconditioner construction), in seconds. From
-            :meth:`Solver.solve_batch` it covers only a Schwarz build deferred
-            to this call, else 0.
-        time_total: Wall-clock time for the entire batch (including shared setup),
-            in seconds.
-    """
-
-    @property
-    def x(self) -> NDArray[np.float64]: ...
-    @property
-    def unidentified(self) -> list[UnidentifiedDirection]: ...
-    @property
-    def layout(self) -> CoefficientLayout: ...
-    @property
-    def demeaned(self) -> NDArray[np.float64]: ...
-    @property
-    def converged(self) -> list[bool]: ...
-    @property
-    def iterations(self) -> list[int]: ...
-    @property
-    def residual(self) -> list[float]: ...
-    @property
-    def time_solve(self) -> list[float]: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_total(self) -> float: ...
+    def time_solve(self) -> float | Any: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -290,18 +249,22 @@ def solve(
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
 ) -> SolveResult:
-    """Solve fixed-effects normal equations for a single response vector.
+    """Solve fixed-effects normal equations for one response vector or several.
 
     Computes the fixed-effect coefficients by solving the normal equations
     ``D^T W D x = D^T W y`` where ``D`` is the dummy-variable design matrix
     implied by ``categories`` and ``W`` is the diagonal weight matrix.
+
+    The columns of a 2-D ``y`` are solved together, which takes hard problems fewer
+    iterations; a column's result depends on the others, within ``tol``.
 
     Args:
         design: A persistent :class:`Design`, a ``(n_obs, n_factors)``
             ``uint32`` array of factor assignments (F-contiguous for best
             performance; a ``UserWarning`` is emitted otherwise), or a list of
             :class:`Effect` terms.
-        y: Response vector, shape ``(n_obs,)``, dtype ``float64``.
+        y: Response vector, shape ``(n_obs,)``, or one for each column, shape
+            ``(n_obs, k)``; dtype ``float64``. A C-order matrix is copied on every call.
         weights: Observation weights, shape ``(n_obs,)``, dtype ``float64``.
             Default: unit weights (unweighted).
         options: LSMR solver tuning. Pass ``LsmrOptions(...)`` to override
@@ -345,47 +308,6 @@ def solve(
     """
     ...
 
-def solve_batch(
-    design: Design | NDArray[np.uint32] | list[Effect],
-    Y: NDArray[np.float64],
-    weights: NDArray[np.float64] | None = None,
-    options: LsmrOptions | None = None,
-    preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
-    threads: int | None = None,
-) -> BatchSolveResult:
-    """Solve fixed-effects normal equations for multiple response vectors.
-
-    Solves each column of ``Y`` to the tolerance :func:`solve` meets, with one setup
-    phase (preconditioner construction) for all. Columns solved together share Krylov
-    spaces, which takes hard problems fewer iterations. So a column's result depends
-    on the others, within ``tol``, but not on ``threads``.
-
-    Args:
-        design: A persistent :class:`Design`, a ``(n_obs, n_factors)``
-            ``uint32`` array of factor assignments (F-contiguous for best
-            performance; a ``UserWarning`` is emitted otherwise), or a list of
-            :class:`Effect` terms.
-        Y: Response matrix, shape ``(n_obs, k)``, dtype ``float64``. Each column
-            is a separate response vector. Pass it
-            F-contiguous: a C-order array with several columns is copied in full
-            on every call, so convert it once if you reuse it.
-        weights: Observation weights. Default: unit weights.
-        options: LSMR solver tuning. Default: ``LsmrOptions(tol=1e-9, maxiter=1000)``.
-        preconditioner: Preconditioner configuration; see :func:`solve` for the
-            accepted forms.
-        threads: Thread count; see :func:`solve`.
-
-    Returns:
-        A ``BatchSolveResult`` with stacked coefficients and per-RHS metadata.
-
-    Raises:
-        ValueError: If dimensions or values are inconsistent.
-        TypeError: If an argument has the wrong type or dtype.
-        RuntimeError: If the solve fails at runtime (a subdomain solve
-            diverges, the iteration overflows, or a thread pool cannot be created).
-    """
-    ...
-
 class Preconditioner:
     """Pre-built fixed-effects preconditioner.
 
@@ -423,8 +345,8 @@ class Preconditioner:
 class Solver:
     """Persistent solver with cached preconditioner.
 
-    Build once with the design matrix; call :meth:`solve` or
-    :meth:`solve_batch` repeatedly with different response vectors.
+    Build once with the design matrix; call :meth:`solve` repeatedly with
+    different responses.
     """
 
     def __init__(
@@ -442,15 +364,7 @@ class Solver:
         options: LsmrOptions | None = None,
         threads: int | None = None,
     ) -> SolveResult:
-        """Solve for a single response vector with the given LSMR tuning."""
-        ...
-    def solve_batch(
-        self,
-        Y: NDArray[np.float64],
-        options: LsmrOptions | None = None,
-        threads: int | None = None,
-    ) -> BatchSolveResult:
-        """Solve for multiple response vectors, as :func:`solve_batch` does."""
+        """Solve for one response vector or several, as :func:`solve` does."""
         ...
     @property
     def preconditioner(self) -> Preconditioner | None:

@@ -18,18 +18,17 @@ mod config;
 mod convert;
 mod results;
 
-use api::{solve, solve_batch, PyDesign, PyEffect, PySolver};
+use api::{solve, PyDesign, PyEffect, PySolver};
 use config::{
     PyApproxCholConfig, PyApproxSchurConfig, PyLocalSolverConfig, PyLsmrOptions, PyPreconditioner,
     PyPreconditionerConfig, PyScalingConfig, PySchur, PyStaleness,
 };
-use results::{PyBatchSolveResult, PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
+use results::{PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
 fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
     budget::register_fork_hook(m)?;
     m.add_class::<PySolveResult>()?;
-    m.add_class::<PyBatchSolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
     m.add_class::<PyLsmrOptions>()?;
@@ -45,6 +44,5 @@ fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDesign>()?;
     m.add_class::<PyEffect>()?;
     m.add_function(wrap_pyfunction!(solve, m)?)?;
-    m.add_function(wrap_pyfunction!(solve_batch, m)?)?;
     Ok(())
 }
