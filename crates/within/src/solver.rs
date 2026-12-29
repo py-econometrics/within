@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
 use schwarz_precond::{LsmrStopReason, RightHandSide};
@@ -12,7 +13,7 @@ use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
-use crate::{BuildError, BuildWarning, WithinError};
+use crate::{BuildError, BuildWarning, Step, StepEvent, WithinError};
 
 #[cfg(test)]
 mod tests;
@@ -203,6 +204,7 @@ impl<'a> Solver<'a> {
         &self,
         ys: &[&[f64]],
         lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
     ) -> Result<(Vec<Solution>, Duration), WithinError> {
         let mut rung = self.ladder.current()?;
         let mut build = Duration::ZERO;
@@ -213,16 +215,25 @@ impl<'a> Solver<'a> {
         let mut columns: Vec<_> = ys.iter().map(column).collect();
         let mut open: Vec<_> = columns.iter_mut().collect();
         while !open.is_empty() {
-            self.run(&rung, &mut open, lsmr)?;
+            self.run(&rung, &mut open, lsmr, scope)?;
             open.retain(|column| column.solution.is_none());
             if !open.is_empty() {
-                let (above, built) = self.ladder.above(&self.design, &rung)?;
+                let (above, built) = self.ladder.above(&self.design, &rung, scope)?;
                 build += built;
                 rung = above;
             }
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
-        Ok((columns.into_iter().map(solution).collect(), build))
+        let solutions: Vec<_> = columns.into_iter().map(solution).collect();
+        let converged = solutions.iter().filter(|s| s.converged).count();
+        let responses = ys.len();
+        let all = converged == responses;
+        let level = if all { Level::Info } else { Level::Warn };
+        scope.event(level, || StepEvent::Solved {
+            converged,
+            responses,
+        });
+        Ok((solutions, build))
     }
 
     /// `columns` on `rung`, from their iterates on the one below: each ends here or stays open.
@@ -231,6 +242,7 @@ impl<'a> Solver<'a> {
         rung: &Current<'_>,
         columns: &mut [&mut Column<'_>],
         lsmr: &LsmrOptions,
+        scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
         let rhs = columns
             .par_iter_mut()
@@ -240,7 +252,7 @@ impl<'a> Solver<'a> {
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
         let started = Instant::now();
-        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr)?;
+        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
         let solved = started.elapsed().as_secs_f64();
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
@@ -286,20 +298,42 @@ impl<'a> Solver<'a> {
     /// design's internal observation order.
     ///
     /// LSMR tuning ([`LsmrOptions`]) is supplied per call to [`Solver::solve`].
+    ///
+    /// `control` can stop the call and hears its [`Step`]s; `Control::default()` does neither. The
+    /// error of a stopped call gives its reason through [`Interrupting`](crate::Interrupting).
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use within::{Control, Deadline, Solver, Timings};
+    ///
+    /// let categories = ndarray::Array2::<u32>::zeros((100, 2));
+    /// let (deadline, timings) = (Deadline::after(Duration::from_secs(60)), Timings::new());
+    /// let control = Control::new(&deadline, &timings);
+    /// let solver = Solver::new(categories.view(), None, None, control)?;
+    /// let result = solver.solve([[0.0; 100]], None, control)?;
+    /// assert!(timings.totals()["lsmr"] <= timings.totals()["solve"]);
+    /// # Ok::<(), within::WithinError>(())
+    /// ```
     pub fn new(
         design: impl IntoDesign<'a>,
         weights: Option<&[f64]>,
         preconditioner: impl Into<PreconditionerInput>,
+        control: Control<'_, Step>,
     ) -> Result<Self, BuildError> {
-        // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
-        // reads them.
-        let design = design.into_design()?.reduce(weights)?;
-        let ladder = match preconditioner.into() {
-            PreconditionerInput::Default => Ladder::new(&design, PreconditionerConfig::default())?,
-            PreconditionerInput::Config(c) => Ladder::new(&design, c)?,
-            PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
-        };
-        Ok(Self { design, ladder })
+        try_run(control, Step::Setup, |scope| {
+            let design = design.into_design()?;
+            scope.check()?;
+            // Orthogonalize the slope columns (if any) and eliminate `e` before the preconditioner
+            // reads them.
+            let design = design.reduce(weights)?;
+            scope.check()?;
+            let ladder = match preconditioner.into() {
+                PreconditionerInput::Default => Ladder::new(&design, Default::default(), scope)?,
+                PreconditionerInput::Config(c) => Ladder::new(&design, c, scope)?,
+                PreconditionerInput::Prebuilt(p) => Ladder::resume(&design, p)?,
+            };
+            Ok(Self { design, ladder })
+        })
     }
 
     /// Non-fatal events from the preconditioner build; a reused pre-built preconditioner
@@ -319,27 +353,33 @@ impl<'a> Solver<'a> {
     /// Responses solved together share Krylov spaces, which takes hard problems fewer iterations. So
     /// a solution depends on the other responses, within the tolerance, but not on the thread count.
     /// A shared iteration counts against `maxiter` of each response in it.
+    ///
+    /// `control` is as in [`Solver::new`]. While another solve on this solver builds the
+    /// preconditioner both need, a stop waits for that build.
     pub fn solve<'o>(
         &self,
         ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
         lsmr: impl Into<Option<&'o LsmrOptions>>,
+        control: Control<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
         let t_start = Instant::now();
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
-        let ys: Vec<_> = ys.into_iter().collect();
-        let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
-        let (solutions, build) = self.solve_all(&ys, lsmr)?;
-        let unidentified = self.design.unidentified();
-        let address = |position| self.design.layout().caller_address(position);
-        Ok(SolveResult {
-            solutions,
-            unidentified: unidentified.map(address).collect(),
-            // Read after solving so a deferred Adaptive build's warnings are included.
-            warnings: self.warnings().to_vec(),
-            layout: self.design.layout().clone(),
-            time_total: t_start.elapsed().as_secs_f64(),
-            time_setup: build.as_secs_f64(),
+        try_run(control, Step::Solve, |scope| {
+            let ys: Vec<_> = ys.into_iter().collect();
+            let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
+            let (solutions, build) = self.solve_all(&ys, lsmr, scope)?;
+            let unidentified = self.design.unidentified();
+            let address = |position| self.design.layout().caller_address(position);
+            Ok(SolveResult {
+                solutions,
+                unidentified: unidentified.map(address).collect(),
+                // Read after solving so a deferred Adaptive build's warnings are included.
+                warnings: self.warnings().to_vec(),
+                layout: self.design.layout().clone(),
+                time_total: t_start.elapsed().as_secs_f64(),
+                time_setup: build.as_secs_f64(),
+            })
         })
     }
 
@@ -376,18 +416,19 @@ impl<'a> Solver<'a> {
 /// `None`, a [`crate::PreconditionerConfig`] by reference or value, an owned
 /// [`crate::Preconditioner`], or a `&Preconditioner` for amortized reuse.
 ///
-/// This is a convenience wrapper around [`Solver::new`] + [`Solver::solve`].
+/// This is a convenience wrapper around [`Solver::new`] + [`Solver::solve`], both under `control`.
 pub fn solve<'a, 'o>(
     design: impl IntoDesign<'a>,
     ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
     weights: Option<&[f64]>,
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,
+    control: Control<'_, Step>,
 ) -> Result<SolveResult, WithinError> {
     let t_start = Instant::now();
-    let solver = Solver::new(design, weights, preconditioner)?;
+    let solver = Solver::new(design, weights, preconditioner, control)?;
     let time_setup = t_start.elapsed().as_secs_f64();
-    let mut result = solver.solve(ys, lsmr)?;
+    let mut result = solver.solve(ys, lsmr, control)?;
     // Include solver construction (preconditioner build) in setup time
     result.time_setup += time_setup;
     result.time_total = t_start.elapsed().as_secs_f64();

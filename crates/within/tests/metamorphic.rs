@@ -1,7 +1,7 @@
 use ndarray::Array2;
 use proptest::prelude::*;
 use rstest::rstest;
-use within::{solve, Channel, CoefficientAddress, LsmrOptions, PreconditionerConfig};
+use within::{solve, Channel, CoefficientAddress, Control, LsmrOptions, PreconditionerConfig};
 
 #[path = "common/property_strategies.rs"]
 mod strategies;
@@ -61,11 +61,11 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let base = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        let base = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
         prop_assert!(base.solutions[0].converged);
 
         let y_scaled: Vec<f64> = y.iter().map(|v| c * v).collect();
-        let scaled = solve(cats.view(), [&y_scaled], None, &params, &precond).unwrap();
+        let scaled = solve(cats.view(), [&y_scaled], None, &params, &precond, Control::default()).unwrap();
         prop_assert!(scaled.solutions[0].converged);
 
         let expected: Vec<f64> = base.solutions[0].demeaned.iter().map(|v| c * v).collect();
@@ -91,11 +91,11 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let base = solve(cats.view(), [&y], Some(w.as_slice()), &params, &precond).unwrap();
+        let base = solve(cats.view(), [&y], Some(w.as_slice()), &params, &precond, Control::default()).unwrap();
         prop_assert!(base.solutions[0].converged);
 
         let w_scaled: Vec<f64> = w.iter().map(|v| k * v).collect();
-        let scaled = solve(cats.view(), [&y], Some(w_scaled.as_slice()), &params, &precond).unwrap();
+        let scaled = solve(cats.view(), [&y], Some(w_scaled.as_slice()), &params, &precond, Control::default()).unwrap();
         prop_assert!(scaled.solutions[0].converged);
 
         let floor = residual_bound(&y, Some(&w_scaled)) + residual_bound(&y, Some(&w));
@@ -120,11 +120,11 @@ proptest! {
     ) {
         let params = tight_params();
 
-        let batch = solve(cats.view(), &ys, None, &params, &precond).unwrap();
+        let batch = solve(cats.view(), &ys, None, &params, &precond, Control::default()).unwrap();
         prop_assert!(batch.solutions.iter().all(|s| s.converged));
 
         for (j, y) in ys.iter().enumerate() {
-            let single = solve(cats.view(), [y], None, &params, &precond).unwrap();
+            let single = solve(cats.view(), [y], None, &params, &precond, Control::default()).unwrap();
             prop_assert!(single.solutions[0].converged);
             let (num, tol) = l2_close(&batch.solutions[j].demeaned, &single.solutions[0].demeaned, 2.0 * residual_bound(y, None));
             prop_assert!(
@@ -145,7 +145,7 @@ proptest! {
         precond in any_preconditioner(),
     ) {
         let params = tight_params();
-        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
         prop_assert!(result.solutions[0].converged);
 
         for u in &result.unidentified {
@@ -183,7 +183,15 @@ fn saturated_single_factor_recovers_level_means(
     let cats = Array2::from_shape_vec((6, 1), vec![0u32, 0, 1, 1, 1, 2]).unwrap();
     let y = vec![1.0, 3.0, 2.0, 4.0, 6.0, 5.0];
     let params = tight_params();
-    let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+    let result = solve(
+        cats.view(),
+        [&y],
+        None,
+        &params,
+        &precond,
+        Control::default(),
+    )
+    .unwrap();
     assert!(result.solutions[0].converged);
 
     for (level, &mean) in [2.0, 4.0, 5.0].iter().enumerate() {

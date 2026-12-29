@@ -6,6 +6,7 @@ use within::{solve, LsmrOptions, PreconditionerConfig, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
+use common::quiet;
 
 // ---------------------------------------------------------------------------
 // Test 1: single observation
@@ -20,7 +21,7 @@ fn test_single_observation() {
     let y = vec![5.0f64];
     let params = LsmrOptions::default();
 
-    let result = common::one(solve(cats.view(), [&y], None, &params, None));
+    let result = common::one(solve(cats.view(), [&y], None, &params, None, quiet()));
     assert!(
         result.x.iter().all(|v| v.is_finite()),
         "non-finite x for single observation"
@@ -59,6 +60,7 @@ fn test_zero_weight_returns_zero(
         Some(&weights),
         &LsmrOptions::default(),
         &precond,
+        quiet(),
     ));
     assert!(
         result.converged,
@@ -86,13 +88,14 @@ fn test_preconditioner_matches_unpreconditioned_solution(
     let y = vec![1.0, 3.0, 2.0, 4.0, 5.0, 7.0];
     let params = LsmrOptions::default();
 
-    let preconditioned = common::one(solve(cats.view(), [&y], None, &params, &precond));
+    let preconditioned = common::one(solve(cats.view(), [&y], None, &params, &precond, quiet()));
     let unpreconditioned = common::one(solve(
         cats.view(),
         [&y],
         None,
         &params,
         &PreconditionerConfig::Off,
+        quiet(),
     ));
 
     common::assert_solution_finite(&preconditioned);
@@ -114,6 +117,7 @@ fn test_gappy_labels_match_manually_compacted_design() {
         None,
         &params,
         &PreconditionerConfig::Diagonal,
+        quiet(),
     )
     .expect("gappy-label solve");
     let gappy = &gappy_result.solutions[0];
@@ -124,6 +128,7 @@ fn test_gappy_labels_match_manually_compacted_design() {
         None,
         &params,
         &PreconditionerConfig::Diagonal,
+        quiet(),
     ));
 
     assert!(gappy.converged);
@@ -167,7 +172,7 @@ fn test_maxiter_1_partial_result() {
         maxiter: 1,
         ..LsmrOptions::default()
     };
-    let solver = Solver::new(design, None, None).expect("solver build");
+    let solver = Solver::new(design, None, None, quiet()).expect("solver build");
     let result = common::solve_one(&solver, &y, &params);
 
     // Convergence is not expected (tolerance is unreachable in 1 iteration),
@@ -199,7 +204,7 @@ fn test_zero_rhs_zero_solution() {
     let y = vec![0.0f64; design.n_obs()];
 
     let params = LsmrOptions::default();
-    let solver = Solver::new(design, None, None).expect("solver build");
+    let solver = Solver::new(design, None, None, quiet()).expect("solver build");
     let result = common::solve_one(&solver, &y, &params);
 
     assert!(result.converged, "zero RHS should trivially converge");
@@ -225,13 +230,14 @@ fn test_uniform_weights_matches_unweighted() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    let r_unit = common::one(solve(cats.view(), [&y], None, &params, &precond));
+    let r_unit = common::one(solve(cats.view(), [&y], None, &params, &precond, quiet()));
     let r_uniform = common::one(solve(
         cats.view(),
         [&y],
         Some(&uniform_weights),
         &params,
         &precond,
+        quiet(),
     ));
 
     // Constant scaling of W leaves G and D^T W y proportional, so the solution
@@ -260,6 +266,7 @@ fn weights_near_the_float_range_keep_the_fit() {
         Some(&[1e308, 1e308]),
         &lsmr,
         &PreconditionerConfig::Diagonal,
+        quiet(),
     ));
     assert!(result.converged);
     assert!((result.x[0] - 1.0).abs() <= 1e-14, "{:?}", result.x);

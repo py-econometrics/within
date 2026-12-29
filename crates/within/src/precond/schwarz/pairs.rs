@@ -8,8 +8,8 @@ use std::ops::Range;
 
 use approx_chol::input::{BipartiteFactorWidth2, FactorWidth1, Side};
 use approx_chol::{
-    ApproxInverse, Clamp, Complement, Config, Control, FormedComplement, ScalingPolicy, Sgdd,
-    Threads,
+    ApproxInverse, Build, Clamp, Complement, Config, Control, FormedComplement, ScalingPolicy,
+    Sgdd, Threads,
 };
 use rayon::prelude::*;
 
@@ -227,28 +227,30 @@ pub(super) fn form(
     block: PairBlock<'_>,
     approx: Config,
     scaling: ScalingPolicy,
+    control: Control<'_, Build>,
     admit: impl FnOnce(&mut dyn Iterator<Item = &Clamp>) -> Result<Vec<BuildWarning>, BuildError>,
 ) -> Result<(FormedPair, Vec<BuildWarning>), BuildError> {
-    let failed = |e: approx_chol::BuildError| BuildError::LocalSolverBuild(e.to_string());
     let factor = block.factor();
     let shape = block.shape;
     let (stage, warnings) = match &shape {
         BlockShape::Kept { .. } => {
-            let reduced =
-                Sgdd::reduce(factor, scaling, Threads::All, Control::default()).map_err(failed)?;
+            let reduced = Sgdd::reduce(factor, scaling, Threads::All, control).map_err(failed)?;
             let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
             (Stage::Kept(reduced, approx), warnings)
         }
         BlockShape::Complement { side, .. } => {
-            let reduced =
-                Complement::reduce_onto(factor, *side, scaling, Threads::All, Control::default())
-                    .map_err(failed)?;
+            let reduced = Complement::reduce_onto(factor, *side, scaling, Threads::All, control)
+                .map_err(failed)?;
             let warnings = admit(&mut reduced.components().filter_map(|c| c.clamp()))?;
-            let formed = reduced.form(approx, Threads::All, Control::default());
+            let formed = reduced.form(approx, Threads::All, control);
             (Stage::Complement(formed.map_err(failed)?), warnings)
         }
     };
     Ok((FormedPair { shape, stage }, warnings))
+}
+
+fn failed(e: approx_chol::BuildError) -> BuildError {
+    BuildError::LocalSolverBuild(e.to_string())
 }
 
 /// A [`PairBlock`] formed: only its factor left to build.
@@ -267,15 +269,16 @@ enum Stage {
 impl FormedPair {
     /// Its approximate inverse, bit for bit the one forming and factoring in one call makes, and
     /// the unknown at each of its vertices.
-    pub(super) fn factor(self) -> (ApproxInverse, impl Fn(usize) -> usize) {
+    pub(super) fn factor(
+        self,
+        control: Control<'_, Build>,
+    ) -> Result<(ApproxInverse, impl Fn(usize) -> usize), BuildError> {
         let inverse = match self.stage {
-            Stage::Kept(reduced, approx) => {
-                reduced.factor(approx, Threads::All, Control::default())
-            }
-            Stage::Complement(formed) => formed.factor(Threads::All, Control::default()),
+            Stage::Kept(reduced, approx) => reduced.factor(approx, Threads::All, control),
+            Stage::Complement(formed) => formed.factor(Threads::All, control),
         }
-        .expect("a default control never interrupts");
+        .map_err(failed)?;
         let shape = self.shape;
-        (inverse, move |vertex| shape.unknown(vertex))
+        Ok((inverse, move |vertex| shape.unknown(vertex)))
     }
 }

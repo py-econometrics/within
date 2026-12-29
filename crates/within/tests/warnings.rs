@@ -1,7 +1,7 @@
 //! The one-shot `solve` surfaces preconditioner [`BuildWarning`]s, not just [`Solver::warnings`] (#165).
 
 use within::{
-    solve, BuildWarning, Effect, LocalSolverConfig, PreconditionerConfig, ScalingConfig,
+    solve, BuildWarning, Control, Effect, LocalSolverConfig, PreconditionerConfig, ScalingConfig,
     ScalingFailure, Solver,
 };
 
@@ -32,7 +32,15 @@ fn free_solve_surfaces_build_warnings() {
     let y = [1.0, 2.0, 0.5, -1.0];
     let cfg = scaling(0.0, ScalingFailure::Warn);
 
-    let result = solve(warning_effects(), [&y], None, None, &cfg).expect("solve");
+    let result = solve(
+        warning_effects(),
+        [&y],
+        None,
+        None,
+        &cfg,
+        Control::default(),
+    )
+    .expect("solve");
     assert!(
         has_scaling_warning(&result.warnings),
         "free solve dropped the preconditioner build warning: {:?}",
@@ -40,7 +48,7 @@ fn free_solve_surfaces_build_warnings() {
     );
 
     // The result field mirrors the solver accessor exactly.
-    let solver = Solver::new(warning_effects(), None, &cfg).expect("solver");
+    let solver = Solver::new(warning_effects(), None, &cfg, Control::default()).expect("solver");
     assert_eq!(result.warnings.as_slice(), solver.warnings());
 }
 
@@ -66,6 +74,7 @@ fn only_a_violation_past_tolerance_fails_the_build(#[case] tolerance: f64, #[cas
         warning_effects(),
         None,
         scaling(tolerance, ScalingFailure::Error),
+        Control::default(),
     );
     assert_eq!(built.is_ok(), builds);
 }

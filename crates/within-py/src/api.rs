@@ -6,7 +6,7 @@ use numpy::ndarray::ArrayView2;
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 
-use within::{BuildError, Design, Effect, IntoDesign, Solver};
+use within::{BuildError, Control, Design, Effect, IntoDesign, Solver};
 
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
@@ -44,7 +44,14 @@ pub fn solve<'py>(
         .run(py, move || {
             let columns = extract_columns(&y_arr);
             let w_cow = w_view.map(coerce_to_slice);
-            within::solve(design, &columns, w_cow.as_deref(), &params, precond)
+            within::solve(
+                design,
+                &columns,
+                w_cow.as_deref(),
+                &params,
+                precond,
+                Control::default(),
+            )
         })
         .map_err(IntoPyErr::into_py_err)?;
     emit_build_warnings(py, &result.warnings)?;
@@ -261,7 +268,7 @@ impl PySolver {
         let solver = budget
             .run(py, move || -> Result<Solver<'static>, BuildError> {
                 let w_cow = w_view.map(coerce_to_slice);
-                Solver::new(design, w_cow.as_deref(), precond)
+                Solver::new(design, w_cow.as_deref(), precond, Control::default())
             })
             .map_err(value_err)?;
 
@@ -288,7 +295,10 @@ impl PySolver {
         let params = resolve_lsmr_config(options)?;
 
         let result = budget
-            .run(py, || self.solver.solve(extract_columns(&y_arr), &params))
+            .run(py, || {
+                self.solver
+                    .solve(extract_columns(&y_arr), &params, Control::default())
+            })
             .map_err(IntoPyErr::into_py_err)?;
         self.emit_deferred_warnings(py)?;
         into_py_result(py, result, y.shape())

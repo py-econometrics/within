@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use within::{
-    solve, Channel, CoefficientAddress, Effect, LsmrOptions, Preconditioner, PreconditionerConfig,
-    Solver,
+    solve, Channel, CoefficientAddress, Control, Effect, LsmrOptions, Preconditioner,
+    PreconditionerConfig, Solver,
 };
 
 #[path = "common/property_strategies.rs"]
@@ -34,7 +34,7 @@ proptest! {
             Just(adaptive()),
         ],
     ) {
-        let solver = within::Solver::new(cats.view(), None, &precond).unwrap();
+        let solver = within::Solver::new(cats.view(), None, &precond, Control::default()).unwrap();
         let fe_precond = solver.preconditioner().unwrap();
 
         let bytes = postcard::to_stdvec(fe_precond).unwrap();
@@ -64,7 +64,7 @@ proptest! {
             tol: 1e-7,
             ..default_params()
         };
-        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
 
         prop_assert!(
             result.solutions[0].converged,
@@ -79,7 +79,7 @@ proptest! {
         precond in any_preconditioner(),
     ) {
         let params = default_params();
-        let result = solve(cats.view(), [&y], None, &params, &precond).unwrap();
+        let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
 
         prop_assume!(result.solutions[0].converged);
 
@@ -134,9 +134,9 @@ proptest! {
             maxiter: 2000,
             local_size: Some(10),
         };
-        let result = Solver::new(effects, Some(weights), PreconditionerConfig::default())
+        let result = Solver::new(effects, Some(weights), PreconditionerConfig::default(), Control::default())
             .expect("build solver")
-            .solve([&y], &params)
+            .solve([&y], &params, Control::default())
             .expect("solve");
         prop_assume!(result.solutions[0].converged);
 

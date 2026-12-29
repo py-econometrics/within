@@ -4,7 +4,7 @@
 //! over both terms' unknowns, does: `T B Tᵀ`, `B` the approximate inverse of the terms' coupling
 //! over `z` itself, `T` a slope on `z` in the solve coordinates.
 
-use approx_chol::{ApplyError, ApproxInverse};
+use approx_chol::{ApplyError, ApproxInverse, Build, Control};
 use schwarz_precond::{MemStack, PackMut, StackReq, Subdomain, Threads};
 use serde::{Deserialize, Serialize};
 
@@ -39,13 +39,14 @@ impl TryFrom<SharedSolverWire> for SharedSolver {
 }
 
 /// `shared`'s subdomain over the kept unknowns of its terms, from its block; `None` without a component
-/// to act on.
+/// to act on, or stopped.
 pub(super) fn subdomain(
     design: &ReducedDesign<'_>,
     shared: &SharedCovariate,
     formed: FormedPair,
+    control: Control<'_, Build>,
 ) -> Option<Subdomain<BlockSolver>> {
-    let (inverse, _) = formed.factor();
+    let (inverse, _) = formed.factor(control).ok()?;
     if inverse.components().len() == 0 {
         return None;
     }
@@ -106,7 +107,7 @@ mod tests {
     use crate::config::{LocalSolverConfig, ScalingFailure};
     use crate::design::Design;
     use crate::system::SystemMatrix;
-    use crate::Effect;
+    use crate::{Control, Effect};
     use rstest::rstest;
     use schwarz_precond::Operator;
 
@@ -142,7 +143,8 @@ mod tests {
     #[case::three_terms([&[0][..], &[0], &[0]], 3)]
     fn the_shift_leaves_the_fit_alone(#[case] slopes: [&[usize]; 3], #[case] n: usize) {
         let design = panel(slopes);
-        let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
+        let built = build_subdomains(&design, &LocalSolverConfig::default(), Control::default())
+            .expect("subdomains");
         assert_eq!(shared(&built.0).len(), n);
         let n = design.unknowns().len();
         let (_, first) = design.unknowns().blocks().next().expect("a kept term");
@@ -176,7 +178,8 @@ mod tests {
         let mut config = LocalSolverConfig::default();
         config.scaling.max_iterations = max_iterations;
         config.scaling.on_failure = on_failure;
-        let (subdomains, warnings) = build_subdomains(&design, &config).expect("subdomains");
+        let (subdomains, warnings) =
+            build_subdomains(&design, &config, Control::default()).expect("subdomains");
         assert_eq!((shared(&subdomains).len(), warnings.len()), (expected, 0));
     }
 
@@ -191,7 +194,8 @@ mod tests {
         ];
         let design = Design::new(effects).expect("design").reduce(None);
         let design = design.expect("reduces");
-        let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
+        let built = build_subdomains(&design, &LocalSolverConfig::default(), Control::default())
+            .expect("subdomains");
         let (dofs, solver) = shared(&built.0)[0];
         let absorbed = |dof: u32| design.diagonal()[dof as usize] == 0.0;
         assert!(dofs.iter().any(|&dof| absorbed(dof)));
@@ -203,7 +207,8 @@ mod tests {
     #[test]
     fn a_vertex_outside_the_factor_does_not_decode() {
         let design = panel([&[0], &[0], &[]]);
-        let built = build_subdomains(&design, &LocalSolverConfig::default()).expect("subdomains");
+        let built = build_subdomains(&design, &LocalSolverConfig::default(), Control::default())
+            .expect("subdomains");
         let mut solver = shared(&built.0)[0].1.clone();
         let decodes = |solver: &SharedSolver| {
             let bytes = postcard::to_stdvec(solver).expect("serialize");

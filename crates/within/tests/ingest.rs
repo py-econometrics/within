@@ -6,6 +6,7 @@ use within::{solve, LsmrOptions, PreconditionerConfig};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
+use common::quiet;
 
 fn default_params() -> LsmrOptions {
     LsmrOptions::default()
@@ -43,14 +44,15 @@ fn f_order_view_matches_owned_columns() {
         None,
         &default_params(),
         PreconditionerConfig::default(),
+        quiet(),
     ));
 
     let factor_cols: Vec<Vec<u32>> = (0..2)
         .map(|f| cats.column(f).iter().copied().collect())
         .collect();
     let design = common::make_design(factor_cols).expect("valid design");
-    let solver =
-        within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
+    let solver = within::Solver::new(design, None, PreconditionerConfig::default(), quiet())
+        .expect("solver");
     let result_owned = common::solve_one(&solver, &y, &default_params());
 
     assert!(result_view.converged);
@@ -76,6 +78,7 @@ fn c_order_view_matches_f_order_bitwise() {
         None,
         &default_params(),
         PreconditionerConfig::default(),
+        quiet(),
     ));
     let result_f = common::one(solve(
         cats_f.view(),
@@ -83,6 +86,7 @@ fn c_order_view_matches_f_order_bitwise() {
         None,
         &default_params(),
         PreconditionerConfig::default(),
+        quiet(),
     ));
 
     assert!(result_c.converged);
@@ -111,13 +115,14 @@ fn column_reversed_view_ingests_in_logical_order() {
         None,
         &default_params(),
         PreconditionerConfig::default(),
+        quiet(),
     ));
 
     // Oracle: the same columns handed over owned, in swapped order.
     let design =
         common::make_design(vec![vec![1, 0, 1, 0, 2], vec![0, 1, 0, 1, 2]]).expect("valid design");
-    let solver =
-        within::Solver::new(design, None, PreconditionerConfig::default()).expect("solver");
+    let solver = within::Solver::new(design, None, PreconditionerConfig::default(), quiet())
+        .expect("solver");
     let result_owned = common::solve_one(&solver, &y, &default_params());
 
     assert_eq!(result_rev.x, result_owned.x, "must be bit-identical");
