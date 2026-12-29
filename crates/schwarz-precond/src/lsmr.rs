@@ -347,17 +347,14 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
-/// One [`mlsmr`] call, as its [`Control`] hears it: how many of its columns ended, where it has
-/// several, and the backward error of the running one furthest from `tol`, on the scale of the next
-/// audit's trigger.
+/// The scope of an [`mlsmr`] call, which its [`Control`] can stop and hears: how many of its columns
+/// ended, where it has several, and the backward error of the running one furthest from `tol`, on the
+/// scale of the next audit's trigger.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
-pub struct Lsmr {
-    /// Its right-hand sides.
-    pub columns: usize,
-}
+pub struct LsmrScope;
 
-impl Reports for Lsmr {
+impl Reports for LsmrScope {
     type Event = std::convert::Infallible;
     fn name(&self) -> &'static str {
         "lsmr"
@@ -378,7 +375,7 @@ impl Reports for Lsmr {
 /// report converged.
 ///
 /// `control` is asked once an iteration and may end the call. For a stop within a long product, an
-/// operator returns [`SolveError::Interrupted`] itself.
+/// operator asks the same source and returns [`SolveError::Interrupted`].
 ///
 /// # Errors
 /// An error on one right-hand side is the call's, which then returns no results. Input is checked
@@ -388,11 +385,11 @@ pub fn mlsmr<'a>(
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
-    control: Control<'_, Lsmr>,
+    control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
     let columns = rhs.len();
-    inflight::try_run(control, Lsmr { columns }, |scope| {
+    inflight::try_run(control, LsmrScope, |scope| {
         let run = Run::new(options, scope, columns);
         solve(operator, rhs, preconditioner, &run)
     })
@@ -401,15 +398,15 @@ pub fn mlsmr<'a>(
 /// [`mlsmr`]'s run.
 struct Run<'r> {
     options: MlsmrOptions<'r>,
-    scope: &'r Scope<'r, Lsmr>,
-    ended: Option<Work<'r, Lsmr>>,
+    scope: &'r Scope<'r, LsmrScope>,
+    ended: Option<Work<'r, LsmrScope>>,
     /// The bits of each running column's backward error, else of 0.
     errors: Vec<AtomicU64>,
     reads: AtomicUsize,
 }
 
 impl<'r> Run<'r> {
-    fn new(options: MlsmrOptions<'r>, scope: &'r Scope<'r, Lsmr>, columns: usize) -> Self {
+    fn new(options: MlsmrOptions<'r>, scope: &'r Scope<'r, LsmrScope>, columns: usize) -> Self {
         Self {
             options,
             scope,
@@ -483,6 +480,7 @@ fn together<const K: usize>(
     columns: &mut [Column<'_>; K],
     run: &Run<'_>,
 ) -> Result<(), SolveError> {
+    run.scope.check()?;
     // Zero start vectors need no stream.
     let zero = |column: &Column<'_>| column.x().is_none() && column.b_norm == 0.0;
     if columns.iter().all(zero) {

@@ -101,14 +101,9 @@ fn main() {
     // --- Unpreconditioned LSMR ---
     let options = MlsmrOptions::new(1e-10, 200);
     let none = IdentityOp { n: a.ncols() };
-    let result_plain = &mlsmr(
-        &a,
-        vec![RightHandSide::new(&rhs)],
-        &none,
-        options,
-        Control::default(),
-    )
-    .expect("unpreconditioned lsmr")[0];
+    let rhs = vec![RightHandSide::new(&rhs)];
+    let result_plain = &mlsmr(&a, rhs.clone(), &none, options, Control::default())
+        .expect("unpreconditioned lsmr")[0];
     println!(
         "Unpreconditioned LSMR : converged={}, iterations={:>3}, residual={:.3e}",
         result_plain.converged(),
@@ -118,14 +113,8 @@ fn main() {
 
     // --- Additive Schwarz preconditioned LSMR ---
     let precond = SchwarzPreconditioner::new(build_subdomains(n), n).expect("valid subdomains");
-    let result_schwarz = &mlsmr(
-        &a,
-        vec![RightHandSide::new(&rhs)],
-        &precond,
-        options,
-        Control::default(),
-    )
-    .expect("preconditioned lsmr")[0];
+    let result_schwarz =
+        &mlsmr(&a, rhs, &precond, options, Control::default()).expect("preconditioned lsmr")[0];
     println!(
         "Additive Schwarz LSMR : converged={}, iterations={:>3}, residual={:.3e}",
         result_schwarz.converged(),

@@ -151,10 +151,10 @@ pub use error::{BuildError, LocalSolveError, SolveError};
 pub type Pack<'a> = inflight::pack::Pack<'a, f64>;
 /// Interleaved columns an [`Operator`] writes.
 pub type PackMut<'a> = inflight::pack::PackMut<'a, f64>;
-pub use inflight::{parallel::Threads, Control};
+pub use inflight::{parallel::Threads, Control, Deadline, Flag, Interrupt, Interruption};
 pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
-    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, Lsmr, LsmrResult, LsmrStopReason,
+    mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult, LsmrScope, LsmrStopReason,
     MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
 };
 pub use schwarz::SchwarzPreconditioner;

@@ -7,7 +7,8 @@
 //!   index checks.
 //! - **Solve** ([`SolveError`]) — runtime failures during a solve, including
 //!   operator/preconditioner application (e.g. a local solver diverges),
-//!   iterative-solver input validation, and a computed value that is not finite.
+//!   iterative-solver input validation, and a computed value that is not finite;
+//!   also a requested stop.
 //!
 //! [`crate::error::LocalSolveError`] is the narrow trait contract returned by
 //! [`crate::LocalSolver::solve_local`]. The Schwarz apply lifts it into
