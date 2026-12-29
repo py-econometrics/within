@@ -42,7 +42,7 @@ pub(crate) fn in_run<R>(
     body: impl FnOnce(&Run<'_>) -> Result<R, SolveError>,
 ) -> Result<R, SolveError> {
     inflight::try_run(Control::default(), Lsmr { columns: 1 }, |scope| {
-        body(&Run { options, scope })
+        body(&Run::new(options, scope, 1))
     })
 }
 

@@ -17,9 +17,10 @@ mod tests;
 mod trigger;
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use inflight::pack::{with_width, Packing};
-use inflight::{Control, Reports, Scope};
+use inflight::{Control, Reports, Scope, Work};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
@@ -346,7 +347,9 @@ impl<'a> RightHandSide<'a> {
     }
 }
 
-/// One [`mlsmr`] call, as its [`Control`] hears it.
+/// One [`mlsmr`] call, as its [`Control`] hears it: how many of its columns ended, where it has
+/// several, and the backward error of the running one furthest from `tol`, on the scale of the next
+/// audit's trigger.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct Lsmr {
@@ -390,15 +393,53 @@ pub fn mlsmr<'a>(
     validate(operator, preconditioner, options.tol)?;
     let columns = rhs.len();
     inflight::try_run(control, Lsmr { columns }, |scope| {
-        solve(operator, rhs, preconditioner, &Run { options, scope })
+        let run = Run::new(options, scope, columns);
+        solve(operator, rhs, preconditioner, &run)
     })
 }
 
 /// [`mlsmr`]'s run.
-#[derive(Clone, Copy)]
 struct Run<'r> {
     options: MlsmrOptions<'r>,
     scope: &'r Scope<'r, Lsmr>,
+    ended: Option<Work<'r, Lsmr>>,
+    /// The bits of each running column's backward error, else of 0.
+    errors: Vec<AtomicU64>,
+    reads: AtomicUsize,
+}
+
+impl<'r> Run<'r> {
+    fn new(options: MlsmrOptions<'r>, scope: &'r Scope<'r, Lsmr>, columns: usize) -> Self {
+        Self {
+            options,
+            scope,
+            ended: (columns > 1).then(|| scope.count(columns, "columns")),
+            errors: (0..columns).map(|_| AtomicU64::new(0)).collect(),
+            reads: AtomicUsize::new(0),
+        }
+    }
+
+    /// Column `at` reads `error`. The furthest is told once in as many reads as there are columns, so
+    /// that an iteration costs the same however many there are.
+    fn read(&self, at: usize, error: f64) {
+        if !error.is_finite() {
+            return;
+        }
+        self.errors[at].store(error.to_bits(), Relaxed);
+        let read = self.reads.fetch_add(1, Relaxed);
+        if read.is_multiple_of(self.errors.len()) {
+            let errors = self.errors.iter().map(|e| f64::from_bits(e.load(Relaxed)));
+            let furthest = errors.fold(0.0, f64::max);
+            self.scope.converge(self.options.tol).estimate(furthest);
+        }
+    }
+
+    fn end(&self, at: usize) {
+        self.errors[at].store(0, Relaxed);
+        if let Some(ended) = &self.ended {
+            ended.advance(1);
+        }
+    }
 }
 
 fn solve<'a>(
@@ -409,7 +450,7 @@ fn solve<'a>(
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
         let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
-        Column::new(operator, rhs, run.options.tol).map_err(named)
+        Column::new(operator, j, rhs, run.options.tol).map_err(named)
     };
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
@@ -422,6 +463,8 @@ fn solve<'a>(
             [block] if K > 1 => together(operator, preconditioner, block, run),
             _ => Ok(()),
         });
+        let done = block.iter().filter(|column| column.done.is_some());
+        done.for_each(|column| run.end(column.at));
         match solved {
             // An overflow of the block need not be one of its columns, which go on alone.
             Err(SolveError::NonFinite { .. }) => Ok(()),
@@ -509,6 +552,8 @@ const MAX_RESTARTS: usize = 2;
 
 /// A column on its way through the passes: its fixed references, and what a pass leaves the next.
 struct Column<'a> {
+    /// Its place in the call.
+    at: usize,
     b: Cow<'a, [f64]>,
     /// `‖b‖`, measured once with [`vec_norm`]: the cold start's `β₁` and the reference of an `α₁ = 0`
     /// start's hidden gradient.
@@ -611,6 +656,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
                 let estimate = backward_error(normar.into(), step.norm, residual);
+                run.read(column.at, trigger.scaled(estimate));
                 trigger.ask(rhs_norm[j] * residual, estimate)
             };
             let (x, asked) = match next {
@@ -669,6 +715,7 @@ impl<'a> Column<'a> {
     /// A column not started yet, or what is wrong with its right-hand side.
     fn new(
         operator: &dyn Operator,
+        at: usize,
         RightHandSide { b, start, before }: RightHandSide<'a>,
         tol: f64,
     ) -> Result<Self, String> {
@@ -701,6 +748,7 @@ impl<'a> Column<'a> {
             return Err(format!("norm must be finite, got {b_norm}"));
         }
         Ok(Self {
+            at,
             b,
             b_norm,
             reference: None,
@@ -769,7 +817,11 @@ impl<'a> Column<'a> {
     ) -> Result<LsmrResult<'a>, SolveError> {
         let result = match self.done.take() {
             Some(done) => done,
-            None => self.rest(operator, preconditioner, run)?,
+            None => {
+                let result = self.rest(operator, preconditioner, run)?;
+                run.end(self.at);
+                result
+            }
         };
         Ok(LsmrResult {
             b: (!result.converged()).then_some(self.b),
