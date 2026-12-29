@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use inflight::parallel::testing::in_pool;
 use rstest::rstest;
 use within::{
-    Control, Design, Effect, Interrupt, Interrupting, Interruption, LsmrOptions,
+    Control, Design, Effect, History, Interrupt, Interrupting, Interruption, LsmrOptions,
     PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Timings,
 };
 
@@ -259,7 +259,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     );
 }
 
-/// A column solved on the diagonal ends there, and its neighbours climb without it.
+/// A column solved on the diagonal ends there, and its neighbours climb without it. A history tells
+/// them apart on both.
 #[test]
 fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let hard = common::make_deterministic_y(&crossed_panel());
@@ -270,7 +271,9 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
     let solver = Solver::new(crossed_panel(), None, adaptive(stall), quiet()).expect("solver");
 
-    let batch = solver.solve([&hard, &easy, &hard], &tight(), quiet());
+    let history = History::new();
+    let heard = Control::listening(&history);
+    let batch = solver.solve([&hard, &easy, &hard], &tight(), heard);
     let batch = batch.expect("mixed batch");
     assert!(solver.has_escalated());
     assert!(batch.solutions.iter().all(|s| s.converged));
@@ -280,6 +283,13 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
         "{:?}",
         batch.solutions[1].iterations
     );
+    let told = history.records();
+    let told = told.iter().map(|at| (at.response, at.iteration));
+    let counts = batch.solutions.iter().map(|s| 1..=s.iterations);
+    let all = counts
+        .enumerate()
+        .flat_map(|(j, counts)| counts.map(move |k| (j, k)));
+    assert!(told.eq(all));
 }
 
 /// Concurrent first solves all beat a diagonal-only solve, whichever of them wins the build.

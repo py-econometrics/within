@@ -256,7 +256,7 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 `solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`.
 
 The `Control` comes last: it can stop the call, say at a `Deadline`, and a listener such as
-`Timings` hears its `Step`s. `Control::default()` does neither.
+`Timings` or `History` hears its `Step`s. `Control::default()` does neither.
 
 | Type | Variants / Fields |
 |---|---|

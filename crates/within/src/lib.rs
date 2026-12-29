@@ -42,7 +42,7 @@ pub use error::{BuildError, BuildWarning, SolveError, WithinError};
 pub use inflight;
 pub use inflight::{Control, Deadline, Flag, Interrupt, Interrupting, Interruption, Timings};
 pub use precond::Preconditioner;
-pub use report::{Step, StepEvent};
+pub use report::{History, Step, StepEvent};
 pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
 pub use solver::{solve, IntoDesign, PreconditionerInput, Solution, SolveResult, Solver};
 
