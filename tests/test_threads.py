@@ -124,3 +124,25 @@ def test_a_deferred_build_without_threads_is_a_runtime_error() -> None:
         text=True,
     )
     assert "RuntimeError: thread pool build failed" in out.stderr, out.stderr
+
+
+_REFUSED_POOL_PROBE = textwrap.dedent(
+    """
+    import numpy as np
+    import within
+
+    cats = np.asfortranarray(np.arange(200, dtype=np.uint32).reshape(100, 2) % 7)
+    within.solve(cats, np.arange(100.0))
+    """
+)
+
+
+def test_a_call_without_threads_is_a_runtime_error_where_the_os_refuses_them() -> None:
+    """Stacks of 1 PiB, more than any address space holds: no thread starts (#795)."""
+    out = subprocess.run(
+        [sys.executable, "-c", _REFUSED_POOL_PROBE],
+        env={**os.environ, "RUST_MIN_STACK": str(1 << 50)},
+        capture_output=True,
+        text=True,
+    )
+    assert out.stderr.splitlines()[-1].startswith("RuntimeError"), out.stderr
