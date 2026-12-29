@@ -36,13 +36,12 @@ pub(crate) fn mlsmr<'a>(
     super::mlsmr(op, rhs, preconditioner, options, Control::default())
 }
 
-/// `body` in a run under `options`.
-pub(crate) fn in_run<R>(
-    options: MlsmrOptions<'_>,
-    body: impl FnOnce(&Run<'_>) -> Result<R, SolveError>,
+/// `body` in a call of one column.
+pub(crate) fn in_scope<R>(
+    body: impl FnOnce(&Headway<'_>) -> Result<R, SolveError>,
 ) -> Result<R, SolveError> {
     inflight::try_run(Control::default(), LsmrScope, |scope| {
-        body(&Run::new(options, scope, 1))
+        body(&Headway::new(scope, 0.0, 1))
     })
 }
 

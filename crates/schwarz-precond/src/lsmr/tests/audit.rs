@@ -10,7 +10,7 @@ use super::super::{
     RightHandSide,
 };
 use crate::lsmr::fixtures::{
-    in_run, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
+    in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
 };
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
@@ -111,7 +111,8 @@ fn run_script(
         ..MlsmrOptions::new(tol, maxiter)
     };
     let mut column = scripted_column(tol);
-    let r = in_run(options, |run| column.passes(stream, step1, run)).expect("scripted run");
+    let r =
+        in_scope(|headway| column.passes(stream, step1, options, headway)).expect("scripted run");
     (r, audited.into_inner())
 }
 
