@@ -41,7 +41,7 @@ pub(crate) fn in_run<R>(
     options: MlsmrOptions<'_>,
     body: impl FnOnce(&Run<'_>) -> Result<R, SolveError>,
 ) -> Result<R, SolveError> {
-    inflight::try_run(Control::default(), Lsmr { columns: 1 }, |scope| {
+    inflight::try_run(Control::default(), LsmrScope, |scope| {
         body(&Run { options, scope })
     })
 }
