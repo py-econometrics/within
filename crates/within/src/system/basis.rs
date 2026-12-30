@@ -124,24 +124,25 @@ impl OrthogonalSlopes {
         )
     }
 
-    /// The caller's slopes by row, back from `X̃_t`: up to rounding, and on a slope its level drops up
-    /// to the rank tolerance. A row of weight 0 may get another value.
+    /// The caller's slopes by row, back from `X̃_t`: up to rounding, which grows with the largest
+    /// ratio of mean to spread among a level's slopes, and on a slope its level drops up to the rank
+    /// tolerance. A row of weight 0 may get another value.
     pub(super) fn caller_columns(&self, levels: &[u32]) -> Vec<Vec<f64>> {
         let v = self.columns.len();
         if v == 0 {
             return Vec::new();
         }
-        let width = 1 + v;
-        let mut maps = vec![0.0; self.shift.len() * width];
-        maps.par_chunks_exact_mut(v * width)
+        let size = (1 + v) * v;
+        let mut maps = vec![0.0; self.shift.len() * (1 + v)];
+        maps.par_chunks_exact_mut(size)
             .enumerate()
             .with_min_len(LEVEL_GROUP)
             .for_each(|(level, map)| self.to_caller(level, map));
         let column = |j: usize| {
             let entry = |(i, &level): (usize, &u32)| {
-                let map = &maps[(level as usize * v + j) * width..][..width];
-                let along = map[1..].iter().zip(&self.columns);
-                map[0] + along.map(|(g, u)| g * u[i]).sum::<f64>()
+                let map = &maps[level as usize * size..][..size];
+                let along = map[v..].chunks_exact(v).zip(&self.columns);
+                map[j] + along.map(|(g, u)| g[j] * u[i]).sum::<f64>()
             };
             let rows = levels.par_iter().enumerate().with_min_len(ROW_CHUNK);
             rows.map(entry).collect()
@@ -149,32 +150,26 @@ impl OrthogonalSlopes {
         (0..v).map(column).collect()
     }
 
-    /// Level `level`'s slopes in the caller's from its solve slopes: row `j` of `map` (row-major
-    /// `V × (1 + V)`, zeros) gets `a_j`, then `γ_j`, so `z_j = a_j + Σ_k γ_jk·u_k`. The kept slopes
-    /// solve `factor·z = u + shift` by substitution; a dropped one reads through the ones it combines.
+    /// Level `level`'s slopes in the caller's from its solve slopes, `z_j = a_j + Σ_k γ_jk·u_k`: `map`
+    /// (row-major `(1 + V) × V`, zeros) gets `a`, then `γ`'s columns. The kept slopes solve
+    /// `factor·z = u + shift` by substitution; a dropped one reads through the ones it combines.
     fn to_caller(&self, level: usize, map: &mut [f64]) {
         let v = self.columns.len();
-        let width = 1 + v;
         let (factor, shift) = self.to_solve(level);
-        // Entry `c` of `Σᵢ wᵢ·zᵢ`, over the rows written so far: the others are 0.
-        let combine = |map: &[f64], w: &[f64], c: usize| -> f64 {
-            let rows = map.chunks_exact(width);
-            w.iter().zip(rows).map(|(w, z)| w * z[c]).sum()
-        };
+        // Each row of `map` is `z` for one right-hand side, 0 where it is not solved yet.
         for (k, (w, &shift)) in factor.chunks_exact(v).zip(shift).enumerate() {
             let Some(p) = pivot(factor, v, k) else {
                 break;
             };
-            for c in 0..width {
+            for (c, z) in map.chunks_exact_mut(v).enumerate() {
                 let own = if c == 0 { shift } else { f64::from(c == 1 + k) };
-                map[p * width + c] = (own - combine(map, w, c)) / w[p];
+                z[p] = (own - dot(w, z)) / w[p];
             }
         }
         for (j, combination) in self.unidentified.of_level(level) {
-            let (mean, w) = (combination[0], &combination[1..]);
-            for c in 0..width {
-                let own = if c == 0 { mean } else { 0.0 };
-                map[j * width + c] = own + combine(map, w, c);
+            for (c, z) in map.chunks_exact_mut(v).enumerate() {
+                let own = if c == 0 { combination[0] } else { 0.0 };
+                z[j] = own + dot(&combination[1..], z);
             }
         }
     }

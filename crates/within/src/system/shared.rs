@@ -59,9 +59,8 @@ pub(crate) fn shared_covariates(design: &ReducedDesign<'_>) -> Vec<SharedCovaria
     if terms.len() < 2 {
         return Vec::new();
     }
-    let covariates = slopes.iter().enumerate();
-    let covariates: Vec<_> = covariates
-        .map(|(t, slopes)| slopes.caller_columns(design.incidence.term(t).levels()))
+    let covariates: Vec<_> = (0..slopes.len())
+        .map(|t| slopes[t].caller_columns(design.incidence.term(t).levels()))
         .collect();
     let pairs = terms
         .iter()
