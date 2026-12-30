@@ -19,7 +19,7 @@ mod weights;
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::Fit;
-pub(crate) use shared::SharedCovariate;
+pub(crate) use shared::{shared_covariates, SharedCovariate};
 use weights::RowWeights;
 
 use std::sync::Arc;
@@ -61,8 +61,6 @@ pub(crate) struct ReducedDesign<'a> {
     floor: f64,
     /// The columns where `diagonal` is 0.
     absorbed: Vec<usize>,
-    /// The covariates two terms' slopes share.
-    shared: Vec<SharedCovariate>,
 }
 
 impl<'a> Design<'a> {
@@ -71,8 +69,6 @@ impl<'a> Design<'a> {
     pub(crate) fn reduce(self, weights: Option<&[f64]>) -> Result<ReducedDesign<'a>, BuildError> {
         let Design { incidence, slopes } = self;
         let weights = RowWeights::new(&incidence, weights)?;
-        let several = slopes.iter().filter(|s| !s.columns.is_empty()).count() > 1;
-        let covariates = if several { slopes.clone() } else { Vec::new() };
         let slopes: Vec<Result<OrthogonalSlopes, BuildError>> = slopes
             .into_par_iter()
             .enumerate()
@@ -93,7 +89,6 @@ impl<'a> Design<'a> {
             unknowns,
             eliminated_inverse,
         };
-        let shared = shared::shared_covariates(&split, covariates);
         // `diag(S)_j = Σ_l (‖a_{j,l}‖² − Σ_c (a_{c,l}ᵀ a_j)² / g_{c,l})` over `e`'s levels `l`, each
         // level's part 0 within its `rounding_slack`; then each column's energy less its summed
         // slack.
@@ -111,7 +106,6 @@ impl<'a> Design<'a> {
             diagonal,
             floor,
             absorbed,
-            shared,
             split,
         })
     }
@@ -193,11 +187,6 @@ impl<'a> ReducedDesign<'a> {
     /// Channel `channel`'s block of `D̃`: row `i` holds `z_c(i)`, 1 for the intercept, at its level.
     pub(crate) fn channel_block(&self, channel: Channel) -> ChannelBlock<'_> {
         self.split.term(channel.term).channel(channel.column)
-    }
-
-    /// The covariates two terms' slopes share.
-    pub(crate) fn shared(&self) -> &[SharedCovariate] {
-        &self.shared
     }
 
     /// `√w` per row, in the rows' order; `None` unweighted.

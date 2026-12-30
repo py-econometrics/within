@@ -31,6 +31,7 @@ pub(super) struct OrthogonalSlopes {
     /// `X̃_t`; empty for a slope-free term, whose `R_t` is the identity.
     columns: Vec<Vec<f64>>,
     /// Per level `u = factor·z − shift`, a row-major `V×V` block whose rows past the rank are zero.
+    /// Triangular in the order of [`pivot`].
     factor: Vec<f64>,
     shift: Vec<f64>,
     /// The caller's slopes the data cannot identify, per level, each through the ones it keeps.
@@ -123,6 +124,61 @@ impl OrthogonalSlopes {
         )
     }
 
+    /// The caller's slopes by row, back from `X̃_t`: up to rounding, and on a slope its level drops up
+    /// to the rank tolerance. A row of weight 0 may get another value.
+    pub(super) fn caller_columns(&self, levels: &[u32]) -> Vec<Vec<f64>> {
+        let v = self.columns.len();
+        if v == 0 {
+            return Vec::new();
+        }
+        let width = 1 + v;
+        let mut maps = vec![0.0; self.shift.len() * width];
+        maps.par_chunks_exact_mut(v * width)
+            .enumerate()
+            .with_min_len(LEVEL_GROUP)
+            .for_each(|(level, map)| self.to_caller(level, map));
+        let column = |j: usize| {
+            let entry = |(i, &level): (usize, &u32)| {
+                let map = &maps[(level as usize * v + j) * width..][..width];
+                let along = map[1..].iter().zip(&self.columns);
+                map[0] + along.map(|(g, u)| g * u[i]).sum::<f64>()
+            };
+            let rows = levels.par_iter().enumerate().with_min_len(ROW_CHUNK);
+            rows.map(entry).collect()
+        };
+        (0..v).map(column).collect()
+    }
+
+    /// Level `level`'s slopes in the caller's from its solve slopes: row `j` of `map` (row-major
+    /// `V × (1 + V)`, zeros) gets `a_j`, then `γ_j`, so `z_j = a_j + Σ_k γ_jk·u_k`. The kept slopes
+    /// solve `factor·z = u + shift` by substitution; a dropped one reads through the ones it combines.
+    fn to_caller(&self, level: usize, map: &mut [f64]) {
+        let v = self.columns.len();
+        let width = 1 + v;
+        let (factor, shift) = self.to_solve(level);
+        // Entry `c` of `Σᵢ wᵢ·zᵢ`, over the rows written so far: the others are 0.
+        let combine = |map: &[f64], w: &[f64], c: usize| -> f64 {
+            let rows = map.chunks_exact(width);
+            w.iter().zip(rows).map(|(w, z)| w * z[c]).sum()
+        };
+        for (k, (w, &shift)) in factor.chunks_exact(v).zip(shift).enumerate() {
+            let Some(p) = pivot(factor, v, k) else {
+                break;
+            };
+            for c in 0..width {
+                let own = if c == 0 { shift } else { f64::from(c == 1 + k) };
+                map[p * width + c] = (own - combine(map, w, c)) / w[p];
+            }
+        }
+        for (j, combination) in self.unidentified.of_level(level) {
+            let (mean, w) = (combination[0], &combination[1..]);
+            for c in 0..width {
+                let own = if c == 0 { mean } else { 0.0 };
+                map[j * width + c] = own + combine(map, w, c);
+            }
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
@@ -152,6 +208,16 @@ impl OrthogonalSlopes {
             }
         }
     }
+}
+
+/// The slope row `k` of a level's `factor` adds to those of the rows above; `None` past the rank.
+fn pivot(factor: &[f64], v: usize, k: usize) -> Option<usize> {
+    let (above, row) = factor[..(k + 1) * v].split_at(k * v);
+    let new = |&j: &usize| row[j] != 0.0 && above.chunks_exact(v).all(|above| above[j] == 0.0);
+    let mut new = (0..v).filter(new);
+    let pivot = new.next();
+    debug_assert!(new.next().is_none(), "`factor` is not triangular");
+    pivot
 }
 
 /// The slopes each level drops, each as `α + Σᵢ βᵢ·zᵢ` over the slopes the level keeps, which holds

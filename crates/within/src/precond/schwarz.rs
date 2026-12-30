@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
 use crate::linalg::{GramBasisWorkspace, PivotOrder};
-use crate::system::{LevelBlocks, ReducedDesign};
+use crate::system::{shared_covariates, LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
@@ -69,7 +69,8 @@ fn build_subdomains(
     let factored = |(pair, warned)| Ok((domain(pair, control)?, warned));
     let blocks = pair_blocks(design);
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
-    let mut over_shared = vec![None; design.shared().len()];
+    let covariates = shared_covariates(design);
+    let mut over_shared = vec![None; covariates.len()];
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
     small.sort_by_key(|(_, block)| block.n_cells());
     let cells: Vec<usize> = small.iter().map(|(_, block)| block.n_cells()).collect();
@@ -84,7 +85,7 @@ fn build_subdomains(
             let pair = formed(block);
             scope.spawn(move |_| *slot = pair.and_then(factored));
         }
-        for (slot, covariate) in over_shared.iter_mut().zip(design.shared()) {
+        for (slot, covariate) in over_shared.iter_mut().zip(&covariates) {
             let columns = covariate.columns(design);
             let block = PairBlock::shared(design, covariate.terms(), &columns);
             let pair = block.pair;

@@ -109,6 +109,71 @@ fn a_mean_across_the_float_range_stays_finite(#[case] leaves: [f64; 4], #[case] 
     assert!(columns[0].iter().all(|u| u.is_finite()));
 }
 
+/// Through levels that keep both slopes, that drop one of them (the second is a shifted copy, a
+/// constant or a multiple of the first), and one without weight.
+#[rstest]
+fn the_callers_slopes_come_back(#[values(true, false)] intercept: bool) {
+    let level: Vec<u32> = (0..24).map(|i| i / 4).collect();
+    let experience = [
+        1.0, 2.0, 3.0, 4.0, 2.0, 5.0, 3.0, 7.0, 1.0, 3.0, 2.0, 6.0, 1.0, 2.0, 3.0, 5.0, 1.0, 2.0,
+        3.0, 4.0, 1.0, 2.0, 3.0, 4.0,
+    ];
+    let tenure = [
+        0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 4.0, 20.0, 10.0, 50.0, 30.0, 2.0, 4.0, 6.0, 10.0, 3.0,
+        0.0, 1.0, 0.0, 5.0, 1.0, 2.0, 2.0,
+    ];
+    let weights: Vec<f64> = (0..24)
+        .map(|i| if i < 20 { 0.5 + (i % 3) as f64 } else { 0.0 })
+        .collect();
+    let effects = vec![Effect::new(&level, intercept, [&experience[..], &tenure[..]]).unwrap()];
+    let design = Design::new(effects).unwrap().reduce(Some(&weights));
+    let slopes = &design.unwrap().split.slopes[0];
+    let dropped = (0..5).filter(|&l| slopes.rank(l) < 2).count();
+    assert_eq!(dropped, if intercept { 3 } else { 1 });
+    let columns = slopes.caller_columns(&level);
+    for (column, z) in columns.iter().zip([experience, tenure]) {
+        for (got, z) in column.iter().zip(z).take(20) {
+            assert!(
+                (got - z).abs() <= 16.0 * f64::EPSILON * 50.0,
+                "{got} vs {z}"
+            );
+        }
+    }
+}
+
+/// Through levels that differ in which of four slopes varies most, a fifth of them with the last
+/// slope a combination of the others.
+#[test]
+fn several_slopes_come_back_whatever_the_pivot_order() {
+    use rand::rngs::SmallRng;
+    use rand::{RngExt, SeedableRng};
+    let mut rng = SmallRng::seed_from_u64(798);
+    let (levels, rows) = (300, 12);
+    let level: Vec<u32> = (0..levels * rows).map(|i| (i / rows) as u32).collect();
+    let mut slopes = vec![Vec::new(); 4];
+    for l in 0..levels {
+        let scale: [f64; 4] = std::array::from_fn(|_| 10f64.powf(rng.random::<f64>() - 0.5));
+        for _ in 0..rows {
+            let mut z = scale.map(|scale| 5.0 + scale * (rng.random::<f64>() - 0.5));
+            if l % 5 == 0 {
+                z[3] = 1.0 + z[0] - 0.5 * z[1] + 0.25 * z[2];
+            }
+            slopes.iter_mut().zip(z).for_each(|(s, z)| s.push(z));
+        }
+    }
+    let weights: Vec<f64> = level.iter().map(|_| 0.2 + rng.random::<f64>()).collect();
+    let effects = vec![Effect::new(&level, true, slopes.iter().map(Vec::as_slice)).unwrap()];
+    let design = Design::new(effects)
+        .unwrap()
+        .reduce(Some(&weights))
+        .unwrap();
+    assert_eq!(design.unidentified().count(), levels / 5);
+    let columns = design.split.slopes[0].caller_columns(&level);
+    for (got, z) in columns.iter().flatten().zip(slopes.iter().flatten()) {
+        assert!((got - z).abs() <= 1e-11, "{got} vs {z}");
+    }
+}
+
 /// `diagonal_blocks` is each term's `Δ_q` as the rows sum it, through an erased level (rows 4–5
 /// weigh 0) and a dropped slope (a constant on level 3 of term 0), and `G_ee⁻¹` inverts `e`'s:
 /// `g·g⁻¹ = 1` where `g > 0`, `g⁻¹ = 0` where `g = 0`.
@@ -506,7 +571,7 @@ fn two_terms_share_what_both_span(
         .map(|(levels, z)| Effect::new(levels, intercept, z.iter().map(|z| &z[..])).unwrap());
     let weights: Vec<f64> = (0..400).map(|i| (i % 9) as f64).collect();
     let design = Design::new(effects).unwrap().reduce(Some(&weights));
-    assert_eq!(design.unwrap().shared().len(), expected);
+    assert_eq!(shared_covariates(&design.unwrap()).len(), expected);
 }
 
 /// The mean of many rows of 0.1 is off by rounding, which must not pass for a slope.
