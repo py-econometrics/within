@@ -10,6 +10,21 @@ pub(crate) enum RowIndex {
     Wide(Permutation<usize>),
 }
 
+/// `step` over `rows` of level `level`. The state is this loop's own: one shared between loops has
+/// its address taken where one of them calls `step`, and then every loop keeps it in memory.
+#[inline(always)]
+pub(super) fn fold_rows<S>(
+    rows: impl Iterator<Item = usize>,
+    level: usize,
+    mut state: S,
+    step: &impl Fn(&mut S, usize, usize),
+) -> S {
+    for row in rows {
+        step(&mut state, level, row);
+    }
+    state
+}
+
 impl RowIndex {
     /// Rows grouped by key, ascending within each, where each key's rows start, and each of
     /// `columns` in the grouped order, as inflight's grouping carries or gathers them.
@@ -31,14 +46,21 @@ impl RowIndex {
         }
     }
 
+    /// [`fold_rows`] over the rows at positions `at`.
     #[inline(always)]
-    pub(crate) fn for_each(&self, positions: Range<usize>, f: impl FnMut(usize)) {
+    pub(super) fn fold<S>(
+        &self,
+        at: Range<usize>,
+        level: usize,
+        state: S,
+        step: &impl Fn(&mut S, usize, usize),
+    ) -> S {
         match self {
-            Self::Narrow(rows) => rows.image()[positions]
-                .iter()
-                .map(|&r| r as usize)
-                .for_each(f),
-            Self::Wide(rows) => rows.image()[positions].iter().copied().for_each(f),
+            Self::Narrow(rows) => {
+                let rows = rows.image()[at].iter().map(|&row| row as usize);
+                fold_rows(rows, level, state, step)
+            }
+            Self::Wide(rows) => fold_rows(rows.image()[at].iter().copied(), level, state, step),
         }
     }
 
@@ -68,9 +90,8 @@ mod tests {
     use super::*;
 
     fn rows(index: &RowIndex, n: usize) -> Vec<usize> {
-        let mut rows = Vec::new();
-        index.for_each(0..n, |r| rows.push(r));
-        rows
+        let push = |rows: &mut Vec<usize>, _, row| rows.push(row);
+        index.fold(0..n, 0, Vec::new(), &push)
     }
 
     /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and

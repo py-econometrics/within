@@ -34,7 +34,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660).
-- Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760).
+- Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760, #798).
+- Which of several dependent slopes drops can differ between levels where it did not before; of two proportional ones it is still the smaller. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
@@ -44,6 +45,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
 - A solve that misses its tolerance by a little at three checks in a row no longer runs on to a much tighter one, which could double its iterations (#786).
 - Weights or slope values that span much of the float range within a level no longer panic under Schwarz (#776, #799).
+- A slope that depends on others of its term is dropped whatever their units; beside slopes hundreds of times larger it could be kept, for a wrong fit reported as converged (#807).
 - Python: a call without `threads=` raises a `RuntimeError` where the OS refuses its threads, as at a container's thread limit, and later calls work once threads are free; each raised a `PanicException` until the process restarted (#795).
 
 ## [0.5.1] - 2026-12-28
