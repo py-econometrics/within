@@ -1,9 +1,11 @@
 //! Cross-factor signed routing (#61): slope terms solving alongside other
 //! factors through balanced/scaled signed subdomains, with frustrated
-//! components solving through their Gremban double cover (#62).
+//! components factored as they are, densely or by signed elimination (#62).
 
 use rstest::rstest;
-use within::{Effect, LsmrOptions, Preconditioner, PreconditionerConfig, SchurMode, Solver};
+use within::{
+    Effect, LocalSolverConfig, LsmrOptions, Preconditioner, PreconditionerConfig, SchurMode, Solver,
+};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -86,7 +88,7 @@ fn unit_trends_plus_time_effects_boundary() {
 }
 
 #[test]
-fn frustrated_component_solves_via_cover() {
+fn small_frustrated_component_solves() {
     // Rows (−,+,+)/(−,−,+) contain a negative 4-cycle: the minimal frustrated component.
     let f = [0u32, 0, 0, 1, 1, 1];
     let g = [0u32, 1, 2, 0, 1, 2];
@@ -98,7 +100,7 @@ fn frustrated_component_solves_via_cover() {
     ];
 
     let result = Solver::new(effects, None, additive(), quiet())
-        .expect("frustrated component builds via its Gremban cover")
+        .expect("frustrated component builds")
         .solve([&y], &LsmrOptions::default(), quiet())
         .expect("solve");
     let r = &result.solutions[0];
@@ -164,6 +166,59 @@ fn frustrated_two_factor_slope_solves_with_bounded_iterations() {
     assert!(r.converged());
     assert!(r.iterations <= 80, "iterations = {}", r.iterations);
     assert!(result.unidentified.is_empty());
+}
+
+/// Above the dense threshold a frustrated component is eliminated signed and sampled: it gives the
+/// fit its dense factorization gives, from less memory. Its Gremban cover would take more than either.
+#[test]
+fn large_frustrated_component_solves_as_dense() {
+    let n = 20_000;
+    let mut seed = 11u64;
+    let mut draw = |m: u64| -> Vec<u64> { (0..n).map(|_| (lcg(&mut seed) >> 33) % m).collect() };
+    let f: Vec<u32> = draw(400).into_iter().map(|l| l as u32).collect();
+    let g: Vec<u32> = draw(150).into_iter().map(|l| l as u32).collect();
+    let z: Vec<f64> = draw(2001)
+        .iter()
+        .map(|&v| v as f64 / 1000.0 - 1.0)
+        .collect();
+    let y: Vec<f64> = draw(2001)
+        .iter()
+        .map(|&v| v as f64 / 1000.0 - 1.0)
+        .collect();
+    let options = LsmrOptions {
+        tol: 1e-11,
+        ..LsmrOptions::default()
+    };
+    let solve = |dense_threshold: usize| {
+        let effects = vec![
+            Effect::new(&f, true, [&z[..]]).expect("slope effect"),
+            Effect::new(&g, true, []).expect("plain effect"),
+        ];
+        let local_solver = LocalSolverConfig {
+            dense_threshold,
+            ..LocalSolverConfig::default()
+        };
+        let config = PreconditionerConfig::Schwarz(within::Schwarz { local_solver });
+        let solver = Solver::new(effects, None, config, quiet()).expect("solver builds");
+        let mut result = solver.solve([&y], &options, quiet()).expect("solve");
+        let stored = postcard::to_stdvec(solver.preconditioner().expect("has preconditioner"));
+        (result.solutions.remove(0), stored.expect("serialize").len())
+    };
+    let (sampled, sampled_bytes) = solve(LocalSolverConfig::default().dense_threshold);
+    let (dense, dense_bytes) = solve(usize::MAX);
+    assert!(sampled.converged() && dense.converged());
+    assert!(
+        sampled.iterations <= 40,
+        "iterations = {}",
+        sampled.iterations
+    );
+    assert!(
+        sampled_bytes < dense_bytes,
+        "{sampled_bytes} bytes sampled, {dense_bytes} dense"
+    );
+    for (i, (a, b)) in sampled.demeaned.iter().zip(&dense.demeaned).enumerate() {
+        assert!((a - b).abs() < 1e-8, "row {i}: {a} vs {b}");
+    }
 }
 
 #[test]

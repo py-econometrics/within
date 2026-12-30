@@ -47,7 +47,7 @@ After both, two lanes:
 | **C** | one irreducible block (connected component) of a P or H; a level without cross entries is its own |
 | **GDD** | $\Lambda C \Lambda$ weakly diagonally dominant for a positive diagonal $\Lambda$; exists for every C (factor width 2, Boman et al. 2005) |
 | **SDDM** | balanced after switching: a Laplacian plus a nonnegative surplus; **floating** (surplus 0, null vector $z = \Lambda\sigma\mathbf 1$) or **grounded** (positive definite) |
-| **Cover** | a frustrated C's Gremban cover, an SDDM of size $2n$, two copies of each level; eliminating one side leaves $2n_k$ ($n_k$ the kept side's levels); surplus as edges or on a ground vertex (`Auto`) |
+| **Signed** | a frustrated GDD as it is: weakly diagonally dominant with entries of either sign, nonsingular even with surplus 0 |
 | **LDLᵀ** | $\Pi^\top\mathcal L\mathcal D\mathcal L^\top\Pi = X$ [exact] or $\mathbb E[\cdot] = X$ [sampled], $X$ the source; connectivity and kernel kept surely |
 | **B** | the local solve, block diagonal over components: inverse on grounded, kernel-matched pseudo-inverse in the orthogonal gauge on floating |
 | **M⁻¹** | Schwarz: $\sum_i \omega_i R_i^\top B_i R_i$ over the pairs, and with slopes the level blocks and shared covariates (6.8, 6.9), symmetric PSD (A.6); diagonal: $\mathrm{diag}(S)^{+}$; identity |
@@ -63,9 +63,9 @@ After both, two lanes:
 | scale | C → GDD | $\Lambda = \mu/\sqrt{a_{ii}}$, $\mu$ a Perron vector of the comparison matrix (Daitch–Spielman scales; inexact inverse iteration with CG); **certified** by rows within `tolerance`, a null vector closing within $\sqrt\varepsilon$, or the Perron vector within `tolerance` | exact | $x = \Lambda\tilde x$ |
 | clamp | uncertified C → WDD | lift each violating diagonal to dominance under the computed $\Lambda$; warning or error (`on_failure`) | quality | — |
 | switch | balanced GDD → SDDM | signature $\sigma$; plain pairs $\sigma = (+\mathbf 1_q, -\mathbf 1_r)$; floating iff every scaled row is within the rounding band | exact | $x = \sigma\tilde x$ |
-| cover | frustrated GDD → Cover | Gremban cover (`within`'s route, set in `factor_config`) above `dense_threshold`; at or below it, dense factorization of the signed block as it is; alternative: signed elimination on one sheet | exact (A.11) | $x = (p - q)/2$ |
-| eliminate | bipartite SDDM → SDDM on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8); on a cover, each eliminated level's star once per sheet, sampled independently, and the eliminated side's factor $D_e^{-1}C$ kept once, signed | exact, or sampled clique trees (unbiased, kernel kept surely; on a cover the sheets no longer mirror each other) | back-substitution |
-| factor | SDDM → LDLᵀ | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
+| keep signs | frustrated GDD → Signed | nothing: the block is factored as it is (`FrustratedRoute::Signed`, set in `factor_config`) | exact | — |
+| eliminate | bipartite SDDM or Signed → the same on the kept side | $e$'s side (complement) or the larger side (kept pair); pivots are the original diagonals (A.8); on Signed, trees drawn on magnitudes and signed by the entry replaced, opposite entries cancelling into both ends' surplus | exact, or sampled clique trees (unbiased, kernel kept surely) | back-substitution |
+| factor | SDDM or Signed → LDLᵀ | dense GTH Cholesky up to `dense_threshold` (24), else AC($k$) clique trees in minimum-degree order ($k = 2$); a floating block's last pivot is 0 and pinned | exact / sampled | substitution |
 | pseudo-solve | LDLᵀ → B | pullbacks in reverse; floating: project $b$ off $z$, regauge the solution orthogonal to $z$ | — | is the pullback |
 | recompose | {B} → M⁻¹ | the partition-of-unity sum | quality: **the** approximation locus | — |
 
@@ -90,8 +90,8 @@ Source: [`state_model.dot`](../images/src/state_model.dot), rendered with Graphv
 
 The clique-tree rule is undefined outside SDDM: its probabilities are the entries, so one
 positive off-diagonal entry is a negative probability. That is [def], not [open]: sampling
-magnitudes and signing each sample by the entry it replaces is well defined and unbiased, and is
-what approx-chol's signed elimination does.
+magnitudes and signing each sample by the entry it replaces is well defined and unbiased
+(A.11), and is what approx-chol's signed elimination does.
 
 ## Sampled Schur: input contract
 
@@ -120,6 +120,8 @@ entry into $k$ copies.
 | all three | closure: $X - \mathrm{Star}_v$, $\mathrm{Clique}_v$ and every sample keep the axioms, at every step, surely (A.8) |
 | samples form a tree on the neighbors | connectivity, rank and kernel kept surely |
 | unbiasedness | $\mathbb E[\mathcal L\mathcal D\mathcal L^\top] = X$ |
+
+Signed blocks drop the second axiom; A.11 part 4 is their contract.
 
 Not assumed: definiteness, connectivity, spectral conditions, an elimination order. Not
 provided: any bound on quality. AC($k$) proves unbiasedness, sure preservation of rank and
@@ -162,11 +164,13 @@ have. Grounded components (most slope pairs) only shrink it.
 - **Changed 2026-12-28** (#775): one partition-of-unity weight per subdomain, max-min fair, no longer
   $1/\sqrt{c_j}$ per DOF. Checked on about 3,000 small designs against dense matrices: A.6 parts 3 and 4
   with exact local solves, shared covariates included, and that $1/\sqrt{c_j}$ breaks part 3.
+- **Changed 2026-12-30:** a frustrated component above the dense threshold is eliminated signed, no
+  longer through its Gremban cover.
 - **Not re-checked since 2026-07-11** (then against the full system): the scaling iteration's
-  internals beyond its certificate, and the cover's surplus handling (`Auto`'s twist band).
+  internals beyond its certificate.
 - **Standard, adopted:** FWL and residual invariance; congruences (Sylvester); the grounding
-  isomorphism; exact Schur closure and the clique decomposition (AC($k$) §3.1); Gremban cover
-  exactness; factor width 2 ⇔ GDD (Boman et al. 2005); additive-Schwarz symmetry and
+  isomorphism; exact Schur closure and the clique decomposition (AC($k$) §3.1);
+  factor width 2 ⇔ GDD (Boman et al. 2005); additive-Schwarz symmetry and
   PSD-ness; max-min fair weights (Bertsekas and Gallager 1992).
 - **Open:** elimination theory for matrix-weighted bipartite Laplacians with rank-1 stamps (all
   channels of a pair of terms at once).

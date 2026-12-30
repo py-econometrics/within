@@ -185,10 +185,9 @@ approx-chol computes each local solve; these are the terms its configuration nam
   a one-level component; with a zero diagonal it solves to $0$.
 - **Balanced / frustrated:** whether some signature $\sigma \in \lbrace \pm 1 \rbrace^n$ makes every
   off-diagonal entry of $\sigma G_{qr} \sigma$ nonpositive. Plain pairs are always balanced; slope
-  pairs generically are not. A frustrated component above the dense threshold goes through its
-  Gremban cover, two copies of each level; eliminating one side of the cover, exact or sampled,
-  leaves a system on two copies of the kept side, which is factored. One at or below the threshold
-  is factored densely as it is.
+  pairs generically are not. A frustrated component is factored as it is: densely at or below the
+  dense threshold, above it by **signed elimination**, which samples on magnitudes and gives each
+  sampled edge the sign of the entry it replaces.
 - **Dominance scaling:** a positive diagonal $\Lambda$ with $\Lambda G_{qr} \Lambda$ weakly diagonally
   dominant (each diagonal entry at least the sum of its row's off-diagonal magnitudes). It is
   computed per component within `max_iterations` and **certified** if it meets dominance within
@@ -207,7 +206,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **Approximate Cholesky** (AC($k$)): factors the reduced system by elimination in
   minimum-degree order, each clique replaced by a clique tree; `split_merge` is its $k$.
 - **Dense threshold:** the largest component, counted by the levels of the side it keeps, factored
-  exactly by dense Cholesky instead; such a component is neither sampled nor covered. $0$ disables
+  exactly by dense Cholesky instead; such a component is not sampled. $0$ disables
   it.
 - **Seed:** initializes the random choices of both samplers.
 

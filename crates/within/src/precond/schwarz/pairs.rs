@@ -47,9 +47,9 @@ pub(super) fn factor_config(config: &LocalSolverConfig) -> approx_chol::Config {
     approx_chol::Config {
         seed: config.approx_chol.seed,
         sampling: sampling(config.approx_chol.split_merge.and_then(NonZeroU32::new)),
-        // A frustrated component above the dense threshold goes through its Gremban cover (exact by
-        // A.11): the route within has always taken, now named here rather than taken as a default.
-        frustrated: approx_chol::FrustratedRoute::Cover(approx_chol::CoverSurplus::Auto),
+        // A frustrated component above the dense threshold is eliminated signed (A.11): about as many
+        // iterations as through its Gremban cover, approx-chol's default, on a smaller factor.
+        frustrated: approx_chol::FrustratedRoute::Signed,
         exact_max_dim: config.dense_threshold,
         complement: match config.schur {
             SchurMode::Approximate(ApproxSchurConfig { split }) => {

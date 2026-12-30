@@ -94,127 +94,128 @@
 <!-- m -->
 <g id="node13" class="node">
 <title>m</title>
-<path fill="#e8e8fb" stroke="#555555" d="M339.48,-170C339.48,-170 268.38,-170 268.38,-170 262.38,-170 256.38,-164 256.38,-158 256.38,-158 256.38,-146 256.38,-146 256.38,-140 262.38,-134 268.38,-134 268.38,-134 339.48,-134 339.48,-134 345.48,-134 351.48,-140 351.48,-146 351.48,-146 351.48,-158 351.48,-158 351.48,-164 345.48,-170 339.48,-170"/>
-<text xml:space="preserve" text-anchor="middle" x="303.93" y="-148.4" font-family="Arial" font-size="10.50" fill="#333333">M⁻¹ = Σ ω RᵀBR</text>
+<path fill="#e8e8fb" stroke="#555555" d="M336.48,-170C336.48,-170 265.38,-170 265.38,-170 259.38,-170 253.38,-164 253.38,-158 253.38,-158 253.38,-146 253.38,-146 253.38,-140 259.38,-134 265.38,-134 265.38,-134 336.48,-134 336.48,-134 342.48,-134 348.48,-140 348.48,-146 348.48,-146 348.48,-158 348.48,-158 348.48,-164 342.48,-170 336.48,-170"/>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-148.4" font-family="Arial" font-size="10.50" fill="#333333">M⁻¹ = Σ ω RᵀBR</text>
 </g>
 <!-- g&#45;&gt;m -->
 <g id="edge16" class="edge">
 <title>g&#45;&gt;m</title>
-<path fill="none" stroke="#555555" stroke-dasharray="5,2" d="M326.86,-784.91C388.41,-777.58 476.93,-755.41 476.93,-688.5 476.93,-688.5 476.93,-688.5 476.93,-227.5 476.93,-175.51 410.19,-159.36 359.62,-154.59"/>
-<polygon fill="#555555" stroke="#555555" points="359.83,-152.32 353.16,-154.04 359.45,-156.86 359.83,-152.32"/>
+<path fill="none" stroke="#555555" stroke-dasharray="5,2" d="M326.86,-784.91C388.41,-777.58 476.93,-755.41 476.93,-688.5 476.93,-688.5 476.93,-688.5 476.93,-227.5 476.93,-174.32 407.94,-158.53 356.35,-154.15"/>
+<polygon fill="#555555" stroke="#555555" points="356.71,-151.9 350.06,-153.68 356.37,-156.44 356.71,-151.9"/>
 <text xml:space="preserve" text-anchor="middle" x="525.3" y="-454.7" font-family="Arial" font-size="9.00" fill="#555555"> diagonal rung: diag(S)⁺</text>
 </g>
 <!-- c -->
 <g id="node7" class="node">
 <title>c</title>
-<path fill="#ffffff" stroke="#555555" d="M367.1,-629C367.1,-629 302.75,-629 302.75,-629 296.75,-629 290.75,-623 290.75,-617 290.75,-617 290.75,-605 290.75,-605 290.75,-599 296.75,-593 302.75,-593 302.75,-593 367.1,-593 367.1,-593 373.1,-593 379.1,-599 379.1,-605 379.1,-605 379.1,-617 379.1,-617 379.1,-623 373.1,-629 367.1,-629"/>
-<text xml:space="preserve" text-anchor="middle" x="334.93" y="-607.02" font-family="Arial" font-size="10.50" fill="#333333">C: component</text>
+<path fill="#ffffff" stroke="#555555" d="M366.1,-629C366.1,-629 301.75,-629 301.75,-629 295.75,-629 289.75,-623 289.75,-617 289.75,-617 289.75,-605 289.75,-605 289.75,-599 295.75,-593 301.75,-593 301.75,-593 366.1,-593 366.1,-593 372.1,-593 378.1,-599 378.1,-605 378.1,-605 378.1,-617 378.1,-617 378.1,-623 372.1,-629 366.1,-629"/>
+<text xml:space="preserve" text-anchor="middle" x="333.93" y="-607.02" font-family="Arial" font-size="10.50" fill="#333333">C: component</text>
 </g>
 <!-- p&#45;&gt;c -->
 <g id="edge6" class="edge">
 <title>p&#45;&gt;c</title>
-<path fill="none" stroke="#555555" d="M209.38,-669.03C233.24,-658.19 264.05,-644.2 289.17,-632.78"/>
-<polygon fill="#555555" stroke="#555555" points="290.08,-634.87 295.05,-630.11 288.19,-630.73 290.08,-634.87"/>
-<text xml:space="preserve" text-anchor="middle" x="288.99" y="-645.95" font-family="Arial" font-size="9.00" fill="#555555"> components</text>
+<path fill="none" stroke="#555555" d="M209.14,-669.03C232.86,-658.19 263.48,-644.2 288.45,-632.78"/>
+<polygon fill="#555555" stroke="#555555" points="289.32,-634.89 294.29,-630.12 287.43,-630.75 289.32,-634.89"/>
+<text xml:space="preserve" text-anchor="middle" x="288.43" y="-645.95" font-family="Arial" font-size="9.00" fill="#555555"> components</text>
 </g>
 <!-- h&#45;&gt;c -->
 <g id="edge7" class="edge">
 <title>h&#45;&gt;c</title>
-<path fill="none" stroke="#555555" d="M341.84,-669.22C340.69,-659.7 339.24,-647.7 337.96,-637.16"/>
-<polygon fill="#555555" stroke="#555555" points="340.25,-637.13 337.21,-630.95 335.73,-637.67 340.25,-637.13"/>
-<text xml:space="preserve" text-anchor="middle" x="366.21" y="-645.95" font-family="Arial" font-size="9.00" fill="#555555"> components</text>
+<path fill="none" stroke="#555555" d="M341.61,-669.22C340.33,-659.7 338.72,-647.7 337.3,-637.16"/>
+<polygon fill="#555555" stroke="#555555" points="339.59,-637.08 336.47,-630.94 335.08,-637.69 339.59,-637.08"/>
+<text xml:space="preserve" text-anchor="middle" x="365.77" y="-645.95" font-family="Arial" font-size="9.00" fill="#555555"> components</text>
 </g>
 <!-- gdd -->
 <g id="node8" class="node">
 <title>gdd</title>
-<path fill="#ffffff" stroke="#555555" d="M384.98,-552.5C384.98,-552.5 310.88,-552.5 310.88,-552.5 304.88,-552.5 298.88,-546.5 298.88,-540.5 298.88,-540.5 298.88,-528.5 298.88,-528.5 298.88,-522.5 304.88,-516.5 310.88,-516.5 310.88,-516.5 384.98,-516.5 384.98,-516.5 390.98,-516.5 396.98,-522.5 396.98,-528.5 396.98,-528.5 396.98,-540.5 396.98,-540.5 396.98,-546.5 390.98,-552.5 384.98,-552.5"/>
-<text xml:space="preserve" text-anchor="middle" x="347.93" y="-530.52" font-family="Arial" font-size="10.50" fill="#333333">GDD: Λ certified</text>
+<path fill="#ffffff" stroke="#555555" d="M382.98,-552.5C382.98,-552.5 308.88,-552.5 308.88,-552.5 302.88,-552.5 296.88,-546.5 296.88,-540.5 296.88,-540.5 296.88,-528.5 296.88,-528.5 296.88,-522.5 302.88,-516.5 308.88,-516.5 308.88,-516.5 382.98,-516.5 382.98,-516.5 388.98,-516.5 394.98,-522.5 394.98,-528.5 394.98,-528.5 394.98,-540.5 394.98,-540.5 394.98,-546.5 388.98,-552.5 382.98,-552.5"/>
+<text xml:space="preserve" text-anchor="middle" x="345.93" y="-530.52" font-family="Arial" font-size="10.50" fill="#333333">GDD: Λ certified</text>
 </g>
 <!-- c&#45;&gt;gdd -->
 <g id="edge8" class="edge">
 <title>c&#45;&gt;gdd</title>
-<path fill="none" stroke="#555555" d="M325.99,-592.89C323.06,-585.07 321.18,-575.74 323.93,-567.5 324.83,-564.77 326.08,-562.09 327.53,-559.5"/>
-<polygon fill="#555555" stroke="#555555" points="329.32,-560.92 330.92,-554.22 325.49,-558.46 329.32,-560.92"/>
-<text xml:space="preserve" text-anchor="middle" x="335.93" y="-569.45" font-family="Arial" font-size="9.00" fill="#555555"> scale</text>
+<path fill="none" stroke="#555555" d="M324.23,-592.52C321.17,-584.8 319.21,-575.65 321.93,-567.5 322.83,-564.77 324.08,-562.09 325.53,-559.5"/>
+<polygon fill="#555555" stroke="#555555" points="327.32,-560.92 328.92,-554.22 323.49,-558.46 327.32,-560.92"/>
+<text xml:space="preserve" text-anchor="middle" x="333.93" y="-569.45" font-family="Arial" font-size="9.00" fill="#555555"> scale</text>
 </g>
 <!-- c&#45;&gt;gdd -->
 <g id="edge9" class="edge">
 <title>c&#45;&gt;gdd</title>
-<path fill="none" stroke="#555555" stroke-dasharray="5,2" d="M344.78,-592.55C346.9,-587.96 348.83,-582.91 349.93,-578 351.18,-572.35 351.48,-566.17 351.3,-560.33"/>
-<polygon fill="#555555" stroke="#555555" points="353.59,-560.48 350.88,-554.15 349.05,-560.78 353.59,-560.48"/>
-<text xml:space="preserve" text-anchor="middle" x="381.62" y="-569.45" font-family="Arial" font-size="9.00" fill="#555555"> clamp [quality]</text>
+<path fill="none" stroke="#555555" stroke-dasharray="5,2" d="M342.98,-592.83C345.02,-588.15 346.88,-582.99 347.93,-578 349.11,-572.33 349.38,-566.15 349.19,-560.3"/>
+<polygon fill="#555555" stroke="#555555" points="351.48,-560.46 348.78,-554.12 346.94,-560.76 351.48,-560.46"/>
+<text xml:space="preserve" text-anchor="middle" x="379.53" y="-569.45" font-family="Arial" font-size="9.00" fill="#555555"> clamp [quality]</text>
 </g>
 <!-- sddm -->
 <g id="node9" class="node">
 <title>sddm</title>
-<path fill="#ffffff" stroke="#555555" d="M369.1,-476C369.1,-476 238.75,-476 238.75,-476 232.75,-476 226.75,-470 226.75,-464 226.75,-464 226.75,-452 226.75,-452 226.75,-446 232.75,-440 238.75,-440 238.75,-440 369.1,-440 369.1,-440 375.1,-440 381.1,-446 381.1,-452 381.1,-452 381.1,-464 381.1,-464 381.1,-470 375.1,-476 369.1,-476"/>
-<text xml:space="preserve" text-anchor="middle" x="303.93" y="-454.02" font-family="Arial" font-size="10.50" fill="#333333">SDDM: floating or grounded</text>
+<path fill="#ffffff" stroke="#555555" d="M367.6,-476C367.6,-476 234.25,-476 234.25,-476 228.25,-476 222.25,-470 222.25,-464 222.25,-464 222.25,-452 222.25,-452 222.25,-446 228.25,-440 234.25,-440 234.25,-440 367.6,-440 367.6,-440 373.6,-440 379.6,-446 379.6,-452 379.6,-452 379.6,-464 379.6,-464 379.6,-470 373.6,-476 367.6,-476"/>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-460.02" font-family="Arial" font-size="10.50" fill="#333333">SDDM: floating or grounded,</text>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-448.02" font-family="Arial" font-size="10.50" fill="#333333">or signed: nonsingular</text>
 </g>
 <!-- gdd&#45;&gt;sddm -->
 <g id="edge10" class="edge">
 <title>gdd&#45;&gt;sddm</title>
-<path fill="none" stroke="#555555" d="M298.39,-527.59C282.43,-523.07 266.38,-515.19 256.68,-501.5 251.54,-494.26 254.3,-487.37 260.5,-481.33"/>
-<polygon fill="#555555" stroke="#555555" points="261.68,-483.31 265.25,-477.42 258.79,-479.79 261.68,-483.31"/>
-<text xml:space="preserve" text-anchor="middle" x="293.8" y="-492.95" font-family="Arial" font-size="9.00" fill="#555555"> switch (balanced)</text>
+<path fill="none" stroke="#555555" d="M296.77,-528.5C279.66,-524.13 262.14,-516.11 251.68,-501.5 246.43,-494.18 249.23,-487.31 255.56,-481.3"/>
+<polygon fill="#555555" stroke="#555555" points="256.77,-483.25 260.43,-477.41 253.93,-479.69 256.77,-483.25"/>
+<text xml:space="preserve" text-anchor="middle" x="288.8" y="-492.95" font-family="Arial" font-size="9.00" fill="#555555"> switch (balanced)</text>
 </g>
 <!-- gdd&#45;&gt;sddm -->
 <g id="edge11" class="edge">
 <title>gdd&#45;&gt;sddm</title>
-<path fill="none" stroke="#555555" d="M343.54,-516.26C341.09,-508.25 337.57,-498.8 332.93,-491 331.1,-487.94 328.96,-484.92 326.67,-482.02"/>
-<polygon fill="#555555" stroke="#555555" points="328.74,-480.94 322.82,-477.43 325.26,-483.87 328.74,-480.94"/>
-<text xml:space="preserve" text-anchor="middle" x="381.06" y="-492.95" font-family="Arial" font-size="9.00" fill="#555555"> cover (frustrated), ×2</text>
+<path fill="none" stroke="#555555" d="M340.03,-516.38C336.94,-508.39 332.79,-498.92 327.93,-491 326.07,-487.98 323.95,-484.96 321.72,-482.03"/>
+<polygon fill="#555555" stroke="#555555" points="323.85,-481.05 318.01,-477.4 320.3,-483.89 323.85,-481.05"/>
+<text xml:space="preserve" text-anchor="middle" x="379.86" y="-492.95" font-family="Arial" font-size="9.00" fill="#555555"> keep signs (frustrated)</text>
 </g>
 <!-- kept -->
 <g id="node10" class="node">
 <title>kept</title>
-<path fill="#ffffff" stroke="#555555" d="M357.48,-399.5C357.48,-399.5 250.38,-399.5 250.38,-399.5 244.38,-399.5 238.38,-393.5 238.38,-387.5 238.38,-387.5 238.38,-375.5 238.38,-375.5 238.38,-369.5 244.38,-363.5 250.38,-363.5 250.38,-363.5 357.48,-363.5 357.48,-363.5 363.48,-363.5 369.48,-369.5 369.48,-375.5 369.48,-375.5 369.48,-387.5 369.48,-387.5 369.48,-393.5 363.48,-399.5 357.48,-399.5"/>
-<text xml:space="preserve" text-anchor="middle" x="303.93" y="-377.52" font-family="Arial" font-size="10.50" fill="#333333">SDDM on the kept side</text>
+<path fill="#ffffff" stroke="#555555" d="M361.23,-399.5C361.23,-399.5 240.62,-399.5 240.62,-399.5 234.62,-399.5 228.62,-393.5 228.62,-387.5 228.62,-387.5 228.62,-375.5 228.62,-375.5 228.62,-369.5 234.62,-363.5 240.62,-363.5 240.62,-363.5 361.23,-363.5 361.23,-363.5 367.23,-363.5 373.23,-369.5 373.23,-375.5 373.23,-375.5 373.23,-387.5 373.23,-387.5 373.23,-393.5 367.23,-399.5 361.23,-399.5"/>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-377.52" font-family="Arial" font-size="10.50" fill="#333333">the same on the kept side</text>
 </g>
 <!-- sddm&#45;&gt;kept -->
 <g id="edge12" class="edge">
 <title>sddm&#45;&gt;kept</title>
-<path fill="none" stroke="#555555" d="M303.93,-439.72C303.93,-430.2 303.93,-418.2 303.93,-407.66"/>
-<polygon fill="#555555" stroke="#555555" points="306.2,-407.96 303.93,-401.46 301.65,-407.96 306.2,-407.96"/>
-<text xml:space="preserve" text-anchor="middle" x="342.55" y="-416.45" font-family="Arial" font-size="9.00" fill="#555555"> eliminate one side</text>
+<path fill="none" stroke="#555555" d="M300.93,-439.72C300.93,-430.2 300.93,-418.2 300.93,-407.66"/>
+<polygon fill="#555555" stroke="#555555" points="303.2,-407.96 300.93,-401.46 298.65,-407.96 303.2,-407.96"/>
+<text xml:space="preserve" text-anchor="middle" x="339.55" y="-416.45" font-family="Arial" font-size="9.00" fill="#555555"> eliminate one side</text>
 </g>
 <!-- fact -->
 <g id="node11" class="node">
 <title>fact</title>
-<path fill="#ffffff" stroke="#555555" d="M318.93,-323C318.93,-323 288.93,-323 288.93,-323 282.93,-323 276.93,-317 276.93,-311 276.93,-311 276.93,-299 276.93,-299 276.93,-293 282.93,-287 288.93,-287 288.93,-287 318.93,-287 318.93,-287 324.93,-287 330.93,-293 330.93,-299 330.93,-299 330.93,-311 330.93,-311 330.93,-317 324.93,-323 318.93,-323"/>
-<text xml:space="preserve" text-anchor="middle" x="303.93" y="-301.02" font-family="Arial" font-size="10.50" fill="#333333">LDLᵀ</text>
+<path fill="#ffffff" stroke="#555555" d="M315.93,-323C315.93,-323 285.93,-323 285.93,-323 279.93,-323 273.93,-317 273.93,-311 273.93,-311 273.93,-299 273.93,-299 273.93,-293 279.93,-287 285.93,-287 285.93,-287 315.93,-287 315.93,-287 321.93,-287 327.93,-293 327.93,-299 327.93,-299 327.93,-311 327.93,-311 327.93,-317 321.93,-323 315.93,-323"/>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-301.02" font-family="Arial" font-size="10.50" fill="#333333">LDLᵀ</text>
 </g>
 <!-- kept&#45;&gt;fact -->
 <g id="edge13" class="edge">
 <title>kept&#45;&gt;fact</title>
-<path fill="none" stroke="#555555" d="M303.93,-363.22C303.93,-353.7 303.93,-341.7 303.93,-331.16"/>
-<polygon fill="#555555" stroke="#555555" points="306.2,-331.46 303.93,-324.96 301.65,-331.46 306.2,-331.46"/>
-<text xml:space="preserve" text-anchor="middle" x="349.3" y="-339.95" font-family="Arial" font-size="9.00" fill="#555555"> factor: dense or AC(k)</text>
+<path fill="none" stroke="#555555" d="M300.93,-363.22C300.93,-353.7 300.93,-341.7 300.93,-331.16"/>
+<polygon fill="#555555" stroke="#555555" points="303.2,-331.46 300.93,-324.96 298.65,-331.46 303.2,-331.46"/>
+<text xml:space="preserve" text-anchor="middle" x="346.3" y="-339.95" font-family="Arial" font-size="9.00" fill="#555555"> factor: dense or AC(k)</text>
 </g>
 <!-- b -->
 <g id="node12" class="node">
 <title>b</title>
-<path fill="#ffffff" stroke="#555555" d="M333.85,-246.5C333.85,-246.5 274,-246.5 274,-246.5 268,-246.5 262,-240.5 262,-234.5 262,-234.5 262,-222.5 262,-222.5 262,-216.5 268,-210.5 274,-210.5 274,-210.5 333.85,-210.5 333.85,-210.5 339.85,-210.5 345.85,-216.5 345.85,-222.5 345.85,-222.5 345.85,-234.5 345.85,-234.5 345.85,-240.5 339.85,-246.5 333.85,-246.5"/>
-<text xml:space="preserve" text-anchor="middle" x="303.93" y="-224.53" font-family="Arial" font-size="10.50" fill="#333333">B: local solve</text>
+<path fill="#ffffff" stroke="#555555" d="M330.85,-246.5C330.85,-246.5 271,-246.5 271,-246.5 265,-246.5 259,-240.5 259,-234.5 259,-234.5 259,-222.5 259,-222.5 259,-216.5 265,-210.5 271,-210.5 271,-210.5 330.85,-210.5 330.85,-210.5 336.85,-210.5 342.85,-216.5 342.85,-222.5 342.85,-222.5 342.85,-234.5 342.85,-234.5 342.85,-240.5 336.85,-246.5 330.85,-246.5"/>
+<text xml:space="preserve" text-anchor="middle" x="300.93" y="-224.53" font-family="Arial" font-size="10.50" fill="#333333">B: local solve</text>
 </g>
 <!-- fact&#45;&gt;b -->
 <g id="edge14" class="edge">
 <title>fact&#45;&gt;b</title>
-<path fill="none" stroke="#555555" d="M303.93,-286.72C303.93,-277.2 303.93,-265.2 303.93,-254.66"/>
-<polygon fill="#555555" stroke="#555555" points="306.2,-254.96 303.93,-248.46 301.65,-254.96 306.2,-254.96"/>
-<text xml:space="preserve" text-anchor="middle" x="332.8" y="-263.45" font-family="Arial" font-size="9.00" fill="#555555"> pseudo&#45;solve</text>
+<path fill="none" stroke="#555555" d="M300.93,-286.72C300.93,-277.2 300.93,-265.2 300.93,-254.66"/>
+<polygon fill="#555555" stroke="#555555" points="303.2,-254.96 300.93,-248.46 298.65,-254.96 303.2,-254.96"/>
+<text xml:space="preserve" text-anchor="middle" x="329.8" y="-263.45" font-family="Arial" font-size="9.00" fill="#555555"> pseudo&#45;solve</text>
 </g>
 <!-- b&#45;&gt;m -->
 <g id="edge15" class="edge">
 <title>b&#45;&gt;m</title>
-<path fill="none" stroke="#555555" d="M303.93,-210.22C303.93,-200.7 303.93,-188.7 303.93,-178.16"/>
-<polygon fill="#555555" stroke="#555555" points="306.2,-178.46 303.93,-171.96 301.65,-178.46 306.2,-178.46"/>
-<text xml:space="preserve" text-anchor="middle" x="344.8" y="-186.95" font-family="Arial" font-size="9.00" fill="#555555"> recompose [quality]</text>
+<path fill="none" stroke="#555555" d="M300.93,-210.22C300.93,-200.7 300.93,-188.7 300.93,-178.16"/>
+<polygon fill="#555555" stroke="#555555" points="303.2,-178.46 300.93,-171.96 298.65,-178.46 303.2,-178.46"/>
+<text xml:space="preserve" text-anchor="middle" x="341.8" y="-186.95" font-family="Arial" font-size="9.00" fill="#555555"> recompose [quality]</text>
 </g>
 <!-- m&#45;&gt;it -->
 <g id="edge18" class="edge">
 <title>m&#45;&gt;it</title>
-<path fill="none" stroke="#555555" d="M255.94,-136.01C227.18,-127.02 190.26,-115.48 159.13,-105.75"/>
-<polygon fill="#555555" stroke="#555555" points="160.09,-103.67 153.21,-103.9 158.74,-108.01 160.09,-103.67"/>
+<path fill="none" stroke="#555555" d="M253.12,-135.84C224.98,-126.92 189.06,-115.53 158.67,-105.89"/>
+<polygon fill="#555555" stroke="#555555" points="159.39,-103.74 152.51,-103.94 158.02,-108.07 159.39,-103.74"/>
 </g>
 <!-- out -->
 <g id="node15" class="node">

@@ -4,7 +4,9 @@
 //! Regenerate via the `#[ignore]`d `regenerate_wire_format_fixture` test.
 
 use rstest::rstest;
-use within::{Effect, LsmrOptions, Preconditioner, Solver};
+use within::{
+    Effect, LocalSolverConfig, LsmrOptions, Preconditioner, PreconditionerConfig, Schwarz, Solver,
+};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -31,7 +33,7 @@ const OLDER_PRE_BUMP_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v20.
 const RELEASE_0_3_0_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v12.postcard");
 
 fn fixture_problem() -> (Vec<u32>, Vec<u32>, Vec<f64>, Vec<f64>) {
-    // The frustrated (f-slope, g) pair pins a signed operator with Scaled coords and a Cover.
+    // The frustrated (f-slope, g) pair pins a signed operator with Scaled coords.
     let f = vec![0u32, 0, 0, 1, 1, 1];
     let g = vec![0u32, 1, 2, 0, 1, 2];
     let z = vec![-2.0, 1.0, 1.0, -1.0, -1.0, 2.0];
@@ -74,6 +76,15 @@ fn wire_format_fixture_deserializes_and_solves() {
     }
 }
 
+/// Schwarz with no component factored densely, so a frustrated one is eliminated signed.
+fn never_dense() -> PreconditionerConfig {
+    let local_solver = LocalSolverConfig {
+        dense_threshold: 0,
+        ..LocalSolverConfig::default()
+    };
+    PreconditionerConfig::Schwarz(Schwarz { local_solver })
+}
+
 #[derive(Clone, Copy)]
 enum Shape {
     Signed,
@@ -82,10 +93,11 @@ enum Shape {
 }
 
 #[rstest]
-#[case::signed(Shape::Signed)]
-#[case::uniform(Shape::Uniform)]
-#[case::shared(Shape::Shared)]
-fn preconditioner_round_trips(#[case] shape: Shape) {
+#[case::signed_dense(Shape::Signed, additive())]
+#[case::signed_sampled(Shape::Signed, never_dense())]
+#[case::uniform(Shape::Uniform, additive())]
+#[case::shared(Shape::Shared, additive())]
+fn preconditioner_round_trips(#[case] shape: Shape, #[case] config: PreconditionerConfig) {
     let (f, g, z, y) = fixture_problem();
     let effects = || match shape {
         Shape::Signed => fixture_effects(&f, &g, &z),
@@ -98,12 +110,12 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
             Effect::new(&g, true, [&z[..]]).expect("second slope"),
         ],
     };
-    let solver1 = Solver::new(effects(), None, additive(), quiet()).expect("build solver");
+    let solver1 = Solver::new(effects(), None, config.clone(), quiet()).expect("build solver");
     let r1 = common::solve_one(&solver1, &y, &LsmrOptions::default());
     let original = solver1.preconditioner().expect("has preconditioner");
     let bytes = postcard::to_stdvec(original).expect("serialize");
     let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
-    assert_eq!(restored.config(), additive());
+    assert_eq!(restored.config(), config);
     assert_eq!(restored.nrows(), original.nrows());
     assert_eq!(restored.ncols(), original.ncols());
 
