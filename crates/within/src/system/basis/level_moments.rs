@@ -1,6 +1,9 @@
 //! Per-level weighted moments of a term's slopes, the input to one orthogonalization pass.
 
+use rayon::prelude::*;
+
 use super::super::RowWeights;
+use super::LEVEL_GROUP;
 use crate::design::TermIncidence;
 use crate::linalg::{two_sum, Sum2};
 
@@ -25,13 +28,60 @@ fn tri_index(j: usize, k: usize) -> usize {
 }
 
 /// A term's positive-weight rows, folded per level in the pieces its reduction fixes.
-struct WeightedRows<'a> {
+pub(super) struct WeightedRows<'a> {
     term: TermIncidence<'a>,
     n_levels: usize,
     weights: &'a RowWeights,
+    /// `None` without an intercept, where no mean needs them.
+    levels: Option<Vec<LevelWeight>>,
 }
 
-impl WeightedRows<'_> {
+/// A level's weight, and its heaviest row: any row for a level without weight.
+#[derive(Clone, Copy, Default)]
+struct LevelWeight {
+    sum: Sum2,
+    heaviest: f64,
+    row: usize,
+}
+
+impl<'a> WeightedRows<'a> {
+    pub(super) fn new(term: TermIncidence<'a>, weights: &'a RowWeights) -> Self {
+        let mut rows = Self {
+            term,
+            n_levels: term.layout().n_levels(),
+            weights,
+            levels: None,
+        };
+        rows.levels = term.layout().intercept().then(|| {
+            rows.fold(
+                LevelWeight::default(),
+                |level, _, row, w| {
+                    level.sum.add(w);
+                    if w > level.heaviest {
+                        (level.heaviest, level.row) = (w, row);
+                    }
+                },
+                |l, r| {
+                    l.sum.merge(r.sum);
+                    if r.heaviest > l.heaviest {
+                        (l.heaviest, l.row) = (r.heaviest, r.row);
+                    }
+                },
+            )
+        });
+        rows
+    }
+
+    /// The intercept's `1/√w_l` in each level, 0 without one.
+    pub(super) fn intercept(&self) -> Vec<f64> {
+        match &self.levels {
+            None => vec![0.0; self.n_levels],
+            Some(levels) => (levels.iter())
+                .map(|level| (level.sum.hi + level.sum.lo).sqrt().recip())
+                .collect(),
+        }
+    }
+
     /// Per level, `init` folded by `step(state, level, obs, w)`, pieces combined by `merge`.
     fn fold<S: Copy + Send + Sync>(
         &self,
@@ -89,109 +139,60 @@ impl LevelMean {
     }
 }
 
-/// Weighted means `s + Σw(z−s)/Σw` of `V` columns over the same rows, `s` the heaviest row's value.
+/// Columns `first..first + V` of each level's means, in one row pass: `s + Σw(z−s)/Σw`, `s` the value
+/// on the level's heaviest row. Summed in halves, as `z` and `s` can lie further apart than the largest
+/// float; `0` for a level without weight.
 ///
 /// With `m` the mean, `Q = Σw(z−m)²` and `W` the heaviest weight, `W(s−m)² ≤ Q`. So the sum over `n`
 /// rows is at most `2n√(WQ)`, finite where `Q` is. A light row can lie so far from `m` that the
 /// heavy rows' `w(z−s)` would overflow.
-#[derive(Clone, Copy)]
-struct ShiftedMeans<const V: usize> {
-    w_sum: Sum2,
-    /// The largest weight, that of the row `shift` is from.
-    heaviest: f64,
-    shift: [f64; V],
-    sum: [Sum2; V],
-}
-
-impl<const V: usize> ShiftedMeans<V> {
-    const EMPTY: Self = Self {
-        w_sum: Sum2 { hi: 0.0, lo: 0.0 },
-        heaviest: 0.0,
-        shift: [0.0; V],
-        sum: [Sum2 { hi: 0.0, lo: 0.0 }; V],
-    };
-
-    fn add(&mut self, w: f64, z: [f64; V]) {
-        if w > self.heaviest {
-            let before = std::mem::replace(&mut self.shift, z);
-            self.heaviest = w;
-            self.shift_from(self.w_sum, before);
-        }
-        for ((sum, &zj), &shift) in self.sum.iter_mut().zip(&z).zip(&self.shift) {
-            let (d, e) = two_sum(zj, -shift);
-            sum.add_product(w, d);
-            sum.lo += w * e;
-        }
-        self.w_sum.add(w);
-    }
-
-    /// Adds `other`'s rows.
-    fn merge(&mut self, other: &Self) {
-        let mut lighter = *other;
-        if lighter.heaviest > self.heaviest {
-            std::mem::swap(self, &mut lighter);
-        }
-        for (sum, other) in self.sum.iter_mut().zip(lighter.sum) {
-            sum.merge(other);
-        }
-        self.shift_from(lighter.w_sum, lighter.shift);
-        self.w_sum.merge(lighter.w_sum);
-    }
-
-    /// Moves rows of weight `w` in the sums from the shift `from` to this one:
-    /// `Σw(z − s) = Σw(z − from) + 2W·(from/2 − s/2)`; halved, the gap stays finite across the
-    /// whole float range.
-    fn shift_from(&mut self, w: Sum2, from: [f64; V]) {
-        for ((sum, from), &shift) in self.sum.iter_mut().zip(from).zip(&self.shift) {
-            let (d, e) = two_sum(0.5 * from, -0.5 * shift);
-            sum.add_product(w.hi, d);
-            sum.add_product(w.hi, d);
-            sum.lo += 2.0 * (w.hi * e + w.lo * d);
-        }
-    }
-
-    /// Column `j`'s mean; `0` for a level without weight.
-    fn mean(&self, j: usize) -> LevelMean {
-        if self.w_sum.hi == 0.0 {
-            return LevelMean::default();
-        }
-        let q = self.sum[j].quotient(self.w_sum);
-        let (hi, lo) = two_sum(self.shift[j], q.hi);
-        let (hi, lo) = two_sum(hi, lo + q.lo);
-        LevelMean { hi, lo }
-    }
-}
-
-/// Columns `first..first + V` of each level's means, in one row pass.
 fn fold_means<const V: usize>(
     rows: &WeightedRows<'_>,
+    levels: &[LevelWeight],
     zs: [&[f64]; V],
     first: usize,
     means: &mut [LevelMean],
 ) {
-    let levels = rows.fold(
-        ShiftedMeans::<V>::EMPTY,
-        |m, _, obs, w| m.add(w, zs.map(|z| z[obs])),
-        ShiftedMeans::merge,
+    let shifts = levels.par_iter().with_min_len(LEVEL_GROUP);
+    let shifts: Vec<[f64; V]> = shifts.map(|l| zs.map(|z| 0.5 * z[l.row])).collect();
+    let sums = rows.fold(
+        [Sum2::default(); V],
+        |sums, level, row, w| {
+            for ((sum, z), &s) in sums.iter_mut().zip(&zs).zip(&shifts[level]) {
+                let (d, e) = two_sum(0.5 * z[row], -s);
+                sum.add_product(w, d);
+                sum.lo += w * e;
+            }
+        },
+        |l, r| l.iter_mut().zip(r).for_each(|(l, r)| l.merge(*r)),
     );
-    let v = means.len() / rows.n_levels;
-    for (level, m) in levels.iter().enumerate() {
-        for j in 0..V {
-            means[level * v + first + j] = m.mean(j);
+    let means = means.chunks_exact_mut(means.len() / rows.n_levels);
+    for (((means, level), sums), shifts) in means.zip(levels).zip(&sums).zip(&shifts) {
+        if level.sum.hi == 0.0 {
+            continue;
+        }
+        for ((mean, sum), &s) in means[first..].iter_mut().zip(sums).zip(shifts) {
+            let q = sum.quotient(level.sum);
+            let (hi, lo) = two_sum(s, q.hi);
+            let (hi, lo) = two_sum(hi, lo + q.lo);
+            *mean = LevelMean {
+                hi: 2.0 * hi,
+                lo: 2.0 * lo,
+            };
         }
     }
 }
 
 /// Each level's `v` weighted slope means, row-major, `MEANS_PER_PASS` columns per row pass.
-fn level_means(rows: &WeightedRows<'_>, zs: &[&[f64]]) -> Vec<LevelMean> {
+fn level_means(rows: &WeightedRows<'_>, levels: &[LevelWeight], zs: &[&[f64]]) -> Vec<LevelMean> {
     let mut means = vec![LevelMean::default(); rows.n_levels * zs.len()];
     for (pass, group) in zs.chunks(MEANS_PER_PASS).enumerate() {
         let first = pass * MEANS_PER_PASS;
         match *group {
-            [a] => fold_means(rows, [a], first, &mut means),
-            [a, b] => fold_means(rows, [a, b], first, &mut means),
-            [a, b, c] => fold_means(rows, [a, b, c], first, &mut means),
-            [a, b, c, d] => fold_means(rows, [a, b, c, d], first, &mut means),
+            [a] => fold_means(rows, levels, [a], first, &mut means),
+            [a, b] => fold_means(rows, levels, [a, b], first, &mut means),
+            [a, b, c] => fold_means(rows, levels, [a, b, c], first, &mut means),
+            [a, b, c, d] => fold_means(rows, levels, [a, b, c, d], first, &mut means),
             _ => unreachable!("chunks hold at most MEANS_PER_PASS columns"),
         }
     }
@@ -243,15 +244,10 @@ fn fold_gram<const P: usize>(
 }
 
 impl LevelMoments {
-    pub(super) fn build(term: TermIncidence<'_>, zs: &[&[f64]], weights: &RowWeights) -> Self {
-        let layout = term.layout();
-        let rows = WeightedRows {
-            term,
-            n_levels: layout.n_levels(),
-            weights,
-        };
+    pub(super) fn build(rows: &WeightedRows<'_>, zs: &[&[f64]]) -> Self {
         let v = zs.len();
-        let means = layout.intercept().then(|| level_means(&rows, zs));
+        let levels = rows.levels.as_deref();
+        let means = levels.map(|levels| level_means(rows, levels, zs));
         let m = means.as_deref();
         let pairs: Vec<(usize, usize)> =
             (0..v).flat_map(|j| (0..=j).map(move |k| (j, k))).collect();
@@ -259,12 +255,12 @@ impl LevelMoments {
         for (pass, group) in pairs.chunks(GRAMS_PER_PASS).enumerate() {
             let first = pass * GRAMS_PER_PASS;
             match group.len() {
-                1 => fold_gram::<1>(&rows, zs, m, group, first, &mut gram),
-                2 => fold_gram::<2>(&rows, zs, m, group, first, &mut gram),
-                3 => fold_gram::<3>(&rows, zs, m, group, first, &mut gram),
-                4 => fold_gram::<4>(&rows, zs, m, group, first, &mut gram),
-                5 => fold_gram::<5>(&rows, zs, m, group, first, &mut gram),
-                6 => fold_gram::<6>(&rows, zs, m, group, first, &mut gram),
+                1 => fold_gram::<1>(rows, zs, m, group, first, &mut gram),
+                2 => fold_gram::<2>(rows, zs, m, group, first, &mut gram),
+                3 => fold_gram::<3>(rows, zs, m, group, first, &mut gram),
+                4 => fold_gram::<4>(rows, zs, m, group, first, &mut gram),
+                5 => fold_gram::<5>(rows, zs, m, group, first, &mut gram),
+                6 => fold_gram::<6>(rows, zs, m, group, first, &mut gram),
                 _ => unreachable!("chunks hold at most GRAMS_PER_PASS entries"),
             }
         }

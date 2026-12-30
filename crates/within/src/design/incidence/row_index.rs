@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use inflight::parallel::{Permutation, Threads};
 
+use super::level_reduction::fold_rows;
+
 /// Rows grouped by key, as inflight's grouping orders them: each position's observation index, 4
 /// bytes each while every row fits `u32`.
 #[derive(Clone, Debug)]
@@ -31,14 +33,21 @@ impl RowIndex {
         }
     }
 
+    /// [`fold_rows`] over the rows at positions `at`.
     #[inline(always)]
-    pub(crate) fn for_each(&self, positions: Range<usize>, f: impl FnMut(usize)) {
+    pub(super) fn fold<S>(
+        &self,
+        at: Range<usize>,
+        level: usize,
+        state: S,
+        step: &impl Fn(&mut S, usize, usize),
+    ) -> S {
         match self {
-            Self::Narrow(rows) => rows.image()[positions]
-                .iter()
-                .map(|&r| r as usize)
-                .for_each(f),
-            Self::Wide(rows) => rows.image()[positions].iter().copied().for_each(f),
+            Self::Narrow(rows) => {
+                let rows = rows.image()[at].iter().map(|&row| row as usize);
+                fold_rows(rows, level, state, step)
+            }
+            Self::Wide(rows) => fold_rows(rows.image()[at].iter().copied(), level, state, step),
         }
     }
 
@@ -68,9 +77,8 @@ mod tests {
     use super::*;
 
     fn rows(index: &RowIndex, n: usize) -> Vec<usize> {
-        let mut rows = Vec::new();
-        index.for_each(0..n, |r| rows.push(r));
-        rows
+        let push = |rows: &mut Vec<usize>, _, row| rows.push(row);
+        index.fold(0..n, 0, Vec::new(), &push)
     }
 
     /// Rows indexed by `usize` read as rows indexed by `u32`: the same rows, gathers and

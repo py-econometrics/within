@@ -86,12 +86,14 @@ fn a_sum_past_the_float_range_still_orthogonalizes_finitely() {
     assert!(columns.iter().flatten().all(|u| u.is_finite()));
 }
 
-/// Leaves of one level start from shifts `0` and `±1e308`; merging them must not overflow.
-#[test]
-fn merging_partial_means_across_the_float_range_stays_finite() {
+/// All rows weigh the same, so the first one's value is the level's shift: others lie further from it
+/// than the largest float.
+#[rstest]
+fn a_mean_across_the_float_range_stays_finite(
+    #[values([0.0, 0.0, -1e308, 9e307], [-1e308, 0.0, 0.0, 9e307])] leaves: [f64; 4],
+) {
     let leaf = 1 << 14;
-    let z: Vec<f64> = [0.0, 0.0, -1e308, 9e307]
-        .iter()
+    let z: Vec<f64> = (leaves.iter())
         .flat_map(|&v| std::iter::repeat_n(v, leaf))
         .collect();
     let level = vec![0u32; z.len()];

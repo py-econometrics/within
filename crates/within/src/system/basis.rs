@@ -10,7 +10,7 @@ use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
 use crate::linalg::{dot, GramBasisWorkspace};
-use level_moments::{LevelMean, LevelMoments};
+use level_moments::{LevelMean, LevelMoments, WeightedRows};
 
 /// Rows per parallel task of a sweep's row pass.
 const ROW_CHUNK: usize = 1 << 14;
@@ -65,13 +65,9 @@ impl Slopes<'_> {
                 unidentified: DroppedSlopes::default(),
             });
         }
-        let intercept: Vec<f64> = if layout.intercept() {
-            let weights = weights.level_weights(term).into_iter();
-            weights.map(|w| w.sqrt().recip()).collect()
-        } else {
-            vec![0.0; n_levels]
-        };
-        let moments = LevelMoments::build(term, &views(&columns), weights);
+        let rows = WeightedRows::new(term, weights);
+        let intercept = rows.intercept();
+        let moments = LevelMoments::build(&rows, &views(&columns));
         if let Some(slope) = moments.overflowed() {
             return Err(slope);
         }
@@ -81,7 +77,7 @@ impl Slopes<'_> {
         first.apply(term.levels(), &intercept, &mut columns);
 
         // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
-        let moments = LevelMoments::build(term, &views(&columns), weights);
+        let moments = LevelMoments::build(&rows, &views(&columns));
         let (second, kept_again) = Sweeps::orthonormalize(&moments, n_levels, v);
         drop(moments);
         debug_assert_eq!(
