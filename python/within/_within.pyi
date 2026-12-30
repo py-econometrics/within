@@ -156,7 +156,8 @@ class SolveResult:
             labels to these slots. Slots for unidentified directions hold the
             minimal-norm value ``0``, never NaN. Determined only up to shifts
             between terms that change no fitted value: which ``x`` is returned
-            can depend on the preconditioner and change between versions.
+            can depend on the preconditioner and the start, and change between
+            versions.
         unidentified: Per-level directions the data cannot identify, as
             :class:`UnidentifiedDirection` records, the same for every response.
         layout: Translation between an address and its index along ``x``'s first axis.
@@ -308,6 +309,7 @@ def solve(
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
     control: Control | None = None,
+    start: NDArray[np.float64] | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for one response vector or several.
 
@@ -347,6 +349,17 @@ def solve(
             where the OS once refused the global one its threads. The result is
             the same at any count.
         control: Stops the call, times it and keeps how it converged.
+        start: Coefficients to start from in place of zero, laid out as
+            ``SolveResult.x``, with a column for each of ``y``'s: those of any solve
+            on the same design, whatever its weights and preconditioner. ``tol``
+            stays relative to ``y`` and is certified as from zero. It bounds the
+            backward error, not the distance to the exact fit: on an
+            ill-conditioned design a solve that starts nearby and stops early can
+            end further from it than one from zero, so tighten ``tol`` where that
+            matters. A poor start can take longer than none. A column of zeros
+            starts that response as without ``start``. Ignored, but finite like the
+            rest: the values of the largest term, which follow from the others, and
+            those of directions this solve cannot identify.
 
     Returns:
         A ``SolveResult`` with coefficients, demeaned response and convergence info.
@@ -426,6 +439,7 @@ class Solver:
         options: LsmrOptions | None = None,
         threads: int | None = None,
         control: Control | None = None,
+        start: NDArray[np.float64] | None = None,
     ) -> SolveResult:
         """Solve for one response vector or several, as :func:`solve` does."""
         ...

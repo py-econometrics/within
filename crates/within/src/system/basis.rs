@@ -9,7 +9,7 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::{dot, GramBasisWorkspace, TransposedSolver};
 use level_moments::{LevelMean, LevelMoments};
 
 /// Rows per parallel task of a sweep's row pass.
@@ -128,8 +128,7 @@ impl OrthogonalSlopes {
 
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
-        let slope =
-            |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
+        let slope = slope_slot(layout);
         let v = self.columns.len();
         debug_assert_eq!(v, layout.n_slopes());
         if v == 0 {
@@ -155,6 +154,36 @@ impl OrthogonalSlopes {
             }
         }
     }
+
+    /// The inverse of [`Self::back_transform`], `block ← R_t⁻¹·block`, on the slopes each level keeps;
+    /// it leaves out what `block` holds for a dropped one.
+    pub(super) fn transform(&self, layout: &TermLayout, block: &mut [f64]) {
+        let slope = slope_slot(layout);
+        let v = self.columns.len();
+        debug_assert_eq!(v, layout.n_slopes());
+        if v == 0 {
+            return;
+        }
+        let (mut a, mut solver) = (vec![0.0; v], TransposedSolver::new(v));
+        for l in 0..layout.n_levels() {
+            let (w, shift) = self.to_solve(l);
+            for (j, aj) in a.iter_mut().enumerate() {
+                *aj = block[slope(j, l)];
+            }
+            solver.solve(w, &mut a);
+            for (k, &ak) in a.iter().enumerate() {
+                block[slope(k, l)] = ak;
+            }
+            if let Some(intercept) = layout.intercept_column() {
+                block[layout.block_column(intercept)][l] += dot(&a, shift);
+            }
+        }
+    }
+}
+
+/// The slot of slope `j` at a level in its term's block.
+fn slope_slot(layout: &TermLayout) -> impl Fn(usize, usize) -> usize + '_ {
+    |j, level| layout.block_column(layout.slope_column(j)).start + level
 }
 
 /// The slopes each level drops, each as `α + Σᵢ βᵢ·zᵢ` over the slopes the level keeps, which holds

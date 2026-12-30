@@ -1,6 +1,8 @@
 //! The solve API: the persistent [`Solver`] (caches the preconditioner across
 //! multiple solves on the same design) and the one-shot [`solve`] built on top of it.
 
+use std::borrow::Cow;
+
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
@@ -100,6 +102,92 @@ impl From<&Preconditioner> for PreconditionerInput {
     }
 }
 
+/// What a solve takes for each response: `y`, and where to start on it. `&y` converts into one that
+/// starts at zero.
+///
+/// ```
+/// use within::{Control, ResponseInput, Solver};
+///
+/// let categories = ndarray::array![[0u32, 0], [1, 0], [0, 1], [2, 1], [2, 2], [1, 2]];
+/// let y = [1.0, 2.0, 3.0, 5.0, 4.0, 1.0];
+/// let first = Solver::new(categories.view(), None, None, Control::default())?;
+/// let cold = first.solve([&y], None, Control::default())?;
+///
+/// // The next step of a reweighted fit starts where the last one ended.
+/// let weights = [1.0, 1.1, 0.9, 1.0, 1.2, 1.0];
+/// let next = Solver::new(categories.view(), Some(&weights), None, Control::default())?;
+/// let warm = ResponseInput::new(&y).with_start(&cold.solutions[0].x);
+/// let other = ResponseInput::new(&[0.0, 1.0, 0.0, 2.0, 1.0, 1.0]);
+/// let result = next.solve([warm, other], None, Control::default())?;
+/// assert!(result.solutions.iter().all(|s| s.converged));
+/// # Ok::<(), within::WithinError>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct ResponseInput<'a> {
+    y: Cow<'a, [f64]>,
+    start: Option<Cow<'a, [f64]>>,
+}
+
+impl<'a> ResponseInput<'a> {
+    /// `y`, one value per observation, started at zero.
+    #[must_use]
+    pub fn new(y: impl Into<Cow<'a, [f64]>>) -> Self {
+        Self {
+            y: y.into(),
+            start: None,
+        }
+    }
+
+    /// Starts at the coefficients `x` instead, laid out as [`Solution::x`]: those of any solver on
+    /// the same design, whatever its weights and preconditioner.
+    ///
+    /// The tolerance stays relative to `y` and is certified as from zero. It bounds the backward error,
+    /// not the distance to the exact fit: on an ill-conditioned design a solve that starts nearby and
+    /// stops early can end further from it than one from zero, so tighten
+    /// [`tol`](LsmrOptions::tol) where that matters. A poor start can take longer than none.
+    ///
+    /// Ignored, but finite like the rest: the values of the largest term, which follow from the others,
+    /// and those of directions this solver cannot identify.
+    ///
+    /// The solve refuses an `x` without one value for each of [`Solver::n_dofs`] as
+    /// [`WithinError::StartLengthMismatch`], and one not finite as [`WithinError::InvalidStart`].
+    #[must_use]
+    pub fn with_start(self, x: impl Into<Cow<'a, [f64]>>) -> Self {
+        Self {
+            start: Some(x.into()),
+            ..self
+        }
+    }
+}
+
+impl<'a, T: AsRef<[f64]> + ?Sized> From<&'a T> for ResponseInput<'a> {
+    fn from(y: &'a T) -> Self {
+        Self::new(y.as_ref())
+    }
+}
+
+/// Borrows both, so that a collection of inputs can be solved for again.
+impl<'a> From<&'a ResponseInput<'_>> for ResponseInput<'a> {
+    fn from(input: &'a ResponseInput<'_>) -> Self {
+        Self {
+            y: Cow::Borrowed(&input.y),
+            start: input.start.as_deref().map(Cow::Borrowed),
+        }
+    }
+}
+
+impl<'a> From<Cow<'a, [f64]>> for ResponseInput<'a> {
+    fn from(y: Cow<'a, [f64]>) -> Self {
+        Self::new(y)
+    }
+}
+
+impl From<Vec<f64>> for ResponseInput<'_> {
+    fn from(y: Vec<f64>) -> Self {
+        Self::new(y)
+    }
+}
+
 /// What a solve returns: one [`Solution`] for each response, and what they share.
 #[derive(Debug, Clone)]
 #[must_use]
@@ -126,7 +214,7 @@ pub struct Solution {
     /// minimal-norm value `0`, never NaN; see [`SolveResult::unidentified`].
     ///
     /// Determined only up to shifts between terms that change no fitted value: which `x` is
-    /// returned can depend on the preconditioner and change between versions.
+    /// returned can depend on the preconditioner and the start, and change between versions.
     pub x: Vec<f64>,
     /// Demeaned response: `y - D x` (length = n_obs), in caller order.
     pub demeaned: Vec<f64>,
@@ -178,9 +266,8 @@ impl std::fmt::Debug for Solver<'_> {
 }
 
 /// One response on its way up the ladder.
-#[derive(Default)]
 struct Column<'y> {
-    y: &'y [f64],
+    input: &'y ResponseInput<'y>,
     /// What to go on with from the rung below.
     stalled: Option<RightHandSide<'static>>,
     /// `None` while it is open.
@@ -191,16 +278,17 @@ impl<'a> Solver<'a> {
     /// Every RHS up the ladder from the rung the call starts on, a rung at a time.
     fn solve_all(
         &self,
-        ys: &[&[f64]],
+        inputs: &[ResponseInput<'_>],
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<Vec<Solution>, WithinError> {
         let mut rung = self.ladder.current()?;
-        let column = |&y| Column {
-            y,
-            ..Column::default()
+        let column = |input| Column {
+            input,
+            stalled: None,
+            solution: None,
         };
-        let mut columns: Vec<_> = ys.iter().map(column).collect();
+        let mut columns: Vec<_> = inputs.iter().map(column).collect();
         let mut open: Vec<_> = columns.iter_mut().collect();
         while !open.is_empty() {
             self.run(&rung, &mut open, lsmr, scope)?;
@@ -212,7 +300,7 @@ impl<'a> Solver<'a> {
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
         let converged = solutions.iter().filter(|s| s.converged).count();
-        let responses = ys.len();
+        let responses = inputs.len();
         let all = converged == responses;
         let level = if all { Level::Info } else { Level::Warn };
         scope.event(level, || StepEvent::Solved {
@@ -234,7 +322,7 @@ impl<'a> Solver<'a> {
             .par_iter_mut()
             .map(|column| match column.stalled.take() {
                 Some(stalled) => Ok(stalled),
-                None => self.design.reduce(column.y).map(RightHandSide::new),
+                None => self.right_hand_side(column.input),
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
@@ -251,7 +339,7 @@ impl<'a> Solver<'a> {
             let residual = result.normal_eq_residual;
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
-            let Fit { x, demeaned } = self.design.fit(column.y, &x, measured)?;
+            let Fit { x, demeaned } = self.design.fit(&column.input.y, &x, measured)?;
             column.solution = Some(Solution {
                 x,
                 demeaned,
@@ -260,6 +348,20 @@ impl<'a> Solver<'a> {
                 residual,
             });
             Ok(())
+        })
+    }
+
+    /// The reduced system's right-hand side for `input`, and its start.
+    fn right_hand_side(
+        &self,
+        input: &ResponseInput<'_>,
+    ) -> Result<RightHandSide<'static>, WithinError> {
+        let b = self.design.reduce(&input.y)?;
+        let start = input.start.as_deref();
+        Ok(match start.map(|x| self.design.start(x)).transpose()? {
+            // 0 solves a zero `b` exactly, and from elsewhere no tolerance is relative to it.
+            Some(x) if b.iter().any(|&b| b != 0.0) => RightHandSide::new(b).with_start(x),
+            _ => RightHandSide::new(b),
         })
     }
 
@@ -292,7 +394,7 @@ impl<'a> Solver<'a> {
     /// let (deadline, timings) = (Deadline::after(Duration::from_secs(60)), Timings::new());
     /// let control = Control::new(&deadline, &timings);
     /// let solver = Solver::new(categories.view(), None, None, control)?;
-    /// let result = solver.solve([[0.0; 100]], None, control)?;
+    /// let result = solver.solve([&[0.0; 100]], None, control)?;
     /// assert!(timings.totals()["lsmr"] <= timings.totals()["solve"]);
     /// # Ok::<(), within::WithinError>(())
     /// ```
@@ -336,20 +438,21 @@ impl<'a> Solver<'a> {
     /// a solution depends on the other responses, within the tolerance, but not on the thread count.
     /// A shared iteration counts against `maxiter` of each response in it.
     ///
+    /// Each starts at zero, or where [`ResponseInput::with_start`] says.
+    ///
     /// `control` is as in [`Solver::new`]. While another solve on this solver builds the
     /// preconditioner both need, a stop waits for that build.
-    pub fn solve<'o>(
+    pub fn solve<'y, 'o>(
         &self,
-        ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
+        ys: impl IntoIterator<Item = impl Into<ResponseInput<'y>>>,
         lsmr: impl Into<Option<&'o LsmrOptions>>,
         control: Control<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
-            let ys: Vec<_> = ys.into_iter().collect();
-            let ys: Vec<_> = ys.iter().map(AsRef::as_ref).collect();
-            let solutions = self.solve_all(&ys, lsmr, scope)?;
+            let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
+            let solutions = self.solve_all(&inputs, lsmr, scope)?;
             let unidentified = self.design.unidentified();
             let address = |position| self.design.layout().caller_address(position);
             Ok(SolveResult {
@@ -396,9 +499,9 @@ impl<'a> Solver<'a> {
 /// [`crate::Preconditioner`], or a `&Preconditioner` for amortized reuse.
 ///
 /// This is a convenience wrapper around [`Solver::new`] + [`Solver::solve`], both under `control`.
-pub fn solve<'a, 'o>(
+pub fn solve<'a, 'y, 'o>(
     design: impl IntoDesign<'a>,
-    ys: impl IntoIterator<Item = impl AsRef<[f64]>>,
+    ys: impl IntoIterator<Item = impl Into<ResponseInput<'y>>>,
     weights: Option<&[f64]>,
     lsmr: impl Into<Option<&'o LsmrOptions>>,
     preconditioner: impl Into<PreconditionerInput>,

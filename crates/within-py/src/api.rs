@@ -2,11 +2,13 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use numpy::ndarray::ArrayView2;
-use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArray, PyUntypedArrayMethods};
+use numpy::ndarray::{ArrayView2, ArrayViewD};
+use numpy::{
+    PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods,
+};
 use pyo3::prelude::*;
 
-use within::{BuildError, Design, Effect, IntoDesign, Solver};
+use within::{BuildError, Design, Effect, IntoDesign, ResponseInput, Solver};
 
 use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
@@ -18,7 +20,7 @@ use crate::convert::{
 use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
 
 #[pyfunction]
-#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, control=None))]
+#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, control=None, start=None))]
 #[allow(clippy::too_many_arguments, reason = "one per Python argument")]
 pub fn solve<'py>(
     py: Python<'py>,
@@ -29,14 +31,17 @@ pub fn solve<'py>(
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
     control: Option<&PyControl>,
+    start: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<PySolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
     let precond = resolve_precond_input(preconditioner)?;
     let y = readonly_f64_1d_or_2d("y", y)?;
+    let start = extract_start(start, y.shape())?;
     let weights = weights.map(|w| readonly_f64_1d("weights", w)).transpose()?;
 
     let y_arr = y.as_array();
+    let start_arr = start.as_ref().map(|x| x.as_array());
     let w_view = weights.as_ref().map(|w| w.as_array());
     let source = extract_design(py, design)?;
     let design = source.input();
@@ -44,9 +49,9 @@ pub fn solve<'py>(
         validate_rows(y.shape()[0], n_obs)?;
     }
     let result = run(py, budget, control, y_arr.len(), move |control| {
-        let columns = extract_columns(&y_arr);
+        let responses = responses(&y_arr, start_arr.as_ref());
         let w = w_view.map(coerce_to_slice);
-        within::solve(design, &columns, w.as_deref(), &params, precond, control)
+        within::solve(design, responses, w.as_deref(), &params, precond, control)
     })?;
     emit_build_warnings(py, &result.warnings)?;
     into_py_result(py, result, y.shape())
@@ -60,6 +65,36 @@ fn validate_rows(y_rows: usize, n_obs: usize) -> PyResult<()> {
         )));
     }
     Ok(())
+}
+
+/// `start` as an array with a column for each of `y`'s, whose shape is given.
+fn extract_start<'py>(
+    start: Option<&Bound<'py, PyAny>>,
+    y: &[usize],
+) -> PyResult<Option<PyReadonlyArrayDyn<'py, f64>>> {
+    let Some(start) = start else { return Ok(None) };
+    let start = readonly_f64_1d_or_2d("start", start)?;
+    if start.shape()[1..] != y[1..] {
+        return Err(value_err(format!(
+            "start has shape {:?} but y has shape {y:?}: both need the same columns",
+            start.shape()
+        )));
+    }
+    Ok(Some(start))
+}
+
+/// Each column of `y`, with its start.
+fn responses<'a>(
+    y: &'a ArrayViewD<'_, f64>,
+    start: Option<&'a ArrayViewD<'_, f64>>,
+) -> Vec<ResponseInput<'a>> {
+    let responses = extract_columns(y).into_iter().map(ResponseInput::new);
+    match start.map(extract_columns) {
+        None => responses.collect(),
+        Some(start) => (responses.zip(start))
+            .map(|(response, x)| response.with_start(x))
+            .collect(),
+    }
 }
 
 /// Holds its columns natively so the borrowed [`Effect`] can be rebuilt off-GIL.
@@ -272,7 +307,7 @@ impl PySolver {
     }
 
     /// `y` is `(n_obs,)`, or `(n_obs, k)` with one response per column.
-    #[pyo3(name = "solve", signature = (y, options=None, threads=None, control=None))]
+    #[pyo3(name = "solve", signature = (y, options=None, threads=None, control=None, start=None))]
     fn solve_py<'py>(
         &self,
         py: Python<'py>,
@@ -280,15 +315,18 @@ impl PySolver {
         options: Option<&Bound<'py, PyAny>>,
         threads: Option<isize>,
         control: Option<&PyControl>,
+        start: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<PySolveResult> {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d_or_2d("y", y)?;
-        let y_arr = y.as_array();
+        let start = extract_start(start, y.shape())?;
+        let (y_arr, start_arr) = (y.as_array(), start.as_ref().map(|x| x.as_array()));
         validate_rows(y.shape()[0], self.solver.n_obs())?;
         let params = resolve_lsmr_config(options)?;
 
         let result = run(py, budget, control, y_arr.len(), |control| {
-            self.solver.solve(extract_columns(&y_arr), &params, control)
+            let responses = responses(&y_arr, start_arr.as_ref());
+            self.solver.solve(responses, &params, control)
         })?;
         self.emit_deferred_warnings(py)?;
         into_py_result(py, result, y.shape())

@@ -83,7 +83,7 @@ fn test_solver_batch_term_design_shares_drop_report() {
 
     let solver =
         Solver::new(effects, None, PreconditionerConfig::default(), quiet()).expect("solver build");
-    let batch = solver.solve(ys, &params, quiet()).expect("solve batch");
+    let batch = solver.solve(&ys, &params, quiet()).expect("solve batch");
     let drops: Vec<_> = (batch.unidentified.iter())
         .map(|d| (d.channel.term, d.level, d.channel.column))
         .collect();

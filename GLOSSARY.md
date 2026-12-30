@@ -259,7 +259,8 @@ approx-chol computes each local solve; these are the terms its configuration nam
   does not.
 - **Reorthogonalization window** (API: `local_size`): the number of recent basis vectors each
   new one is reorthogonalized against.
-- **Warm start:** an iteration started from a given $x_0$ instead of $0$.
+- **Warm start** (API: `ResponseInput::with_start`, `start=` in Python): an iteration started
+  from a given $x_0$ instead of $0$.
 
 ## Adaptive ladder
 

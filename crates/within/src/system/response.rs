@@ -83,6 +83,32 @@ impl ReducedDesign<'_> {
         slack.is_normal() && product.abs() > slack
     }
 
+    /// The unknowns `x` at the caller's `β`, whose part for `e` only `y` determines. 0 where `A` has
+    /// no column to show it, `e` absorbing it or a zero weight erasing it: LSMR never moves that entry,
+    /// and [`Self::fit`] would return it.
+    pub(crate) fn start(&self, beta: &[f64]) -> Result<Vec<f64>, WithinError> {
+        let (design, layout) = (&self.split, self.layout());
+        if beta.len() != layout.n_dofs() {
+            return Err(WithinError::StartLengthMismatch {
+                expected: layout.n_dofs(),
+                got: beta.len(),
+            });
+        }
+        if let Some((index, &value)) = beta.iter().enumerate().find(|&(_, b)| !b.is_finite()) {
+            return Err(WithinError::InvalidStart { index, value });
+        }
+        let mut x = vec![0.0; design.unknowns().len()];
+        for (term, at) in design.unknowns().blocks() {
+            let block = &mut x[at];
+            block.copy_from_slice(&beta[layout.term_dofs(term)]);
+            design.slopes[term].transform(layout.term(term), block);
+        }
+        for &j in &self.absorbed {
+            x[j] = 0.0;
+        }
+        Ok(x)
+    }
+
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
     /// weight erased a row. An error where a coefficient is not finite in the caller's units.
     pub(crate) fn fit(
