@@ -264,13 +264,19 @@ fn a_dependent_slope_drops_in_any_units(
     }
 }
 
-/// Of two proportional slopes every level drops the smaller, so coefficients compare across levels.
+/// Of two slopes proportional up to the rank tolerance every level drops the smaller, so
+/// coefficients compare across levels.
 #[rstest]
-#[case::three_times(3.0, 0.0)]
-#[case::a_tenth(0.1, 0.0)]
-#[case::a_thousand_times(1000.0, 0.0)]
-#[case::nearly_equal_and_near_another_slope(1.0 + 1e-8, 1.0)]
-fn the_smaller_of_two_proportional_slopes_drops(#[case] factor: f64, #[case] along_large: f64) {
+#[case::three_times(3.0, 0.0, 0.0)]
+#[case::a_tenth(0.1, 0.0, 0.0)]
+#[case::a_thousand_times(1000.0, 0.0, 0.0)]
+#[case::nearly_equal_and_near_another_slope(1.0 + 1e-8, 1.0, 0.0)]
+#[case::stored_as_f32(365.0, 0.0, 1e-7)]
+fn the_smaller_of_two_proportional_slopes_drops(
+    #[case] factor: f64,
+    #[case] along_large: f64,
+    #[case] rounding: f64,
+) {
     let (n_levels, rows) = (200, 5);
     let n = n_levels * rows;
     let mut rng = SmallRng::seed_from_u64(809);
@@ -284,7 +290,9 @@ fn the_smaller_of_two_proportional_slopes_drops(#[case] factor: f64, #[case] alo
         .map(|(l, o)| along_large * l + o)
         .collect();
     let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
-    let multiple: Vec<f64> = z.iter().map(|z| factor * z).collect();
+    let multiple: Vec<f64> = (z.iter().zip(random(rounding)))
+        .map(|(z, e)| factor * z * (1.0 + e))
+        .collect();
 
     let effect = Effect::new(&levels, true, [&large[..], &z, &multiple]).unwrap();
     let solver = Solver::new(vec![effect], None, None, quiet()).unwrap();
