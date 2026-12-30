@@ -443,3 +443,17 @@ fn a_level_past_the_float_range_is_solved(
     // Not the row without weight: its slope entry is past the range.
     assert_solutions_close(&r.demeaned[..3], &residual, TOL);
 }
+
+/// The covariate two terms share can overflow on a row without weight, which must not fail the build.
+#[test]
+fn a_shared_covariate_past_the_float_range_builds() {
+    let a = [6e306, 0.0, 0.03125, 0.0, -0.03125];
+    let b = [6e306, 0.03125, 0.0, -0.03125, 0.0];
+    let sum: Vec<f64> = a.iter().zip(b).map(|(a, b)| a + b).collect();
+    let effects = vec![
+        Effect::new(&[0; 5], true, [&a[..], &b]).expect("effect"),
+        Effect::new(&[0, 0, 0, 1, 1], true, [&sum[..]]).expect("effect"),
+    ];
+    let weights = [0.0, 1.0, 1.0, 1.0, 1.0];
+    Solver::new(effects, Some(&weights), additive(), quiet()).expect("solver");
+}
