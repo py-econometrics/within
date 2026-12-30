@@ -1,11 +1,19 @@
 //! Behavior of the `Adaptive` (diagonal→Schwarz) preconditioner strategy (#260).
 
+use std::fmt::Debug;
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+use inflight::parallel::testing::in_pool;
 use rstest::rstest;
-use within::{Design, LsmrOptions, PreconditionerConfig, Solver, Staleness};
+use within::{
+    Control, Design, Effect, History, Interrupt, Interrupting, Interruption, LsmrOptions,
+    PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Timings,
+};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::additive;
+use common::{additive, quiet};
 
 /// Escalates after any single non-vanishing contraction, so a handoff is deterministic.
 fn eager_stall() -> Staleness {
@@ -53,10 +61,16 @@ fn the_escalated_answer_matches_a_cold_additive_solve(#[values(false, true)] wei
     });
     let y = common::make_deterministic_y(&crossed_panel());
 
-    let ladder =
-        Solver::new(crossed_panel(), weights.as_deref(), adaptive(eager_stall())).expect("solver");
+    let ladder = Solver::new(
+        crossed_panel(),
+        weights.as_deref(),
+        adaptive(eager_stall()),
+        quiet(),
+    )
+    .expect("solver");
     let escalated = common::solve_one(&ladder, &y, &tight());
-    let cold = Solver::new(crossed_panel(), weights.as_deref(), additive()).expect("solver");
+    let cold =
+        Solver::new(crossed_panel(), weights.as_deref(), additive(), quiet()).expect("solver");
     let reference = common::solve_one(&cold, &y, &tight());
 
     // Visible in the solver's lifecycle...
@@ -77,7 +91,7 @@ fn without_a_target_it_behaves_like_diagonal() {
     let design = || common::make_design(vec![vec![0, 1, 2, 0, 1, 2]]).expect("design");
     let y = common::make_deterministic_y(&design());
 
-    let solver = Solver::new(design(), None, adaptive(eager_stall())).expect("solver");
+    let solver = Solver::new(design(), None, adaptive(eager_stall()), quiet()).expect("solver");
     // Settled at construction, so even the first solve is plain diagonal rather than a probe.
     assert_eq!(
         solver.preconditioner().expect("a base map").variant_name(),
@@ -85,9 +99,9 @@ fn without_a_target_it_behaves_like_diagonal() {
     );
     let first = common::solve_one(&solver, &y, None);
     let diagonal = common::one(
-        Solver::new(design(), None, &PreconditionerConfig::Diagonal)
+        Solver::new(design(), None, &PreconditionerConfig::Diagonal, quiet())
             .expect("solver")
-            .solve([&y], None),
+            .solve([&y], None, quiet()),
     );
 
     assert!(
@@ -113,7 +127,8 @@ fn the_ladder_spends_exactly_the_callers_budget(#[case] maxiter: usize, #[case] 
         maxiter,
         ..Default::default()
     };
-    let solver = Solver::new(crossed_panel(), None, adaptive(eager_stall())).expect("solver");
+    let solver =
+        Solver::new(crossed_panel(), None, adaptive(eager_stall()), quiet()).expect("solver");
     let result = common::solve_one(&solver, &y, &budget);
 
     assert_eq!(solver.has_escalated(), escalates);
@@ -135,12 +150,12 @@ fn later_solves_cost_the_same_as_a_cold_schwarz_solver() {
 
     // A wide window makes the wasted streak long, so a re-probe cannot hide in the noise.
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
-    let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
+    let solver = Solver::new(crossed_panel(), None, adaptive(stall), quiet()).expect("solver");
     let escalating = common::solve_one(&solver, &y, &tight());
     assert!(solver.has_escalated(), "the ladder must hand off");
     let later = common::solve_one(&solver, &y, &tight());
 
-    let cold = Solver::new(crossed_panel(), None, additive()).expect("solver");
+    let cold = Solver::new(crossed_panel(), None, additive(), quiet()).expect("solver");
     let cold = common::solve_one(&cold, &y, &tight());
 
     assert_eq!(
@@ -160,7 +175,8 @@ fn later_solves_cost_the_same_as_a_cold_schwarz_solver() {
 #[rstest]
 fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: bool) {
     let y = common::make_deterministic_y(&crossed_panel());
-    let source = Solver::new(crossed_panel(), None, adaptive(eager_stall())).expect("solver");
+    let source =
+        Solver::new(crossed_panel(), None, adaptive(eager_stall()), quiet()).expect("solver");
     let taken = source.preconditioner().expect("a base map").clone();
     assert_eq!(taken.variant_name(), "Diagonal");
     assert_eq!(taken.config(), adaptive(eager_stall()));
@@ -171,7 +187,7 @@ fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: 
         taken
     };
 
-    let reused = Solver::new(crossed_panel(), None, taken).expect("solver");
+    let reused = Solver::new(crossed_panel(), None, taken, quiet()).expect("solver");
     let resumed = common::solve_one(&reused, &y, &tight());
     let original = common::solve_one(&source, &y, &tight());
 
@@ -183,8 +199,8 @@ fn an_unescalated_map_reuses_as_the_ladder(#[values(false, true)] through_wire: 
     assert_eq!(resumed.demeaned, original.demeaned);
 }
 
-/// The batch builds once, between passes, and every stalled RHS resumes on the map; the build
-/// is charged to that batch's `time_setup` and never again to a later one.
+/// The batch builds once, between passes, and every stalled RHS resumes on the map; a later
+/// batch builds nothing.
 #[test]
 fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let y = common::make_deterministic_y(&crossed_panel());
@@ -202,10 +218,22 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         let solve = |y: &Vec<f64>| common::solve_one(solver, y, &tight()).iterations;
         ys.iter().map(solve).collect()
     };
-    let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal);
+    let diagonal = Solver::new(
+        crossed_panel(),
+        None,
+        &PreconditionerConfig::Diagonal,
+        quiet(),
+    );
     let diagonal = alone(&diagonal.expect("solver"));
-    let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
-    let batch = solver.solve(&ys, &tight()).expect("adaptive batch");
+    let solver = Solver::new(crossed_panel(), None, adaptive(stall), quiet()).expect("solver");
+    let timed = || {
+        let timings = Timings::new();
+        let batch = solver.solve(&ys, &tight(), Control::listening(&timings));
+        let parts: Vec<_> = timings.totals().into_keys().collect();
+        (batch.expect("adaptive batch"), parts)
+    };
+    let (batch, parts) = timed();
+    assert_eq!(parts, ["lsmr", "preconditioner", "solve"]);
     assert!(solver.has_escalated(), "the ladder must hand off");
     assert!(batch.solutions.iter().all(|s| s.converged));
 
@@ -221,16 +249,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
         solver.preconditioner().expect("built").variant_name(),
         "Additive"
     );
-    assert!(
-        batch.time_setup > 0.0,
-        "the batch that built the rung must charge for it"
-    );
-    let later = solver.solve(&ys, &tight()).expect("second batch");
-    assert_eq!(
-        later.time_setup, 0.0,
-        "a batch that built nothing reported {} s of setup",
-        later.time_setup
-    );
+    let (later, parts) = timed();
+    assert_eq!(parts, ["lsmr", "solve"]);
     let together: Vec<_> = later.solutions.iter().map(|s| s.iterations).collect();
     let alone = alone(&solver);
     assert!(
@@ -239,7 +259,8 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     );
 }
 
-/// A column solved on the diagonal ends there, and its neighbours climb without it.
+/// A column solved on the diagonal ends there, and its neighbours climb without it. A history tells
+/// them apart on both.
 #[test]
 fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let hard = common::make_deterministic_y(&crossed_panel());
@@ -248,9 +269,11 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let mode = |&firm: &u32| (f64::from(firm) * std::f64::consts::TAU / 500.0).cos();
     let easy: Vec<f64> = crossed_categories()[1].iter().map(mode).collect();
     let stall = Staleness::try_new(8, 0.5).expect("valid staleness");
-    let solver = Solver::new(crossed_panel(), None, adaptive(stall)).expect("solver");
+    let solver = Solver::new(crossed_panel(), None, adaptive(stall), quiet()).expect("solver");
 
-    let batch = solver.solve([&hard, &easy, &hard], &tight());
+    let history = History::new();
+    let heard = Control::listening(&history);
+    let batch = solver.solve([&hard, &easy, &hard], &tight(), heard);
     let batch = batch.expect("mixed batch");
     assert!(solver.has_escalated());
     assert!(batch.solutions.iter().all(|s| s.converged));
@@ -260,6 +283,13 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
         "{:?}",
         batch.solutions[1].iterations
     );
+    let told = history.records();
+    let told = told.iter().map(|at| (at.response, at.iteration));
+    let counts = batch.solutions.iter().map(|s| 1..=s.iterations);
+    let all = counts
+        .enumerate()
+        .flat_map(|(j, counts)| counts.map(move |k| (j, k)));
+    assert!(told.eq(all));
 }
 
 /// Concurrent first solves all beat a diagonal-only solve, whichever of them wins the build.
@@ -272,10 +302,16 @@ fn concurrent_first_solves_all_finish_on_the_map(
     #[case] pool_threads: Option<usize>,
 ) {
     let y = common::make_deterministic_y(&crossed_panel());
-    let diagonal = Solver::new(crossed_panel(), None, &PreconditionerConfig::Diagonal);
-    let diagonal = common::one(diagonal.expect("solver").solve([&y], &tight()));
+    let diagonal = Solver::new(
+        crossed_panel(),
+        None,
+        &PreconditionerConfig::Diagonal,
+        quiet(),
+    );
+    let diagonal = common::one(diagonal.expect("solver").solve([&y], &tight(), quiet()));
 
-    let solver = Solver::new(crossed_panel(), None, adaptive(eager_stall())).expect("solver");
+    let solver =
+        Solver::new(crossed_panel(), None, adaptive(eager_stall()), quiet()).expect("solver");
     let pool = pool_threads.map(|threads| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
@@ -312,4 +348,66 @@ fn concurrent_first_solves_all_finish_on_the_map(
             diagonal.iterations
         );
     }
+}
+
+/// Stops the call at the ask this many others came before.
+struct StopAfter(AtomicUsize);
+
+impl Interrupt for StopAfter {
+    fn check(&self) -> ControlFlow<Interruption> {
+        match self.0.fetch_sub(1, Relaxed) {
+            0 => ControlFlow::Break(Interruption::Deadline),
+            _ => ControlFlow::Continue(()),
+        }
+    }
+}
+
+/// Stops `call` at each of its asks in turn, until it ends before.
+fn stop_everywhere<R, E: Interrupting + Debug>(call: impl Fn(Control<'_, Step>) -> Result<R, E>) {
+    for asks in 0..10_000 {
+        let stop = StopAfter(asks.into());
+        let error = call(Control::new(&stop, &())).err();
+        if stop.0.into_inner() <= asks {
+            return assert!(asks > 3, "{asks}");
+        }
+        let reason = error.as_ref().and_then(E::interruption);
+        assert_eq!(reason, Some(Interruption::Deadline), "{asks}: {error:?}");
+    }
+    panic!("a later call still ends in a stop");
+}
+
+/// Wherever it comes: in the block of a covariate two terms share, which a build can do without, or
+/// beside a block that fails by itself.
+#[rstest]
+fn a_stop_ends_a_setup_with_its_reason(#[values(false, true)] fails: bool) {
+    let mut schwarz = Schwarz::default();
+    if fails {
+        let scaling = &mut schwarz.local_solver.scaling;
+        (scaling.max_iterations, scaling.on_failure) = (0, ScalingFailure::Error);
+    }
+    let levels = crossed_categories();
+    let year: Vec<f64> = (0..800).map(|i| f64::from(i % 8)).collect();
+    let term = |l| Effect::new(l, true, [&year[..]]).expect("effect");
+    let terms = || levels.iter().map(|l| term(&l[..800])).collect::<Vec<_>>();
+    let config = PreconditionerConfig::Schwarz(schwarz);
+    stop_everywhere(|control| Solver::new(terms(), None, &config, control));
+}
+
+/// And a later solve builds what the stopped one left unbuilt.
+#[test]
+fn a_stop_ends_a_solve_with_its_reason() {
+    let mut levels = crossed_categories();
+    levels.iter_mut().for_each(|l| l.truncate(2000));
+    let design = common::make_design(levels).expect("design");
+    let y = common::make_deterministic_y(&design);
+    // Each deferred build starts a pool of the current one's size.
+    in_pool(2, || {
+        stop_everywhere(|control| {
+            let config = adaptive(eager_stall());
+            let solver = Solver::new(&design, None, config, quiet()).expect("solver");
+            let stopped = solver.solve([&y], &tight(), control);
+            assert!(common::solve_one(&solver, &y, &tight()).converged && solver.has_escalated());
+            stopped
+        });
+    });
 }

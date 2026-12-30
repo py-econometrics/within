@@ -5,6 +5,10 @@ use ndarray::Array2;
 use within::config::Staleness;
 use within::{solve, LsmrOptions, PreconditionerConfig, Solver};
 
+#[path = "common/orchestrate_helpers.rs"]
+mod common;
+use common::quiet;
+
 fn cats() -> Array2<u32> {
     Array2::from_shape_vec((4, 2), vec![0u32, 0, 1, 1, 2, 0, 3, 1]).expect("cats")
 }
@@ -15,29 +19,29 @@ fn precond_input_call_shapes_compile() {
     let cfg = PreconditionerConfig::default();
 
     // Obtain a prebuilt preconditioner through the public path.
-    let setup = Solver::new(categories.view(), None, &cfg).unwrap();
+    let setup = Solver::new(categories.view(), None, &cfg, quiet()).unwrap();
     let prec = setup
         .preconditioner()
         .expect("solver has a preconditioner")
         .clone();
 
     // Shape 1: bare `None` — resolves through `From<Option<&PreconditionerConfig>>`.
-    let _ = Solver::new(categories.view(), None, None).expect("None form");
+    let _ = Solver::new(categories.view(), None, None, quiet()).expect("None form");
 
     // Shape 2: `&PreconditionerConfig` — resolves through `From<&PreconditionerConfig>`.
-    let _ = Solver::new(categories.view(), None, &cfg).expect("&Cfg form");
+    let _ = Solver::new(categories.view(), None, &cfg, quiet()).expect("&Cfg form");
 
     // Shape 3: `Option<&PreconditionerConfig>` — explicit `Some(&cfg)`.
-    let _ = Solver::new(categories.view(), None, Some(&cfg)).expect("Some(&Cfg) form");
+    let _ = Solver::new(categories.view(), None, Some(&cfg), quiet()).expect("Some(&Cfg) form");
 
     // Shape 4: owned `Preconditioner` — resolves through `From<Preconditioner>`.
-    let _ = Solver::new(categories.view(), None, prec.clone()).expect("owned Prec form");
+    let _ = Solver::new(categories.view(), None, prec.clone(), quiet()).expect("owned Prec form");
 
     // Shape 5: `&Preconditioner` — resolves through `From<&Preconditioner>` (cheap clone).
-    let _ = Solver::new(categories.view(), None, &prec).expect("&Prec form");
+    let _ = Solver::new(categories.view(), None, &prec, quiet()).expect("&Prec form");
 
     // Shape 6: owned `Preconditioner` again, consumed last so `prec` is moved here.
-    let _ = Solver::new(categories.view(), None, prec).expect("owned Prec form (move)");
+    let _ = Solver::new(categories.view(), None, prec, quiet()).expect("owned Prec form (move)");
 }
 
 #[test]
@@ -46,7 +50,7 @@ fn precond_input_owned_config_form() {
     // Kept separate so the main shape sweep stays focused on the &/None variants.
     let categories = cats();
     let cfg = PreconditionerConfig::default();
-    let _ = Solver::new(categories.view(), None, cfg).expect("owned Cfg form");
+    let _ = Solver::new(categories.view(), None, cfg, quiet()).expect("owned Cfg form");
 }
 
 #[test]
@@ -56,18 +60,21 @@ fn solve_free_function_precond_call_shapes_compile() {
     let lsmr = LsmrOptions::default();
     let cfg = PreconditionerConfig::default();
 
-    let setup = Solver::new(categories.view(), None, &cfg).unwrap();
+    let setup = Solver::new(categories.view(), None, &cfg, quiet()).unwrap();
     let prec = setup
         .preconditioner()
         .expect("solver has a preconditioner")
         .clone();
 
-    let _ = solve(categories.view(), [&y], None, &lsmr, None).expect("None form");
-    let _ = solve(categories.view(), [&y], None, &lsmr, &cfg).expect("&Cfg form");
-    let _ = solve(categories.view(), [&y], None, &lsmr, Some(&cfg)).expect("Some(&Cfg) form");
-    let _ = solve(categories.view(), [&y], None, &lsmr, prec.clone()).expect("owned Prec form");
-    let _ = solve(categories.view(), [&y], None, &lsmr, &prec).expect("&Prec form");
-    let _ = solve(categories.view(), [&y], None, &lsmr, cfg.clone()).expect("owned Cfg form");
+    let _ = solve(categories.view(), [&y], None, &lsmr, None, quiet()).expect("None form");
+    let _ = solve(categories.view(), [&y], None, &lsmr, &cfg, quiet()).expect("&Cfg form");
+    let _ =
+        solve(categories.view(), [&y], None, &lsmr, Some(&cfg), quiet()).expect("Some(&Cfg) form");
+    let _ = solve(categories.view(), [&y], None, &lsmr, prec.clone(), quiet())
+        .expect("owned Prec form");
+    let _ = solve(categories.view(), [&y], None, &lsmr, &prec, quiet()).expect("&Prec form");
+    let _ =
+        solve(categories.view(), [&y], None, &lsmr, cfg.clone(), quiet()).expect("owned Cfg form");
 }
 
 #[test]
@@ -76,8 +83,8 @@ fn solver_new_weights_call_shapes_compile() {
     let w_vec: Vec<f64> = vec![1.0; 4];
 
     // Bare `None` infers, because `weights` is the concrete `Option<&[f64]>`.
-    let _ = Solver::new(categories.view(), None, None).expect("None weights");
-    let _ = Solver::new(categories.view(), Some(&w_vec), None).expect("borrowed weights");
+    let _ = Solver::new(categories.view(), None, None, quiet()).expect("None weights");
+    let _ = Solver::new(categories.view(), Some(&w_vec), None, quiet()).expect("borrowed weights");
 }
 
 #[test]
@@ -99,14 +106,20 @@ fn options_are_optional_and_tuned_additive_builds_from_crate_root() {
             ..Default::default()
         },
     });
-    let solver = Solver::new(categories.view(), None, tuned).expect("tuned Additive builds");
+    let solver =
+        Solver::new(categories.view(), None, tuned, quiet()).expect("tuned Additive builds");
 
     // `None` accepts the default options; `&opts` still works.
-    let _ = solver.solve([&y], None).expect("solve, default options");
-    let _ = solver.solve([&y], &opts).expect("solve, explicit options");
+    let _ = solver
+        .solve([&y], None, quiet())
+        .expect("solve, default options");
+    let _ = solver
+        .solve([&y], &opts, quiet())
+        .expect("solve, explicit options");
 
     // The free function accepts `None` options too (previously `&LsmrOptions::default()`).
-    let _ = solve(categories.view(), [&y], None, None, None).expect("free solve, None options");
+    let _ = solve(categories.view(), [&y], None, None, None, quiet())
+        .expect("free solve, None options");
 }
 
 /// The one place the default's identity is asserted. Variant lists across the test suite name

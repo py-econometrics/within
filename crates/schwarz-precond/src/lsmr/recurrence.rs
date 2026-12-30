@@ -203,21 +203,26 @@ pub(super) enum Verdict {
 /// The run's tolerances: what an audit certifies against, fixed for the run.
 #[derive(Clone, Copy)]
 pub(super) struct Tolerances {
-    abs_tol: f64,
+    reference_norm: f64,
     rel_tol: f64,
 }
 
 impl Tolerances {
     pub(super) fn new(reference_norm: f64, tol: f64) -> Self {
         Self {
-            abs_tol: tol * reference_norm,
+            reference_norm,
             rel_tol: tol,
         }
     }
 
     /// `tol·‖b‖`, which a measured `‖r‖` must meet.
     pub(super) fn abs_tol(&self) -> f64 {
-        self.abs_tol
+        self.rel_tol * self.reference_norm
+    }
+
+    /// `‖r‖ / ‖b‖`.
+    pub(super) fn relative(&self, residual: f64) -> f64 {
+        residual / self.reference_norm
     }
 
     /// `tol`, which a measured backward error must meet.
@@ -236,7 +241,7 @@ impl Tolerances {
         if !residual.is_finite() {
             return Ok(None);
         }
-        if residual <= self.abs_tol {
+        if residual <= self.abs_tol() {
             return Ok(Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)));
         }
         let (normar, floor) = gradient()?;

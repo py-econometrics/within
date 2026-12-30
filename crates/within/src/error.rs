@@ -1,5 +1,6 @@
 //! Error types for the `within` crate.
 
+use inflight::{InterruptingError, Interruption};
 use thiserror::Error;
 
 use crate::design::ChannelPair;
@@ -118,7 +119,20 @@ pub enum BuildError {
         /// Total degrees of freedom implied by the design.
         n_dofs: usize,
     },
+    /// Stopped by the call's [`Control`](crate::Control).
+    #[error("interrupted by {0}")]
+    Interrupted(#[from] Interruption),
 }
+
+impl InterruptingError for BuildError {}
+
+impl From<Interruption> for WithinError {
+    fn from(reason: Interruption) -> Self {
+        Self::Solve(reason.into())
+    }
+}
+
+impl InterruptingError for WithinError {}
 
 /// A non-fatal solver-build event.
 #[derive(Debug, Clone, PartialEq)]

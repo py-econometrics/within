@@ -25,9 +25,9 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "approx-chol"
-version = "0.11.5"
+version = "0.11.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1caee96bff931eeb7a16845e82c9a46616fb66b97d559b0ff1391e62c51e21d"
+checksum = "0db0e23492ff67e899731f4a49a8d7e5897428dedcc564014fd729a0da24a529"
 dependencies = [
  "dyn-stack",
  "inflight",
@@ -698,11 +698,12 @@ dependencies = [
 
 [[package]]
 name = "inflight"
-version = "0.9.3"
+version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a01c8c006fdd0c48eb31eb42b69fbb32db976e02a7686da724e26c8a713bb28"
+checksum = "48bb95f3b1a6e764df572369afced0a012ba450c41cb603d6a9ac5de71977131"
 dependencies = [
  "dyn-stack",
+ "pyo3",
  "rayon",
 ]
 
@@ -1742,6 +1743,7 @@ dependencies = [
 name = "within-py"
 version = "0.6.0"
 dependencies = [
+ "inflight",
  "numpy",
  "postcard",
  "pyo3",

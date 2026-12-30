@@ -102,11 +102,15 @@ with the largest float.
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?, control?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
 `threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
+
+`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
+
+Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
 ### Persistent solver
 
@@ -130,8 +134,8 @@ weighted = solve(design, y, weights=np.ones(n))
 | Property / Method | Description |
 |---|---|
 | `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
-| `Solver(design, weights?, preconditioner?, threads?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
+| `Solver(design, weights?, preconditioner?, threads?, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
+| `.solve(y, options?, threads?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 
@@ -157,8 +161,7 @@ The `preconditioner` argument accepts any of:
 
 `PreconditionerConfig` is a tagged union: each variant is a subclass, so instances
 support `match`/`case` and compare by value. A built preconditioner exposes
-the configuration used to construct it as `.config` and its original build duration in seconds
-as `.build_duration_seconds`; both are preserved across pickling and reuse.
+the configuration used to construct it as `.config`, preserved across pickling and reuse.
 
 ### Local solver configuration (advanced — `within.config`)
 
@@ -171,9 +174,9 @@ as `.build_duration_seconds`; both are preserved across pickling and reuse.
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `converged`, `iterations`, `residual`, `time_total`, `time_setup`, `time_solve`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `converged`, `iterations`, `residual`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations`, `residual` and `time_solve` are lists with an entry for each; check `all(result.converged)`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
 
@@ -187,14 +190,14 @@ If `converged` is `False`, check whether `tol` was attainable: below about `1e-1
 
 ```rust
 use ndarray::Array2;
-use within::{solve, LsmrOptions, PreconditionerConfig, Schwarz};
+use within::{solve, Control, LsmrOptions, PreconditionerConfig, Schwarz};
 use within::config::LocalSolverConfig;
 
 let categories = /* Array2<u32> of shape (n_obs, n_factors) */;
 let y: &[f64] = /* response vector */;
 
 // Default: LSMR + the adaptive ladder (None → library default)
-let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None)?;
+let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None, Control::default())?;
 assert!(r.solutions[0].converged);
 
 // Tighter tolerance with Schwarz built up front
@@ -202,18 +205,18 @@ let lsmr = LsmrOptions { tol: 1e-10, ..LsmrOptions::default() };
 let precond = PreconditionerConfig::Schwarz(Schwarz {
     local_solver: LocalSolverConfig::default(),
 });
-let r = solve(categories.view(), [&y], None, &lsmr, &precond)?;
+let r = solve(categories.view(), [&y], None, &lsmr, &precond, Control::default())?;
 
 // Opt into diagonal/Jacobi preconditioning
 let diagonal = PreconditionerConfig::Diagonal;
-let r = solve(categories.view(), [&y], None, &lsmr, &diagonal)?;
+let r = solve(categories.view(), [&y], None, &lsmr, &diagonal, Control::default())?;
 ```
 
 Persistent solver — build once, solve many:
 
 ```rust
 use ndarray::array;
-use within::{solve, Channel, CoefficientAddress, Design, Solver};
+use within::{solve, Channel, CoefficientAddress, Control, Design, Solver};
 
 // Caller labels are deliberately non-contiguous.
 let categories = array![
@@ -226,13 +229,13 @@ let y = [1.0, 2.0, 3.0, 4.0];
 
 // Build and compact the design once, then share it across solvers.
 let design = Design::from_categories(categories.view())?;
-let unweighted = Solver::new(&design, None, None)?;
+let unweighted = Solver::new(&design, None, None, Control::default())?;
 let weights = [1.0, 2.0, 1.0, 2.0];
-let weighted = Solver::new(&design, Some(&weights), None)?;
+let weighted = Solver::new(&design, Some(&weights), None, Control::default())?;
 
-let result = unweighted.solve([&y], None)?;
-let weighted_result = weighted.solve([&y], None)?;
-let one_shot_result = solve(&design, [&y], None, None, None)?;
+let result = unweighted.solve([&y], None, Control::default())?;
+let weighted_result = weighted.solve([&y], None, Control::default())?;
+let one_shot_result = solve(&design, [&y], None, None, None, Control::default())?;
 assert!(weighted_result.solutions[0].converged && one_shot_result.solutions[0].converged);
 
 // Internal factor positions stay private; result lookup uses caller labels.
@@ -250,7 +253,10 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 (e.g. `PreconditionerConfig::Off` for the identity), or an owned/borrowed
 `Preconditioner` for reuse. LSMR options are `impl Into<Option<&LsmrOptions>>`, so
 `None` accepts the defaults and `&opts` overrides them. Several responses are solved together,
-`solver.solve([&y, &x], None)?`, with a `Solution` for each in `solutions`.
+`solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`.
+
+The `Control` comes last: it can stop the call, say at a `Deadline`, and a listener such as
+`Timings` or `History` hears its `Step`s. `Control::default()` does neither.
 
 | Type | Variants / Fields |
 |---|---|
@@ -260,7 +266,7 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 | `Schwarz` | `{ local_solver: LocalSolverConfig }` |
 | `LocalSolverConfig` | `{ approx_chol, schur: SchurMode, dense_threshold, scaling }` |
 | `SchurMode` | `Approximate(ApproxSchurConfig)` \| `Exact` |
-| `Preconditioner` | Opaque built handle — reuse via `Solver::new(.., precond)` (owned or `&`) |
+| `Preconditioner` | Opaque built handle — reuse via `Solver::new(.., precond, control)` (owned or `&`) |
 | `Effect` | `Effect::new(levels: &[u32], intercept: bool, slopes: impl IntoIterator<Item = &[f64]>) -> Result<Self, BuildError>` |
 | `CoefficientAddress` | `{ channel: Channel { term, column }, level: u32 }` |
 | `CoefficientLayout` | `index(CoefficientAddress) -> Option<usize>`, `address(usize) -> Option<CoefficientAddress>`, `n_dofs()`, `n_terms()`, `n_levels(term)`, `n_columns(term)` |
@@ -272,7 +278,7 @@ level codes plus an optional intercept and zero or more slope covariates
 (per-level slopes, as in fixest's `f[z]` notation).
 
 ```rust
-use within::{solve, Channel, CoefficientAddress, Effect};
+use within::{solve, Channel, CoefficientAddress, Control, Effect};
 
 let firm: &[u32] = /* level codes */;
 let year: &[u32] = /* level codes */;
@@ -282,7 +288,7 @@ let terms = vec![
     Effect::new(firm, true, [x])?,  // firm intercept + firm-specific x slope
     Effect::new(year, true, [])?,   // year intercept
 ];
-let r = solve(terms, [&y], None, None, None)?;
+let r = solve(terms, [&y], None, None, None, Control::default())?;
 
 // Read firm level 3's x-slope via the layout map (column 0 = intercept, 1 = first slope):
 let at = CoefficientAddress { channel: Channel { term: 0, column: 1 }, level: 3 };

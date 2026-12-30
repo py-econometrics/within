@@ -5,7 +5,7 @@ use criterion::{
     criterion_group, criterion_main, BenchmarkGroup, BenchmarkId, Criterion, SamplingMode,
 };
 use within::config::{ApproxCholConfig, LocalSolverConfig, LsmrOptions, PreconditionerConfig};
-use within::{Design, Solver};
+use within::{Control, Design, Solver};
 
 #[path = "shared/fixest_dgp.rs"]
 mod fixest_dgp;
@@ -91,8 +91,11 @@ fn run_lsmr_one_level(design: &Design<'_>, y: &[f64], ac2: bool) {
     };
     let cfg = one_level_local_solver(ac2);
     let precond = PreconditionerConfig::Schwarz(within::Schwarz { local_solver: cfg });
-    let solver = Solver::new(design.clone(), None, &precond).expect("solver build");
-    let _ = solver.solve([y], &params).expect("solve");
+    let solver =
+        Solver::new(design.clone(), None, &precond, Control::default()).expect("solver build");
+    let _ = solver
+        .solve([y], &params, Control::default())
+        .expect("solve");
 }
 
 fn smoke_cases() -> [Case; 8] {

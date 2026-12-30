@@ -15,7 +15,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use within::config::{LsmrOptions, PreconditionerConfig};
-use within::Solver;
+use within::{Control, Solver, Timings};
 
 #[path = "../benches/shared/fixest_dgp.rs"]
 mod fixest_dgp;
@@ -46,26 +46,25 @@ fn main() {
     };
     let precond = PreconditionerConfig::Schwarz(within::Schwarz::default());
 
-    let t_build = Instant::now();
-    let solver = Solver::new(design, None, &precond).expect("solver build");
-    eprintln!(
-        "preconditioner build: {:.3}s",
-        t_build.elapsed().as_secs_f64()
-    );
+    let timings = Timings::new();
+    let control = Control::listening(&timings);
+    let solver = Solver::new(design, None, &precond, control).expect("solver build");
 
     // Warmup + report convergence regime.
-    let r = solver.solve([&y], &params).expect("solve");
-    let s = &r.solutions[0];
+    let r = solver.solve([&y], &params, control).expect("solve");
+    let (s, times) = (&r.solutions[0], timings.totals());
     eprintln!(
-        "warmup: iterations={} converged={} residual={:.2e} time_solve={:.4}s time_setup={:.4}s",
-        s.iterations, s.converged, s.residual, s.time_solve, r.time_setup
+        "warmup: iterations={} converged={} residual={:.2e} {times:.4?}",
+        s.iterations, s.converged, s.residual
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).
     let t_loop = Instant::now();
     let mut acc = 0.0f64;
     for _ in 0..n_solves {
-        let r = solver.solve([&y], &params).expect("solve");
+        let r = solver
+            .solve([&y], &params, Control::default())
+            .expect("solve");
         acc += black_box(r.solutions[0].x[0]);
     }
     let elapsed = t_loop.elapsed().as_secs_f64();

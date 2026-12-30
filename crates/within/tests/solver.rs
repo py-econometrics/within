@@ -1,15 +1,17 @@
 use inflight::pack::assert_columns_alone;
+use inflight::Collect;
 use ndarray::array;
 use rstest::rstest;
 use schwarz_precond::Operator;
 use within::{
-    solve, ApproxCholConfig, ApproxSchurConfig, Effect, LocalSolverConfig, LsmrOptions, MemBuffer,
-    MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure, SchurMode,
-    Solver,
+    solve, ApproxCholConfig, ApproxSchurConfig, Control, Effect, LocalSolverConfig, LsmrOptions,
+    MemBuffer, MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure,
+    SchurMode, Solver, StepEvent,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
+use common::quiet;
 
 fn default_params() -> LsmrOptions {
     LsmrOptions::default()
@@ -36,7 +38,7 @@ fn a_preconditioner_applies_to_several_columns(
         Effect::new(&b, true, [&slope[..]]).expect("slope effect"),
         Effect::new(&c, true, []).expect("effect"),
     ];
-    let solver = Solver::new(effects, None, &precond).expect("solver build");
+    let solver = Solver::new(effects, None, &precond, quiet()).expect("solver build");
     let map: &dyn Operator = solver.preconditioner().expect("a map");
     let (scratch, n) = (|width| map.scratch(width), map.nrows());
     assert_columns_alone(width, n, n, scratch, |x, y, s| map.apply_with(x, y, s));
@@ -48,7 +50,7 @@ fn a_kept_buffer_applies_as_a_fresh_stack(
     #[values(PreconditionerConfig::Diagonal, common::additive())] precond: PreconditionerConfig,
 ) {
     let (categories, _) = categories_and_y();
-    let solver = Solver::new(categories.view(), None, &precond).expect("solver build");
+    let solver = Solver::new(categories.view(), None, &precond, quiet()).expect("solver build");
     let map = solver.preconditioner().expect("a map");
     let x: Vec<f64> = (0..map.ncols()).map(|i| i as f64 - 1.5).collect();
     let mut fresh = vec![0.0; map.nrows()];
@@ -79,15 +81,16 @@ fn test_solver_batch_term_design_shares_drop_report() {
     ];
     let params = default_params();
 
-    let solver = Solver::new(effects, None, PreconditionerConfig::default()).expect("solver build");
-    let batch = solver.solve(ys, &params).expect("solve batch");
+    let solver =
+        Solver::new(effects, None, PreconditionerConfig::default(), quiet()).expect("solver build");
+    let batch = solver.solve(ys, &params, quiet()).expect("solve batch");
     let drops: Vec<_> = (batch.unidentified.iter())
         .map(|d| (d.channel.term, d.level, d.channel.column))
         .collect();
     assert_eq!(drops, [(0, 0, 1)]);
 
     for (i, y) in ys.iter().enumerate() {
-        let result = solver.solve([y], &params).expect("single solve");
+        let result = solver.solve([y], &params, quiet()).expect("single solve");
         let single = &result.solutions[0];
         assert_eq!(batch.unidentified, result.unidentified);
         let solution = &batch.solutions[i];
@@ -100,7 +103,7 @@ fn test_solver_batch_term_design_shares_drop_report() {
 fn test_solver_properties() {
     let (categories, _) = categories_and_y();
 
-    let solver = Solver::new(categories.view(), None, None).expect("solver build");
+    let solver = Solver::new(categories.view(), None, None, quiet()).expect("solver build");
 
     assert_eq!(solver.n_dofs(), 5); // 3 levels + 2 levels
     assert_eq!(solver.n_obs(), 5);
@@ -135,7 +138,7 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
     let (categories, y) = categories_and_y();
     let params = default_params();
 
-    let solver1 = Solver::new(categories.view(), None, &precond).expect("solver build");
+    let solver1 = Solver::new(categories.view(), None, &precond, quiet()).expect("solver build");
     let r1 = common::solve_one(&solver1, &y, &params);
 
     let precond_ref = solver1
@@ -149,7 +152,6 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
     assert_eq!(precond2.config(), precond);
     assert_eq!(precond2.nrows(), precond_ref.nrows());
     assert_eq!(precond2.ncols(), precond_ref.ncols());
-    assert_eq!(precond2.build_duration(), precond_ref.build_duration());
 
     let x: Vec<f64> = (0..precond_ref.ncols()).map(|i| i as f64 + 0.25).collect();
     let mut y1 = vec![0.0; precond_ref.nrows()];
@@ -158,15 +160,8 @@ fn test_preconditioner_serde_roundtrip(#[case] precond: PreconditionerConfig) {
     precond2.apply(&x, &mut y2).expect("apply deserialized");
     assert_eq!(y1, y2);
 
-    let solver2 =
-        Solver::new(categories.view(), None, precond2).expect("solver from preconditioner");
-    assert_eq!(
-        solver2
-            .preconditioner()
-            .expect("reused preconditioner")
-            .build_duration(),
-        precond_ref.build_duration(),
-    );
+    let solver2 = Solver::new(categories.view(), None, precond2, quiet())
+        .expect("solver from preconditioner");
     let r2 = common::solve_one(&solver2, &y, &params);
     for (a, b) in r1.x.iter().zip(r2.x.iter()) {
         assert!((a - b).abs() < 1e-12, "serde roundtrip x mismatch");
@@ -180,9 +175,34 @@ fn test_solver_accepts_prebuilt_design() {
     let params = default_params();
     let precond = PreconditionerConfig::default();
 
-    let solver = Solver::new(design, None, &precond).expect("prebuilt design");
+    let solver = Solver::new(design, None, &precond, quiet()).expect("prebuilt design");
     let result = common::solve_one(&solver, &y, &params);
     assert!(result.converged);
+}
+
+/// A zero response needs no iteration, and the other gets too few.
+#[test]
+fn a_solve_ends_with_how_many_responses_converged() {
+    let levels = vec![
+        (0..60).map(|i| i * i % 11).collect(),
+        (0..60).map(|i| i / 9).collect(),
+    ];
+    let design = common::make_design(levels).expect("design");
+    let ys = [vec![0.0; 60], common::make_deterministic_y(&design)];
+    let few = LsmrOptions {
+        maxiter: 1,
+        ..default_params()
+    };
+    let heard = Collect::new(|event: &StepEvent| {
+        matches!(event, StepEvent::Solved { .. }).then(|| event.to_string())
+    });
+    let solver = Solver::new(design, None, &PreconditionerConfig::Diagonal, quiet());
+    let result = solver
+        .expect("solver")
+        .solve(&ys, &few, Control::listening(&heard));
+    let solutions = result.expect("solve").solutions;
+    assert!(solutions[0].converged && !solutions[1].converged);
+    assert_eq!(heard.into_inner(), ["1 of 2 responses converged"]);
 }
 
 /// Locality sort vs. the same rows given already sorted, a slope included: equal in caller order.
@@ -208,7 +228,7 @@ fn test_internal_locality_sort_is_transparent(#[case] weighted: bool) {
             Effect::new(&cols[1], true, []).expect("effect 1"),
         ])
         .expect("design");
-        let solver = Solver::new(design, weights, &precond).expect("solver");
+        let solver = Solver::new(design, weights, &precond, quiet()).expect("solver");
         common::solve_one(&solver, y, &params)
     };
 
@@ -261,6 +281,7 @@ fn test_demeaned_equals_residual_of_returned_x(
         weights.as_deref(),
         &default_params(),
         &precond,
+        quiet(),
     )
     .expect("solve");
 
@@ -275,7 +296,8 @@ fn large_weights_keep_an_exact_fit(#[case] precond: PreconditionerConfig) {
     let categories = array![[0u32, 0], [0, 1], [1, 0], [1, 1]];
     let weights = [1e200; 4];
     let y = [0.0, 0.0, 1.0, 1.0];
-    let solver = Solver::new(categories.view(), Some(&weights), &precond).expect("solver build");
+    let solver =
+        Solver::new(categories.view(), Some(&weights), &precond, quiet()).expect("solver build");
     let result = common::solve_one(&solver, &y, &default_params());
     assert!(result.converged);
     assert!(
@@ -306,6 +328,7 @@ fn a_column_identified_by_light_rows_is_not_absorbed() {
         categories.view(),
         Some(&weights),
         &PreconditionerConfig::Diagonal,
+        quiet(),
     )
     .expect("solver build");
     let result = common::solve_one(&solver, &y, &tight);
@@ -351,7 +374,7 @@ fn rounding_on_few_rows_identifies_nothing(
         .map(|l| Effect::new(l, intercept, slopes.iter().map(Vec::as_slice)).expect("effect"))
         .collect();
     let ones = vec![1.0; weights.len()];
-    let solver = Solver::new(effects, Some(&weights), &preconditioner).expect("build");
+    let solver = Solver::new(effects, Some(&weights), &preconditioner, quiet()).expect("build");
     for one in 0..weights.len() {
         let mut y = vec![0.0; weights.len()];
         y[one] = 1.0;
@@ -400,6 +423,7 @@ fn subnormal_level_weights_stay_finite(
         categories.view(),
         Some(&weights),
         &PreconditionerConfig::Off,
+        quiet(),
     )
     .expect("solver build");
     let result = common::solve_one(&solver, &y, &default_params());
@@ -428,13 +452,13 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
         .iter()
         .map(|l| Effect::new(l, true, [&slope[..]]).expect("effect"))
         .collect();
-    let solver = Solver::new(effects, None, &preconditioner).expect("build");
+    let solver = Solver::new(effects, None, &preconditioner, quiet()).expect("build");
     // Rows 2 and 3 share every level and the slope.
     let y = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let left = [0.0, 0.0, 0.5, -0.5, 0.0, 0.0, 0.0];
     // The squares of the second underflow.
     for unit in [1.0, 1e-170] {
-        let alone = common::one(solver.solve([&y.map(|y| y * unit)], &default_params()));
+        let alone = common::one(solver.solve([&y.map(|y| y * unit)], &default_params(), quiet()));
         assert!(alone.converged && alone.iterations == 0);
         let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
         common::assert_solutions_close(&demeaned, &left, 1e-12);
@@ -442,7 +466,7 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     // Beside one that the effects do explain in part.
     let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
     let expected = common::solve_one(&solver, &other, &default_params());
-    let batch = (solver.solve([&y, &other], &default_params())).expect("batch");
+    let batch = (solver.solve([&y, &other], &default_params(), quiet())).expect("batch");
     assert!(expected.converged && batch.solutions.iter().all(|s| s.converged));
     for (solution, expected) in batch.solutions.iter().zip([&left[..], &expected.demeaned]) {
         common::assert_solutions_close(&solution.demeaned, expected, 1e-7);
@@ -455,8 +479,8 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
 fn a_constant_response_under_large_weights_needs_no_iterations(#[values(1e-170, 1.1e160)] y: f64) {
     let categories = array![[0u32, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]];
     let weights: Vec<f64> = (1..=6).map(|i| 1e280 * f64::from(i)).collect();
-    let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
-    let result = common::one(solver.solve([&[y; 6]], &default_params()));
+    let solver = Solver::new(categories.view(), Some(&weights), None, quiet()).expect("solver");
+    let result = common::one(solver.solve([&[y; 6]], &default_params(), quiet()));
     assert!(result.converged && result.iterations == 0);
     assert!(result.demeaned.iter().all(|r| r.abs() < 1e-12 * y));
 }
@@ -468,7 +492,7 @@ fn a_small_effect_on_long_levels_is_solved() {
     let (rows, effect) = (90_000, 0.01);
     let categories = ndarray::Array2::from_shape_fn((rows, 2), |(i, t)| [i % 3, i % 2][t] as u32);
     let y: Vec<f64> = (0..rows).map(|i| 1.7e9 + effect * (i % 2) as f64).collect();
-    let solver = Solver::new(categories.view(), None, None).expect("solver");
+    let solver = Solver::new(categories.view(), None, None, quiet()).expect("solver");
     let result = common::solve_one(&solver, &y, &default_params());
     assert!(result.converged);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
@@ -489,7 +513,7 @@ fn a_response_the_largest_term_explains_needs_no_iterations(
     let y: Vec<f64> = (0..80)
         .map(|i| unit * (1e15 + (i / 2) as f64 + signal * (i % 2) as f64))
         .collect();
-    let solver = Solver::new(categories.view(), Some(&weights), None).expect("solver");
+    let solver = Solver::new(categories.view(), Some(&weights), None, quiet()).expect("solver");
     let result = common::solve_one(&solver, &y, &default_params());
     assert!(result.converged);
     assert_eq!(result.iterations == 0, signal == 0.0);

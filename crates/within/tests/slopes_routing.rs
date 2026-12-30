@@ -7,7 +7,7 @@ use within::{Effect, LsmrOptions, Preconditioner, PreconditionerConfig, SchurMod
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::additive;
+use common::{additive, quiet};
 
 fn lcg(seed: &mut u64) -> u64 {
     *seed = seed
@@ -41,9 +41,9 @@ fn two_factor_slope_solves_with_bounded_iterations() {
         Effect::new(&f, true, [&z[..]]).expect("slope effect"),
         Effect::new(&g, true, []).expect("plain effect"),
     ];
-    let result = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive(), quiet())
         .expect("signed routing builds")
-        .solve([&y], &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default(), quiet())
         .expect("solve");
     let r = &result.solutions[0];
 
@@ -76,9 +76,9 @@ fn unit_trends_plus_time_effects_boundary() {
         Effect::new(&time, true, []).expect("time effect"),
     ];
     let r = common::one(
-        Solver::new(effects, None, additive())
+        Solver::new(effects, None, additive(), quiet())
             .expect("PSD-boundary routing builds")
-            .solve([&y], &LsmrOptions::default()),
+            .solve([&y], &LsmrOptions::default(), quiet()),
     );
 
     assert!(r.converged);
@@ -97,9 +97,9 @@ fn frustrated_component_solves_via_cover() {
         Effect::new(&g, true, []).expect("plain effect"),
     ];
 
-    let result = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive(), quiet())
         .expect("frustrated component builds via its Gremban cover")
-        .solve([&y], &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default(), quiet())
         .expect("solve");
     let r = &result.solutions[0];
     assert!(r.converged);
@@ -155,9 +155,9 @@ fn frustrated_two_factor_slope_solves_with_bounded_iterations() {
         Effect::new(&f, true, [&z[..]]).expect("slope effect"),
         Effect::new(&g, true, []).expect("plain effect"),
     ];
-    let result = Solver::new(effects, None, additive())
+    let result = Solver::new(effects, None, additive(), quiet())
         .expect("frustrated routing builds")
-        .solve([&y], &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default(), quiet())
         .expect("solve");
     let r = &result.solutions[0];
 
@@ -179,9 +179,9 @@ fn near_collinear_cross_term_direction_survives_routing() {
         Effect::new(&f, false, [&z2[..]]).unwrap(),
     ];
     let r = common::one(
-        Solver::new(effects, None, additive())
+        Solver::new(effects, None, additive(), quiet())
             .expect("near-collinear pair builds")
-            .solve([&y], &LsmrOptions::default()),
+            .solve([&y], &LsmrOptions::default(), quiet()),
     );
     assert!(r.converged);
     assert!(
@@ -227,9 +227,9 @@ fn surplus_component_sampled_matches_exact_reduction() {
                 ..Default::default()
             },
         });
-        Solver::new(effects, None, config)
+        Solver::new(effects, None, config, quiet())
             .expect("build")
-            .solve([&y], &LsmrOptions::default())
+            .solve([&y], &LsmrOptions::default(), quiet())
             .expect("solve")
     };
 
@@ -290,14 +290,15 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
         ]
     };
 
-    let solver = Solver::new(effects(), None, additive()).expect("Schwarz preconditioner builds");
+    let solver =
+        Solver::new(effects(), None, additive(), quiet()).expect("Schwarz preconditioner builds");
 
     // The map matches the operator's column count, uncovered ones included.
     let precond = solver.preconditioner().expect("has a preconditioner");
     assert_eq!((precond.nrows(), precond.ncols()), (kept, kept));
 
     let result = solver
-        .solve([&y], &LsmrOptions::default())
+        .solve([&y], &LsmrOptions::default(), quiet())
         .expect("Schwarz solve");
     let r = &result.solutions[0];
     assert!(r.converged);
@@ -312,9 +313,9 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
 
     // The demeaned residual is gauge-invariant, so it agrees though raw coefficients need not.
     for cfg in [PreconditionerConfig::Off, PreconditionerConfig::Diagonal] {
-        let alt = Solver::new(effects(), None, cfg)
+        let alt = Solver::new(effects(), None, cfg, quiet())
             .expect("alt preconditioner builds")
-            .solve([&y], &LsmrOptions::default())
+            .solve([&y], &LsmrOptions::default(), quiet())
             .expect("alt solve");
         for (i, (&d, &a)) in r
             .demeaned
@@ -333,9 +334,9 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
     let bytes = postcard::to_stdvec(precond).expect("serialize");
     let restored: Preconditioner = postcard::from_bytes(&bytes).expect("deserialize");
     let reused = common::one(
-        Solver::new(effects(), None, restored)
+        Solver::new(effects(), None, restored, quiet())
             .expect("reused preconditioner accepted")
-            .solve([&y], &LsmrOptions::default()),
+            .solve([&y], &LsmrOptions::default(), quiet()),
     );
     for (i, (&a, &b)) in r.x.iter().zip(&reused.x).enumerate() {
         assert!(
@@ -380,9 +381,9 @@ fn dual_factor_slopes_build_across_loading_shapes(
         Effect::new(&firm, true, [&z_firm[..]]).expect("firm slope"),
     ];
     let r = common::one(
-        Solver::new(effects, None, additive())
+        Solver::new(effects, None, additive(), quiet())
             .expect("build")
-            .solve([&y], &LsmrOptions::default()),
+            .solve([&y], &LsmrOptions::default(), quiet()),
     );
     assert!(r.converged);
 }

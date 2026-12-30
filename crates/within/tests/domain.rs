@@ -5,7 +5,7 @@ use within::Design;
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::additive;
+use common::{additive, quiet};
 
 #[test]
 fn test_single_factor_design_construction() {
@@ -35,9 +35,9 @@ fn test_intercept_only_effects_match_categories_bitwise() {
     let categories = Design::from_categories(matrix.view()).expect("categories design");
     assert_eq!(categories.n_factors(), 2);
     let cat = common::one(
-        Solver::new(categories, None, &precond)
+        Solver::new(categories, None, &precond, quiet())
             .expect("categories solver")
-            .solve([&y], &params),
+            .solve([&y], &params, quiet()),
     );
 
     let eff = common::one(
@@ -48,9 +48,10 @@ fn test_intercept_only_effects_match_categories_bitwise() {
             ],
             None,
             &precond,
+            quiet(),
         )
         .expect("effect solver")
-        .solve([&y], &params),
+        .solve([&y], &params, quiet()),
     );
 
     // Bit-identity is only meaningful if both solves actually converged:
@@ -101,7 +102,7 @@ fn test_slope_chain_design_converges_fast() {
         Effect::new(&worker, true, [&z[..]]).expect("slope effect"),
         Effect::new(&firm, true, []).expect("plain effect"),
     ];
-    let solver = Solver::new(effects, None, additive()).expect("solver build");
+    let solver = Solver::new(effects, None, additive(), quiet()).expect("solver build");
     let params = LsmrOptions {
         tol: 1e-8,
         maxiter: 500,

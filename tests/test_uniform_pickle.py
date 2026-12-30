@@ -1,4 +1,5 @@
 """The one-pair uniform map survives Python serialization and solver reuse."""
+
 import pickle
 
 import numpy as np
@@ -19,7 +20,6 @@ def test_uniform_preconditioner_pickle_and_reuse():
     vector = np.arange(original.ncols, dtype=np.float64) + 0.25
     np.testing.assert_array_equal(restored.apply(vector), original.apply(vector))
     assert restored.config == original.config
-    assert restored.build_duration_seconds == original.build_duration_seconds
     for _ in range(2):
         result = Solver(categories, preconditioner=restored).solve(y)
         assert result.converged

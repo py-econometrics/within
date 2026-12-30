@@ -15,6 +15,7 @@ use pyo3::prelude::*;
 mod api;
 mod budget;
 mod config;
+mod control;
 mod convert;
 mod results;
 
@@ -23,6 +24,7 @@ use config::{
     PyApproxCholConfig, PyApproxSchurConfig, PyLocalSolverConfig, PyLsmrOptions, PyPreconditioner,
     PyPreconditionerConfig, PyScalingConfig, PySchur, PyStaleness,
 };
+use control::{PyControl, PyHistory, PyTimings};
 use results::{PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
@@ -31,6 +33,9 @@ fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
+    m.add_class::<PyControl>()?;
+    m.add_class::<PyHistory>()?;
+    m.add_class::<PyTimings>()?;
     m.add_class::<PyLsmrOptions>()?;
     m.add_class::<PyStaleness>()?;
     m.add_class::<PyPreconditionerConfig>()?;

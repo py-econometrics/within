@@ -14,7 +14,7 @@ from typing import Callable
 
 import numpy as np
 from numpy.typing import NDArray
-from within import Effect, PreconditionerConfig, solve
+from within import Control, Effect, PreconditionerConfig, solve
 
 from .._framework import (
     BenchmarkResult,
@@ -170,11 +170,13 @@ def run_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
             name = f"n={n_obs:,} {case_name}"
             print(f"\n  {name}: Rows={len(case.y):,}")
             try:
+                control = Control()
                 r = solve(
                     case.effects,
                     case.y,
                     options=cfg.config,
                     preconditioner=cfg.preconditioner,
+                    control=control,
                 )
             except Exception as e:  # noqa: BLE001 - report and continue the sweep
                 print(f"    WARNING: {cfg.label} failed: {e}")
@@ -185,8 +187,8 @@ def run_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
                     config=cfg.label,
                     n_dofs=len(r.x),
                     n_rows=len(case.y),
-                    setup_time=r.time_setup,
-                    solve_time=r.time_solve,
+                    setup_time=control.timings.setup,
+                    solve_time=control.timings.lsmr,
                     iterations=r.iterations,
                     final_residual=r.residual,
                     demeaning_error=max_abs_group_mean(

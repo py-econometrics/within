@@ -10,7 +10,7 @@ use crate::config::{
 };
 use crate::design::Design;
 use crate::system::ReducedDesign;
-use crate::{BuildError, BuildWarning, Effect};
+use crate::{BuildError, BuildWarning, Control, Effect};
 use schwarz_precond::{LocalSolver, MemBuffer, MemStack, Operator, SchwarzPreconditioner, Threads};
 
 const BLOCK_ELIM_NESTED_RAYON_CHILD_ENV: &str = "WITHIN_TEST_BLOCK_ELIM_NESTED_RAYON_CHILD";
@@ -46,7 +46,8 @@ fn run_block_elim_nested_rayon_case() {
     };
     let design = synthetic_star_design(n_keep, elim_ratio);
     let n_dofs = design.unknowns().len();
-    let (mut subdomains, _) = build_subdomains(&design, &config).expect("domains");
+    let (mut subdomains, _) =
+        build_subdomains(&design, &config, Control::default()).expect("domains");
     let [domain] = &subdomains[..] else {
         panic!("one component expected, got {}", subdomains.len())
     };
@@ -113,7 +114,8 @@ fn test_build_additive() {
     let design = Design::from_levels_for_test(vec![vec![0, 1, 0, 1, 2], vec![0, 0, 1, 1, 0]])
         .reduce(None)
         .unwrap();
-    let (schwarz, _) = build(&design, &LocalSolverConfig::default()).expect("plain design builds");
+    let (schwarz, _) = build(&design, &LocalSolverConfig::default(), Control::default())
+        .expect("plain design builds");
     let schwarz = schwarz.expect("a subdomain to act on");
     assert_eq!(schwarz.nrows(), design.unknowns().len());
     let r = vec![1.0; schwarz.nrows()];
@@ -131,7 +133,7 @@ fn small_subdomain_solve(schur: SchurMode, dense_threshold: usize) -> Vec<f64> {
         ..Default::default()
     };
     let design = synthetic_star_design(8, 4);
-    let (domains, _) = build_subdomains(&design, &config).expect("domains");
+    let (domains, _) = build_subdomains(&design, &config, Control::default()).expect("domains");
     let [domain] = &domains[..] else {
         panic!("one component expected, got {}", domains.len())
     };
@@ -199,7 +201,8 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
     };
     let (_, warned) = inflight::parallel::testing::assert_pool_independent(|| {
         let (domains, warnings) =
-            build_subdomains(&design, &config(ScalingFailure::Warn)).expect("domains");
+            build_subdomains(&design, &config(ScalingFailure::Warn), Control::default())
+                .expect("domains");
         let warned: Vec<_> = (warnings.iter())
             .map(|BuildWarning::UnscalableComponent { pair, .. }| *pair)
             .collect();
@@ -213,7 +216,7 @@ fn small_and_large_blocks_build_alike_at_any_thread_count() {
         "{order:?}"
     );
     let failed = inflight::parallel::testing::assert_pool_independent(|| {
-        match build_subdomains(&design, &config(ScalingFailure::Error)) {
+        match build_subdomains(&design, &config(ScalingFailure::Error), Control::default()) {
             Err(BuildError::UnscalableComponent { pair }) => pair,
             other => panic!("{:?}", other.map(|(domains, _)| domains.len())),
         }

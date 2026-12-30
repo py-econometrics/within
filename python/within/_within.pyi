@@ -144,7 +144,7 @@ class CoefficientLayout:
 class SolveResult:
     """Result of a fixed-effects solve.
 
-    With a 2-D ``y``, ``converged``, ``iterations``, ``residual`` and ``time_solve`` are
+    With a 2-D ``y``, ``converged``, ``iterations`` and ``residual`` are
     lists with one entry for each column (check ``all(result.converged)``), and ``x`` and
     ``demeaned`` are column-major.
 
@@ -181,12 +181,6 @@ class SolveResult:
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
-        time_total: Wall-clock time for the entire solve (setup + solve), in seconds.
-        time_setup: Wall-clock time for the setup phase (design, operator and
-            preconditioner construction), in seconds. From :meth:`Solver.solve`
-            it covers only a Schwarz build deferred to this call, else 0.
-        time_solve: Wall-clock time for the iterative solve phase, in seconds;
-            columns solved together share it.
     """
 
     @property
@@ -203,12 +197,6 @@ class SolveResult:
     def iterations(self) -> int | Any: ...
     @property
     def residual(self) -> float | Any: ...
-    @property
-    def time_total(self) -> float: ...
-    @property
-    def time_setup(self) -> float: ...
-    @property
-    def time_solve(self) -> float | Any: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.
@@ -241,6 +229,77 @@ class Design:
     @property
     def n_dofs(self) -> int: ...
 
+class Timings:
+    """Seconds each part took, summed over the calls a :class:`Control` was passed to.
+
+    ``setup`` holds the ``preconditioner`` built in it; ``solve`` holds ``lsmr``
+    and the ``preconditioner`` an ``Adaptive`` solve builds when it stalls.
+    """
+
+    @property
+    def setup(self) -> float: ...
+    @property
+    def preconditioner(self) -> float: ...
+    @property
+    def solve(self) -> float: ...
+    @property
+    def lsmr(self) -> float: ...
+
+class History:
+    """How each response converged: one entry for each iteration of each, by response.
+
+    The errors are LSMR's own estimates. They tell when to measure the solution, and
+    only what is measured must meet ``tol``: the last ones may lie above it.
+    """
+
+    @property
+    def response(self) -> NDArray[np.int64]:
+        """The column of ``y``."""
+    @property
+    def iteration(self) -> NDArray[np.int64]:
+        """The response's iterations so far, this one included.
+
+        Numbers repeat where it goes back to an earlier solution after an overflow, and
+        one is left out where a step breaks down on the response alone, which leaves
+        no estimate.
+        """
+    @property
+    def relative_residual(self) -> NDArray[np.float64]:
+        """Weighted norm of the residual over that of ``y`` without its largest term.
+
+        That term is partialled out first; where it has an intercept, the mean of ``y``
+        does not count. The ratio stays large where the effects cannot explain ``y``.
+        """
+    @property
+    def backward_error(self) -> NDArray[np.float64]:
+        """How far the normal equations are from solved.
+
+        It jumps where an ``Adaptive`` solve changes its preconditioner, and is
+        ``inf`` where it means nothing, as at a zero residual.
+        """
+
+class Control:
+    """Stops the calls it is passed to, times them and keeps how they converged.
+
+    Args:
+        timeout: Seconds after which a call raises ``TimeoutError``; each call
+            has its own. No stop ends a call's wait for another on the same
+            thread pool.
+        history: Whether to keep a :class:`History`, about 32 bytes for each
+            iteration of each response.
+    """
+
+    def __init__(self, timeout: float | None = None, history: bool = False) -> None: ...
+    @property
+    def timings(self) -> Timings: ...
+    @property
+    def history(self) -> History | None:
+        """The iterations so far, or ``None`` without ``history=True``.
+
+        Those of a later call follow for each response, so pass each call its own
+        ``Control`` to tell them apart. Each read copies them.
+        """
+
 def solve(
     design: Design | NDArray[np.uint32] | list[Effect],
     y: NDArray[np.float64],
@@ -248,6 +307,7 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for one response vector or several.
 
@@ -283,17 +343,20 @@ def solve(
         threads: Run on a pool of this many threads, built on first use and
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
-            pool. The result is the same at any count.
+            pool, or one like it kept for later calls, in a forked child or
+            where the OS once refused the global one its threads. The result is
+            the same at any count.
+        control: Stops the call, times it and keeps how it converged.
 
     Returns:
-        A ``SolveResult`` with coefficients, demeaned response, convergence
-        info, and timing breakdown.
+        A ``SolveResult`` with coefficients, demeaned response and convergence info.
 
     Raises:
         ValueError: If dimensions or values are inconsistent.
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges, the iteration overflows, or a thread pool cannot be created).
+        TimeoutError: Past the ``timeout`` of ``control``.
 
     Example::
 
@@ -337,8 +400,6 @@ class Preconditioner:
     def ncols(self) -> int: ...
     @property
     def config(self) -> PreconditionerConfig: ...
-    @property
-    def build_duration_seconds(self) -> float: ...
     def __repr__(self) -> str: ...
     def __reduce__(self) -> tuple: ...
 
@@ -355,6 +416,7 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> None:
         """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
         ...
@@ -363,6 +425,7 @@ class Solver:
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        control: Control | None = None,
     ) -> SolveResult:
         """Solve for one response vector or several, as :func:`solve` does."""
         ...

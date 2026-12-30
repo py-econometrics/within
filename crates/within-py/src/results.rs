@@ -28,9 +28,6 @@ pub struct PySolveResult {
     pub converged: PerResponse<bool>,
     pub iterations: PerResponse<usize>,
     pub residual: PerResponse<f64>,
-    pub time_total: f64,
-    pub time_setup: f64,
-    pub time_solve: PerResponse<f64>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -148,24 +145,21 @@ pub(crate) fn into_py_result(
     let converged = each(&result.solutions, one, |s| s.converged);
     let iterations = each(&result.solutions, one, |s| s.iterations);
     let residual = each(&result.solutions, one, |s| s.residual);
-    let time_solve = each(&result.solutions, one, |s| s.time_solve);
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
-    let join = || {
-        let mut solutions = result.solutions.into_iter();
-        // The first solution's buffers take the others, so a single one is not copied.
-        let first = solutions.next().map(|s| (s.x, s.demeaned));
-        let (mut x, mut demeaned) = first.unwrap_or_default();
-        x.reserve_exact(n_dofs * n_rhs - x.len());
-        demeaned.reserve_exact(n_obs * n_rhs - demeaned.len());
-        for solution in solutions {
-            x.extend(solution.x);
-            demeaned.extend(solution.demeaned);
-        }
-        (x, demeaned)
+    let (x, demeaned) = match <[Solution; 1]>::try_from(result.solutions) {
+        // One response has nothing to copy, and taking the GIL back can wait for another thread.
+        Ok([only]) => (only.x, only.demeaned),
+        Err(solutions) => py.detach(|| {
+            let mut x = Vec::with_capacity(n_dofs * n_rhs);
+            let mut demeaned = Vec::with_capacity(n_obs * n_rhs);
+            for solution in solutions {
+                x.extend(solution.x);
+                demeaned.extend(solution.demeaned);
+            }
+            (x, demeaned)
+        }),
     };
-    // One response has nothing to copy, and taking the GIL back can wait for another thread.
-    let (x, demeaned) = if n_rhs > 1 { py.detach(join) } else { join() };
     let array = |rows: usize, values: Vec<f64>| {
         let shape = [&[rows], &shape[1..]].concat();
         let array = ArrayD::from_shape_vec(shape.f(), values).map_err(value_err)?;
@@ -181,9 +175,6 @@ pub(crate) fn into_py_result(
         converged,
         iterations,
         residual,
-        time_total: result.time_total,
-        time_setup: result.time_setup,
-        time_solve,
     })
 }
 

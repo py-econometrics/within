@@ -8,7 +8,7 @@ use within::{Effect, LsmrOptions, Preconditioner, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::additive;
+use common::{additive, quiet};
 
 const WIRE_FORMAT_VERSION: u32 = 27;
 const PRECOND_BYTES: &[u8] = include_bytes!("fixtures/preconditioner_v27.postcard");
@@ -54,14 +54,15 @@ fn wire_format_fixture_deserializes_and_solves() {
     let prebuilt: Preconditioner =
         postcard::from_bytes(PRECOND_BYTES).expect("deserialize fixture preconditioner");
 
-    let solver = Solver::new(fixture_effects(&f, &g, &z), None, prebuilt)
+    let solver = Solver::new(fixture_effects(&f, &g, &z), None, prebuilt, quiet())
         .expect("build solver from fixture");
     let result = common::solve_one(&solver, &y, &LsmrOptions::default());
 
     assert!(result.converged, "fixture-built solver should converge");
 
     // Compare against a fresh build to detect any semantic regression.
-    let fresh = Solver::new(fixture_effects(&f, &g, &z), None, additive()).expect("fresh solver");
+    let fresh =
+        Solver::new(fixture_effects(&f, &g, &z), None, additive(), quiet()).expect("fresh solver");
     let fresh_result = common::solve_one(&fresh, &y, &LsmrOptions::default());
     for (a, b) in result.x.iter().zip(fresh_result.x.iter()) {
         assert!(
@@ -97,7 +98,7 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
             Effect::new(&g, true, [&z[..]]).expect("second slope"),
         ],
     };
-    let solver1 = Solver::new(effects(), None, additive()).expect("build solver");
+    let solver1 = Solver::new(effects(), None, additive(), quiet()).expect("build solver");
     let r1 = common::solve_one(&solver1, &y, &LsmrOptions::default());
     let original = solver1.preconditioner().expect("has preconditioner");
     let bytes = postcard::to_stdvec(original).expect("serialize");
@@ -113,7 +114,7 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
     restored.apply(&input, &mut after).expect("restored apply");
     assert_eq!(before, after);
 
-    let solver2 = Solver::new(effects(), None, restored).expect("solver from round-trip");
+    let solver2 = Solver::new(effects(), None, restored, quiet()).expect("solver from round-trip");
     let r2 = common::solve_one(&solver2, &y, &LsmrOptions::default());
     assert!(r1.converged && r2.converged);
     assert_eq!(r1.x.len(), r2.x.len());
@@ -155,10 +156,16 @@ fn level_fixture_deserializes_and_solves() {
     let (workers, firms, t, y) = level_panel();
     let prebuilt: Preconditioner =
         postcard::from_bytes(LEVELS_BYTES).expect("deserialize level fixture");
-    let solver = Solver::new(level_effects(&workers, &firms, &t), None, prebuilt)
+    let solver = Solver::new(level_effects(&workers, &firms, &t), None, prebuilt, quiet())
         .expect("build solver from level fixture");
     let result = common::solve_one(&solver, &y, &LsmrOptions::default());
-    let fresh = Solver::new(level_effects(&workers, &firms, &t), None, additive()).expect("solver");
+    let fresh = Solver::new(
+        level_effects(&workers, &firms, &t),
+        None,
+        additive(),
+        quiet(),
+    )
+    .expect("solver");
     let fresh = common::solve_one(&fresh, &y, &LsmrOptions::default());
     assert!(result.converged && fresh.converged);
     for (a, b) in result.x.iter().zip(&fresh.x) {
@@ -200,10 +207,16 @@ fn regenerate_wire_format_fixture() {
         eprintln!("wrote {} bytes to {}", bytes.len(), path.display());
     };
     let (f, g, z, _) = fixture_problem();
-    let solver = Solver::new(fixture_effects(&f, &g, &z), None, additive()).expect("build solver");
+    let solver =
+        Solver::new(fixture_effects(&f, &g, &z), None, additive(), quiet()).expect("build solver");
     write("preconditioner_v27.postcard", solver);
     let (workers, firms, t, _) = level_panel();
-    let solver =
-        Solver::new(level_effects(&workers, &firms, &t), None, additive()).expect("build solver");
+    let solver = Solver::new(
+        level_effects(&workers, &firms, &t),
+        None,
+        additive(),
+        quiet(),
+    )
+    .expect("build solver");
     write("preconditioner_v27_levels.postcard", solver);
 }

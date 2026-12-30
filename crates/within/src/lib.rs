@@ -6,11 +6,11 @@
 //!
 //! ```
 //! use ndarray::Array2;
-//! use within::{solve, LsmrOptions};
+//! use within::{solve, Control};
 //!
 //! let categories = Array2::<u32>::zeros((10_000, 2));
 //! let y = vec![0.0; 10_000];
-//! let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None).unwrap();
+//! let r = solve(categories.view(), [&y], None, None, None, Control::default()).unwrap();
 //! assert!(r.solutions[0].converged);
 //! ```
 //!
@@ -29,6 +29,7 @@ pub mod error;
 pub(crate) mod design;
 pub(crate) mod linalg;
 pub(crate) mod precond;
+mod report;
 pub(crate) mod solver;
 pub(crate) mod system;
 
@@ -38,8 +39,11 @@ pub use config::{
 };
 pub use design::{Channel, ChannelPair, CoefficientAddress, CoefficientLayout, Design, Effect};
 pub use error::{BuildError, BuildWarning, SolveError, WithinError};
+pub use inflight;
+pub use inflight::{Control, Deadline, Flag, Interrupt, Interrupting, Interruption, Timings};
 pub use precond::Preconditioner;
-pub use schwarz_precond::{MemBuffer, MemStack, StackReq};
+pub use report::{History, Step, StepEvent};
+pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
 pub use solver::{solve, IntoDesign, PreconditionerInput, Solution, SolveResult, Solver};
 
 /// Rows from which a sweep over observations runs in parallel.

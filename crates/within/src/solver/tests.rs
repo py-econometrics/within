@@ -5,7 +5,7 @@ use crate::config::{LocalSolverConfig, LsmrOptions};
 use crate::design::Channel;
 use crate::design::Design;
 use crate::system::ReducedDesign;
-use crate::{Effect, PreconditionerConfig, Solver};
+use crate::{Control, Effect, PreconditionerConfig, Solver};
 
 /// DGP kept in lockstep with `surplus_component_sampled_matches_exact_reduction`
 /// in `tests/slopes_routing.rs`. A positive slope-only term is not centered by
@@ -36,7 +36,7 @@ fn an_alias_its_scaling_misses_keeps_its_surplus() {
         Effect::new(&slope_level, false, [&z[..]]).unwrap(),
         Effect::new(&intercept_level, true, []).unwrap(),
     ];
-    let solver = Solver::new(effects, None, additive()).expect("solver");
+    let solver = Solver::new(effects, None, additive(), Control::default()).expect("solver");
     let out = solve_tight(&solver, &[0.3, 0.7]);
     let worst = out.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(
@@ -103,10 +103,22 @@ fn solvers_built_from_a_borrowed_design_share_its_storage() {
     let shared = super::IntoDesign::into_design(&design).unwrap();
     assert!(std::sync::Arc::ptr_eq(&shared.incidence, &design.incidence));
 
-    let unweighted = Solver::new(&design, None, &PreconditionerConfig::Diagonal).unwrap();
-    let weighted = Solver::new(&design, Some(&w), &PreconditionerConfig::Diagonal).unwrap();
-    let a = unweighted.solve([&y], None).unwrap();
-    let b = weighted.solve([&y], None).unwrap();
+    let unweighted = Solver::new(
+        &design,
+        None,
+        &PreconditionerConfig::Diagonal,
+        Control::default(),
+    )
+    .unwrap();
+    let weighted = Solver::new(
+        &design,
+        Some(&w),
+        &PreconditionerConfig::Diagonal,
+        Control::default(),
+    )
+    .unwrap();
+    let a = unweighted.solve([&y], None, Control::default()).unwrap();
+    let b = weighted.solve([&y], None, Control::default()).unwrap();
     assert!(a.solutions[0].converged && b.solutions[0].converged);
     assert_ne!(a.solutions[0].x, b.solutions[0].x);
 }
@@ -274,6 +286,7 @@ fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::Solution {
                 maxiter: 20_000,
                 ..Default::default()
             },
+            Control::default(),
         )
         .expect("solve")
         .solutions
@@ -294,7 +307,8 @@ fn solve_tight(solver: &Solver<'_>, y: &[f64]) -> crate::Solution {
 #[case::alias_of_two_terms(SlopeSpec::AgeCohort)]
 fn an_aliased_slope_converges(#[case] spec: SlopeSpec) {
     let panel = akm_panel(4_000, 200, 10, 0.15, spec);
-    let solver = Solver::new(panel.effects(), None, additive()).expect("solver");
+    let solver =
+        Solver::new(panel.effects(), None, additive(), Control::default()).expect("solver");
     let out = solve_tight(&solver, &panel.y);
     // A floating component grounded by mistake reports a false convergence at an O(1) mean.
     let group_mean = max_abs_group_mean(&solver.design, &out.demeaned);
@@ -359,21 +373,25 @@ fn a_failed_deferred_build_is_kept_and_reported_again() {
             },
         },
     };
-    let solver = Solver::new(panel.effects(), None, precond).unwrap();
+    let solver = Solver::new(panel.effects(), None, precond, Control::default()).unwrap();
     let unscalable = |r: &Result<crate::SolveResult, WithinError>| {
         matches!(
             r,
             Err(WithinError::Build(BuildError::UnscalableComponent { .. }))
         )
     };
-    let first = solver.solve([&panel.y], None);
+    let first = solver.solve([&panel.y], None, Control::default());
     assert!(unscalable(&first), "{first:?}");
     // The ladder reports the kept error before any further solve could rebuild.
     assert!(matches!(
         solver.ladder.current(),
         Err(BuildError::UnscalableComponent { .. })
     ));
-    assert!(unscalable(&solver.solve([&panel.y], None)));
+    assert!(unscalable(&solver.solve(
+        [&panel.y],
+        None,
+        Control::default()
+    )));
     assert!(!solver.has_escalated());
 }
 
@@ -388,7 +406,7 @@ fn walsh_columns() -> ([f64; 8], [f64; 8], [f64; 8]) {
 
 /// Share of `y` left after residualizing on `effects` under the default preconditioner.
 fn residual_share(effects: Vec<Effect<'_>>, y: &[f64]) -> f64 {
-    let solver = Solver::new(effects, None, None).expect("solver");
+    let solver = Solver::new(effects, None, None, Control::default()).expect("solver");
     let out = solve_tight(&solver, y);
     let energy = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>();
     energy(&out.demeaned) / energy(y)
@@ -452,7 +470,7 @@ fn an_alias_through_a_zero_loading_still_converges() {
         Effect::new(&year, true, []).unwrap(),
     ];
     let schwarz = PreconditionerConfig::Schwarz(crate::config::Schwarz::default());
-    let solver = Solver::new(effects, None, schwarz).expect("solver");
+    let solver = Solver::new(effects, None, schwarz, Control::default()).expect("solver");
     let out = solve_tight(&solver, &y);
     let group_mean = max_abs_group_mean(&solver.design, &out.demeaned);
     assert!(

@@ -59,13 +59,16 @@ For Rust-level internals, build the API docs with ``cargo doc --open``.
 
 from within._within import (
     CoefficientLayout,
+    Control,
     Design,
     Effect,
+    History,
     LsmrOptions,
     Preconditioner,
     PreconditionerConfig,
     SolveResult,
     Solver,
+    Timings,
     UnidentifiedDirection,
     solve,
 )
@@ -73,13 +76,16 @@ from within import config  # noqa: F401 — expose submodule on `within.config`
 
 __all__ = [
     "CoefficientLayout",
+    "Control",
     "Design",
     "Effect",
+    "History",
     "LsmrOptions",
     "Preconditioner",
     "PreconditionerConfig",
     "SolveResult",
     "Solver",
+    "Timings",
     "UnidentifiedDirection",
     "solve",
     "config",
