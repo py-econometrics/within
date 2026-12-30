@@ -8,6 +8,7 @@ use inflight::pack::{with_width, DEFAULT_MAX_WIDTH};
 use inflight::parallel::{Accumulators, Blocks, Chunks, Pieces, Split, Threads};
 use schwarz_precond::{MemStack, PackMut, StackReq};
 
+use super::row_index::fold_rows;
 use super::RowIndex;
 use crate::PAR_THRESHOLD;
 
@@ -397,13 +398,9 @@ impl LevelSegments {
         out: &mut [S],
     ) {
         let level_fold = |level: usize, at: Range<usize>| {
-            let leaf = |at: Range<usize>| {
-                let mut state = init;
-                match rows {
-                    None => at.for_each(|i| step(&mut state, level, i)),
-                    Some(rows) => rows.for_each(at, |i| step(&mut state, level, i)),
-                }
-                state
+            let leaf = |at: Range<usize>| match rows {
+                None => fold_rows(at, level, init, step),
+                Some(rows) => rows.fold(at, level, init, step),
             };
             let merge = |mut left: S, right: S| {
                 merge(&mut left, &right);
