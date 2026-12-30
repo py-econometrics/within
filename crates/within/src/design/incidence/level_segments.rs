@@ -244,6 +244,19 @@ impl Cuts {
     fn len(&self) -> usize {
         self.levels.len() - 1
     }
+
+    /// How many runs a leaf of a sum of length `n` takes: four, and more for a long sum, so that the
+    /// leaf has four rows for each entry of its accumulator. Where even four leaves have fewer, there
+    /// are four: more would mostly clear and add up accumulators.
+    fn per_leaf(&self, n: usize) -> usize {
+        let leaves = (self.rows[self.len()] / (4 * n).max(1)).max(4);
+        self.len().div_ceil(leaves).max(4)
+    }
+
+    /// The leaves of a sum of length `n`.
+    fn n_leaves(&self, n: usize) -> usize {
+        self.len().div_ceil(self.per_leaf(n))
+    }
 }
 
 impl LevelSegments {
@@ -355,14 +368,6 @@ impl LevelSegments {
     /// Run `run`'s rows.
     fn run_rows(&self, run: usize) -> Range<usize> {
         self.runs.rows[run]..self.runs.rows[run + 1]
-    }
-
-    /// Tasks per leaf of a sum of length `n`: four, and on many rows more for long sums, so a leaf's
-    /// accumulator stays small next to its rows. On few rows it need not be: fewer leaves would leave
-    /// threads idle.
-    fn per_leaf(&self, n: usize) -> usize {
-        let leaf_rows = (4 * n).min(self.n_rows().div_ceil(8));
-        leaf_rows.div_ceil(TASK_ROWS).max(4)
     }
 
     /// `v` as one item per level, its rows, for [`for_each_level`](Self::for_each_level).
@@ -514,11 +519,11 @@ impl LevelSegments {
         pass: &impl FittedSum,
     ) {
         // The leaves of one column, so each column's sum is its own at any count.
-        let (columns, per_leaf) = (out.width(), self.per_leaf(out.rows()));
+        let (columns, per_leaf) = (out.width(), self.runs.per_leaf(out.rows()));
         let out = out.into_flat();
         let n = out.len();
         let len = len * columns;
-        let n_leaves = self.n_runs().div_ceil(per_leaf);
+        let n_leaves = self.runs.len().div_ceil(per_leaf);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
         let (mut fits, _) = stack.make_with(self.n_runs() * len, |_| 0.0);
         if self.runs.len() > self.tasks.len() {
@@ -579,7 +584,7 @@ impl LevelSegments {
         stack: &mut MemStack,
         f: &(impl Fn(usize, Range<usize>, &mut [f64], &mut [f64]) + Sync),
     ) {
-        let (n, per_leaf) = (out.len(), self.per_leaf(out.len()));
+        let (n, per_leaf) = (out.len(), self.tasks.per_leaf(out.len()));
         let n_leaves = self.n_leaves(n);
         let (mut rest, stack) = stack.make_with((n_leaves - 1) * n, |_| 0.0);
         let (mut scratch, _) = stack.make_with(n_leaves * len, |_| 0.0);
@@ -610,13 +615,13 @@ impl LevelSegments {
     /// each on `columns` columns.
     pub(crate) fn scratch(&self, n: usize, len: usize, columns: usize) -> StackReq {
         // A fitted sum's leaf accumulators, then either pass's moments.
-        let rest = (self.n_runs().div_ceil(self.per_leaf(n)) - 1) * n;
+        let rest = (self.runs.n_leaves(n) - 1) * n;
         StackReq::new::<f64>((rest + self.n_runs() * len).saturating_mul(columns))
     }
 
     /// [`sum`](Self::sum)'s leaves for a sum of length `n`.
     pub(crate) fn n_leaves(&self, n: usize) -> usize {
-        self.n_tasks().div_ceil(self.per_leaf(n))
+        self.tasks.n_leaves(n)
     }
 
     /// What [`sum`](Self::sum) takes from a stack for a sum of length `n` and `len` values of
@@ -674,5 +679,14 @@ mod tests {
         assert_eq!(cuts(1_000), (1, 1));
         assert_eq!(cuts(100_010), (32, 8));
         assert_eq!(cuts(1_000_000), (62, 16));
+    }
+
+    /// A sum as long as the panel has four leaves on few rows and on many.
+    #[test]
+    fn a_long_sum_has_four_leaves() {
+        for rows in [100_010, 300_000, 1_000_000, 10_000_000] {
+            let segments = LevelSegments::new((0..=rows).step_by(10).collect());
+            assert_eq!(segments.n_leaves(rows), 4);
+        }
     }
 }
