@@ -2,14 +2,27 @@ use std::ops::Range;
 
 use inflight::parallel::{Permutation, Threads};
 
-use super::level_reduction::fold_rows;
-
 /// Rows grouped by key, as inflight's grouping orders them: each position's observation index, 4
 /// bytes each while every row fits `u32`.
 #[derive(Clone, Debug)]
 pub(crate) enum RowIndex {
     Narrow(Permutation<u32>),
     Wide(Permutation<usize>),
+}
+
+/// `step` over `rows` of level `level`. The state is this loop's own: one shared between loops has
+/// its address taken where one of them calls `step`, and then every loop keeps it in memory.
+#[inline(always)]
+pub(super) fn fold_rows<S>(
+    rows: impl Iterator<Item = usize>,
+    level: usize,
+    mut state: S,
+    step: &impl Fn(&mut S, usize, usize),
+) -> S {
+    for row in rows {
+        step(&mut state, level, row);
+    }
+    state
 }
 
 impl RowIndex {

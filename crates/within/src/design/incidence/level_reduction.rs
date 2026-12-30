@@ -19,21 +19,6 @@ pub(crate) enum LevelReduction {
     ByRow,
 }
 
-/// `step` over `rows` of level `level`. The state is this loop's own: one shared between loops has
-/// its address taken where one of them calls `step`, and then every loop keeps it in memory.
-#[inline(always)]
-pub(super) fn fold_rows<S>(
-    rows: impl Iterator<Item = usize>,
-    level: usize,
-    mut state: S,
-    step: &impl Fn(&mut S, usize, usize),
-) -> S {
-    for row in rows {
-        step(&mut state, level, row);
-    }
-    state
-}
-
 impl LevelReduction {
     /// The reduction of `levels`.
     pub(crate) fn new(levels: &[u32], n_levels: usize) -> Self {

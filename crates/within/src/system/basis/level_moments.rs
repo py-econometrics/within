@@ -143,9 +143,9 @@ impl LevelMean {
 /// on the level's heaviest row. Summed in halves, as `z` and `s` can lie further apart than the largest
 /// float; `0` for a level without weight.
 ///
-/// With `m` the mean, `Q = Σw(z−m)²` and `W` the heaviest weight, `W(s−m)² ≤ Q`. So the sum over `n`
-/// rows is at most `2n√(WQ)`, finite where `Q` is. A light row can lie so far from `m` that the
-/// heavy rows' `w(z−s)` would overflow.
+/// With `m` the mean, `Q = Σw(z−m)²` and `W` the heaviest weight, `W(s−m)² ≤ Q`. So half the sum over
+/// `n` rows is at most `n√(WQ)`: as [`RowWeights`] keeps `W ≤ 2⁹⁶⁰`, finite where `Q` is, up to 2³¹
+/// rows. Shifted by a light row far from `m`, the heavy rows' `w(z−s)` could overflow.
 fn fold_means<const V: usize>(
     rows: &WeightedRows<'_>,
     levels: &[LevelWeight],

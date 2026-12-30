@@ -8,7 +8,7 @@ use inflight::pack::{with_width, DEFAULT_MAX_WIDTH};
 use inflight::parallel::{Accumulators, Blocks, Chunks, Pieces, Split, Threads};
 use schwarz_precond::{MemStack, PackMut, StackReq};
 
-use super::level_reduction::fold_rows;
+use super::row_index::fold_rows;
 use super::RowIndex;
 use crate::PAR_THRESHOLD;
 
