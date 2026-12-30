@@ -86,19 +86,19 @@ fn a_sum_past_the_float_range_still_orthogonalizes_finitely() {
     assert!(columns.iter().flatten().all(|u| u.is_finite()));
 }
 
-/// All rows weigh the same, so the first one's value is the level's shift: others lie further from it
-/// than the largest float.
+/// A level of four leaves, whose shift is its first value or, in the last case, a heavier row's of a
+/// later leaf. The second case has rows further from it than the largest float; the last would
+/// overflow from the light one's.
 #[rstest]
-fn a_mean_across_the_float_range_stays_finite(
-    #[values([0.0, 0.0, -1e308, 9e307], [-1e308, 0.0, 0.0, 9e307])] leaves: [f64; 4],
-) {
-    let leaf = 1 << 14;
-    let z: Vec<f64> = (leaves.iter())
-        .flat_map(|&v| std::iter::repeat_n(v, leaf))
-        .collect();
+#[case([0.0, 0.0, -1e308, 9e307], [4e-313; 4])]
+#[case([-1e308, 0.0, 0.0, 9e307], [4e-313; 4])]
+#[case([1.0, 0.0, 0.0, 0.0], [1e-280, 1e250, 1e250, 1e250])]
+fn a_mean_across_the_float_range_stays_finite(#[case] leaves: [f64; 4], #[case] weights: [f64; 4]) {
+    let rows = |leaves: [f64; 4]| leaves.map(|v| vec![v; 1 << 14]).concat();
+    let z = rows(leaves);
     let level = vec![0u32; z.len()];
-    // Light enough that `Σw·z²` stays finite, heavy enough that the level's `Σw` is normal.
-    let weights = vec![4e-313; z.len()];
+    // In the first two, light enough that `Σw·z²` stays finite, heavy enough that `Σw` is normal.
+    let weights = rows(weights);
     let effects = vec![Effect::new(&level, true, [&z[..]]).unwrap()];
     let design = Design::new(effects)
         .unwrap()
