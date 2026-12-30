@@ -10,12 +10,6 @@ use super::recurrence::{Tolerances, Verdict};
 /// 31,071, 1000 losing mobility 0.001 under the ladder (4,364 → 15,105).
 const CALIBRATION_LEVEL: f64 = 100.0;
 
-/// A refuted audit moves the trigger to at most this times the estimate it read. The ratio it measures
-/// drifts, so an audit can miss the tolerance by a percent again and again: each then comes at least 3%
-/// lower than the last, which bounds their number. On 12 panels at tol 1e-6, 1e-8 and 1e-10, 0.8 to 1
-/// are within 0.2% of each other in iterations; where the estimate falls slowly 0.9 takes 3% more.
-const SPACING: f64 = 0.97;
-
 /// The leg of a trigger: a measurement refuting the residual leg finds the stream's residual
 /// drifted, which no trigger level corrects.
 #[cfg_attr(test, derive(Debug, PartialEq))]
@@ -27,7 +21,6 @@ pub(super) enum Leg {
 /// A calibration audit the trigger asks for: measure the pass's `x` now and hand what it finds to
 /// [`Trigger::ends_pass`]. The leg that met its level, if any (none for the early audit), and the
 /// estimate it read.
-#[must_use]
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub(super) struct Asked {
     leg: Option<Leg>,
@@ -69,6 +62,7 @@ impl Trigger {
 
     /// The audit to make after an iteration whose stream reads `‖r_k‖ = residual` and the backward error
     /// `estimate`, if any; the residual leg first. Only measuring `x` can certify a stop.
+    #[must_use]
     pub(super) fn ask(&mut self, residual: f64, estimate: f64) -> Option<Asked> {
         let leg = if residual <= self.tolerances.abs_tol() {
             Some(Leg::Residual)
@@ -77,21 +71,16 @@ impl Trigger {
         } else {
             None
         };
-        let early = self.early.is_some_and(|level| estimate <= level);
-        if leg.is_none() && !early {
-            return None;
-        }
-        self.early = None;
-        Some(Asked { leg, estimate })
+        let early = self.early.take_if(|level| estimate <= *level).is_some();
+        (leg.is_some() || early).then_some(Asked { leg, estimate })
     }
 
     /// Whether the audit `asked` for ends the pass; `None` for a residual that is not finite.
     ///
     /// A refuted audit measures the ratio of the metric backward error to the unpreconditioned
     /// one, and the trigger moves to the estimate at which the unpreconditioned error meets the
-    /// tolerance, or [`SPACING`] below the last where that is lower, the pass going on. An estimate
-    /// reading better than the truth at a trigger is drift, or a ratio the restart measures: it ends the
-    /// pass, which also ends one whose unpreconditioned error falls no further.
+    /// tolerance, the pass going on. An estimate reading better than the truth at a trigger is drift,
+    /// or a ratio the restart measures: it ends the pass.
     pub(super) fn ends_pass(&mut self, asked: Asked, verdict: Option<&Verdict>) -> bool {
         let ratio = match verdict {
             Some(&Verdict::Refuted { backward_error }) => Some(asked.estimate / backward_error),
@@ -109,7 +98,7 @@ impl Trigger {
         });
         match moves {
             Some(ratio) => {
-                self.level = (self.tolerances.rel_tol() * ratio).min(SPACING * asked.estimate);
+                self.level = self.tolerances.rel_tol() * ratio;
                 false
             }
             None => asked.leg.is_some() || matches!(verdict, Some(Verdict::Certified(_))),
@@ -182,7 +171,7 @@ mod tests {
     #[test]
     fn the_early_audit_comes_once() {
         let mut trigger = Trigger::new(tolerances(), None, 1);
-        let _ = audit_asked(&mut trigger, FAR, 50.0 * TOL);
+        audit_asked(&mut trigger, FAR, 50.0 * TOL);
         assert_eq!(trigger.ask(FAR, 20.0 * TOL), None);
     }
 
@@ -202,7 +191,7 @@ mod tests {
         let mut trigger = Trigger::new(tolerances(), Some(ratio), 1);
         assert_eq!(trigger.level, level);
         assert_eq!(trigger.ask(FAR, 50.0 * level), None);
-        let _ = audit_asked(&mut trigger, FAR, level);
+        audit_asked(&mut trigger, FAR, level);
     }
 
     /// An audit asked at `(residual, estimate)`, on a first pass or on one `loosened` to 8·tol:
@@ -235,26 +224,5 @@ mod tests {
         let asked = audit_asked(&mut trigger, residual, estimate);
         assert_eq!(trigger.ends_pass(asked, verdict.as_ref()), ends);
         assert_eq!(trigger.level, moved_to.unwrap_or(before));
-    }
-
-    /// Every audit misses the tolerance by a little: the trigger goes down by [`SPACING`] each time, and
-    /// once the estimate reads below the truth the pass ends, not before.
-    #[test]
-    fn near_misses_space_the_audits() {
-        let (truth, mut estimate) = (1.01 * TOL, 60.0 * TOL);
-        let mut trigger = Trigger::new(tolerances(), None, 1);
-        let mut audits = 1;
-        loop {
-            let asked = audit_asked(&mut trigger, FAR, estimate);
-            if trigger.ends_pass(asked, refuted(truth).as_ref()) {
-                break;
-            }
-            assert_eq!(trigger.level, SPACING * estimate);
-            assert_eq!(trigger.ask(FAR, 1.01 * trigger.level), None);
-            estimate = trigger.level;
-            audits += 1;
-        }
-        assert!(estimate < truth && estimate > SPACING * SPACING * truth);
-        assert_eq!(audits, 136);
     }
 }

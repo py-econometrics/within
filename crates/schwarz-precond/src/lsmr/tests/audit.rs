@@ -445,7 +445,7 @@ fn a_trigger_the_metric_reads_low_ends_the_pass() {
 }
 
 /// The ratio drifts, so the audits at the moved trigger miss the tolerance by a little: the pass goes on
-/// from each to one soon after, and ends without a restart or a trigger back at `tol`, 12 iterations in.
+/// from each to one soon after, and certifies without a restart, before the estimate meets `tol` at 12.
 #[test]
 fn near_misses_go_on_in_the_same_pass() {
     let near = (1.0, 1.01e-4);
