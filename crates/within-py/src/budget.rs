@@ -42,7 +42,7 @@ fn global_pool_runs() -> bool {
     static RUNS: OnceLock<bool> = OnceLock::new();
     *RUNS.get_or_init(|| match rayon::ThreadPoolBuilder::new().build_global() {
         Ok(()) => true,
-        // Only the OS's refusal has a source.
+        // A failed spawn has a source, a pool already started has none.
         Err(error) => error.source().is_none(),
     })
 }

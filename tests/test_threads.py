@@ -137,6 +137,7 @@ _REFUSED_POOL_PROBE = textwrap.dedent(
 )
 
 
+@pytest.mark.skipif(sys.maxsize < 1 << 50, reason="the stack size must fit a pointer")
 def test_a_call_without_threads_is_a_runtime_error_where_the_os_refuses_them() -> None:
     """Stacks of 1 PiB, more than any address space holds: no thread starts (#795)."""
     out = subprocess.run(
@@ -145,4 +146,44 @@ def test_a_call_without_threads_is_a_runtime_error_where_the_os_refuses_them() -
         capture_output=True,
         text=True,
     )
-    assert out.stderr.splitlines()[-1].startswith("RuntimeError"), out.stderr
+    assert "\nRuntimeError: " in out.stderr, out.stderr
+
+
+_RECOVERED_POOL_PROBE = textwrap.dedent(
+    """
+    import mmap
+    import numpy as np
+    import within
+
+    cats = np.asfortranarray(np.arange(200, dtype=np.uint32).reshape(100, 2) % 7)
+    y = np.arange(100.0)
+    held, size = [], 64 << 40
+    while size >= 1 << 40:
+        try:
+            flags = mmap.MAP_PRIVATE | mmap.MAP_ANON
+            held.append(mmap.mmap(-1, size, flags=flags, prot=0))
+        except OSError:
+            size //= 2
+    try:
+        within.solve(cats, y)
+    except RuntimeError:
+        print("refused")
+    for block in held:
+        block.close()
+    print(within.solve(cats, y).converged, within.solve(cats, y, threads=1).converged)
+    """
+)
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin", reason="thread stacks sized to macOS's address space"
+)
+def test_a_call_without_threads_runs_once_the_os_grants_them() -> None:
+    """Stacks of 8 TiB fit once the probe frees the address space it held (#795)."""
+    out = subprocess.run(
+        [sys.executable, "-c", _RECOVERED_POOL_PROBE],
+        env={**os.environ, "RUST_MIN_STACK": str(8 << 40), "RAYON_NUM_THREADS": "2"},
+        capture_output=True,
+        text=True,
+    )
+    assert out.stdout.split() == ["refused", "True", "True"], out.stderr

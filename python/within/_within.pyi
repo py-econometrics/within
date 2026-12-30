@@ -301,7 +301,9 @@ def solve(
         threads: Run on a pool of this many threads, built on first use and
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
-            pool. The result is the same at any count.
+            pool, or one like it kept for later calls, in a forked child or
+            where the OS once refused the global one its threads. The result is
+            the same at any count.
         control: Stops the call, and times it.
 
     Returns:
