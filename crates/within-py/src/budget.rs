@@ -1,8 +1,9 @@
 //! A call's thread budget: the rayon pool it runs on.
 
 use std::collections::BTreeMap;
+use std::error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -36,6 +37,16 @@ pub(crate) fn register_fork_hook(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+/// Whether rayon's global pool runs, started here on the first ask: rayon panics where the OS refuses its threads.
+fn global_pool_runs() -> bool {
+    static RUNS: OnceLock<bool> = OnceLock::new();
+    *RUNS.get_or_init(|| match rayon::ThreadPoolBuilder::new().build_global() {
+        Ok(()) => true,
+        // A failed spawn has a source, a pool already started has none.
+        Err(error) => error.source().is_none(),
+    })
+}
+
 /// The pool a call runs on: the pool it is called from, or the cached pool of the caller's count.
 #[derive(Clone, Copy)]
 pub(crate) struct ThreadBudget(Option<&'static ThreadPool>);
@@ -44,8 +55,8 @@ impl ThreadBudget {
     /// A count above the available parallelism runs on that many, which bounds the cache.
     pub(crate) fn new(threads: Option<isize>) -> PyResult<Self> {
         let threads = match threads {
-            None if !FORKED.load(Ordering::Relaxed) => return Ok(Self(None)),
-            // Rayon cannot rebuild its global pool, so a forked child runs on one like it.
+            None if !FORKED.load(Ordering::Relaxed) && global_pool_runs() => return Ok(Self(None)),
+            // Rayon starts its global pool once, so a forked child, or a process the OS refused it, runs on one like it.
             None => 0,
             Some(threads) => {
                 let max = std::thread::available_parallelism().map_or(1, usize::from);
