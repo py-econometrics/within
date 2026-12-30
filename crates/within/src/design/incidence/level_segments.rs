@@ -12,8 +12,8 @@ use super::row_index::fold_rows;
 use super::RowIndex;
 use crate::PAR_THRESHOLD;
 
-/// Rows of whole segments per task, at least; rows per piece of a long level, about. Under 32 times
-/// as many rows in all, a 32nd of them, which leaves a few threads enough tasks to share evenly.
+/// Rows of whole segments per task, at least, and per piece of a long level, about; on a short panel
+/// fewer, see [`LevelSegments::new`].
 const TASK_ROWS: usize = 16_384;
 /// Rows past which a level is long: a fitted pass, or [`LevelSegments::levels`], runs it in
 /// pieces, not as one task.
@@ -265,12 +265,11 @@ impl LevelSegments {
         Some(Self::new(offsets))
     }
 
-    /// Segments whose level `l` owns rows `offsets[l]..offsets[l + 1]`, in tasks of at least
-    /// [`TASK_ROWS`] rows, or a few rows' share, but for those cut before a long level, which is a
-    /// task alone.
+    /// Segments whose level `l` owns rows `offsets[l]..offsets[l + 1]`, in tasks of whole levels, a
+    /// long level alone.
     pub(super) fn new(offsets: Vec<usize>) -> Self {
         let n_levels = offsets.len() - 1;
-        // None so small that its dispatch shows.
+        // 32 tasks let a few threads share evenly; under 2,048 rows a task's dispatch shows.
         let task_rows = offsets[n_levels].div_ceil(32).clamp(2_048, TASK_ROWS);
         let (mut tasks, mut start) = (Cuts::default(), 0);
         tasks.push(0, offsets[0]);

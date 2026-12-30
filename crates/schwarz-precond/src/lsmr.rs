@@ -389,9 +389,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, up to eight a space by the number of rows and of right-hand sides,
-/// which on a hard problem takes fewer iterations than one space each. So an `x` depends on the other
-/// right-hand sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, at most eight in one; how many depends on the numbers of rows and of
+/// right-hand sides. On a hard problem that takes fewer iterations than one space each. So an `x`
+/// depends on the other right-hand sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -441,12 +441,6 @@ fn solve<'a>(
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
-        // Left for `finish`, a column alone would wait for the blocks.
-        if let [column] = &mut block[..] {
-            column.done = Some(column.rest(operator, preconditioner, options, scope)?);
-            tell_ended(1);
-            return Ok(());
-        }
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
@@ -454,18 +448,18 @@ fn solve<'a>(
         tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
             // An overflow of the block need not be one of its columns, which go on alone.
-            Err(SolveError::NonFinite { .. }) => Ok(()),
-            solved => solved,
+            Ok(()) | Err(SolveError::NonFinite { .. }) => {}
+            Err(error) => return Err(error),
         }
+        Threads::All.try_for_each_item(&mut block[..], |_, column| {
+            if column.done.is_none() {
+                column.done = Some(column.rest(operator, preconditioner, options, scope)?);
+                tell_ended(1);
+            }
+            Ok(())
+        })
     })?;
-    let finish = |_, column: Column<'a>, _| {
-        let left = column.done.is_none();
-        let result = column.finish(operator, preconditioner, options, scope);
-        tell_ended(usize::from(left));
-        result
-    };
-    let results = Threads::All.schedule(1).map(columns, finish);
-    results.into_iter().collect()
+    Ok(columns.into_iter().map(Column::finish).collect())
 }
 
 /// How `columns` right-hand sides of `rows` rows split into blocks, which run side by side: as wide as
@@ -833,21 +827,12 @@ impl<'a> Column<'a> {
     }
 
     /// The column's result, with what its caller needs to go on.
-    fn finish(
-        mut self,
-        operator: &dyn Operator,
-        preconditioner: &dyn Operator,
-        options: MlsmrOptions<'_>,
-        scope: &Scope<'_, LsmrScope>,
-    ) -> Result<LsmrResult<'a>, SolveError> {
-        let result = match self.done.take() {
-            Some(done) => done,
-            None => self.rest(operator, preconditioner, options, scope)?,
-        };
-        Ok(LsmrResult {
+    fn finish(mut self) -> LsmrResult<'a> {
+        let result = self.done.take().expect("every column ran");
+        LsmrResult {
             b: (!result.converged()).then_some(self.b),
             ..result
-        })
+        }
     }
 
     /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where

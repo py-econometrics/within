@@ -469,7 +469,8 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     let ys = [&y, &other, &y, &other, &y];
     let batch = (solver.solve(ys, &default_params(), quiet())).expect("batch");
     assert!(expected.converged && batch.solutions.iter().all(|s| s.converged));
-    for (solution, expected) in batch.solutions.iter().zip([&left[..], &expected.demeaned]) {
+    let expected = [&left[..], &expected.demeaned].into_iter().cycle();
+    for (solution, expected) in batch.solutions.iter().zip(expected) {
         common::assert_solutions_close(&solution.demeaned, expected, 1e-7);
     }
 }
