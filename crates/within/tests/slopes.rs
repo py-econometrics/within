@@ -224,6 +224,46 @@ fn rank_drops_report_deterministically_with_exact_zeros() {
     }
 }
 
+/// A slope's units change its coefficients, not the fit: a slope that depends on two others drops
+/// however small one of them is beside the rest.
+#[rstest]
+fn a_dependent_slope_drops_in_any_units(
+    #[values(1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5)] scale: f64,
+    #[values([0, 1, 2], [2, 1, 0], [1, 2, 0])] order: [usize; 3],
+) {
+    use rand::rngs::SmallRng;
+    use rand::{RngExt, SeedableRng};
+    let (n_levels, rows) = (200, 5);
+    let n = n_levels * rows;
+    let mut rng = SmallRng::seed_from_u64(807);
+    let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
+    let year: Vec<f64> = (0..n).map(|i| (i % rows) as f64 - 2.4).collect();
+    let large: Vec<f64> = (0..n).map(|_| 100.0 * rng.random::<f64>()).collect();
+    let y: Vec<f64> = (0..n).map(|_| rng.random::<f64>() - 0.5).collect();
+
+    let small: Vec<f64> = year.iter().map(|t| scale * t).collect();
+    let both: Vec<f64> = (large.iter().zip(&small))
+        .map(|(l, s)| 0.5 * l + s)
+        .collect();
+    let slopes = [&small[..], &large[..], &both[..]];
+    let solve = |slopes: &[&[f64]]| {
+        let effect = Effect::new(&levels, true, slopes.iter().copied()).unwrap();
+        let config = PreconditionerConfig::default();
+        let solver = Solver::new(vec![effect], None, &config, quiet()).unwrap();
+        solver
+            .solve([&y], &LsmrOptions::default(), quiet())
+            .unwrap()
+    };
+    let independent = solve(&[&year, &large]);
+    let dependent = solve(&order.map(|j| slopes[j]));
+
+    assert_eq!(dependent.unidentified.len(), n_levels);
+    let fits = [&independent, &dependent].map(|r| &r.solutions[0].demeaned);
+    for (i, (expected, actual)) in fits[0].iter().zip(fits[1]).enumerate() {
+        assert_close(*actual, *expected, &format!("residual {i}"));
+    }
+}
+
 #[test]
 fn weighted_solve_matches_closed_form_and_masks_zero_weight_rows() {
     // Identification is judged over positive-weight rows, so level 2's slope drops.

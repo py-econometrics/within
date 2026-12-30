@@ -84,11 +84,16 @@ impl GramBasisWorkspace {
         }
         kept.fill(false);
         rows.clear();
+        // By share, not size: a column that depends on the pivots is then left with rounding of its own
+        // variance, which the tolerance drops whatever the columns' units. Of equal shares, as all
+        // are at first, the larger column's wins.
+        let share = |residual: &[f64], j: usize| residual[j] / gram[j * v + j];
         while let Some(p) = (0..v)
-            .filter(|&j| {
-                !kept[j] && residual[j].is_finite() && residual[j] > RANK_TOL * gram[j * v + j]
+            .filter(|&j| !kept[j] && residual[j].is_finite() && share(residual, j) > RANK_TOL)
+            .max_by(|&a, &b| {
+                let by_share = share(residual, a).total_cmp(&share(residual, b));
+                by_share.then(residual[a].total_cmp(&residual[b]))
             })
-            .max_by(|&a, &b| residual[a].total_cmp(&residual[b]))
         {
             kept[p] = true;
 
