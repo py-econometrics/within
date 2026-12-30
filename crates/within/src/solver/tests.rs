@@ -427,11 +427,12 @@ fn a_near_duplicate_slope_residualizes_its_span() {
     assert!(share < 1e-12, "share={share:.3e}");
 }
 
-/// A slope `c + 1e-3·d + 5e-11·e` beside a term carrying `c` and `d` still residualizes fully.
+/// A slope `c + 1e-3·d + 7e-11·e` beside a term carrying `c` and `d` still residualizes fully. At 5e-11
+/// rounding decides: `e`'s part is then 11ε, against a `rounding_slack` of 10ε.
 #[test]
 fn a_near_combination_slope_residualizes_its_span() {
     let (c, d, e) = walsh_columns();
-    let near: [f64; 8] = std::array::from_fn(|i| c[i] + 1e-3 * d[i] + 5e-11 * e[i]);
+    let near: [f64; 8] = std::array::from_fn(|i| c[i] + 1e-3 * d[i] + 7e-11 * e[i]);
     let level = [0u32; 8];
     let effects = vec![
         Effect::new(&level, true, [&c[..], &near[..]]).unwrap(),

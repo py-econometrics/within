@@ -52,7 +52,17 @@ pub(crate) struct GramBasisWorkspace {
     kept: Vec<bool>,
 }
 
+/// Which of the columns left becomes the next pivot.
+#[derive(Clone, Copy)]
+pub(crate) enum PivotOrder {
+    /// The one with the largest share of its norm left, which reveals the rank.
+    Largest,
+    /// The first, for columns orthonormal but for rounding.
+    Given,
+}
+
 /// Rows `W` in pivot order (row-major `rank × v`, `W·G·Wᵀ = I`); a dropped column is zero in `W`.
+/// Row `k` is nonzero only at the first `k + 1` pivots, and is so at its own.
 pub(crate) struct GramBasis<'a> {
     pub(crate) rows: &'a [f64],
     pub(crate) kept: &'a [bool],
@@ -69,8 +79,12 @@ impl GramBasisWorkspace {
         }
     }
 
-    /// Orthonormalize the row-major Gramian `fill` writes, by pivoted Gram–Schmidt.
-    pub(crate) fn orthonormalize(&mut self, fill: impl FnOnce(&mut [f64])) -> GramBasis<'_> {
+    /// Orthonormalize the row-major Gramian `fill` writes, by Gram–Schmidt with pivots in `order`.
+    pub(crate) fn orthonormalize(
+        &mut self,
+        order: PivotOrder,
+        fill: impl FnOnce(&mut [f64]),
+    ) -> GramBasis<'_> {
         let Self {
             gram,
             residual,
@@ -89,17 +103,19 @@ impl GramBasisWorkspace {
             // By share, a column that depends on the pivots is left with rounding of its own norm, which
             // the tolerance drops whatever the units. Of equal shares the largest column's: the shares
             // of two columns differ by at most the distance of their directions, so where one would
-            // drop beside the other they are equal, and rounding chooses only between equal sizes.
+            // drop beside the other they are equal, and rounding hardly ever chooses.
             let variance = |j: usize| gram[j * v + j];
             let share = |j: usize| (residual[j] / variance(j)).sqrt();
-            let left = (0..v).filter(|&j| !kept[j] && share(j) > RANK_TOL);
-            let most = left.clone().map(share).fold(0.0, f64::max);
-            let Some(p) = left
-                .filter(|&j| most - share(j) <= RANK_TOL)
-                .max_by(|&a, &b| variance(a).total_cmp(&variance(b)))
-            else {
-                break;
+            let mut left = (0..v).filter(|&j| !kept[j] && share(j) > RANK_TOL);
+            let pivot = match order {
+                PivotOrder::Largest => {
+                    let most = left.clone().map(share).fold(0.0, f64::max);
+                    left.filter(|&j| most - share(j) <= RANK_TOL)
+                        .max_by(|&a, &b| variance(a).total_cmp(&variance(b)))
+                }
+                PivotOrder::Given => left.next(),
             };
+            let Some(p) = pivot else { break };
             kept[p] = true;
 
             // q = (e_p − Σₜ ⟨e_p, qₜ⟩·qₜ)/√residual[p], each term divided first: ⟨e_p, qₜ⟩·qₜ can
@@ -134,7 +150,8 @@ mod tests {
         // The pivot sequence is 1 → 0 → 2: diagonal 5, then 0.95 and 0.86 of the norms left.
         let g = [2.0, 1.0, 0.5, 1.0, 5.0, 2.0, 0.5, 2.0, 3.0];
         let mut workspace = GramBasisWorkspace::new(3);
-        let GramBasis { rows: w, kept } = workspace.orthonormalize(|gram| gram.copy_from_slice(&g));
+        let GramBasis { rows: w, kept } =
+            workspace.orthonormalize(PivotOrder::Largest, |gram| gram.copy_from_slice(&g));
         assert_eq!(kept, [true; 3]);
         assert_eq!(w.len(), 9);
 
@@ -158,7 +175,8 @@ mod tests {
         // Both [1, 0] and [½, ½] satisfy W·G·Wᵀ = 1 here; only zero on the dropped column is valid.
         let g = [1.0, 1.0, 1.0, 1.0];
         let mut workspace = GramBasisWorkspace::new(2);
-        let GramBasis { rows: w, kept } = workspace.orthonormalize(|gram| gram.copy_from_slice(&g));
+        let GramBasis { rows: w, kept } =
+            workspace.orthonormalize(PivotOrder::Largest, |gram| gram.copy_from_slice(&g));
         assert_eq!(kept.iter().filter(|&&k| k).count(), 1);
         for (j, _) in kept.iter().enumerate().filter(|(_, &k)| !k) {
             assert!(w.as_chunks::<2>().0.iter().all(|row| row[j] == 0.0));

@@ -148,7 +148,7 @@ impl RowScale for Option<&[f64]> {
 /// within it, the level's part is 0, so a light level that identifies the column is not lost in a
 /// heavy one's cancellation. The 2 covers the subtraction itself, which dominates on few rows.
 /// Measured, absorbed slopes round to at most 2.9ε on 2 rows and 0.04·rows·ε on up to 10⁶ rows,
-/// weighted or not; the near-combination slope the solver must keep lies 11ε above its 8-row span.
+/// weighted or not; `a_near_combination_slope_residualizes_its_span` has a slope the solver must keep.
 /// A worst-case bound, `(2√w + 3 + 6v)·rows·ε/2` with CholeskyQR2's orthogonality, would mask it.
 pub(super) fn rounding_slack(rows: usize, own: f64) -> f64 {
     (rows as f64 + 2.0) * f64::EPSILON * own

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
-use crate::linalg::GramBasisWorkspace;
+use crate::linalg::{GramBasisWorkspace, PivotOrder};
 use crate::system::{LevelBlocks, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
@@ -189,7 +189,7 @@ fn level_domain(
         let k = unknowns.len();
         bases.resize_with(bases.len().max(k + 1), || None);
         let basis = bases[k].get_or_insert_with(|| GramBasisWorkspace::new(k));
-        let gb = basis.orthonormalize(|g| g.copy_from_slice(s));
+        let gb = basis.orthonormalize(PivotOrder::Largest, |g| g.copy_from_slice(s));
         let entry = |a: usize, b: usize| gb.rows.chunks_exact(k).map(|r| r[a] * r[b]).sum();
         (inverses.push(k, (0..k * k).map(|ab| entry(ab / k, ab % k))))
             .expect("a level block is a live channel or more, its unknowns fit u32");

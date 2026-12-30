@@ -9,7 +9,7 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::{dot, GramBasisWorkspace, PivotOrder};
 use level_moments::{LevelMean, LevelMoments, WeightedRows};
 
 /// Rows per parallel task of a sweep's row pass.
@@ -71,14 +71,15 @@ impl Slopes<'_> {
         if let Some(slope) = moments.overflowed() {
             return Err(slope);
         }
-        let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let (first, kept) = Sweeps::orthonormalize(&moments, PivotOrder::Largest, n_levels, v);
         let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
         first.apply(term.levels(), &intercept, &mut columns);
 
-        // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
+        // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing. The
+        // first one's order leaves `factor` triangular.
         let moments = LevelMoments::build(&rows, &views(&columns));
-        let (second, kept_again) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let (second, kept_again) = Sweeps::orthonormalize(&moments, PivotOrder::Given, n_levels, v);
         drop(moments);
         debug_assert_eq!(
             kept_again.iter().filter(|&&k| k).count(),
@@ -241,9 +242,14 @@ struct Sweeps {
 }
 
 impl Sweeps {
-    /// One Cholesky QR pass over each level's Gram in `moments`; `kept[l·V + j]` says whether
-    /// slope `j` survived.
-    fn orthonormalize(moments: &LevelMoments, n_levels: usize, v: usize) -> (Self, Vec<bool>) {
+    /// One Cholesky QR pass over each level's Gram in `moments`, its pivots in `order`; `kept[l·V + j]`
+    /// says whether slope `j` survived.
+    fn orthonormalize(
+        moments: &LevelMoments,
+        order: PivotOrder,
+        n_levels: usize,
+        v: usize,
+    ) -> (Self, Vec<bool>) {
         let mut w = vec![0.0; n_levels * v * v];
         let mut center = vec![LevelMean::default(); n_levels * v];
         let mut kept = vec![false; n_levels * v];
@@ -255,7 +261,8 @@ impl Sweeps {
             .for_each_init(
                 || GramBasisWorkspace::new(v),
                 |workspace, (level, ((w, center), kept))| {
-                    let basis = workspace.orthonormalize(|gram| moments.fill_gram(level, gram));
+                    let basis =
+                        workspace.orthonormalize(order, |gram| moments.fill_gram(level, gram));
                     w[..basis.rows.len()].copy_from_slice(basis.rows);
                     kept.copy_from_slice(basis.kept);
                     if let Some(mean) = moments.mean(level) {
