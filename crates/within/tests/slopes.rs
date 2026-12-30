@@ -2,6 +2,8 @@
 //! user's parametrization, fitted-value invariance under the internal
 //! reparametrization, and deterministic rank-drop reporting.
 
+use rand::rngs::SmallRng;
+use rand::{RngExt, SeedableRng};
 use rstest::rstest;
 use within::{
     Channel, CoefficientAddress, Effect, LsmrOptions, PreconditionerConfig, SolveResult, Solver,
@@ -231,8 +233,6 @@ fn a_dependent_slope_drops_in_any_units(
     #[values(1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5)] scale: f64,
     #[values([0, 1, 2], [2, 1, 0], [1, 2, 0])] order: [usize; 3],
 ) {
-    use rand::rngs::SmallRng;
-    use rand::{RngExt, SeedableRng};
     let (n_levels, rows) = (200, 5);
     let n = n_levels * rows;
     let mut rng = SmallRng::seed_from_u64(807);
@@ -262,6 +262,29 @@ fn a_dependent_slope_drops_in_any_units(
     for (i, (expected, actual)) in fits[0].iter().zip(fits[1]).enumerate() {
         assert_close(*actual, *expected, &format!("residual {i}"));
     }
+}
+
+/// Of two proportional slopes every level drops the smaller, so coefficients compare across levels.
+#[rstest]
+fn the_smaller_of_two_proportional_slopes_drops(#[values(3.0, 0.1, 1000.0)] factor: f64) {
+    let (n_levels, rows) = (200, 5);
+    let n = n_levels * rows;
+    let mut rng = SmallRng::seed_from_u64(809);
+    let mut random = |scale: f64| -> Vec<f64> {
+        (0..n)
+            .map(|_| scale * (rng.random::<f64>() - 0.5))
+            .collect()
+    };
+    let (large, z, y) = (random(1e4), random(1.0), random(1.0));
+    let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
+    let multiple: Vec<f64> = z.iter().map(|z| factor * z).collect();
+
+    let effect = Effect::new(&levels, true, [&large[..], &z, &multiple]).unwrap();
+    let solver = Solver::new(vec![effect], None, None, quiet()).unwrap();
+    let result = solver.solve([&y], None, quiet()).unwrap();
+    let smaller = if factor > 1.0 { 2 } else { 3 };
+    let expected: Vec<_> = (0..n_levels as u32).map(|l| (0, l, smaller)).collect();
+    assert!(drops(&result) == expected);
 }
 
 #[test]

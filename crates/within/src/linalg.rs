@@ -84,31 +84,33 @@ impl GramBasisWorkspace {
         }
         kept.fill(false);
         rows.clear();
-        // By share, not size: a column that depends on the pivots is then left with rounding of its own
-        // variance, which the tolerance drops whatever the columns' units. Of equal shares, as all
-        // are at first, the larger column's wins.
-        let share = |residual: &[f64], j: usize| residual[j] / gram[j * v + j];
-        while let Some(p) = (0..v)
-            .filter(|&j| !kept[j] && residual[j].is_finite() && share(residual, j) > RANK_TOL)
-            .max_by(|&a, &b| {
-                let by_share = share(residual, a).total_cmp(&share(residual, b));
-                by_share.then(residual[a].total_cmp(&residual[b]))
-            })
-        {
+        loop {
+            // The largest column of those with at least half the largest share of their variance left.
+            // By share, a column that depends on the pivots is left with rounding of its own variance,
+            // which the tolerance drops whatever the units. Half, so that rounding does not choose
+            // between equal shares, as proportional columns have.
+            let share = |j: usize| residual[j] / gram[j * v + j];
+            let left =
+                (0..v).filter(|&j| !kept[j] && residual[j].is_finite() && share(j) > RANK_TOL);
+            let most = left.clone().map(share).fold(0.0, f64::max);
+            let Some(p) = left
+                .filter(|&j| share(j) >= 0.5 * most)
+                .max_by(|&a, &b| residual[a].total_cmp(&residual[b]))
+            else {
+                break;
+            };
             kept[p] = true;
 
-            // q = e_p − Σₜ ⟨e_p, qₜ⟩·qₜ, whose norm is already √residual[p].
+            // q = (e_p − Σₜ ⟨e_p, qₜ⟩·qₜ)/√residual[p], each term divided first: ⟨e_p, qₜ⟩·qₜ can
+            // overflow where the quotient does not.
+            let norm = residual[p].sqrt();
             q.fill(0.0);
-            q[p] = 1.0;
+            q[p] = 1.0 / norm;
             for q_t in rows.chunks_exact(v) {
-                let c = dot(&gram[p * v..][..v], q_t);
+                let c = dot(&gram[p * v..][..v], q_t) / norm;
                 for (qj, &qtj) in q.iter_mut().zip(q_t) {
                     *qj -= c * qtj;
                 }
-            }
-            let norm = residual[p].sqrt();
-            for qj in q.iter_mut() {
-                *qj /= norm;
             }
 
             // Pythagoras: projecting out q costs every column ⟨e_j, q⟩² of variance.
