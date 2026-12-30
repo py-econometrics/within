@@ -6,11 +6,12 @@ use std::borrow::Cow;
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrStopReason, RightHandSide};
+use schwarz_precond::{LsmrStopReason, Operator, RightHandSide};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
+use crate::linalg::dot;
 use crate::precond::Preconditioner;
 use crate::system::{Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, Step, StepEvent, WithinError};
@@ -144,8 +145,10 @@ impl<'a> ResponseInput<'a> {
     /// The tolerance stays relative to `y` and is certified as from zero. It bounds the backward error,
     /// not the distance to the exact fit: on an ill-conditioned design a solve that starts nearby and
     /// stops early can end further from it than one from zero, so tighten
-    /// [`tol`](LsmrOptions::tol) where that matters. A start far from the solution can take
-    /// longer than none, or not converge.
+    /// [`tol`](LsmrOptions::tol) where that matters.
+    ///
+    /// A start that fits `y` worse than zero is not used. One that fits but holds very large values,
+    /// as a shift between terms can, may not converge.
     ///
     /// Ignored, but finite like the rest: the values of the largest term, which follow from the others,
     /// and those of directions this solver cannot identify.
@@ -352,18 +355,23 @@ impl<'a> Solver<'a> {
         })
     }
 
-    /// The reduced system's right-hand side for `input`, and its start.
+    /// The reduced system's right-hand side for `input`, with its start if that fits better than 0:
+    /// the residual of a distant one is all rounding, on which a solve would certify garbage.
     fn right_hand_side(
         &self,
         input: &ResponseInput<'_>,
     ) -> Result<RightHandSide<'static>, WithinError> {
         let b = self.design.reduce(&input.y)?;
-        let start = input.start.as_deref();
-        Ok(match start.map(|x| self.design.start(x)).transpose()? {
-            // 0 solves a zero `b` exactly, and from elsewhere no tolerance is relative to it.
-            Some(x) if b.iter().any(|&b| b != 0.0) => RightHandSide::new(b).with_start(x),
-            _ => RightHandSide::new(b),
-        })
+        let Some(start) = input.start.as_deref() else {
+            return Ok(RightHandSide::new(b));
+        };
+        let x = self.design.start(start)?;
+        let mut r = vec![0.0; b.len()];
+        SystemMatrix::new(&self.design).apply(&x, &mut r)?;
+        r.iter_mut().zip(&b).for_each(|(r, b)| *r = b - *r);
+        let fits = dot(&r, &r) < dot(&b, &b);
+        let rhs = RightHandSide::new(b);
+        Ok(if fits { rhs.with_start(x) } else { rhs })
     }
 
     /// Construct a solver.

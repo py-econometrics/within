@@ -170,6 +170,20 @@ fn a_response_in_the_largest_terms_span_ignores_its_start() {
     assert_eq!(started.x, cold.x);
 }
 
+/// From far enough, `b − A x` is all rounding, whose least-squares fit certifies.
+#[rstest]
+fn a_start_that_fits_worse_than_zero_is_not_used(
+    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
+    #[values(1e8, 1e50, 1e300)] value: f64,
+) {
+    let (panel, y) = (Panel::new(), response(8191));
+    let solver = Solver::new(panel.design(), None, preconditioner, quiet()).expect("solver");
+    let cold = solve_one(&solver, &y, &tight());
+    let started = warm(&solver, &y, &vec![value; solver.n_dofs()], &tight());
+    assert_converged(&started);
+    assert_eq!(started.x, cold.x);
+}
+
 /// Responses solved together, one of them without a start.
 #[test]
 fn each_response_has_its_own_start() {

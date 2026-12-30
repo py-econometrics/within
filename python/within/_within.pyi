@@ -356,7 +356,8 @@ def solve(
             backward error, not the distance to the exact fit: on an
             ill-conditioned design a solve that starts nearby and stops early can
             end further from it than one from zero, so tighten ``tol`` where that
-            matters. A start far from the solution can take longer than none, or not
+            matters. A column that fits worse than zeros is not used. One that fits
+            but holds very large values, as a shift between terms can, may not
             converge. A column of zeros starts that response as without ``start``.
             Ignored, but finite like the rest: the values of the largest term, which
             follow from the others, and those of directions this solve cannot
