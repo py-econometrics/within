@@ -389,9 +389,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, which on a hard problem takes fewer iterations than one space each: up
-/// to eight a space, fewer where `A` has under 262,144 rows. So an `x` depends on the other right-hand
-/// sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, up to eight a space by the number of rows and of right-hand sides,
+/// which on a hard problem takes fewer iterations than one space each. So an `x` depends on the other
+/// right-hand sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -420,7 +420,6 @@ pub fn mlsmr<'a>(
     })
 }
 
-/// [`mlsmr`] with the right-hand sides in the blocks of `packing`.
 fn solve<'a>(
     operator: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
@@ -442,6 +441,12 @@ fn solve<'a>(
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+        // Left for `finish`, a column alone would wait for the blocks.
+        if let [column] = &mut block[..] {
+            column.done = Some(column.rest(operator, preconditioner, options, scope)?);
+            tell_ended(1);
+            return Ok(());
+        }
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
@@ -463,16 +468,16 @@ fn solve<'a>(
     results.into_iter().collect()
 }
 
-/// How `columns` right-hand sides of `rows` rows split into blocks. A wide block takes fewer
-/// iterations, several run side by side. An iteration on few rows has little work to share between
-/// threads, so there the blocks are narrower and more. By the shape alone: an `x` depends on its block.
+/// How `columns` right-hand sides of `rows` rows split into blocks: four or more to run side by side,
+/// but none narrower than `least`. An iteration on many rows has work enough for the threads, and a
+/// wide block takes fewer. By the shape alone: an `x` depends on its block.
 fn packing(rows: usize, columns: usize) -> Packing {
-    let width = match rows {
-        0..32_768 => columns.div_ceil(4).clamp(1, DEFAULT_MAX_WIDTH),
+    let least = match rows {
+        0..32_768 => 1,
         32_768..262_144 => 4,
         _ => DEFAULT_MAX_WIDTH,
     };
-    Packing::even().up_to(width)
+    Packing::even().up_to(columns.div_ceil(4).clamp(least, DEFAULT_MAX_WIDTH))
 }
 
 /// One pass of the block, on the columns whose gradient it reads.
