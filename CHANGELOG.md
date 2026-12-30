@@ -34,6 +34,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660).
 - Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760).
+- Which of several dependent slopes drops no longer depends on their units and can differ between levels, except that the smaller of two proportional ones drops. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).

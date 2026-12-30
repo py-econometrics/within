@@ -99,9 +99,10 @@ take. "(not: …)" lists synonyms we don't use.
   $\ker G$. Shifts of a constant between terms are one kind (see *Identified*). The per-level
   kind is reported to the caller: the intercept of a weightless level, or a **dropped slope**,
   one whose loadings within its level are collinear with the intercept and the slopes the level
-  keeps. Its coefficient is $0$, never NaN. Slopes are kept by largest remaining weighted norm
-  (centered if the term has an intercept), not declaration order, so the choice depends on their
-  units and can differ between levels.
+  keeps. Its coefficient is $0$, never NaN. Slopes are kept by the largest share of their own
+  weighted variance left (centered if the term has an intercept), the larger slope first where
+  shares are equal, not by declaration order. So the smaller of two proportional slopes drops, and
+  otherwise the choice can differ between levels.
 - **Correct mod identification:** $\hat\beta$ solves the normal equations. Solutions differ only
   by unidentified directions, so this is the correctness criterion; $\hat\beta$ itself can
   differ from tools that drop a reference level.

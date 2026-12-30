@@ -266,7 +266,11 @@ fn a_dependent_slope_drops_in_any_units(
 
 /// Of two proportional slopes every level drops the smaller, so coefficients compare across levels.
 #[rstest]
-fn the_smaller_of_two_proportional_slopes_drops(#[values(3.0, 0.1, 1000.0)] factor: f64) {
+#[case::three_times(3.0, 0.0)]
+#[case::a_tenth(0.1, 0.0)]
+#[case::a_thousand_times(1000.0, 0.0)]
+#[case::nearly_equal_and_near_another_slope(1.0 + 1e-8, 1.0)]
+fn the_smaller_of_two_proportional_slopes_drops(#[case] factor: f64, #[case] along_large: f64) {
     let (n_levels, rows) = (200, 5);
     let n = n_levels * rows;
     let mut rng = SmallRng::seed_from_u64(809);
@@ -275,7 +279,10 @@ fn the_smaller_of_two_proportional_slopes_drops(#[values(3.0, 0.1, 1000.0)] fact
             .map(|_| scale * (rng.random::<f64>() - 0.5))
             .collect()
     };
-    let (large, z, y) = (random(1e4), random(1.0), random(1.0));
+    let (large, own, y) = (random(1e4), random(1.0), random(1.0));
+    let z: Vec<f64> = (large.iter().zip(&own))
+        .map(|(l, o)| along_large * l + o)
+        .collect();
     let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
     let multiple: Vec<f64> = z.iter().map(|z| factor * z).collect();
 

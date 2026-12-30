@@ -89,13 +89,14 @@ impl GramBasisWorkspace {
             // By share, a column that depends on the pivots is left with rounding of its own variance,
             // which the tolerance drops whatever the units. Of equal shares, as proportional columns
             // have, the largest column's, so that rounding does not choose.
-            let share = |j: usize| residual[j] / gram[j * v + j];
+            let variance = |j: usize| gram[j * v + j];
+            let share = |j: usize| residual[j] / variance(j);
             let left =
                 (0..v).filter(|&j| !kept[j] && residual[j].is_finite() && share(j) > RANK_TOL);
             let most = left.clone().map(share).fold(0.0, f64::max);
             let Some(p) = left
                 .filter(|&j| most - share(j) <= RANK_TOL)
-                .max_by(|&a, &b| residual[a].total_cmp(&residual[b]))
+                .max_by(|&a, &b| variance(a).total_cmp(&variance(b)))
             else {
                 break;
             };
