@@ -42,7 +42,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
-- Weights or slope values that span much of the float range within a level no longer panic under Schwarz (#776).
+- A solve that misses its tolerance by a little at three checks in a row no longer runs on to a much tighter one, which could double its iterations (#786).
+- Weights or slope values that span much of the float range within a level no longer panic under Schwarz (#776, #799).
 - Python: a call without `threads=` raises a `RuntimeError` where the OS refuses its threads, as at a container's thread limit, and later calls work once threads are free; each raised a `PanicException` until the process restarted (#795).
 
 ## [0.5.1] - 2026-12-28

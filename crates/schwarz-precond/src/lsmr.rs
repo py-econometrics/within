@@ -28,7 +28,7 @@ pub(crate) use kernels::map_add;
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
 use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
-use trigger::{Next, Trigger};
+use trigger::Trigger;
 
 /// Euclidean norm of a vector.
 ///
@@ -637,8 +637,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             };
             let column = &mut columns[j];
             let (residual, normar) = (recurrence.residual[j], recurrence.normar[j]);
-            let next = if ended {
-                Next::ExitAudit
+            let (x, asked) = if ended {
+                (solution.last_correction(j), None)
             } else {
                 // The tolerance test catches breakdown when the estimates collapse.
                 // `‖b‖` cancels from the backward error in the metric.
@@ -652,12 +652,10 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                     relative_residual: relative,
                     backward_error: estimate,
                 });
-                trigger.ask(rhs_norm[j] * residual, estimate)
-            };
-            let (x, asked) = match next {
-                Next::Continue => continue,
-                Next::Audit(asked) => (solution.correction(j), Some(asked)),
-                Next::ExitAudit => (solution.last_correction(j), None),
+                let Some(asked) = trigger.ask(rhs_norm[j] * residual, estimate) else {
+                    continue;
+                };
+                (solution.correction(j), Some(asked))
             };
             let audited = column.audit(bidiag, column.iterate(x))?;
             let verdict = audited.verdict.as_ref();
