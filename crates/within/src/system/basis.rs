@@ -9,7 +9,7 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, GramBasisWorkspace};
+use crate::linalg::{dot, GramBasisWorkspace, PivotOrder};
 use level_moments::{LevelMean, LevelMoments, WeightedRows};
 
 /// Rows per parallel task of a sweep's row pass.
@@ -31,6 +31,7 @@ pub(super) struct OrthogonalSlopes {
     /// `X̃_t`; empty for a slope-free term, whose `R_t` is the identity.
     columns: Vec<Vec<f64>>,
     /// Per level `u = factor·z − shift`, a row-major `V×V` block whose rows past the rank are zero.
+    /// Triangular in the order of [`pivot`].
     factor: Vec<f64>,
     shift: Vec<f64>,
     /// The caller's slopes the data cannot identify, per level, each through the ones it keeps.
@@ -71,14 +72,15 @@ impl Slopes<'_> {
         if let Some(slope) = moments.overflowed() {
             return Err(slope);
         }
-        let (first, kept) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let (first, kept) = Sweeps::orthonormalize(&moments, PivotOrder::Largest, n_levels, v);
         let unidentified = DroppedSlopes::build(&moments, &first, &kept);
         drop(moments);
         first.apply(term.levels(), &intercept, &mut columns);
 
-        // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing.
+        // The rank tolerance keeps the first pass well-conditioned, so this one drops nothing. The
+        // first one's order leaves `factor` triangular.
         let moments = LevelMoments::build(&rows, &views(&columns));
-        let (second, kept_again) = Sweeps::orthonormalize(&moments, n_levels, v);
+        let (second, kept_again) = Sweeps::orthonormalize(&moments, PivotOrder::Given, n_levels, v);
         drop(moments);
         debug_assert_eq!(
             kept_again.iter().filter(|&&k| k).count(),
@@ -122,6 +124,56 @@ impl OrthogonalSlopes {
         )
     }
 
+    /// The caller's slopes by row, back from `X̃_t`: up to rounding, which grows with the largest
+    /// ratio of mean to spread among a level's slopes, and on a slope its level drops up to the rank
+    /// tolerance. A row of weight 0 may get another value.
+    pub(super) fn caller_columns(&self, levels: &[u32]) -> Vec<Vec<f64>> {
+        let v = self.columns.len();
+        if v == 0 {
+            return Vec::new();
+        }
+        let size = (1 + v) * v;
+        let mut maps = vec![0.0; self.shift.len() * (1 + v)];
+        maps.par_chunks_exact_mut(size)
+            .enumerate()
+            .with_min_len(LEVEL_GROUP)
+            .for_each(|(level, map)| self.to_caller(level, map));
+        let column = |j: usize| {
+            let entry = |(i, &level): (usize, &u32)| {
+                let map = &maps[level as usize * size..][..size];
+                let along = map[v..].chunks_exact(v).zip(&self.columns);
+                map[j] + along.map(|(g, u)| g[j] * u[i]).sum::<f64>()
+            };
+            let rows = levels.par_iter().enumerate().with_min_len(ROW_CHUNK);
+            rows.map(entry).collect()
+        };
+        (0..v).map(column).collect()
+    }
+
+    /// Level `level`'s slopes in the caller's from its solve slopes, `z_j = a_j + Σ_k γ_jk·u_k`: `map`
+    /// (row-major `(1 + V) × V`, zeros) gets `a`, then `γ`'s columns. The kept slopes solve
+    /// `factor·z = u + shift` by substitution; a dropped one reads through the ones it combines.
+    fn to_caller(&self, level: usize, map: &mut [f64]) {
+        let v = self.columns.len();
+        let (factor, shift) = self.to_solve(level);
+        // Each row of `map` is `z` for one right-hand side, 0 where it is not solved yet.
+        for (k, (w, &shift)) in factor.chunks_exact(v).zip(shift).enumerate() {
+            let Some(p) = pivot(factor, v, k) else {
+                break;
+            };
+            for (c, z) in map.chunks_exact_mut(v).enumerate() {
+                let own = if c == 0 { shift } else { f64::from(c == 1 + k) };
+                z[p] = (own - dot(w, z)) / w[p];
+            }
+        }
+        for (j, combination) in self.unidentified.of_level(level) {
+            for (c, z) in map.chunks_exact_mut(v).enumerate() {
+                let own = if c == 0 { combination[0] } else { 0.0 };
+                z[j] = own + dot(&combination[1..], z);
+            }
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =
@@ -151,6 +203,16 @@ impl OrthogonalSlopes {
             }
         }
     }
+}
+
+/// The slope row `k` of a level's `factor` adds to those of the rows above; `None` past the rank.
+fn pivot(factor: &[f64], v: usize, k: usize) -> Option<usize> {
+    let (above, row) = factor[..(k + 1) * v].split_at(k * v);
+    let new = |&j: &usize| row[j] != 0.0 && above.chunks_exact(v).all(|above| above[j] == 0.0);
+    let mut new = (0..v).filter(new);
+    let pivot = new.next();
+    debug_assert!(new.next().is_none(), "`factor` is not triangular");
+    pivot
 }
 
 /// The slopes each level drops, each as `α + Σᵢ βᵢ·zᵢ` over the slopes the level keeps, which holds
@@ -241,9 +303,14 @@ struct Sweeps {
 }
 
 impl Sweeps {
-    /// One Cholesky QR pass over each level's Gram in `moments`; `kept[l·V + j]` says whether
-    /// slope `j` survived.
-    fn orthonormalize(moments: &LevelMoments, n_levels: usize, v: usize) -> (Self, Vec<bool>) {
+    /// One Cholesky QR pass over each level's Gram in `moments`, its pivots in `order`; `kept[l·V + j]`
+    /// says whether slope `j` survived.
+    fn orthonormalize(
+        moments: &LevelMoments,
+        order: PivotOrder,
+        n_levels: usize,
+        v: usize,
+    ) -> (Self, Vec<bool>) {
         let mut w = vec![0.0; n_levels * v * v];
         let mut center = vec![LevelMean::default(); n_levels * v];
         let mut kept = vec![false; n_levels * v];
@@ -255,7 +322,8 @@ impl Sweeps {
             .for_each_init(
                 || GramBasisWorkspace::new(v),
                 |workspace, (level, ((w, center), kept))| {
-                    let basis = workspace.orthonormalize(|gram| moments.fill_gram(level, gram));
+                    let basis =
+                        workspace.orthonormalize(order, |gram| moments.fill_gram(level, gram));
                     w[..basis.rows.len()].copy_from_slice(basis.rows);
                     kept.copy_from_slice(basis.kept);
                     if let Some(mean) = moments.mean(level) {

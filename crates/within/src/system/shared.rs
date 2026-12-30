@@ -5,7 +5,6 @@ use rayon::prelude::*;
 use super::blocks::{KeptRow, KeptTerms, RowScale};
 use super::weights::RowWeights;
 use super::{ReducedDesign, SplitDesign};
-use crate::design::Slopes;
 use crate::linalg::dot;
 
 /// The least share of a covariate's energy each term fits. The block over it saves iterations from
@@ -48,14 +47,21 @@ impl SharedCovariate {
     }
 }
 
-/// What two terms with slopes share of their `covariates`, those of each term in `design`. The slopes
-/// need not match one to one: a year is a worker's experience up to an intercept.
-pub(super) fn shared_covariates(
-    design: &SplitDesign<'_>,
-    covariates: Vec<Slopes<'_>>,
-) -> Vec<SharedCovariate> {
-    let sloped = |&t: &usize| !covariates[t].columns.is_empty();
-    let terms: Vec<usize> = (0..covariates.len()).filter(sloped).collect();
+/// What two terms with slopes share of the caller's covariates. The slopes need not match one to
+/// one: a year is a worker's experience up to an intercept.
+///
+/// Found on each call: only a Schwarz build reads them.
+pub(crate) fn shared_covariates(design: &ReducedDesign<'_>) -> Vec<SharedCovariate> {
+    let design = &design.split;
+    let slopes = &design.slopes;
+    let sloped = |&t: &usize| !slopes[t].columns().is_empty();
+    let terms: Vec<usize> = (0..slopes.len()).filter(sloped).collect();
+    if terms.len() < 2 {
+        return Vec::new();
+    }
+    let covariates: Vec<_> = (0..slopes.len())
+        .map(|t| slopes[t].caller_columns(design.incidence.term(t).levels()))
+        .collect();
     let pairs = terms
         .iter()
         .flat_map(|&s| terms.iter().map(move |&t| [s, t]));
@@ -67,7 +73,7 @@ pub(super) fn shared_covariates(
         let mut found = Vec::from_iter(centred.then(ones));
         let mut shared = Vec::new();
         for (own, other) in [(s, t), (t, s)] {
-            for z in &covariates[own].columns {
+            for z in &covariates[own] {
                 let v = unit(z, &found, &design.weights);
                 // The other term's first: only that is in doubt.
                 let sides = fit(design, other, &v).and_then(|a| Some([a, fit(design, own, &v)?]));
