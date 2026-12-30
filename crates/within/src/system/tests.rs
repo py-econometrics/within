@@ -236,6 +236,20 @@ fn three_near_collinear_slopes_in_one_level_stay_orthonormal() {
     assert_level_grams_orthonormal(&design, 0, 1e-14);
 }
 
+/// The tiny slope is a pivot before the second one, whose coefficient on it is past the largest float
+/// until it is divided by the norm.
+#[test]
+fn slopes_across_the_float_range_stay_orthonormal() {
+    let p = |e: i32| 2f64.powi(e);
+    let z0 = [p(500), 0.0, 0.0];
+    let z1 = [p(499), p(495), p(495)];
+    let z2 = [0.0, p(-530), 0.0];
+    let effects = vec![Effect::new(&[0u32; 3], false, [&z0[..], &z1[..], &z2[..]]).unwrap()];
+    let design = Design::new(effects).unwrap().reduce(None).unwrap();
+    assert!(design.unidentified().next().is_none());
+    assert_level_grams_orthonormal(&design, 0, 1e-14);
+}
+
 /// Rounded to one `f64`, both means put the columns `1 ulp` apart; exactly centred, they coincide.
 #[test]
 fn a_spread_at_the_mean_rounding_is_centred_exactly() {

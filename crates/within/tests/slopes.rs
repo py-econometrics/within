@@ -2,6 +2,8 @@
 //! user's parametrization, fitted-value invariance under the internal
 //! reparametrization, and deterministic rank-drop reporting.
 
+use rand::rngs::SmallRng;
+use rand::{RngExt, SeedableRng};
 use rstest::rstest;
 use within::{
     Channel, CoefficientAddress, Effect, LsmrOptions, PreconditionerConfig, SolveResult, Solver,
@@ -222,6 +224,82 @@ fn rank_drops_report_deterministically_with_exact_zeros() {
     for (i, (d, j)) in r.x.iter().zip(diag.solutions[0].x.iter()).enumerate() {
         assert_close(*j, *d, &format!("coefficient {i}"));
     }
+}
+
+/// A slope's units change its coefficients, not the fit: a slope that depends on two others drops
+/// however small one of them is beside the rest.
+#[rstest]
+fn a_dependent_slope_drops_in_any_units(
+    #[values(1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5)] scale: f64,
+    #[values([0, 1, 2], [2, 1, 0], [1, 2, 0])] order: [usize; 3],
+) {
+    let (n_levels, rows) = (200, 5);
+    let n = n_levels * rows;
+    let mut rng = SmallRng::seed_from_u64(807);
+    let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
+    let year: Vec<f64> = (0..n).map(|i| (i % rows) as f64 - 2.4).collect();
+    let large: Vec<f64> = (0..n).map(|_| 100.0 * rng.random::<f64>()).collect();
+    let y: Vec<f64> = (0..n).map(|_| rng.random::<f64>() - 0.5).collect();
+
+    let small: Vec<f64> = year.iter().map(|t| scale * t).collect();
+    let both: Vec<f64> = (large.iter().zip(&small))
+        .map(|(l, s)| 0.5 * l + s)
+        .collect();
+    let slopes = [&small[..], &large[..], &both[..]];
+    let solve = |slopes: &[&[f64]]| {
+        let effect = Effect::new(&levels, true, slopes.iter().copied()).unwrap();
+        let config = PreconditionerConfig::default();
+        let solver = Solver::new(vec![effect], None, &config, quiet()).unwrap();
+        solver
+            .solve([&y], &LsmrOptions::default(), quiet())
+            .unwrap()
+    };
+    let independent = solve(&[&year, &large]);
+    let dependent = solve(&order.map(|j| slopes[j]));
+
+    assert_eq!(dependent.unidentified.len(), n_levels);
+    let fits = [&independent, &dependent].map(|r| &r.solutions[0].demeaned);
+    for (i, (expected, actual)) in fits[0].iter().zip(fits[1]).enumerate() {
+        assert_close(*actual, *expected, &format!("residual {i}"));
+    }
+}
+
+/// Of two slopes proportional up to the rank tolerance every level drops the smaller, so
+/// coefficients compare across levels.
+#[rstest]
+#[case::three_times(3.0, 0.0, 0.0)]
+#[case::a_tenth(0.1, 0.0, 0.0)]
+#[case::a_thousand_times(1000.0, 0.0, 0.0)]
+#[case::nearly_equal_and_near_another_slope(1.0 + 1e-8, 1.0, 0.0)]
+#[case::stored_as_f32(365.0, 0.0, 1e-7)]
+fn the_smaller_of_two_proportional_slopes_drops(
+    #[case] factor: f64,
+    #[case] along_large: f64,
+    #[case] rounding: f64,
+) {
+    let (n_levels, rows) = (200, 5);
+    let n = n_levels * rows;
+    let mut rng = SmallRng::seed_from_u64(809);
+    let mut random = |scale: f64| -> Vec<f64> {
+        (0..n)
+            .map(|_| scale * (rng.random::<f64>() - 0.5))
+            .collect()
+    };
+    let (large, own, y) = (random(1e4), random(1.0), random(1.0));
+    let z: Vec<f64> = (large.iter().zip(&own))
+        .map(|(l, o)| along_large * l + o)
+        .collect();
+    let levels: Vec<u32> = (0..n).map(|i| (i / rows) as u32).collect();
+    let multiple: Vec<f64> = (z.iter().zip(random(rounding)))
+        .map(|(z, e)| factor * z * (1.0 + e))
+        .collect();
+
+    let effect = Effect::new(&levels, true, [&large[..], &z, &multiple]).unwrap();
+    let solver = Solver::new(vec![effect], None, None, quiet()).unwrap();
+    let result = solver.solve([&y], None, quiet()).unwrap();
+    let smaller = if factor > 1.0 { 2 } else { 3 };
+    let expected: Vec<_> = (0..n_levels as u32).map(|l| (0, l, smaller)).collect();
+    assert!(drops(&result) == expected);
 }
 
 #[test]
