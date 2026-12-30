@@ -106,14 +106,15 @@ proptest! {
         );
     }
 
-    /// A batch must agree with a solve of each response alone, within the tolerance.
+    /// A batch must agree with a solve of each response alone, within the tolerance. On so few rows
+    /// responses share a space from five on.
     #[test]
     fn prop_batch_matches_columnwise_solve(
         (cats, ys) in random_fe_problem_strategy().prop_flat_map(|(cats, y0)| {
             let n = y0.len();
             (
                 Just(cats),
-                proptest::collection::vec(proptest::collection::vec(-10.0f64..10.0, n), 2..=4),
+                proptest::collection::vec(proptest::collection::vec(-10.0f64..10.0, n), 2..=8),
             )
         }),
         precond in any_preconditioner(),

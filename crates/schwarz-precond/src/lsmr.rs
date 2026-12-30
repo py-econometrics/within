@@ -18,7 +18,7 @@ mod trigger;
 
 use std::borrow::Cow;
 
-use inflight::pack::{with_width, Packing};
+use inflight::pack::{with_width, Packing, DEFAULT_MAX_WIDTH};
 use inflight::{Control, Reports, Scope};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
@@ -389,8 +389,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, which on a hard problem takes fewer iterations than one space each. So
-/// an `x` depends on the other right-hand sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, which on a hard problem takes fewer iterations than one space each: up
+/// to eight a space, fewer where `A` has under 262,144 rows. So an `x` depends on the other right-hand
+/// sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -413,16 +414,19 @@ pub fn mlsmr<'a>(
     control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
+    let packing = packing(operator.nrows(), rhs.len());
     inflight::try_run(control, LsmrScope, |scope| {
-        solve(operator, rhs, preconditioner, options, scope)
+        solve(operator, rhs, preconditioner, options, packing, scope)
     })
 }
 
+/// [`mlsmr`] with the right-hand sides in the blocks of `packing`.
 fn solve<'a>(
     operator: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
+    packing: Packing,
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
@@ -434,7 +438,7 @@ fn solve<'a>(
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
-    let packs = Packing::even().packs(rest.len());
+    let packs = packing.packs(rest.len());
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
     Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
@@ -457,6 +461,18 @@ fn solve<'a>(
     };
     let results = Threads::All.schedule(1).map(columns, finish);
     results.into_iter().collect()
+}
+
+/// How `columns` right-hand sides of `rows` rows split into blocks. A wide block takes fewer
+/// iterations, several run side by side. An iteration on few rows has little work to share between
+/// threads, so there the blocks are narrower and more. By the shape alone: an `x` depends on its block.
+fn packing(rows: usize, columns: usize) -> Packing {
+    let width = match rows {
+        0..32_768 => columns.div_ceil(4).clamp(1, DEFAULT_MAX_WIDTH),
+        32_768..262_144 => 4,
+        _ => DEFAULT_MAX_WIDTH,
+    };
+    Packing::even().up_to(width)
 }
 
 /// One pass of the block, on the columns whose gradient it reads.

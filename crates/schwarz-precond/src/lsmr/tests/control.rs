@@ -9,8 +9,8 @@ use inflight::{Collect, Convergence, Listen, Tally};
 use rstest::rstest;
 
 use super::block::{columns, dense, OPTIONS};
-use crate::lsmr::fixtures::jacobi;
-use crate::lsmr::{mlsmr, vec_norm, Iteration, MlsmrOptions, RightHandSide};
+use crate::lsmr::fixtures::{jacobi, wide_mlsmr as mlsmr};
+use crate::lsmr::{vec_norm, Iteration, MlsmrOptions, RightHandSide};
 use crate::{Control, Interrupt, Interruption, LsmrScope, SolveError};
 
 /// Stops the run at the ask this many others came before.

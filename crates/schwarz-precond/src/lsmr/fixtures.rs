@@ -26,14 +26,28 @@ pub(crate) fn single(
     Ok(results.remove(0))
 }
 
-/// [`super::mlsmr`] that nothing stops.
+/// [`super::mlsmr`] in blocks as wide as on many rows, which on a test's few it would not take.
+pub(crate) fn wide_mlsmr<'a>(
+    op: &dyn Operator,
+    rhs: Vec<RightHandSide<'a>>,
+    preconditioner: &dyn Operator,
+    options: MlsmrOptions<'_>,
+    control: Control<'_, LsmrScope>,
+) -> Result<Vec<LsmrResult<'a>>, SolveError> {
+    validate(op, preconditioner, options.tol)?;
+    inflight::try_run(control, LsmrScope, |scope| {
+        solve(op, rhs, preconditioner, options, Packing::even(), scope)
+    })
+}
+
+/// [`wide_mlsmr`] that nothing stops.
 pub(crate) fn mlsmr<'a>(
     op: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
-    super::mlsmr(op, rhs, preconditioner, options, Control::default())
+    wide_mlsmr(op, rhs, preconditioner, options, Control::default())
 }
 
 /// `body` in a call's scope.
