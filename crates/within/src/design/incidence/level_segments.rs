@@ -12,15 +12,14 @@ use super::row_index::fold_rows;
 use super::RowIndex;
 use crate::PAR_THRESHOLD;
 
-/// Rows of whole segments per task, at least; rows per piece of a long level, about.
+/// Rows of whole segments per task, at least, and per piece of a long level, about; on a short panel
+/// fewer, see [`LevelSegments::new`].
 const TASK_ROWS: usize = 16_384;
 /// Rows past which a level is long: a fitted pass, or [`LevelSegments::levels`], runs it in
 /// pieces, not as one task.
 const LONG_ROWS: usize = 4 * TASK_ROWS;
 /// Rows per leaf of one level's fold; above `PAR_THRESHOLD`, so a sequential fold never joins.
 pub(crate) const LEVEL_LEAF: usize = PAR_THRESHOLD.next_power_of_two();
-/// Rows per leaf of a segmented sum, at least.
-const LEAF_ROWS: usize = 65_536;
 
 /// Level `l` owns the positions `offsets[l]..offsets[l + 1]`: rows, for rows sorted by level, or
 /// positions of a [`RowIndex`]. Its passes cut the segments into tasks of whole segments, the long
@@ -266,10 +265,12 @@ impl LevelSegments {
         Some(Self::new(offsets))
     }
 
-    /// Segments whose level `l` owns rows `offsets[l]..offsets[l + 1]`, in tasks of at least
-    /// [`TASK_ROWS`] rows but for those cut before a long level, which is a task alone.
+    /// Segments whose level `l` owns rows `offsets[l]..offsets[l + 1]`, in tasks of whole levels, a
+    /// long level alone.
     pub(super) fn new(offsets: Vec<usize>) -> Self {
         let n_levels = offsets.len() - 1;
+        // 32 tasks let a few threads share evenly; under 2,048 rows a task's dispatch shows.
+        let task_rows = offsets[n_levels].div_ceil(32).clamp(2_048, TASK_ROWS);
         let (mut tasks, mut start) = (Cuts::default(), 0);
         tasks.push(0, offsets[0]);
         for level in 0..n_levels {
@@ -278,7 +279,7 @@ impl LevelSegments {
                 tasks.push(level, first);
                 start = first;
             }
-            if end - start >= TASK_ROWS || level + 1 == n_levels {
+            if end - start >= task_rows || level + 1 == n_levels {
                 tasks.push(level + 1, end);
                 start = end;
             }
@@ -288,7 +289,7 @@ impl LevelSegments {
         for k in 0..tasks.len() {
             let (level, first, next) = (tasks.levels[k], tasks.rows[k], tasks.rows[k + 1]);
             if offsets[level + 1] - offsets[level] > LONG_ROWS {
-                let pieces = (next - first).div_ceil(TASK_ROWS);
+                let pieces = (next - first).div_ceil(task_rows);
                 for piece in 1..pieces {
                     runs.push(level, first + piece * (next - first) / pieces);
                 }
@@ -356,11 +357,12 @@ impl LevelSegments {
         self.runs.rows[run]..self.runs.rows[run + 1]
     }
 
-    /// Tasks per leaf of a sum of length `n`: leaves of at least [`LEAF_ROWS`] rows, and more for
-    /// long sums, so a leaf's accumulator stays small next to its rows.
+    /// Tasks per leaf of a sum of length `n`: four, and on many rows more for long sums, so a leaf's
+    /// accumulator stays small next to its rows. On few rows it need not be: fewer leaves would leave
+    /// threads idle.
     fn per_leaf(&self, n: usize) -> usize {
-        let leaf_rows = (4 * n).min(self.n_rows().div_ceil(8)).max(LEAF_ROWS);
-        leaf_rows.div_ceil(TASK_ROWS)
+        let leaf_rows = (4 * n).min(self.n_rows().div_ceil(8));
+        leaf_rows.div_ceil(TASK_ROWS).max(4)
     }
 
     /// `v` as one item per level, its rows, for [`for_each_level`](Self::for_each_level).
@@ -656,10 +658,21 @@ mod tests {
     fn a_long_level_is_a_task_alone_in_pieces() {
         let segments = LevelSegments::new(vec![0, 10, 70_010, 70_015]);
         assert_eq!(segments.tasks.rows, [0, 10, 70_010, 70_015]);
-        let pieces = [14_010, 28_010, 42_010, 56_010];
-        assert_eq!(
-            segments.runs.rows,
-            [&[0, 10][..], &pieces, &[70_010, 70_015]].concat()
-        );
+        // Of 2,188 rows or less, a 32nd of the panel.
+        let pieces = (0..=32).map(|piece| 10 + piece * 70_000 / 32);
+        let runs = [0].into_iter().chain(pieces).chain([70_015]);
+        assert_eq!(segments.runs.rows, Vec::from_iter(runs));
+    }
+
+    /// A few threads share the tasks and the leaves of a short panel evenly.
+    #[test]
+    fn a_short_panel_has_tasks_and_leaves_enough() {
+        let cuts = |rows: usize| {
+            let segments = LevelSegments::new((0..=rows).step_by(10).collect());
+            (segments.n_tasks(), segments.n_leaves(rows / 100))
+        };
+        assert_eq!(cuts(1_000), (1, 1));
+        assert_eq!(cuts(100_010), (32, 8));
+        assert_eq!(cuts(1_000_000), (62, 16));
     }
 }

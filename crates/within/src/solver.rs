@@ -332,8 +332,9 @@ impl<'a> Solver<'a> {
 
     /// Solve for one response, `[&y]`, or for several, each to the tolerance it meets alone.
     ///
-    /// Responses solved together share Krylov spaces, which takes hard problems fewer iterations. So
-    /// a solution depends on the other responses, within the tolerance, but not on the thread count.
+    /// Several responses share Krylov spaces, on few rows several spaces down to one each; sharing
+    /// takes hard problems fewer iterations. So a solution depends on the other responses, within the
+    /// tolerance, but not on the thread count.
     /// A shared iteration counts against `maxiter` of each response in it.
     ///
     /// `control` is as in [`Solver::new`]. While another solve on this solver builds the

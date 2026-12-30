@@ -10,8 +10,8 @@ use crate::lsmr::fixtures::{
     scaled, single, DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
-    together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp, LsmrResult,
-    LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp,
+    LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
 use crate::SolveError;
 
@@ -179,11 +179,11 @@ fn a_refuted_column_goes_on_alone() {
     let mut block =
         [0, 1, 2].map(|j| Column::new(&op, j, RightHandSide::new(&bs[j]), TOL).unwrap());
     in_scope(|scope| together(&op, &m, &mut block, OPTIONS, scope)).unwrap();
-    for (b, column) in bs.iter().zip(block).take(2) {
+    for (b, mut column) in bs.iter().zip(block).take(2) {
         assert!(column.done.is_none() && column.iterations > 0);
         let left = normal_equation_residual(&op, column.x().unwrap(), b);
         assert!(left < 1e-6 * vec_norm(b), "{left:e}");
-        let result = in_scope(|scope| column.finish(&op, &m, OPTIONS, scope)).unwrap();
+        let result = in_scope(|scope| column.rest(&op, &m, OPTIONS, scope)).unwrap();
         assert_solved(&op, b, &result);
     }
 }
@@ -203,7 +203,7 @@ fn a_column_the_block_misleads_starts_over() {
         let options = MlsmrOptions::new(TOL, maxiter);
         let mut column = Column::new(&op, 0, RightHandSide::new(&b), TOL).unwrap();
         (column.iterations, column.measured) = (1, Some(left.to_vec()));
-        let result = in_scope(|scope| column.finish(&op, &m, options, scope)).unwrap();
+        let result = in_scope(|scope| column.rest(&op, &m, options, scope)).unwrap();
         assert_eq!(
             (result.converged(), &result.x[..]),
             (ends == solved, &ends[..])
@@ -222,7 +222,7 @@ fn a_column_that_starts_over_may_escalate() {
     let rhs = RightHandSide::new(&[0.0, 1.0, 1.0]);
     let mut column = Column::new(&op, 0, rhs, TOL).unwrap();
     (column.iterations, column.measured) = (1, Some(vec![1.0; 3]));
-    let result = in_scope(|scope| column.finish(&op, &m, options, scope)).unwrap();
+    let result = in_scope(|scope| column.rest(&op, &m, options, scope)).unwrap();
     assert_eq!(result.stop_reason, LsmrStopReason::Escalated);
     assert_eq!(
         result.x[0], 0.0,
@@ -290,6 +290,16 @@ fn a_block_out_of_space_leaves_its_columns_their_budget() {
     let rhs = bs.iter().map(RightHandSide::new).collect();
     let results = mlsmr(&op, rhs, &IdentityOp { n: 8 }, OPTIONS).unwrap();
     assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
+}
+
+/// Few rows make blocks narrower and more, down to columns alone.
+#[rstest]
+#[case::few_rows(32_767, [1, 1, 2, 4, 8])]
+#[case::more(32_768, [1, 3, 4, 4, 8])]
+#[case::many(262_144, [1, 3, 8, 8, 8])]
+fn blocks_are_as_wide_as_the_rows_allow(#[case] rows: usize, #[case] widths: [usize; 5]) {
+    let widest = |columns| packing(rows, columns).packs(columns).next().unwrap().0;
+    assert_eq!([1, 3, 8, 16, 32].map(widest), widths);
 }
 
 /// No right-hand side is no work, and an error names the one refused.
