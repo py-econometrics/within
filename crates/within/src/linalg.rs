@@ -39,69 +39,6 @@ pub(crate) fn dot(left: &[f64], right: &[f64]) -> f64 {
     left.iter().zip(right).map(|(&x, &y)| x * y).sum()
 }
 
-/// Solves `Wᵀ a = b` for `v×v` matrices `W`; reused, a sweep over levels allocates nothing.
-pub(crate) struct TransposedSolver {
-    /// An equation per row, its right-hand side last.
-    equations: Vec<f64>,
-    /// The unknown each of the first equations is solved for.
-    pivots: Vec<usize>,
-}
-
-impl TransposedSolver {
-    pub(crate) fn new(v: usize) -> Self {
-        Self {
-            equations: vec![0.0; v * (v + 1)],
-            pivots: Vec::with_capacity(v),
-        }
-    }
-
-    /// `b ← a` for a row-major `w` whose nonzero rows and columns form a nonsingular block. `a` is 0
-    /// at a zero row, and `b` is not read at a zero column.
-    ///
-    /// Gauss–Jordan, each equation scaled to a largest coefficient of 1, as the columns of `W` have
-    /// the units of what they weigh.
-    pub(crate) fn solve(&mut self, w: &[f64], b: &mut [f64]) {
-        let Self { equations, pivots } = self;
-        let v = b.len();
-        let width = v + 1;
-        debug_assert_eq!((w.len(), equations.len()), (v * v, v * width));
-        for (j, (row, &bj)) in equations.chunks_exact_mut(width).zip(&*b).enumerate() {
-            for (k, a) in row[..v].iter_mut().enumerate() {
-                *a = w[k * v + j];
-            }
-            row[v] = bj;
-            let largest = row[..v].iter().fold(0.0f64, |m, a| m.max(a.abs()));
-            if largest > 0.0 {
-                row.iter_mut().for_each(|a| *a /= largest);
-            }
-        }
-        pivots.clear();
-        for k in 0..v {
-            let rank = pivots.len();
-            let size = |p: usize| equations[p * width + k].abs();
-            let largest = (rank..v).max_by(|&p, &q| size(p).total_cmp(&size(q)));
-            let Some(p) = largest.filter(|&p| size(p) > 0.0) else {
-                continue;
-            };
-            (0..width).for_each(|c| equations.swap(rank * width + c, p * width + c));
-            let (before, rest) = equations.split_at_mut(rank * width);
-            let (pivot, after) = rest.split_at_mut(width);
-            let others = before.chunks_exact_mut(width);
-            for row in others.chain(after.chunks_exact_mut(width)) {
-                let factor = row[k] / pivot[k];
-                for (a, p) in row.iter_mut().zip(&*pivot) {
-                    *a -= factor * p;
-                }
-            }
-            pivots.push(k);
-        }
-        b.fill(0.0);
-        for (row, &k) in equations.chunks_exact(width).zip(&*pivots) {
-            b[k] = row[v] / row[k];
-        }
-    }
-}
-
 /// Relative rank tolerance: the residual share of its variance below which a column drops.
 const RANK_TOL: f64 = 1e-10;
 
@@ -183,23 +120,6 @@ impl GramBasisWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Slopes in units 1e19 apart, which only scaled equations solve, the second slope dropped: a
-    /// zero column, and a zero row past the rank.
-    #[test]
-    fn solves_the_transpose_beside_a_dropped_column() {
-        #[rustfmt::skip]
-        let w = [
-            10.0, 0.0, 1.0,
-            1e20, 0.0, 1.0,
-            0.0, 0.0, 0.0,
-        ];
-        let mut b = [10.0 + 1e20, 7.0, 2.0];
-        TransposedSolver::new(3).solve(&w, &mut b);
-        for (got, want) in b.iter().zip([1.0, 1.0, 0.0]) {
-            assert!((got - want).abs() < 1e-14, "{b:?}");
-        }
-    }
 
     #[test]
     fn orthonormalizes_under_a_non_monotonic_pivot_order() {

@@ -9,7 +9,7 @@ mod level_moments;
 use super::RowWeights;
 use crate::design::Slopes;
 use crate::design::{TermIncidence, TermLayout};
-use crate::linalg::{dot, GramBasisWorkspace, TransposedSolver};
+use crate::linalg::{dot, GramBasisWorkspace};
 use level_moments::{LevelMean, LevelMoments};
 
 /// Rows per parallel task of a sweep's row pass.
@@ -164,18 +164,28 @@ impl OrthogonalSlopes {
         if v == 0 {
             return;
         }
-        let (mut a, mut solver) = (vec![0.0; v], TransposedSolver::new(v));
+        let (mut gram, mut z) = (GramBasisWorkspace::new(v), vec![0.0; v]);
         for l in 0..layout.n_levels() {
             let (w, shift) = self.to_solve(l);
-            for (j, aj) in a.iter_mut().enumerate() {
-                *aj = block[slope(j, l)];
+            // `Wᵀa = β` as `a = W z`, `z = (WᵀW)⁻¹β = QᵀQβ`. Squaring `W` costs digits a start can spare.
+            let q = gram.orthonormalize(|g| {
+                for (at, g) in g.iter_mut().enumerate() {
+                    *g = w.chunks_exact(v).map(|w| w[at / v] * w[at % v]).sum();
+                }
+            });
+            z.fill(0.0);
+            for q in q.rows.chunks_exact(v) {
+                let c: f64 = (0..v).map(|j| q[j] * block[slope(j, l)]).sum();
+                z.iter_mut().zip(q).for_each(|(z, q)| *z += c * q);
             }
-            solver.solve(w, &mut a);
-            for (k, &ak) in a.iter().enumerate() {
-                block[slope(k, l)] = ak;
+            let mut offset = 0.0;
+            for ((k, w_row), s) in w.chunks_exact(v).enumerate().zip(shift) {
+                let a = dot(w_row, &z);
+                offset += a * s;
+                block[slope(k, l)] = a;
             }
             if let Some(intercept) = layout.intercept_column() {
-                block[layout.block_column(intercept)][l] += dot(&a, shift);
+                block[layout.block_column(intercept)][l] += offset;
             }
         }
     }
