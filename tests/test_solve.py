@@ -499,3 +499,15 @@ def test_a_start_that_does_not_fit_raises(start, error, message):
         solve(cats, y, start=start)
     with pytest.raises(error, match=message):
         Solver(cats).solve(y, start=start)
+
+
+def test_start_and_control_are_keyword_only():
+    cats, y = _ring_panel()
+    solver = Solver(cats)
+    for call in (
+        lambda: solve(cats, y, None, None, None, None, Control()),
+        lambda: solver.solve(y, None, None, Control()),
+        lambda: Solver(cats, None, None, None, Control()),
+    ):
+        with pytest.raises(TypeError, match="positional argument"):
+            call()

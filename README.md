@@ -102,15 +102,15 @@ with the largest float.
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?, control?, start?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?, *, start?, control?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses solved together, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
 `threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
 
-`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
-
 `start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s; zeros start a response as without it. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
+
+`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
 
 Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
@@ -137,8 +137,8 @@ weighted = solve(design, y, weights=np.ones(n))
 | Property / Method | Description |
 |---|---|
 | `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
-| `Solver(design, weights?, preconditioner?, threads?, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?, control?, start?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
+| `Solver(design, weights?, preconditioner?, threads?, *, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
+| `.solve(y, options?, threads?, *, start?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 

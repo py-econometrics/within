@@ -308,8 +308,9 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
-    control: Control | None = None,
+    *,
     start: NDArray[np.float64] | None = None,
+    control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for one response vector or several.
 
@@ -348,7 +349,6 @@ def solve(
             pool, or one like it kept for later calls, in a forked child or
             where the OS once refused the global one its threads. The result is
             the same at any count.
-        control: Stops the call, times it and keeps how it converged.
         start: Coefficients to start from in place of zero, laid out as
             ``SolveResult.x``, with a column for each of ``y``'s: those of any solve
             on the same design, whatever its weights and preconditioner. ``tol``
@@ -360,6 +360,7 @@ def solve(
             starts that response as without ``start``. Ignored, but finite like the
             rest: the values of the largest term, which follow from the others, and
             those of directions this solve cannot identify.
+        control: Stops the call, times it and keeps how it converged.
 
     Returns:
         A ``SolveResult`` with coefficients, demeaned response and convergence info.
@@ -429,6 +430,7 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        *,
         control: Control | None = None,
     ) -> None:
         """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
@@ -438,8 +440,9 @@ class Solver:
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
-        control: Control | None = None,
+        *,
         start: NDArray[np.float64] | None = None,
+        control: Control | None = None,
     ) -> SolveResult:
         """Solve for one response vector or several, as :func:`solve` does."""
         ...

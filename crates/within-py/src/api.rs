@@ -20,7 +20,7 @@ use crate::convert::{
 use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
 
 #[pyfunction]
-#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, control=None, start=None))]
+#[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, *, start=None, control=None))]
 #[allow(clippy::too_many_arguments, reason = "one per Python argument")]
 pub fn solve<'py>(
     py: Python<'py>,
@@ -30,8 +30,8 @@ pub fn solve<'py>(
     options: Option<&Bound<'py, PyAny>>,
     preconditioner: Option<&Bound<'py, PyAny>>,
     threads: Option<isize>,
-    control: Option<&PyControl>,
     start: Option<&Bound<'py, PyAny>>,
+    control: Option<&PyControl>,
 ) -> PyResult<PySolveResult> {
     let budget = ThreadBudget::new(threads)?;
     let params = resolve_lsmr_config(options)?;
@@ -277,7 +277,7 @@ pub struct PySolver {
 #[pymethods]
 impl PySolver {
     #[new]
-    #[pyo3(signature = (design, weights=None, preconditioner=None, threads=None, control=None))]
+    #[pyo3(signature = (design, weights=None, preconditioner=None, threads=None, *, control=None))]
     fn new<'py>(
         py: Python<'py>,
         design: &Bound<'py, PyAny>,
@@ -307,15 +307,15 @@ impl PySolver {
     }
 
     /// `y` is `(n_obs,)`, or `(n_obs, k)` with one response per column.
-    #[pyo3(name = "solve", signature = (y, options=None, threads=None, control=None, start=None))]
+    #[pyo3(name = "solve", signature = (y, options=None, threads=None, *, start=None, control=None))]
     fn solve_py<'py>(
         &self,
         py: Python<'py>,
         y: &Bound<'py, PyAny>,
         options: Option<&Bound<'py, PyAny>>,
         threads: Option<isize>,
-        control: Option<&PyControl>,
         start: Option<&Bound<'py, PyAny>>,
+        control: Option<&PyControl>,
     ) -> PyResult<PySolveResult> {
         let budget = ThreadBudget::new(threads)?;
         let y = readonly_f64_1d_or_2d("y", y)?;
