@@ -83,6 +83,27 @@ impl ReducedDesign<'_> {
         slack.is_normal() && product.abs() > slack
     }
 
+    /// An estimate of what rounding leaves in `A_r x`, from rows of size `|A_k| |x|`. Part of it lies in
+    /// `e`'s span, where no gradient shows it. Not a bound: `e`'s sums add some that grows with a
+    /// level's rows; measured, all of it stays below this on up to 250,000 weighted rows.
+    pub(crate) fn rounding(&self, x: &[f64]) -> f64 {
+        let design = &self.split;
+        let channels = design.unknowns().channels(design.layout());
+        let blocks: Vec<_> = channels
+            .map(|(channel, at)| (self.channel_block(channel), &x[at]))
+            .collect();
+        let sqrt = self.sqrt_weights();
+        let row = |i: usize| {
+            let sizes = blocks.iter().map(|(block, x)| {
+                (block.loading.map_or(1.0, |z| z[i]) * x[block.levels[i] as usize]).abs()
+            });
+            sqrt.map_or(1.0, |s| s[i]) * sizes.sum::<f64>()
+        };
+        let rows = (0..design.n_obs()).into_par_iter().with_min_len(1 << 14);
+        let size = rows.map(|i| row(i).powi(2)).sum::<f64>().sqrt();
+        row_rounding(0, size, 0.0)
+    }
+
     /// The unknowns `x` at the caller's `β`, whose part for `e` only `y` determines. 0 where `A` has
     /// no column to show it, `e` absorbing it or a zero weight erasing it: LSMR never moves that entry,
     /// and [`Self::fit`] would return it.

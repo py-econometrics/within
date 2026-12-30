@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrStopReason, Operator, RightHandSide};
+use schwarz_precond::{LsmrStopReason, RightHandSide};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -147,8 +147,9 @@ impl<'a> ResponseInput<'a> {
     /// stops early can end further from it than one from zero, so tighten
     /// [`tol`](LsmrOptions::tol) where that matters.
     ///
-    /// A start that fits `y` worse than zero is not used. One that fits but holds very large values,
-    /// as a shift between terms can, may not converge.
+    /// A start is not used if its values, as after a large shift between terms, are so large that their
+    /// rounding exceeds the tolerance. One far from the solution can take longer than none, and a large
+    /// one on a nearly exact fit may not converge.
     ///
     /// Ignored, but finite like the rest: the values of the largest term, which follow from the others,
     /// and those of directions this solver cannot identify.
@@ -326,7 +327,7 @@ impl<'a> Solver<'a> {
             .par_iter_mut()
             .map(|column| match column.stalled.take() {
                 Some(stalled) => Ok(stalled),
-                None => self.right_hand_side(column.input),
+                None => self.right_hand_side(column.input, lsmr.tol),
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
@@ -355,23 +356,21 @@ impl<'a> Solver<'a> {
         })
     }
 
-    /// The reduced system's right-hand side for `input`, with its start if that fits better than 0:
-    /// the residual of a distant one is all rounding, on which a solve would certify garbage.
+    /// The reduced system's right-hand side for `input`, with its start if the rounding that brings into
+    /// `b − A x` is within `tol·‖b‖`: beyond it, no stop on the residual certifies what it says.
     fn right_hand_side(
         &self,
         input: &ResponseInput<'_>,
+        tol: f64,
     ) -> Result<RightHandSide<'static>, WithinError> {
         let b = self.design.reduce(&input.y)?;
         let Some(start) = input.start.as_deref() else {
             return Ok(RightHandSide::new(b));
         };
         let x = self.design.start(start)?;
-        let mut r = vec![0.0; b.len()];
-        SystemMatrix::new(&self.design).apply(&x, &mut r)?;
-        r.iter_mut().zip(&b).for_each(|(r, b)| *r = b - *r);
-        let fits = dot(&r, &r) < dot(&b, &b);
+        let resolved = self.design.rounding(&x) < tol * dot(&b, &b).sqrt();
         let rhs = RightHandSide::new(b);
-        Ok(if fits { rhs.with_start(x) } else { rhs })
+        Ok(if resolved { rhs.with_start(x) } else { rhs })
     }
 
     /// Construct a solver.

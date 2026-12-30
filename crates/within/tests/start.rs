@@ -170,9 +170,9 @@ fn a_response_in_the_largest_terms_span_ignores_its_start() {
     assert_eq!(started.x, cold.x);
 }
 
-/// From far enough, `b − A x` is all rounding, whose least-squares fit certifies.
+/// From far enough, `b − A x` is all rounding, on which a solve would certify garbage.
 #[rstest]
-fn a_start_that_fits_worse_than_zero_is_not_used(
+fn a_start_beyond_rounding_is_not_used(
     #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
     #[values(1e8, 1e50, 1e300)] value: f64,
 ) {
@@ -182,6 +182,59 @@ fn a_start_that_fits_worse_than_zero_is_not_used(
     let started = warm(&solver, &y, &vec![value; solver.n_dofs()], &tight());
     assert_converged(&started);
     assert_eq!(started.x, cold.x);
+}
+
+/// Integers are exact at any shift, so rounding shows only in the largest term's means, where no
+/// gradient sees it. It grows with a level's rows if they are weighted.
+#[rstest]
+#[case::small_levels(N, [700, 90], false)]
+#[case::large_weighted_levels(200_000, [8, 5], true)]
+fn a_shifted_start_leaves_the_residual_of_an_exact_fit(
+    #[case] n: usize,
+    #[case] levels: [usize; 2],
+    #[case] weighted: bool,
+    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
+    #[values(1e6, 1e10, 1e12, 1e14, 1e15)] shift: f64,
+) {
+    let term = |m: usize, levels: usize| -> Vec<u32> {
+        (0..n).map(|i| (i * m % 10_007 % levels) as u32).collect()
+    };
+    let (a, f) = (term(7919, levels[0]), term(4241, levels[1]));
+    let effect = |level: u32| f64::from(level * 37 % 101) - 50.0;
+    let y: Vec<f64> = a
+        .iter()
+        .zip(&f)
+        .map(|(&a, &f)| effect(a) + effect(f))
+        .collect();
+    let weights: Vec<f64> = (0..n)
+        .map(|i| if weighted { 1.0 + draw(i, 31) } else { 1.0 })
+        .collect();
+    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
+    let solver = Solver::new(design, Some(&weights), preconditioner, quiet()).unwrap();
+    let start: Vec<f64> = (0..levels[0] as u32)
+        .map(|l| effect(l) - shift - 1.0)
+        .chain((0..levels[1] as u32).map(|l| effect(l) + shift + 1.0))
+        .collect();
+    let started = warm(&solver, &y, &start, &LsmrOptions::default());
+    assert_converged(&started);
+
+    // `tol` is relative to `y` without the largest term.
+    let mut means = vec![[0.0; 2]; levels[0]];
+    for ((&a, y), w) in a.iter().zip(&y).zip(&weights) {
+        let [sum, weight] = &mut means[a as usize];
+        (*sum, *weight) = (*sum + w * y, *weight + w);
+    }
+    let norm = |r: &dyn Fn(usize) -> f64| {
+        let squares = (0..n).map(|i| weights[i] * r(i).powi(2));
+        squares.sum::<f64>().sqrt()
+    };
+    let b = norm(&|i| {
+        let [sum, weight] = means[a[i] as usize];
+        y[i] - sum / weight
+    });
+    let error = norm(&|i| started.demeaned[i]) / b;
+    let tol = LsmrOptions::default().tol;
+    assert!(error <= tol, "a residual of {error:e} on an exact fit");
 }
 
 /// Responses solved together, one of them without a start.
