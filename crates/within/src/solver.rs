@@ -144,7 +144,8 @@ impl<'a> ResponseInput<'a> {
     /// The tolerance stays relative to `y` and is certified as from zero. It bounds the backward error,
     /// not the distance to the exact fit: on an ill-conditioned design a solve that starts nearby and
     /// stops early can end further from it than one from zero, so tighten
-    /// [`tol`](LsmrOptions::tol) where that matters. A poor start can take longer than none.
+    /// [`tol`](LsmrOptions::tol) where that matters. A start far from the solution can take
+    /// longer than none, or not converge.
     ///
     /// Ignored, but finite like the rest: the values of the largest term, which follow from the others,
     /// and those of directions this solver cannot identify.

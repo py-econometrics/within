@@ -356,10 +356,11 @@ def solve(
             backward error, not the distance to the exact fit: on an
             ill-conditioned design a solve that starts nearby and stops early can
             end further from it than one from zero, so tighten ``tol`` where that
-            matters. A poor start can take longer than none. A column of zeros
-            starts that response as without ``start``. Ignored, but finite like the
-            rest: the values of the largest term, which follow from the others, and
-            those of directions this solve cannot identify.
+            matters. A start far from the solution can take longer than none, or not
+            converge. A column of zeros starts that response as without ``start``.
+            Ignored, but finite like the rest: the values of the largest term, which
+            follow from the others, and those of directions this solve cannot
+            identify.
         control: Stops the call, times it and keeps how it converged.
 
     Returns:
