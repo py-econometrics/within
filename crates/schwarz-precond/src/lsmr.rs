@@ -440,7 +440,12 @@ fn solve<'a>(
     let packs = packing.packs(rest.len());
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
-    Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+    let threads = if operator.nrows() < MANY_ROWS {
+        Threads::All
+    } else {
+        Threads::ONE
+    };
+    threads.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
@@ -451,6 +456,7 @@ fn solve<'a>(
             Ok(()) | Err(SolveError::NonFinite { .. }) => {}
             Err(error) => return Err(error),
         }
+        // Side by side on many rows too: that takes less memory than the block did.
         Threads::All.try_for_each_item(&mut block[..], |_, column| {
             if column.done.is_none() {
                 column.done = Some(column.rest(operator, preconditioner, options, scope)?);
@@ -462,14 +468,18 @@ fn solve<'a>(
     Ok(columns.into_iter().map(Column::finish).collect())
 }
 
-/// How `columns` right-hand sides of `rows` rows split into blocks, which run side by side: as wide as
-/// four of them need to hold all columns, but no narrower than `least`. An iteration on many rows has
-/// work enough for the threads, and a wide block takes fewer; the bounds rest on timings of 5,000 to
-/// 300,000 rows on 4 threads. By the shape alone: an `x` depends on its block.
+/// Rows from which an iteration has work enough for the threads: blocks are as wide as they get, and run
+/// one after another, as each holds a dozen vectors per column.
+const MANY_ROWS: usize = 262_144;
+
+/// How `columns` right-hand sides of `rows` rows split into blocks: as wide as four of them need to hold
+/// all columns, as under [`MANY_ROWS`] they run side by side, but no narrower than `least`, as a wide
+/// block takes fewer iterations. The bounds rest on timings of 5,000 to 300,000 rows on 4 threads. By
+/// the shape alone: an `x` depends on its block.
 fn packing(rows: usize, columns: usize) -> Packing {
     let least = match rows {
         0..32_768 => 1,
-        32_768..262_144 => 4,
+        32_768..MANY_ROWS => 4,
         _ => DEFAULT_MAX_WIDTH,
     };
     Packing::even().up_to(columns.div_ceil(4).clamp(least, DEFAULT_MAX_WIDTH))
