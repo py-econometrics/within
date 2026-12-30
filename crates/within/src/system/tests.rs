@@ -234,7 +234,8 @@ fn three_near_collinear_slopes_in_one_level_stay_orthonormal() {
     assert_level_grams_orthonormal(&design, 0, 1e-14);
 }
 
-/// The tiny slope is a pivot before the second one, whose coefficient on it is near the largest float.
+/// The tiny slope is a pivot before the second one, whose coefficient on it is past the largest float
+/// until it is divided by the norm.
 #[test]
 fn slopes_across_the_float_range_stay_orthonormal() {
     let p = |e: i32| 2f64.powi(e);

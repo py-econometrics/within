@@ -39,7 +39,8 @@ pub(crate) fn dot(left: &[f64], right: &[f64]) -> f64 {
     left.iter().zip(right).map(|(&x, &y)| x * y).sum()
 }
 
-/// Relative rank tolerance: the residual share of its variance below which a column drops.
+/// Rank tolerance, on the share of its variance a column has left: one below it drops, and two this
+/// close are equal.
 const RANK_TOL: f64 = 1e-10;
 
 /// Orthonormalizes `v×v` Gramians; reused, a sweep over Gramians allocates nothing.
@@ -85,16 +86,15 @@ impl GramBasisWorkspace {
         kept.fill(false);
         rows.clear();
         loop {
-            // The largest column of those with at least half the largest share of their variance left.
             // By share, a column that depends on the pivots is left with rounding of its own variance,
-            // which the tolerance drops whatever the units. Half, so that rounding does not choose
-            // between equal shares, as proportional columns have.
+            // which the tolerance drops whatever the units. Of equal shares, as proportional columns
+            // have, the largest column's, so that rounding does not choose.
             let share = |j: usize| residual[j] / gram[j * v + j];
             let left =
                 (0..v).filter(|&j| !kept[j] && residual[j].is_finite() && share(j) > RANK_TOL);
             let most = left.clone().map(share).fold(0.0, f64::max);
             let Some(p) = left
-                .filter(|&j| share(j) >= 0.5 * most)
+                .filter(|&j| most - share(j) <= RANK_TOL)
                 .max_by(|&a, &b| residual[a].total_cmp(&residual[b]))
             else {
                 break;
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn orthonormalizes_under_a_non_monotonic_pivot_order() {
-        // Diagonals [2, 5, 3] force the pivot sequence 1 → 2 → 0, breaking order assumptions.
+        // The pivot sequence is 1 → 0 → 2: diagonal 5, then shares 0.9 and 0.73 left.
         let g = [2.0, 1.0, 0.5, 1.0, 5.0, 2.0, 0.5, 2.0, 3.0];
         let mut workspace = GramBasisWorkspace::new(3);
         let GramBasis { rows: w, kept } = workspace.orthonormalize(|gram| gram.copy_from_slice(&g));
