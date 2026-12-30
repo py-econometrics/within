@@ -359,7 +359,8 @@ impl LevelSegments {
     }
 
     /// Tasks per leaf of a sum of length `n`: four, and on many rows more for long sums, so a leaf's
-    /// accumulator stays small next to its rows.
+    /// accumulator stays small next to its rows. On few rows it need not be: fewer leaves would leave
+    /// threads idle.
     fn per_leaf(&self, n: usize) -> usize {
         let leaf_rows = (4 * n).min(self.n_rows().div_ceil(8));
         leaf_rows.div_ceil(TASK_ROWS).max(4)

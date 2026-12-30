@@ -468,9 +468,10 @@ fn solve<'a>(
     results.into_iter().collect()
 }
 
-/// How `columns` right-hand sides of `rows` rows split into blocks: four or more to run side by side,
-/// but none narrower than `least`. An iteration on many rows has work enough for the threads, and a
-/// wide block takes fewer. By the shape alone: an `x` depends on its block.
+/// How `columns` right-hand sides of `rows` rows split into blocks, which run side by side: as wide as
+/// four of them need to hold all columns, but no narrower than `least`. An iteration on many rows has
+/// work enough for the threads, and a wide block takes fewer; the bounds rest on timings of 5,000 to
+/// 300,000 rows on 4 threads. By the shape alone: an `x` depends on its block.
 fn packing(rows: usize, columns: usize) -> Packing {
     let least = match rows {
         0..32_768 => 1,
