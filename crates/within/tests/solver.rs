@@ -193,7 +193,9 @@ fn a_solve_ends_with_how_many_responses_converged() {
         maxiter: 1,
         ..default_params()
     };
-    let heard = Collect::new(|event: &StepEvent| Some(event.to_string()));
+    let heard = Collect::new(|event: &StepEvent| {
+        matches!(event, StepEvent::Solved { .. }).then(|| event.to_string())
+    });
     let solver = Solver::new(design, None, &PreconditionerConfig::Diagonal, quiet());
     let result = solver
         .expect("solver")
