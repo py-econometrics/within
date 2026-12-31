@@ -63,6 +63,12 @@ fn weights(panel: &Panel, step: f64) -> Vec<f64> {
     (0..N).map(weight).collect()
 }
 
+/// What a solution leaves of the rows that have weight.
+fn weighed(solution: &Solution, weights: &[f64]) -> Vec<f64> {
+    let rows = solution.demeaned.iter().zip(weights);
+    rows.filter(|(_, &w)| w > 0.0).map(|(&r, _)| r).collect()
+}
+
 fn tight() -> LsmrOptions {
     LsmrOptions {
         tol: 1e-11,
@@ -128,16 +134,16 @@ fn a_start_from_other_weights_saves_iterations(
     // Both certify `tol`, which leaves the slow directions of the ring room. A row of weight 0 can tie
     // a worker to a firm nothing else identifies, so its fitted value depends on the shift between them.
     let weights = weights(&panel, 0.500_1);
-    let weighed = |solution: &Solution| -> Vec<f64> {
-        let rows = solution.demeaned.iter().zip(&weights);
-        rows.filter(|(_, &w)| w > 0.0).map(|(&r, _)| r).collect()
-    };
-    assert_solutions_close(&weighed(&started), &weighed(&cold), 1e-6);
+    assert_solutions_close(
+        &weighed(&started, &weights),
+        &weighed(&cold, &weights),
+        1e-6,
+    );
 }
 
-/// Junk in the slots a solve does not read stays out of its solution.
+/// A start is a guess in every slot, those the data cannot identify included.
 #[test]
-fn unidentified_and_eliminated_slots_are_not_read() {
+fn junk_in_unidentified_and_eliminated_slots_is_corrected() {
     let (panel, y) = (Panel::new(), response(8191));
     let weights = weights(&panel, 0.5);
     let solver = Solver::new(panel.design(), Some(&weights), additive(), quiet()).expect("solver");
@@ -150,9 +156,10 @@ fn unidentified_and_eliminated_slots_are_not_read() {
     let mut junk = clean.clone();
     unidentified.iter().for_each(|&i| junk[i] = 1e6);
     junk[..result.layout.n_levels(0).unwrap()].fill(-1e6);
-    let from_clean = warm(&solver, &y, clean, &tight());
     let from_junk = warm(&solver, &y, &junk, &tight());
-    assert_eq!(from_junk.x, from_clean.x);
+    assert_converged(&from_junk);
+    let cold = weighed(&result.solutions[0], &weights);
+    assert_solutions_close(&weighed(&from_junk, &weights), &cold, 1e-8);
     assert!(unidentified.iter().all(|&i| from_junk.x[i] == 0.0));
 }
 
@@ -291,4 +298,146 @@ fn a_start_that_does_not_fit_is_refused() {
         matches!(nan, WithinError::InvalidStart { index: 4, .. }),
         "{nan:?}"
     );
+}
+
+/// Two terms in a chain, along which a smooth start has next to no gradient: far from the solution, a loose
+/// tolerance would pass it.
+#[test]
+fn a_start_worse_than_zero_is_not_used() {
+    let n = 399;
+    let f: Vec<u32> = (0..2 * n).map(|i| i / 2).collect();
+    let a: Vec<u32> = (0..2 * n).map(|i| i / 2 + i % 2).collect();
+    let y: Vec<f64> = (0..2 * n as usize).map(|i| draw(i, 4241)).collect();
+    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
+    let solver = Solver::new(design, None, PreconditionerConfig::Diagonal, quiet()).unwrap();
+    let smooth = |j: u32| 1e4 * (std::f64::consts::PI * (f64::from(j) + 0.5) / f64::from(n)).cos();
+    let start: Vec<f64> = (0..=n).map(|_| 0.0).chain((0..n).map(smooth)).collect();
+    let loose = LsmrOptions {
+        tol: 1e-2,
+        ..Default::default()
+    };
+    let started = warm(&solver, &y, &start, &loose);
+    assert_eq!(started.x, solve_one(&solver, &y, &loose).x);
+}
+
+/// Shifts and trends that cancel between terms, up to where the start rounds `y` away: what comes back
+/// converged is `y − D x` of the `x` beside it.
+#[rstest]
+fn a_solution_agrees_with_its_coefficients(
+    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
+    #[values(1.0, 1e4, 1e8, 1e12, 1e17)] size: f64,
+) {
+    let term = |m: usize, levels: usize| -> Vec<u32> {
+        (0..N).map(|i| (i * m % 10_007 % levels) as u32).collect()
+    };
+    let (a, f, t) = (term(7919, 700), term(4241, 90), term(6007, 12));
+    let year: Vec<f64> = t.iter().map(|&t| 2000.0 + f64::from(t)).collect();
+    let y = response(8191);
+    let design = Design::new([
+        Effect::new(&a, true, []).unwrap(),
+        Effect::new(&f, true, [&year[..]]).unwrap(),
+        Effect::new(&t, true, []).unwrap(),
+    ]);
+    let solver = Solver::new(design.unwrap(), None, preconditioner, quiet()).unwrap();
+    let cold = solve_one(&solver, &y, &tight());
+    let mut start = cold.x.clone();
+    start[..700].iter_mut().for_each(|x| *x -= size);
+    start[700..790].iter_mut().for_each(|x| *x += size);
+    start[790..880].iter_mut().for_each(|x| *x += size / 1e4);
+    for (t, x) in start[880..].iter_mut().enumerate() {
+        *x -= size / 1e4 * (2000.0 + t as f64);
+    }
+    let started = warm(&solver, &y, &start, &LsmrOptions::default());
+    assert_converged(&started);
+    assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-6);
+    let x = &started.x;
+    let left = |i: usize| {
+        let (a, f, t) = (a[i] as usize, f[i] as usize, t[i] as usize);
+        y[i] - (x[700 + f] + x[790 + f] * year[i] + x[880 + t] + x[a])
+    };
+    let left: Vec<f64> = (0..N).map(left).collect();
+    assert_solutions_close(&left, &started.demeaned, 1e-6);
+}
+
+/// Two terms, the first with fewer rows per level, whose rows meet at random.
+fn crossed(levels: [usize; 2]) -> [Vec<u32>; 2] {
+    [(7919, levels[0]), (4241, levels[1])]
+        .map(|(m, levels)| (0..N).map(|i| (i * m % 10_007 % levels) as u32).collect())
+}
+
+/// A bad start can stall the diagonal where zero does not. Dropped, it leaves the solve from zero as it is
+/// without one, which ran on the lower rung.
+#[test]
+fn a_dropped_start_leaves_the_solve_from_zero() {
+    let mut climbed = 0;
+    for seed in 1..60 {
+        let draws = |m: usize| (0..30).map(move |i| draw(i + 31 * seed, m) + 0.5);
+        let level = |m, levels: f64| draws(m).map(|u| (u * levels) as u32).collect::<Vec<_>>();
+        let (a, f) = (level(7919, 4.0), level(4241, 3.0));
+        let year: Vec<f64> = draws(6007).map(|u| 2000.0 + (u * 15.0).floor()).collect();
+        let (z, y): (Vec<f64>, Vec<f64>) = (draws(3571).collect(), draws(8191).collect());
+        let square: Vec<f64> = year.iter().map(|z| z * z).collect();
+        let solver = || {
+            let design = Design::new([
+                Effect::new(&a, true, [&year[..], &z[..]]).unwrap(),
+                Effect::new(&f, true, [&square[..], &z[..]]).unwrap(),
+            ]);
+            Solver::new(design.unwrap(), None, adaptive(), quiet()).unwrap()
+        };
+        let (cold, started) = (solver(), solver());
+        let from_zero = solve_one(&cold, &y, None);
+        let start = vec![1e9; started.n_dofs()];
+        let from_start = warm(&started, &y, &start, &LsmrOptions::default());
+        assert_eq!(from_start.x, from_zero.x, "seed {seed}");
+        assert_eq!(from_start.converged, from_zero.converged, "seed {seed}");
+        climbed += usize::from(started.has_escalated() && !cold.has_escalated());
+    }
+    assert!(climbed > 0, "no start stalls the diagonal");
+}
+
+/// Where the fit is good but not exact, the tolerance is relative to the residual, and a shift's rounding
+/// is not hidden behind `y`.
+#[rstest]
+fn a_shifted_start_leaves_a_small_residual_orthogonal(
+    #[values(1e2, 1e5, 1e8)] shift: f64,
+    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
+) {
+    let [a, f] = crossed([8, 5]);
+    let noise = 1e-5;
+    let y: Vec<f64> = (0..N)
+        .map(|i| draw(a[i] as usize, 31) + draw(f[i] as usize, 47) + noise * draw(i, 8191))
+        .collect();
+    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
+    let weights: Vec<f64> = (0..N).map(|i| 1.0 + draw(i, 31)).collect();
+    let solver = Solver::new(design, Some(&weights), preconditioner, quiet()).unwrap();
+    let mut start = solve_one(&solver, &y, &tight()).x;
+    let third = shift / 3.0;
+    start[..8].iter_mut().for_each(|x| *x -= third);
+    start[8..].iter_mut().for_each(|x| *x += third);
+    let started = warm(&solver, &y, &start, &LsmrOptions::default());
+    assert_converged(&started);
+    let (mut sums, mut square) = ([0.0; 8], 0.0);
+    for ((&a, r), w) in a.iter().zip(&started.demeaned).zip(&weights) {
+        sums[a as usize] += w * r;
+        square += w * r * r;
+    }
+    let gradient = sums.iter().map(|s| s * s).sum::<f64>();
+    let backward = (gradient / square / (N as f64 / 8.0)).sqrt();
+    assert!(backward < 2e-9, "a backward error of {backward:e}");
+}
+
+/// The largest term's coefficients overflow only once they are recovered.
+#[test]
+fn a_start_that_overflows_the_fit_is_dropped() {
+    let slope = [1e-100; 8];
+    let terms = [1, 2, 4].map(|k| (0..8).map(|i| i / k % 2).collect::<Vec<u32>>());
+    let effects = terms
+        .each_ref()
+        .map(|t| Effect::new(t, false, [&slope[..]]).unwrap());
+    let y: Vec<f64> = (0..8).map(|i| f64::from(i % 7)).collect();
+    let design = Design::new(effects).unwrap();
+    let solver = Solver::new(design, None, PreconditionerConfig::Diagonal, quiet()).unwrap();
+    let cold = solve_one(&solver, &y, None);
+    let started = warm(&solver, &y, &[1e308; 6], &LsmrOptions::default());
+    assert_eq!(started.x, cold.x);
 }

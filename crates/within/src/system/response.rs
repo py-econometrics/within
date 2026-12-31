@@ -1,5 +1,5 @@
 //! The change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in;
-//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
+//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per solve of a response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
 use std::ops::Range;
@@ -10,12 +10,43 @@ use super::blocks::{row_rounding, DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
+use crate::linalg::Sum2;
 use crate::{SolveError, WithinError};
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
     pub(crate) x: Vec<f64>,
     pub(crate) demeaned: Vec<f64>,
+    /// Measured on request.
+    pub(crate) departure: Option<Departure>,
+}
+
+/// How far a [`Fit`]'s two parts are apart, in `W`.
+pub(crate) struct Departure {
+    /// `‖y − D x − demeaned‖`.
+    pub(crate) off: f64,
+    /// `‖demeaned‖`.
+    pub(crate) residual: f64,
+}
+
+/// `‖v‖`, the same on any thread count.
+pub(crate) fn norm(v: &[f64]) -> f64 {
+    let [square] = sums(v.len(), |i| [v[i] * v[i]]);
+    square.sqrt()
+}
+
+/// `Σ_i row(i)` over chunks of rows, the same on any thread count.
+fn sums<const K: usize>(n: usize, row: impl Fn(usize) -> [f64; K] + Sync) -> [f64; K] {
+    const CHUNK: usize = 1 << 14;
+    let add = |a: [f64; K], b: [f64; K]| std::array::from_fn(|k| a[k] + b[k]);
+    let chunks = (0..n.div_ceil(CHUNK)).into_par_iter();
+    let chunk = |c: usize| {
+        (c * CHUNK..n.min((c + 1) * CHUNK))
+            .map(&row)
+            .fold([0.0; K], add)
+    };
+    let sums: Vec<_> = chunks.map(chunk).collect();
+    sums.into_iter().fold([0.0; K], add)
 }
 
 impl ReducedDesign<'_> {
@@ -83,60 +114,63 @@ impl ReducedDesign<'_> {
         slack.is_normal() && product.abs() > slack
     }
 
-    /// An estimate of what rounding leaves in `A_r x`, from rows of size `|A_k| |x|`. Part of it lies in
-    /// `e`'s span, where no gradient shows it. Not a bound: `e`'s sums add some that grows with a
-    /// level's rows; measured, all of it stays below this on up to 250,000 weighted rows.
-    pub(crate) fn rounding(&self, x: &[f64]) -> f64 {
-        let design = &self.split;
-        let channels = design.unknowns().channels(design.layout());
-        let blocks: Vec<_> = channels
-            .map(|(channel, at)| (self.channel_block(channel), &x[at]))
-            .collect();
-        let sqrt = self.sqrt_weights();
-        let row = |i: usize| {
-            let sizes = blocks.iter().map(|(block, x)| {
-                (block.loading.map_or(1.0, |z| z[i]) * x[block.levels[i] as usize]).abs()
-            });
-            sqrt.map_or(1.0, |s| s[i]) * sizes.sum::<f64>()
-        };
-        let rows = (0..design.n_obs()).into_par_iter().with_min_len(1 << 14);
-        let size = rows.map(|i| row(i).powi(2)).sum::<f64>().sqrt();
-        row_rounding(0, size, 0.0)
-    }
-
-    /// The unknowns `x` at the caller's `β`, whose part for `e` only `y` determines. 0 where `A` has
-    /// no column to show it, `e` absorbing it or a zero weight erasing it: LSMR never moves that entry,
-    /// and [`Self::fit`] would return it.
-    pub(crate) fn start(&self, beta: &[f64]) -> Result<Vec<f64>, WithinError> {
+    /// The unknowns `x` at the caller's `β`, whose part for `e` follows from them. 0 where `A` has no
+    /// column to show it, as LSMR would never move that entry.
+    pub(crate) fn start(&self, beta: &[f64]) -> Vec<f64> {
         let (design, layout) = (&self.split, self.layout());
-        if beta.len() != layout.n_dofs() {
-            return Err(WithinError::StartLengthMismatch {
-                expected: layout.n_dofs(),
-                got: beta.len(),
-            });
-        }
-        if let Some((index, &value)) = beta.iter().enumerate().find(|&(_, b)| !b.is_finite()) {
-            return Err(WithinError::InvalidStart { index, value });
-        }
         let mut x = vec![0.0; design.unknowns().len()];
         for (term, at) in design.unknowns().blocks() {
             let block = &mut x[at];
             block.copy_from_slice(&beta[layout.term_dofs(term)]);
             design.slopes[term].transform(layout.term(term), block);
         }
-        for &j in &self.absorbed {
-            x[j] = 0.0;
+        self.absorbed.iter().for_each(|&j| x[j] = 0.0);
+        x
+    }
+
+    /// The departure of `β` from the residual `r`, of a `y` and `r` in the internal order. Summed with
+    /// the error of each step, as a plain sum over large terms that cancel can make the same error as `r`;
+    /// a slope's coefficients keep that of their change of units, a few roundings of the slope's fit.
+    fn departure(&self, y: &[f64], beta: &[f64], r: &[f64]) -> Departure {
+        let (layout, mut x) = (self.layout(), beta.to_vec());
+        for (term, slopes) in self.split.slopes.iter().enumerate() {
+            slopes.transform(layout.term(term), &mut x[layout.term_dofs(term)]);
         }
-        Ok(x)
+        let mut blocks = Vec::new();
+        for (term, t) in layout.terms().iter().enumerate() {
+            for column in 0..t.n_columns() {
+                let channel = Channel { term, column };
+                blocks.push((self.channel_block(channel), &x[layout.dofs(channel)]));
+            }
+        }
+        let sqrt = self.sqrt_weights();
+        let row = |i: usize| {
+            let mut off = Sum2 {
+                hi: y[i],
+                lo: -r[i],
+            };
+            for (block, x) in &blocks {
+                let x = -x[block.levels[i] as usize];
+                let z = block.loading.map_or(1.0, |z| z[i]);
+                off.add(z * x);
+                off.lo += z.mul_add(x, -(z * x));
+            }
+            let s = sqrt.map_or(1.0, |s| s[i]);
+            [off.hi + off.lo, r[i]].map(|v| (s * v).powi(2))
+        };
+        let [off, residual] = sums(y.len(), row).map(f64::sqrt);
+        Departure { off, residual }
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    /// weight erased a row. An error where a coefficient is not finite in the caller's units. With
+    /// `check`, their [`departure`](Self::departure).
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
+        check: bool,
     ) -> Result<Fit, SolveError> {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
@@ -156,7 +190,9 @@ impl ReducedDesign<'_> {
                 message: format!("coefficient {index} in the caller's units ({value})"),
             });
         }
+        let departure = check.then(|| self.departure(&y, &beta, &demeaned));
         Ok(Fit {
+            departure,
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
         })

@@ -352,18 +352,17 @@ def solve(
         start: Coefficients to start from in place of zero, laid out as
             ``SolveResult.x``, with a column for each of ``y``'s: those of any solve
             on the same design, whatever its weights and preconditioner. ``tol``
-            stays relative to ``y`` and is certified as from zero. It bounds the
-            backward error, not the distance to the exact fit: on an
-            ill-conditioned design a solve that starts nearby and stops early can
-            end further from it than one from zero, so tighten ``tol`` where that
-            matters. A column is not used if its values, as after a large shift
-            between terms, are so large that their rounding exceeds the tolerance.
-            One far from the solution can take longer than none, and a large one on a
-            nearly exact fit may not converge. A column of zeros starts that response
-            as without ``start``.
+            stays relative to ``y``. It bounds the backward error, not the distance
+            to the exact fit: on an ill-conditioned design a solve that starts nearby
+            and stops early can end further from it than one from zero, so tighten
+            ``tol`` where that matters.
+            The solution is checked: if it fits ``y`` worse than zero does, or
+            ``x`` does not give ``demeaned`` within the tolerance, as after a start
+            with huge values that cancel, the response is solved again from zero,
+            and ``iterations`` counts that solve.
             Ignored, but finite like the rest: the values of the largest term, which
-            follow from the others, and those of directions this solve cannot
-            identify.
+            follow from the others. The fit of a row of weight 0, which no data
+            determine, can depend on the start.
         control: Stops the call, times it and keeps how it converged.
 
     Returns:

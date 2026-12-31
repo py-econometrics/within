@@ -174,9 +174,34 @@ impl OrthogonalSlopes {
         }
     }
 
+    /// The inverse of [`Self::back_transform`], `block ← R_t⁻¹·block`, a dropped slope through the ones
+    /// kept.
+    pub(super) fn transform(&self, layout: &TermLayout, block: &mut [f64]) {
+        let v = self.columns.len();
+        if v == 0 {
+            return;
+        }
+        let slope =
+            |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
+        let (mut map, mut b) = (vec![0.0; (1 + v) * v], vec![0.0; v]);
+        for l in 0..layout.n_levels() {
+            map.fill(0.0);
+            self.to_caller(l, &mut map);
+            (0..v).for_each(|j| b[j] = block[slope(j, l)]);
+            let (mean, along) = map.split_at(v);
+            for (k, z) in along.chunks_exact(v).enumerate() {
+                block[slope(k, l)] = dot(z, &b);
+            }
+            if let Some(intercept) = layout.intercept_column() {
+                block[layout.block_column(intercept)][l] += dot(mean, &b);
+            }
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
-        let slope = slope_slot(layout);
+        let slope =
+            |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
         let v = self.columns.len();
         debug_assert_eq!(v, layout.n_slopes());
         if v == 0 {
@@ -202,46 +227,6 @@ impl OrthogonalSlopes {
             }
         }
     }
-
-    /// The inverse of [`Self::back_transform`], `block ← R_t⁻¹·block`, on the slopes each level keeps;
-    /// it leaves out what `block` holds for a dropped one.
-    pub(super) fn transform(&self, layout: &TermLayout, block: &mut [f64]) {
-        let slope = slope_slot(layout);
-        let v = self.columns.len();
-        debug_assert_eq!(v, layout.n_slopes());
-        if v == 0 {
-            return;
-        }
-        let (mut gram, mut z) = (GramBasisWorkspace::new(v), vec![0.0; v]);
-        for l in 0..layout.n_levels() {
-            let (w, shift) = self.to_solve(l);
-            // `Wᵀa = β` as `a = W z`, `z = (WᵀW)⁻¹β = QᵀQβ`. Squaring `W` costs digits a start can spare.
-            let q = gram.orthonormalize(PivotOrder::Largest, |g| {
-                for (at, g) in g.iter_mut().enumerate() {
-                    *g = w.chunks_exact(v).map(|w| w[at / v] * w[at % v]).sum();
-                }
-            });
-            z.fill(0.0);
-            for q in q.rows.chunks_exact(v) {
-                let c: f64 = (0..v).map(|j| q[j] * block[slope(j, l)]).sum();
-                z.iter_mut().zip(q).for_each(|(z, q)| *z += c * q);
-            }
-            let mut offset = 0.0;
-            for ((k, w_row), s) in w.chunks_exact(v).enumerate().zip(shift) {
-                let a = dot(w_row, &z);
-                offset += a * s;
-                block[slope(k, l)] = a;
-            }
-            if let Some(intercept) = layout.intercept_column() {
-                block[layout.block_column(intercept)][l] += offset;
-            }
-        }
-    }
-}
-
-/// The slot of slope `j` at a level in its term's block.
-fn slope_slot(layout: &TermLayout) -> impl Fn(usize, usize) -> usize + '_ {
-    |j, level| layout.block_column(layout.slope_column(j)).start + level
 }
 
 /// The slope row `k` of a level's `factor` adds to those of the rows above; `None` past the rank.

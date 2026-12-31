@@ -18,7 +18,7 @@ mod weights;
 
 pub(crate) use level_blocks::LevelBlocks;
 pub(crate) use operator::SystemMatrix;
-pub(crate) use response::Fit;
+pub(crate) use response::{norm, Departure, Fit};
 pub(crate) use shared::{shared_covariates, SharedCovariate};
 use weights::RowWeights;
 
