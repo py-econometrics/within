@@ -172,14 +172,14 @@ class SolveResult:
             - ``"exact"``: nothing to solve for, as the right-hand side or the
               start's residual is exactly zero.
             - ``"iteration_limit"``: ``maxiter`` came first.
-            - ``"floor"``: LSMR has no progress left to make, but the solution
-              was measured to miss ``tol``, or its residual is not finite.
+            - ``"floor"``: LSMR's estimate met ``tol`` and the measurement did
+              not, after the last restart too; or the residual is not finite.
             - ``"start_refuted"``: the solution met ``tol``, but fits worse
               than zero does or does not give its ``demeaned``. Solve again
               without the start.
-        backward_error: The backward error ``||A'r|| / (nu ||r||)`` measured at
-            the end, with ``nu`` at most the norm of ``A``; ``None`` where none
-            was measured.
+        backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
+            with ``nu`` at most the norm of ``A``, that met ``tol``
+            (``"converged"``) or missed it (``"floor"``); else ``None``.
         converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.
         iterations: Total number of LSMR iterations performed.
         residual: Relative normal-equation residual of the system LSMR

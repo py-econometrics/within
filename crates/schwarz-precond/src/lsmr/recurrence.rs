@@ -200,16 +200,6 @@ pub(super) enum Verdict {
     Refuted { backward_error: f64 },
 }
 
-impl Verdict {
-    /// The backward error of a refuted stop.
-    pub(super) fn refuted(self) -> Option<f64> {
-        match self {
-            Self::Refuted { backward_error } => Some(backward_error),
-            Self::Certified(_) => None,
-        }
-    }
-}
-
 /// The run's tolerances: what an audit certifies against, fixed for the run.
 #[derive(Clone, Copy)]
 pub(super) struct Tolerances {

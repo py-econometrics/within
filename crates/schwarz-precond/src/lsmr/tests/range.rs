@@ -215,14 +215,7 @@ fn a_subnormal_rhs_bounds_the_operator_by_its_own_norm() {
     .expect("subnormal-rhs warm solve");
 
     assert!(r.converged(), "{:?}", r.stop_reason);
-    assert!(
-        matches!(
-            r.stop_reason,
-            LsmrStopReason::NormalEquationTolerance { .. }
-        ),
-        "{:?}",
-        r.stop_reason
-    );
+    assert_stop!(r, LsmrStopReason::NormalEquationTolerance { .. });
     assert_eq!(r.iterations, 0);
 }
 
@@ -300,12 +293,7 @@ fn a_rounded_subnormal_rhs_norm_does_not_overstate_the_operator() {
         MlsmrOptions::new(0.0046, 50),
     )
     .expect("warm solve");
-    assert!(!r.converged(), "{:?}", r.stop_reason);
-    assert!(
-        matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
-        "{:?}",
-        r.stop_reason
-    );
+    assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
 }
 
 /// Small cosines keep their digits on graded columns, and no product of two `‖A‖` is formed: a lost

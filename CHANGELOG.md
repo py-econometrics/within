@@ -29,7 +29,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
-- Results say why each solve ended, with the backward error measured there: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
+- Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it with `SolveError::Interrupted` and hears its convergence and finished columns (#761).

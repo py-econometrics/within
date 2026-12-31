@@ -142,8 +142,8 @@ impl<'a> ResponseInput<'a> {
     ///
     /// [`converged`](Solution::converged) then also needs a solution that fits `y` no worse than zero does
     /// and whose `x` gives its `demeaned`, up to rounding; one that fails this ends in
-    /// [`Stop::StartRefuted`]. Where a solve from a poor start does not converge, for this or any other
-    /// reason, solve again without the start. One of the wrong length, not finite or too large to compute
+    /// [`Stop::StartRefuted`]. Where a solve from a poor start does not converge,
+    /// solve again without the start. One of the wrong length, not finite or too large to compute
     /// with is an error.
     ///
     /// The values of the largest term are not used, as they follow from the others.
@@ -214,7 +214,7 @@ pub struct Solution {
     pub x: Vec<f64>,
     /// Demeaned response: `y - D x` (length = n_obs), in caller order.
     pub demeaned: Vec<f64>,
-    /// Why the solve ended, with what its last audit measured.
+    /// Why the solve ended.
     pub stop: Stop,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
@@ -247,8 +247,8 @@ pub enum Stop {
     Exact,
     /// [`maxiter`](LsmrOptions::maxiter) came first.
     IterationLimit,
-    /// LSMR has no progress left to make, but `x` was measured to miss `tol`: after every restart, or
-    /// where the preconditioner does not act on what is left. Or `‖r‖` was not finite.
+    /// LSMR's estimate met `tol` and the measurement did not, after the last restart too; or `‖r‖` was
+    /// not finite.
     Floor {
         /// The [backward error](Certificate::BackwardError) that misses `tol`; `None` where `‖r‖` was
         /// not finite.

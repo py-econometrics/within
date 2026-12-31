@@ -5,7 +5,9 @@
 use rstest::rstest;
 
 use super::super::{splitmix64_unit, vec_norm, LsmrStopReason, MlsmrOptions};
-use crate::lsmr::fixtures::{normal_equation_residual, one_column, residual, single, DiagOp};
+use crate::lsmr::fixtures::{
+    assert_stop, normal_equation_residual, one_column, residual, single, DiagOp,
+};
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 /// `[diag(d); 0]`: the zero rows make any `b` with entries there inconsistent.
@@ -71,11 +73,7 @@ fn every_stop_converges_and_meets_its_tolerance(
                 let options = MlsmrOptions::new(tol, 1_000);
                 let r = single(&a, &b, &DiagOp(m), None, options).expect("solve");
                 if !r.converged() {
-                    assert!(
-                        matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
-                        "{:?}",
-                        r.stop_reason
-                    );
+                    assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
                     misses += 1;
                     continue;
                 }

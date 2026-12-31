@@ -10,7 +10,7 @@ use super::super::{
     RightHandSide,
 };
 use crate::lsmr::fixtures::{
-    in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
+    assert_stop, in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
 };
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
@@ -224,11 +224,7 @@ fn a_hidden_gradient_against_a_zero_rhs_reports_no_relative_value() {
         MlsmrOptions::new(1e-10, 10),
     )
     .expect("solve");
-    assert!(
-        matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
-        "{:?}",
-        r.stop_reason
-    );
+    assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
     assert_eq!(r.iterations, 0);
     assert!(r.normal_eq_residual.is_nan(), "{}", r.normal_eq_residual);
 }
@@ -427,11 +423,7 @@ fn the_operators_floor_certifies_a_normal_equation_stop(
     let r = lsmr(&op, &[1.0, 2.0, 3.0, 5.0], 1e-10, 100, None).expect("solve");
     assert_eq!(r.converged(), certifies, "{:?}", r.stop_reason);
     if !certifies {
-        assert!(
-            matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
-            "{:?}",
-            r.stop_reason
-        );
+        assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
     }
 }
 

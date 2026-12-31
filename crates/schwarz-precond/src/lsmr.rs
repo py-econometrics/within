@@ -114,11 +114,11 @@ pub enum LsmrStopReason {
     /// `‖Aᵀrₖ‖ / (ν ‖rₖ‖)` met the relative tolerance, certified by measured `rₖ` and `Aᵀrₖ`, with
     /// `ν ≤ ‖A‖₂` the [`norm_floor`](crate::Operator::norm_floor).
     NormalEquationTolerance {
-        /// The measured `‖Aᵀrₖ‖ / (ν ‖rₖ‖)`; 0 for a zero `Aᵀrₖ`, whatever `ν`.
+        /// As measured; 0 for a zero `Aᵀrₖ`, whatever `ν`.
         backward_error: f64,
     },
-    /// The iteration budget was exhausted before convergence, an audit that refutes the last
-    /// iterate included.
+    /// The iteration budget was exhausted before convergence, or before a restart from a refuted
+    /// stop.
     MaxIterations,
     /// The warm start already solved the system: `b − A x0` was exactly zero.
     WarmStartExact,
@@ -127,8 +127,8 @@ pub enum LsmrStopReason {
     /// both missed the tolerance, or `‖b − A x‖` was not finite; or an `α₁ = 0` start whose hidden
     /// gradient misses it.
     FalseConvergence {
-        /// The last audit's `‖Aᵀ(b − A x)‖ / (ν ‖b − A x‖)`, infinite for a `ν` of 0; `None` where
-        /// `‖b − A x‖` was not finite.
+        /// As the last audit measured it, infinite for a `ν` of 0; `None` where `‖b − A x‖` was not
+        /// finite.
         backward_error: Option<f64>,
     },
     /// The [`EscalationHandler`] requested a handoff to a stronger preconditioner.
@@ -887,11 +887,15 @@ impl<'a> Column<'a> {
         }
         self.measured = None;
         let again = self.alone(operator, preconditioner, options, scope)?;
-        // Out of budget or misled again, it is no better than the first.
+        // Out of budget or misled again, it is no better than the first, but more budget could make it so.
         let settled = again.converged() || again.stop_reason == LsmrStopReason::Escalated;
         Ok(match result {
             Ok(result) if !settled => LsmrResult {
                 iterations: again.iterations,
+                stop_reason: match again.stop_reason {
+                    LsmrStopReason::MaxIterations => LsmrStopReason::MaxIterations,
+                    _ => result.stop_reason,
+                },
                 ..result
             },
             _ => again,
@@ -961,31 +965,35 @@ impl<'a> Column<'a> {
                     .expect("a pass returns the lone column it leaves"));
             };
             let residual_norm = staged.norm();
-            // A non-finite `‖b − A x‖` leaves no relative value to report.
-            let mut normal_eq_residual = f64::NAN;
-            let backward_error = verdict.and_then(Verdict::refuted);
-            if let Some(backward_error) = backward_error {
-                (bidiag, step1) = staged.start()?;
-                if restarts < MAX_RESTARTS && self.iterations < options.maxiter {
-                    restarts += 1;
-                    self.measured = Some(x);
-                    // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
-                    // (against the refuted pass's `‖Â‖` estimate):
-                    // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
-                    // recurrence drift cannot fake.
-                    ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
-                    continue;
-                }
-                // The estimate is the refuted claim; the first step from the staged residual
-                // measures `x`.
-                normal_eq_residual = self.relative(step1.gradient());
-            }
-            // With a restart left, only the budget kept the run from going on.
-            let stop_reason = if backward_error.is_some() && restarts < MAX_RESTARTS {
-                LsmrStopReason::MaxIterations
-            } else {
-                LsmrStopReason::FalseConvergence { backward_error }
-            };
+            let (stop_reason, normal_eq_residual) =
+                if let Some(Verdict::Refuted { backward_error }) = verdict {
+                    (bidiag, step1) = staged.start()?;
+                    let stop_reason = if restarts == MAX_RESTARTS {
+                        let backward_error = Some(backward_error);
+                        LsmrStopReason::FalseConvergence { backward_error }
+                    } else if self.iterations < options.maxiter {
+                        restarts += 1;
+                        self.measured = Some(x);
+                        // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                        // (against the refuted pass's `‖Â‖` estimate):
+                        // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                        // recurrence drift cannot fake.
+                        ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
+                        continue;
+                    } else {
+                        LsmrStopReason::MaxIterations
+                    };
+                    // The estimate is the refuted claim; the first step from the staged residual
+                    // measures `x`.
+                    (stop_reason, self.relative(step1.gradient()))
+                } else {
+                    // A non-finite `‖b − A x‖` leaves no relative value to report.
+                    let backward_error = None;
+                    (
+                        LsmrStopReason::FalseConvergence { backward_error },
+                        f64::NAN,
+                    )
+                };
             return Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
@@ -1004,9 +1012,8 @@ impl<'a> Column<'a> {
         let hidden = bidiag.hidden_gradient(&self.b, self.b_norm)?;
         let (stop_reason, normal_eq_residual) = match hidden {
             None => {
-                let stop_reason = LsmrStopReason::NormalEquationTolerance {
-                    backward_error: 0.0,
-                };
+                let backward_error = 0.0;
+                let stop_reason = LsmrStopReason::NormalEquationTolerance { backward_error };
                 (stop_reason, 0.0)
             }
             Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
@@ -1021,8 +1028,12 @@ impl<'a> Column<'a> {
                 };
                 let stop_reason = match verdict {
                     Some(Verdict::Certified(stop_reason)) => stop_reason,
-                    refused => LsmrStopReason::FalseConvergence {
-                        backward_error: refused.and_then(Verdict::refuted),
+                    Some(Verdict::Refuted { backward_error }) => {
+                        let backward_error = Some(backward_error);
+                        LsmrStopReason::FalseConvergence { backward_error }
+                    }
+                    None => LsmrStopReason::FalseConvergence {
+                        backward_error: None,
                     },
                 };
                 (stop_reason, relative)

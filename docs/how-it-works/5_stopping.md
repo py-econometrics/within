@@ -110,8 +110,7 @@ An audit that ends a pass without certifying **refutes** the stop. LSMR then **r
 $x_k$: a fresh bidiagonalization on the measured residual, with the trigger tightened by the
 measured ratio of the metric backward error to the unpreconditioned one (never looser than
 `tol`). A run restarts at most twice. If its last audit still refutes, it ends in **false
-convergence**: `stop` is `Floor`, with the backward error that audit measured, and `residual` the relative normal-equation residual measured
-at $x_k$ in the $M^{-1}$ metric (NaN if $\lVert r_k \rVert$ is not finite).
+convergence**, reported as `Floor` (5.6).
 
 False convergence ends the solve under `Adaptive` too: only a stall moves it from the diagonal to
 Schwarz (chapter 3, 3.2), even where Schwarz would certify. In a test on small panels with weights
@@ -165,16 +164,16 @@ now, the solve can end in false convergence; rebuild the map from the new weight
 `residual` is the quantity LSMR tracks for free at every iteration; the certified quantities exist
 only where an audit measured them, so they belong to the reason:
 
-| `stop` (Rust) | in Python | The solve ended |
-|---|---|---|
-| `Converged(Residual)` | `"converged"`, `backward_error` is `None` | certified by $\lVert r \rVert$ (5.3) |
-| `Converged(BackwardError(e))` | `"converged"` | certified by the backward error `e` |
-| `Exact` | `"exact"` | with nothing to solve for: $b$ or the start's residual is exactly zero |
-| `IterationLimit` | `"iteration_limit"` | at `maxiter`, also where an audit there refutes the stop |
-| `Floor { backward_error }` | `"floor"` | refuted after its restarts, or at a start with a zero metric gradient; without a backward error where $\lVert r \rVert$ was not finite |
-| `StartRefuted` | `"start_refuted"` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
+| `stop` | The solve ended |
+|---|---|
+| `Converged(Residual)` | certified by $\lVert r \rVert$ (5.3) |
+| `Converged(BackwardError(e))` | certified by the backward error `e` |
+| `Exact` | with nothing to solve for: $b$ or the start's residual is exactly zero |
+| `IterationLimit` | at `maxiter`, also where a refuted stop had a restart left |
+| `Floor { backward_error }` | refuted after its restarts, or at a start with a zero metric gradient; without a backward error where $\lVert r \rVert$ was not finite |
+| `StartRefuted` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
 
-A `tol` below what rounding allows can end in `Floor` or in `IterationLimit`.
+In Python, `stop` is the name in snake case, and `backward_error` stands beside it.
 
 ---
 
