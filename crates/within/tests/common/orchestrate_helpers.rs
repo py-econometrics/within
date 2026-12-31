@@ -63,7 +63,7 @@ pub fn quiet() -> Control<'static, Step> {
 pub fn solve_one<'o>(
     solver: &Solver<'_>,
     y: &[f64],
-    lsmr: impl Into<Option<&'o LsmrOptions>>,
+    lsmr: impl Into<Option<&'o LsmrOptions<'o>>>,
 ) -> Solution {
     one(solver.solve([y], lsmr, quiet()))
 }

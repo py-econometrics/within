@@ -155,6 +155,6 @@ pub use inflight::{parallel::Threads, Control, Deadline, Flag, Interrupt, Interr
 pub use local_solve::{LocalSolver, Subdomain};
 pub use lsmr::{
     mlsmr, EscalationHandler, EscalationPolicy, IdentityOp, Iteration, LsmrResult, LsmrScope,
-    LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError,
+    LsmrStopReason, MlsmrOptions, Progress, RightHandSide, Staleness, StalenessError, StopRule,
 };
 pub use schwarz::SchwarzPreconditioner;

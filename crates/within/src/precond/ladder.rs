@@ -41,7 +41,7 @@ impl Current<'_> {
         &self,
         a: &SystemMatrix<'_>,
         rhs: Vec<RightHandSide<'b>>,
-        lsmr: &LsmrOptions,
+        lsmr: &LsmrOptions<'_>,
         scope: &Scope<'_, Step>,
     ) -> Result<Vec<LsmrResult<'b>>, SolveError> {
         let identity = IdentityOp { n: a.ncols() };
@@ -53,6 +53,7 @@ impl Current<'_> {
             tol: lsmr.tol,
             maxiter: lsmr.maxiter,
             escalation: self.stall.map(|stall| stall as &dyn EscalationPolicy),
+            rule: lsmr.rule,
             local_size: lsmr.local_size,
         };
         scope.nest(|control| mlsmr(a, rhs, m, options, control))

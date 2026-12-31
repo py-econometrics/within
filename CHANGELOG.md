@@ -13,6 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
 - Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
 - Rust: `Solution::converged` is a method, computed from the new `Solution::stop`; write `converged()` (#575).
+- Rust: `LsmrOptions` has a `rule` and its lifetime; write `..Default::default()` for the field and `LsmrOptions<'static>` where a function returns one (#575).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784).
 - `SolveResult` and Rust's `Solution` lose their `time_*` fields and `Preconditioner` its build duration; read `control.timings` in Python, or pass `Control::listening(&timings)` in Rust (#788).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
@@ -30,6 +31,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
 - Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
+- Rust: `LsmrOptions::rule` ends a response by a rule of your own and returns its solution so far, as `Stop::Rule` (#575).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it with `SolveError::Interrupted` and hears its convergence and finished columns (#761).

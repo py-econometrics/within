@@ -15,11 +15,12 @@ fn at(term: usize, level: u32, column: usize) -> CoefficientAddress {
 }
 
 // Well-conditioned plain-FE designs, so convergence is asserted, never a silent skip.
-fn tight_params() -> LsmrOptions {
+fn tight_params() -> LsmrOptions<'static> {
     LsmrOptions {
         tol: 1e-11,
         maxiter: 3000,
         local_size: Some(10),
+        ..Default::default()
     }
 }
 

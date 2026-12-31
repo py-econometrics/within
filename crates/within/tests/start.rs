@@ -59,7 +59,7 @@ fn weighed(solution: &Solution, weights: &[f64]) -> Vec<f64> {
     rows.filter(|(_, &w)| w > 0.0).map(|(&r, _)| r).collect()
 }
 
-fn tight() -> LsmrOptions {
+fn tight() -> LsmrOptions<'static> {
     LsmrOptions {
         tol: 1e-11,
         maxiter: 5000,

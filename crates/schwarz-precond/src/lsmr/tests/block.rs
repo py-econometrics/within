@@ -1,5 +1,6 @@
 //! Several columns together: each gets what `mlsmr` promises for it.
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
 
 use inflight::parallel::testing::assert_pool_independent;
 use rstest::rstest;
@@ -11,7 +12,7 @@ use crate::lsmr::fixtures::{
 };
 use crate::lsmr::{
     invalid_input, packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
-    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    IdentityOp, Iteration, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -121,6 +122,31 @@ fn an_error_of_the_block_is_no_columns() {
     assert!(results.iter().all(LsmrResult::converged));
 }
 
+/// A rule hears each iteration of each column once, and ends only the one it names a stop for.
+#[test]
+fn a_rule_ends_its_own_column() {
+    let op = dense();
+    let bs = columns(3);
+    let heard = Mutex::new(vec![Vec::new(); 3]);
+    let rule = |at: &Iteration| {
+        heard.lock().unwrap()[at.response].push(at.iteration);
+        (at.response == 1 && at.iteration == 3).then_some("third")
+    };
+    let options = MlsmrOptions {
+        rule: Some(&rule),
+        ..OPTIONS
+    };
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let results = mlsmr(&op, rhs, &jacobi(&op), options).unwrap();
+    for j in [0, 2] {
+        assert_solved(&op, &bs[j], &results[j]);
+    }
+    assert_eq!(results[1].stop_reason, LsmrStopReason::Rule("third"));
+    for (result, heard) in results.iter().zip(heard.into_inner().unwrap()) {
+        assert!(heard.into_iter().eq(1..=result.iterations));
+    }
+}
+
 /// The n-th handler asks once, at the n-th of these iterations.
 struct InTurn(&'static [usize], AtomicUsize);
 
@@ -213,19 +239,21 @@ fn a_column_the_block_misleads_starts_over() {
     }
 }
 
-/// One that starts over may stall like any other, and is then the next preconditioner's.
-#[test]
-fn a_column_that_starts_over_may_escalate() {
+/// One that starts over may stall like any other, and is then the next preconditioner's, or end by a
+/// rule.
+#[rstest]
+#[case::escalation(MlsmrOptions { escalation: Some(&FixedIterations(1)), ..OPTIONS }, LsmrStopReason::Escalated)]
+#[case::rule(MlsmrOptions { rule: Some(&|_| Some("rule")), ..OPTIONS }, LsmrStopReason::Rule("rule"))]
+fn a_column_that_starts_over_may_stop(
+    #[case] options: MlsmrOptions,
+    #[case] stop_reason: LsmrStopReason,
+) {
     let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![0.0, 1.0, 0.5]));
-    let options = MlsmrOptions {
-        escalation: Some(&FixedIterations(1)),
-        ..OPTIONS
-    };
     let rhs = RightHandSide::new(&[0.0, 1.0, 1.0]);
     let mut column = Column::new(&op, 0, rhs, TOL).unwrap();
     (column.iterations, column.measured) = (1, Some(vec![1.0; 3]));
     let result = in_scope(|scope| column.rest(&op, &m, options, scope)).unwrap();
-    assert_eq!(result.stop_reason, LsmrStopReason::Escalated);
+    assert_eq!(result.stop_reason, stop_reason);
     assert_eq!(
         result.x[0], 0.0,
         "from its start, not from where it was misled"

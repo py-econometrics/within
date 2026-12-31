@@ -93,7 +93,7 @@ impl Panel {
             // norms, fails every case by the third iteration, and so does the order of Schwarz's
             // sums the cases that build it.
             maxiter: 4,
-            local_size: None,
+            ..Default::default()
         };
         let r = solver.solve(&self.ys, &lsmr, quiet()).expect("solve");
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect();

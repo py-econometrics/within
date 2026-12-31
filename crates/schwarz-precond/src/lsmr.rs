@@ -127,13 +127,15 @@ pub enum LsmrStopReason {
     },
     /// The [`EscalationHandler`] requested a handoff to a stronger preconditioner.
     Escalated,
+    /// The [`StopRule`] ended it, giving this name.
+    Rule(&'static str),
 }
 
 impl LsmrStopReason {
     fn converged(self) -> bool {
         !matches!(
             self,
-            Self::MaxIterations | Self::FalseConvergence { .. } | Self::Escalated
+            Self::MaxIterations | Self::FalseConvergence { .. } | Self::Escalated | Self::Rule(_)
         )
     }
 }
@@ -267,6 +269,11 @@ impl EscalationHandler for StalenessRun {
     }
 }
 
+/// Ends a right-hand side at its current `x` by giving the stop a name. Asked after each
+/// [`Iteration`], from several threads for several right-hand sides; one that converges in the same
+/// iteration is converged.
+pub type StopRule<'a> = &'a (dyn Fn(&Iteration) -> Option<&'static str> + Sync);
+
 /// How [`mlsmr`] runs.
 #[derive(Clone, Copy)]
 pub struct MlsmrOptions<'a> {
@@ -280,19 +287,22 @@ pub struct MlsmrOptions<'a> {
     /// Hands off to a stronger preconditioner mid-run; see [`EscalationPolicy`]. Right-hand sides that
     /// share a space stop together, once each one left has asked at some iteration.
     pub escalation: Option<&'a dyn EscalationPolicy>,
+    /// The caller's own reason to stop.
+    pub rule: Option<StopRule<'a>>,
     /// Local reorthogonalization window, in blocks of vectors where right-hand sides share a space;
     /// `None` disables it.
     pub local_size: Option<usize>,
 }
 
 impl MlsmrOptions<'_> {
-    /// Neither escalation nor reorthogonalization.
+    /// No escalation, rule or reorthogonalization.
     #[must_use]
     pub const fn new(tol: f64, maxiter: usize) -> Self {
         Self {
             tol,
             maxiter,
             escalation: None,
+            rule: None,
             local_size: None,
         }
     }
@@ -611,13 +621,15 @@ struct Column<'a> {
 struct Running {
     trigger: Trigger,
     /// A pass reports its drops from its own start, so each has a new one.
-    rule: Option<Box<dyn EscalationHandler>>,
-    /// Whether `rule` has asked, after which it is not asked again.
+    escalation: Option<Box<dyn EscalationHandler>>,
+    /// Whether `escalation` has asked, after which it is not asked again.
     stalled: bool,
+    /// What the [`StopRule`] ends it with.
+    ruled: Option<&'static str>,
 }
 
 /// One pass from `step1`, on the correction to the columns' starts. A column it certifies, or whose
-/// budget or escalation rule ends it, is done. One whose stop is refuted goes on from the `x` measured:
+/// budget, stop rule or escalation ends it, is done. One whose stop is refuted goes on from the `x` measured:
 /// a lone one is returned with its stream and the `‖Â‖` estimate. Any other, as after an error, is left
 /// as it came.
 fn pass<B: Bidiagonalization<K>, const K: usize>(
@@ -639,8 +651,9 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             columns[j].refer(rhs_norm[j], Magnitude::product(first[j], rhs_norm[j]));
             Running {
                 trigger: Trigger::new(columns[j].tolerances, ratio, K),
-                rule: options.escalation.map(EscalationPolicy::handler),
+                escalation: options.escalation.map(EscalationPolicy::handler),
                 stalled: false,
+                ruled: None,
             }
         })
     });
@@ -649,11 +662,13 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         // One that has not stalled yet still gains, in a space all share, so the block goes on for it.
         let escalated = running.iter().flatten().all(|running| running.stalled);
         for j in 0..K {
-            if running[j].is_none() {
+            let Some(Running { ruled, .. }) = &running[j] else {
                 continue;
-            }
+            };
             let column = &mut columns[j];
-            let stop_reason = if column.iterations + spent >= options.maxiter {
+            let stop_reason = if let Some(name) = ruled {
+                LsmrStopReason::Rule(name)
+            } else if column.iterations + spent >= options.maxiter {
                 LsmrStopReason::MaxIterations
             } else if escalated {
                 LsmrStopReason::Escalated
@@ -685,7 +700,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         spent += usize::from(K == 1 || !ended);
         let mut furthest = 0.0f64;
         for j in 0..K {
-            let Some(Running { trigger, .. }) = &mut running[j] else {
+            let Some(Running { trigger, ruled, .. }) = &mut running[j] else {
                 continue;
             };
             let column = &mut columns[j];
@@ -699,19 +714,23 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 let relative = column.tolerances.relative(rhs_norm[j] * residual);
                 // Either leg may end the column.
                 furthest = furthest.max(estimate.min(relative));
-                scope.trace(|| Iteration {
+                let iteration = Iteration {
                     response: column.response,
                     iteration: column.iterations + spent,
                     relative_residual: relative,
                     backward_error: estimate,
-                });
+                };
+                scope.trace(|| iteration);
+                *ruled = options.rule.and_then(|rule| rule(&iteration));
                 let Some(asked) = trigger.ask(rhs_norm[j] * residual, estimate) else {
                     continue;
                 };
                 (solution.correction(j), Some(asked))
             };
             let audited = column.audit(bidiag, column.iterate(x))?;
-            if asked.is_some_and(|asked| !trigger.ends_pass(asked, audited.stop)) {
+            let goes_on = asked.is_some_and(|asked| !trigger.ends_pass(asked, audited.stop));
+            // A rule ends the column at this `x`, so no restart from it.
+            if goes_on || ruled.is_some() && !audited.stop.converged() {
                 bidiag = audited.staged.resume();
                 continue;
             }
@@ -744,14 +763,14 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         }
         for (j, running) in running.iter_mut().enumerate() {
             let Some(Running {
-                rule: Some(rule),
+                escalation: Some(escalation),
                 stalled: stalled @ false,
                 ..
             }) = running
             else {
                 continue;
             };
-            *stalled = rule.should_escalate(Progress {
+            *stalled = escalation.should_escalate(Progress {
                 iteration: columns[j].iterations + spent,
                 normal_eq_residual: recurrence.normar[j] / first[j],
             });
@@ -890,7 +909,10 @@ impl<'a> Column<'a> {
         self.measured = None;
         let again = self.alone(operator, preconditioner, options, scope)?;
         // Out of budget or misled again, it is no better than the first, but more budget could make it so.
-        let settled = again.converged() || again.stop_reason == LsmrStopReason::Escalated;
+        let settled = !matches!(
+            again.stop_reason,
+            LsmrStopReason::MaxIterations | LsmrStopReason::FalseConvergence { .. }
+        );
         Ok(match result {
             Ok(result) if !settled => LsmrResult {
                 iterations: again.iterations,

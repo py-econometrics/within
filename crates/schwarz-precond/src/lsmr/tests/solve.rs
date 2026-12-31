@@ -166,6 +166,20 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
     );
 }
 
+/// A rule ends a run where a refuted stop would restart it, but not where the stop is certified.
+#[rstest]
+#[case::certified(1.0, LsmrStopReason::ResidualTolerance)]
+#[case::refuted(0.0, LsmrStopReason::Rule("rule"))]
+fn a_certified_stop_goes_before_a_rule(#[case] m: f64, #[case] stop_reason: LsmrStopReason) {
+    let options = MlsmrOptions {
+        rule: Some(&|_| Some("rule")),
+        ..MlsmrOptions::new(1e-10, 100)
+    };
+    let m = DiagOp(vec![1.0, m]);
+    let result = single(&IdentityOp { n: 2 }, &[1.0; 2], &m, None, options).expect("solve");
+    assert_eq!((result.stop_reason, result.iterations), (stop_reason, 1));
+}
+
 /// A null direction of `M⁻¹` that `A` annihilates too, on a coordinate axis (a zero column) or off
 /// one (two equal columns, kernel `(1, −1)`), is harmless: the solve certifies a least-squares
 /// solution. Both cases take `M⁻¹ = (AᵀA)⁺`.

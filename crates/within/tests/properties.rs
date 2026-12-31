@@ -18,7 +18,7 @@ fn at(term: usize, level: u32, column: usize) -> CoefficientAddress {
     }
 }
 
-fn default_params() -> LsmrOptions {
+fn default_params() -> LsmrOptions<'static> {
     LsmrOptions::default()
 }
 
@@ -133,6 +133,7 @@ proptest! {
             tol: 1e-10,
             maxiter: 2000,
             local_size: Some(10),
+            ..Default::default()
         };
         let result = Solver::new(effects, Some(weights), PreconditionerConfig::default(), Control::default())
             .expect("build solver")

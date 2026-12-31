@@ -1,19 +1,19 @@
 use inflight::pack::assert_columns_alone;
 use inflight::Collect;
-use ndarray::array;
+use ndarray::{array, Array2};
 use rstest::rstest;
 use schwarz_precond::Operator;
 use within::{
-    solve, ApproxCholConfig, ApproxSchurConfig, Certificate, Control, Design, Effect,
+    solve, ApproxCholConfig, ApproxSchurConfig, Certificate, Control, Design, Effect, Iteration,
     LocalSolverConfig, LsmrOptions, MemBuffer, MemStack, Preconditioner, PreconditionerConfig,
-    ScalingConfig, ScalingFailure, SchurMode, Solver, StepEvent, Stop,
+    ResponseInput, ScalingConfig, ScalingFailure, SchurMode, Solver, StepEvent, Stop,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
 use common::quiet;
 
-fn default_params() -> LsmrOptions {
+fn default_params() -> LsmrOptions<'static> {
     LsmrOptions::default()
 }
 
@@ -207,6 +207,36 @@ fn a_converged_solve_says_which_measurement_met_the_tolerance() {
     let explained: Vec<f64> = y.iter().zip(&solved.demeaned).map(|(y, r)| y - r).collect();
     let stop = common::solve_one(&solver, &explained, &options).stop;
     assert_eq!(stop, Stop::Converged(Certificate::Residual));
+}
+
+/// The one it ends has coefficients that give its `demeaned`, and are a start to go on from.
+#[rstest]
+fn a_rule_ends_its_own_response(
+    #[values(PreconditionerConfig::Diagonal, PreconditionerConfig::default())]
+    preconditioner: PreconditionerConfig,
+) {
+    let categories = Array2::from_shape_fn((60, 2), |(i, term)| [i * i % 11, i / 9][term] as u32);
+    let design = Design::from_categories(categories.view()).expect("design");
+    let y = common::make_deterministic_y(&design);
+    let other: Vec<f64> = y.iter().map(|y| y * y).collect();
+    let solver = Solver::new(&design, None, preconditioner, quiet()).expect("solver");
+    let rule = |at: &Iteration| (at.response == 1 && at.iteration == 2).then_some("second");
+    let options = LsmrOptions {
+        rule: Some(&rule),
+        ..default_params()
+    };
+    let result = solver
+        .solve([&other, &y], &options, quiet())
+        .expect("solve");
+    common::assert_demeaned_is_residual(categories.view(), &[&other, &y], &result, 1e-12);
+    let [solved, ended] = &result.solutions[..] else {
+        panic!("two solutions")
+    };
+    common::assert_converged(solved);
+    assert_eq!((ended.stop, ended.iterations), (Stop::Rule("second"), 2));
+
+    let on = ResponseInput::new(&y).with_start(&ended.x);
+    common::assert_converged(&common::one(solver.solve([on], &default_params(), quiet())));
 }
 
 /// A zero response needs no iteration, and the other gets too few.

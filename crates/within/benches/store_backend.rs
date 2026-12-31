@@ -20,7 +20,7 @@ struct Problem {
     /// F-contiguous (n_obs, n_factors) category array (same data).
     categories_f: Array2<u32>,
     y: Vec<f64>,
-    params: LsmrOptions,
+    params: LsmrOptions<'static>,
     preconditioner: Option<PreconditionerConfig>,
     label: String,
 }

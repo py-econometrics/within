@@ -28,7 +28,7 @@ fn adaptive(stall: Staleness) -> PreconditionerConfig {
 }
 
 /// Tight enough that finishing on the diagonal costs visibly more iterations than a handoff.
-fn tight() -> LsmrOptions {
+fn tight() -> LsmrOptions<'static> {
     LsmrOptions {
         tol: 1e-10,
         maxiter: 5000,

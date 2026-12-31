@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 
+use schwarz_precond::StopRule;
 pub use schwarz_precond::{Staleness, StalenessError};
 
 /// Default block dimension at or below which a block is factored exactly.
@@ -202,24 +203,51 @@ pub(crate) enum Rung<'c> {
     Schwarz(&'c Schwarz),
 }
 
-/// LSMR solver configuration: tolerances and reorthogonalization window.
-#[derive(Debug, Clone)]
-pub struct LsmrOptions {
+/// LSMR solver configuration: when to stop, and the reorthogonalization window.
+///
+/// ```
+/// use within::{solve, Control, Iteration, LsmrOptions, Stop};
+///
+/// let categories = ndarray::Array2::from_shape_fn((90, 2), |(i, j)| [i * i % 11, i / 9][j] as u32);
+/// let y: Vec<f64> = (0..90).map(|i| f64::from(i * 37 % 23)).collect();
+/// let rule = |at: &Iteration| (at.backward_error < 1e-3).then_some("good enough");
+/// let options = LsmrOptions { rule: Some(&rule), ..Default::default() };
+/// let result = solve(categories.view(), [&y], None, &options, None, Control::default())?;
+/// assert_eq!(result.solutions[0].stop, Stop::Rule("good enough"));
+/// # Ok::<(), within::WithinError>(())
+/// ```
+#[derive(Clone)]
+pub struct LsmrOptions<'a> {
     /// Relative residual convergence tolerance.
     pub tol: f64,
     /// Maximum LSMR iterations before declaring non-convergence.
     pub maxiter: usize,
+    /// The caller's own reason to stop, asked of each response after each iteration. It ends that
+    /// response in [`Stop::Rule`](crate::Stop::Rule) with the solution so far.
+    pub rule: Option<StopRule<'a>>,
     /// Window of past `v` vectors for windowed MGS, or of blocks of them where columns of a batch are
     /// solved together; `None` disables. Costs up to `2 · local_size` doubles per kept unknown and
     /// column, preconditioned or not.
     pub local_size: Option<usize>,
 }
 
-impl Default for LsmrOptions {
+impl std::fmt::Debug for LsmrOptions<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LsmrOptions")
+            .field("tol", &self.tol)
+            .field("maxiter", &self.maxiter)
+            .field("has_rule", &self.rule.is_some())
+            .field("local_size", &self.local_size)
+            .finish()
+    }
+}
+
+impl Default for LsmrOptions<'_> {
     fn default() -> Self {
         Self {
             tol: 1e-9,
             maxiter: 1000,
+            rule: None,
             local_size: None,
         }
     }

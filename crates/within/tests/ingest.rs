@@ -8,7 +8,7 @@ use within::{solve, LsmrOptions, PreconditionerConfig};
 mod common;
 use common::quiet;
 
-fn default_params() -> LsmrOptions {
+fn default_params() -> LsmrOptions<'static> {
     LsmrOptions::default()
 }
 

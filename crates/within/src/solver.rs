@@ -258,10 +258,12 @@ pub enum Stop {
     /// The solution met `tol` but failed the check of a solve [from a start](ResponseInput::with_start):
     /// solve again without the start.
     StartRefuted,
+    /// The caller's [`rule`](LsmrOptions::rule) ended it, giving this name.
+    Rule(&'static str),
 }
 
 impl Stop {
-    /// The variant in snake case, as Python has it.
+    /// The variant in snake case, as Python has it, or the name a rule gave.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Converged(_) => "converged",
@@ -269,6 +271,7 @@ impl Stop {
             Self::IterationLimit => "iteration_limit",
             Self::Floor { .. } => "floor",
             Self::StartRefuted => "start_refuted",
+            Self::Rule(name) => name,
         }
     }
 }
@@ -326,7 +329,7 @@ impl<'a> Solver<'a> {
     fn solve_all(
         &self,
         inputs: &[ResponseInput<'_>],
-        lsmr: &LsmrOptions,
+        lsmr: &LsmrOptions<'_>,
         scope: &Scope<'_, Step>,
     ) -> Result<Vec<Solution>, WithinError> {
         let mut rung = self.ladder.current()?;
@@ -363,7 +366,7 @@ impl<'a> Solver<'a> {
         &self,
         rung: &Current<'_>,
         columns: &mut [&mut Column<'_>],
-        lsmr: &LsmrOptions,
+        lsmr: &LsmrOptions<'_>,
         scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
         let rhs = columns
@@ -387,6 +390,7 @@ impl<'a> Solver<'a> {
                     Stop::Converged(Certificate::BackwardError(backward_error))
                 }
                 LsmrStopReason::MaxIterations => Stop::IterationLimit,
+                LsmrStopReason::Rule(name) => Stop::Rule(name),
                 LsmrStopReason::FalseConvergence { backward_error } => {
                     Stop::Floor { backward_error }
                 }
@@ -511,7 +515,7 @@ impl<'a> Solver<'a> {
     pub fn solve<'y, 'o>(
         &self,
         ys: impl IntoIterator<Item = impl Into<ResponseInput<'y>>>,
-        lsmr: impl Into<Option<&'o LsmrOptions>>,
+        lsmr: impl Into<Option<&'o LsmrOptions<'o>>>,
         control: Control<'_, Step>,
     ) -> Result<SolveResult, WithinError> {
         let default = LsmrOptions::default();
@@ -569,7 +573,7 @@ pub fn solve<'a, 'y, 'o>(
     design: impl IntoDesign<'a>,
     ys: impl IntoIterator<Item = impl Into<ResponseInput<'y>>>,
     weights: Option<&[f64]>,
-    lsmr: impl Into<Option<&'o LsmrOptions>>,
+    lsmr: impl Into<Option<&'o LsmrOptions<'o>>>,
     preconditioner: impl Into<PreconditionerInput>,
     control: Control<'_, Step>,
 ) -> Result<SolveResult, WithinError> {

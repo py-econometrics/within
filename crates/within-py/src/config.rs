@@ -445,7 +445,9 @@ pub(crate) fn resolve_precond_input(
     ))
 }
 
-pub(crate) fn resolve_lsmr_config(config: Option<&Bound<'_, PyAny>>) -> PyResult<LsmrOptions> {
+pub(crate) fn resolve_lsmr_config(
+    config: Option<&Bound<'_, PyAny>>,
+) -> PyResult<LsmrOptions<'static>> {
     let Some(c) = config else {
         return Ok(LsmrOptions::default());
     };
@@ -454,6 +456,7 @@ pub(crate) fn resolve_lsmr_config(config: Option<&Bound<'_, PyAny>>) -> PyResult
         return Ok(LsmrOptions {
             tol: lsmr.tol,
             maxiter: lsmr.maxiter,
+            rule: None,
             local_size: lsmr.local_size,
         });
     }

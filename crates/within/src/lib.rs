@@ -43,7 +43,7 @@ pub use inflight;
 pub use inflight::{Control, Deadline, Flag, Interrupt, Interrupting, Interruption, Timings};
 pub use precond::Preconditioner;
 pub use report::{History, Step, StepEvent};
-pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
+pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq, StopRule};
 pub use solver::{
     solve, Certificate, IntoDesign, PreconditionerInput, ResponseInput, Solution, SolveResult,
     Solver, Stop,
