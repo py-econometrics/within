@@ -115,7 +115,7 @@ impl From<&Preconditioner> for PreconditionerInput {
 /// let next = ResponseInput::new(&[1.1, 2.0, 3.0, 5.0, 4.0, 1.0]).with_start(&first.solutions[0].x);
 /// let other = ResponseInput::new(&[0.0, 1.0, 0.0, 2.0, 1.0, 1.0]);
 /// let result = solver.solve([next, other], None, Control::default())?;
-/// assert!(result.solutions.iter().all(|s| s.converged));
+/// assert!(result.solutions.iter().all(|s| s.converged()));
 /// # Ok::<(), within::WithinError>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -141,8 +141,10 @@ impl<'a> ResponseInput<'a> {
     /// solve from zero; tighten [`tol`](LsmrOptions::tol) where that matters.
     ///
     /// [`converged`](Solution::converged) then also needs a solution that fits `y` no worse than zero does
-    /// and whose `x` gives its `demeaned`, up to rounding. Where a poor start makes it `false`, solve again
-    /// without the start. One of the wrong length, not finite or too large to compute with is an error.
+    /// and whose `x` gives its `demeaned`, up to rounding; one that fails this ends in
+    /// [`Stop::StartRefuted`]. Where a solve from a poor start does not converge,
+    /// solve again without the start. One of the wrong length, not finite or too large to compute
+    /// with is an error.
     ///
     /// The values of the largest term are not used, as they follow from the others.
     #[must_use]
@@ -212,12 +214,8 @@ pub struct Solution {
     pub x: Vec<f64>,
     /// Demeaned response: `y - D x` (length = n_obs), in caller order.
     pub demeaned: Vec<f64>,
-    /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
-    /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
-    /// do (a zero right-hand side, or a start its audit certifies). `false` at `maxiter`, on a stop its
-    /// audits refuted, however small [`residual`](Self::residual) reads, and where a solution from a
-    /// start fails [its check](ResponseInput::with_start).
-    pub converged: bool,
+    /// Why the solve ended.
+    pub stop: Stop,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
     /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
@@ -227,9 +225,61 @@ pub struct Solution {
     /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
     /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there). It is not the certified quantity and bounds it in neither
     /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large
-    /// factors (how-it-works 5.1, 5.6). [`converged`](Self::converged) says
+    /// factors (how-it-works 5.1, 5.6). [`stop`](Self::stop) says
     /// whether the tolerance was met.
     pub residual: f64,
+}
+
+impl Solution {
+    /// Whether the solve ended [certified](Stop::Converged) or had [nothing to do](Stop::Exact).
+    pub fn converged(&self) -> bool {
+        matches!(self.stop, Stop::Converged(_) | Stop::Exact)
+    }
+}
+
+/// Why the solve for one response ended, in terms of the reduced system `A_r x ≈ b` it iterates on
+/// and the residual `r = b − A_r x` measured there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Stop {
+    /// `x` was measured to meet [`tol`](LsmrOptions::tol).
+    Converged(Certificate),
+    /// Nothing to solve for: `b`, or the residual of the start, is exactly zero.
+    Exact,
+    /// [`maxiter`](LsmrOptions::maxiter) came first.
+    IterationLimit,
+    /// LSMR's estimate met `tol` and the measurement did not: after the last restart too, or where the
+    /// preconditioner hides all that is left. Or `‖r‖` was not finite.
+    Floor {
+        /// The [backward error](Certificate::BackwardError) that misses `tol`; `None` where `‖r‖` was
+        /// not finite.
+        backward_error: Option<f64>,
+    },
+    /// The solution met `tol` but failed the check of a solve [from a start](ResponseInput::with_start):
+    /// solve again without the start.
+    StartRefuted,
+}
+
+impl Stop {
+    /// The variant in snake case, as Python has it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Converged(_) => "converged",
+            Self::Exact => "exact",
+            Self::IterationLimit => "iteration_limit",
+            Self::Floor { .. } => "floor",
+            Self::StartRefuted => "start_refuted",
+        }
+    }
+}
+
+/// The measurement that met [`tol`](LsmrOptions::tol) (how-it-works 5.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Certificate {
+    /// `‖r‖ ≤ tol·‖b‖`.
+    Residual,
+    /// The backward error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol`, with `ν ≤ ‖A_r‖₂`.
+    BackwardError(f64),
 }
 
 /// Persistent solver that owns its preconditioner for reuse across multiple solves.
@@ -297,7 +347,7 @@ impl<'a> Solver<'a> {
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
-        let converged = solutions.iter().filter(|s| s.converged).count();
+        let converged = solutions.iter().filter(|s| s.converged()).count();
         let responses = inputs.len();
         let all = converged == responses;
         let level = if all { Level::Info } else { Level::Warn };
@@ -326,10 +376,21 @@ impl<'a> Solver<'a> {
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
-            if result.stop_reason == LsmrStopReason::Escalated {
-                column.stalled = result.resume();
-                return Ok(());
-            }
+            let stop = match result.stop_reason {
+                LsmrStopReason::Escalated => {
+                    column.stalled = result.resume();
+                    return Ok(());
+                }
+                LsmrStopReason::ZeroRhs | LsmrStopReason::WarmStartExact => Stop::Exact,
+                LsmrStopReason::ResidualTolerance => Stop::Converged(Certificate::Residual),
+                LsmrStopReason::NormalEquationTolerance { backward_error } => {
+                    Stop::Converged(Certificate::BackwardError(backward_error))
+                }
+                LsmrStopReason::MaxIterations => Stop::IterationLimit,
+                LsmrStopReason::FalseConvergence { backward_error } => {
+                    Stop::Floor { backward_error }
+                }
+            };
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
             // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
@@ -343,7 +404,7 @@ impl<'a> Solver<'a> {
             column.solution = Some(Solution {
                 x,
                 demeaned,
-                converged: converged && holds,
+                stop: if holds { stop } else { Stop::StartRefuted },
                 iterations,
                 residual,
             });
@@ -379,7 +440,7 @@ impl<'a> Solver<'a> {
     ///   [`PreconditionerConfig`] variant
     /// - [`Preconditioner`] or `&Preconditioner` — reuse a previously built one; rebuild one that
     ///   was built while whole levels had zero weight if they have weight now, as the solve can end
-    ///   with `converged = false`
+    ///   in [`Stop::Floor`]
     ///
     /// `weights` is `None` for an unweighted solve. Supplied weights are validated
     /// in caller observation order, then retained internally only as `√w` in the

@@ -58,7 +58,7 @@ fn test_intercept_only_effects_match_categories_bitwise() {
     // `Solver::solve` returns `Ok` even at `maxiter`, so without this the
     // assert_eqs could pass on two identical non-converged states.
     assert!(
-        eff.converged && cat.converged,
+        eff.converged() && cat.converged(),
         "both solves must converge for bit-identity to be meaningful"
     );
     assert_eq!(eff.x, cat.x, "coefficients must be bit-identical");
@@ -111,7 +111,7 @@ fn test_slope_chain_design_converges_fast() {
     let result = common::solve_one(&solver, &y, &params);
 
     assert!(
-        result.converged,
+        result.converged(),
         "slope-chain solve did not converge (residual: {:.2e})",
         result.residual
     );

@@ -47,7 +47,7 @@ fn two_factor_slope_solves_with_bounded_iterations() {
         .expect("solve");
     let r = &result.solutions[0];
 
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(r.iterations <= 50, "iterations = {}", r.iterations);
     assert!(result.unidentified.is_empty());
 }
@@ -81,7 +81,7 @@ fn unit_trends_plus_time_effects_boundary() {
             .solve([&y], &LsmrOptions::default(), quiet()),
     );
 
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(r.iterations <= 60, "iterations = {}", r.iterations);
 }
 
@@ -102,7 +102,7 @@ fn frustrated_component_solves_via_cover() {
         .solve([&y], &LsmrOptions::default(), quiet())
         .expect("solve");
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(result.unidentified.is_empty());
 
     for level in 0..2u32 {
@@ -161,7 +161,7 @@ fn frustrated_two_factor_slope_solves_with_bounded_iterations() {
         .expect("solve");
     let r = &result.solutions[0];
 
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(r.iterations <= 80, "iterations = {}", r.iterations);
     assert!(result.unidentified.is_empty());
 }
@@ -183,7 +183,7 @@ fn near_collinear_cross_term_direction_survives_routing() {
             .expect("near-collinear pair builds")
             .solve([&y], &LsmrOptions::default(), quiet()),
     );
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(
         (r.x[0] - 1.0).abs() < 1e-6 && (r.x[1] + 1.0).abs() < 1e-6,
         "x = {:?}",
@@ -239,8 +239,8 @@ fn surplus_component_sampled_matches_exact_reduction() {
     let sampled = &sampled_result.solutions[0];
     let result = solve(SchurMode::Exact);
     let exact = &result.solutions[0];
-    assert!(sampled.converged, "sampled arm did not converge");
-    assert!(exact.converged, "exact arm did not converge");
+    assert!(sampled.converged(), "sampled arm did not converge");
+    assert!(exact.converged(), "exact arm did not converge");
     assert!(sampled_result.unidentified.is_empty());
     assert!(
         sampled.iterations <= 30,
@@ -301,7 +301,7 @@ fn singleton_level_in_non_first_slope_term_solves_under_additive_schwarz(
         .solve([&y], &LsmrOptions::default(), quiet())
         .expect("Schwarz solve");
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert_eq!(
         result
             .unidentified
@@ -385,5 +385,5 @@ fn dual_factor_slopes_build_across_loading_shapes(
             .expect("build")
             .solve([&y], &LsmrOptions::default(), quiet()),
     );
-    assert!(r.converged);
+    assert!(r.converged());
 }

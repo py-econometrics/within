@@ -41,7 +41,9 @@ fn test_mlsmr_step1_alpha_zero_early_exit() {
     assert_eq!(result.x, vec![0.0; 1]);
     assert_eq!(
         result.stop_reason,
-        LsmrStopReason::InitialNormalEquationResidualZero
+        LsmrStopReason::NormalEquationTolerance {
+            backward_error: 0.0
+        }
     );
     assert!((result.residual_norm - vec_norm(&b)).abs() < 1e-15);
 }
@@ -87,8 +89,7 @@ fn a_zero_initial_gradient_the_metric_cannot_see_is_refused(
     let result = zero_initial_gradient(a, &[1.0, 0.0], b, x0);
     let residual = normal_equation_residual(&DiagOp(a.to_vec()), &result.x, b);
 
-    assert!(!result.converged(), "{:?}", result.stop_reason);
-    assert_eq!(result.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_stop!(result, LsmrStopReason::FalseConvergence { .. });
     assert_eq!(result.iterations, 0);
     assert!((residual / unsolved - 1.0).abs() < 1e-3, "{residual:e}");
 }
@@ -140,7 +141,7 @@ fn a_zero_initial_gradient_nothing_contradicts_certifies(
 fn test_mid_stream_breakdown_reports_convergence() {
     let result = zero_second_row_solve(&[5.0, 3.0]);
     assert!(result.converged());
-    assert_eq!(result.stop_reason, LsmrStopReason::NormalEquationTolerance);
+    assert_stop!(result, LsmrStopReason::NormalEquationTolerance { .. });
     // x_0 = 5 fits row 0; row 1 is unmatchable, leaving residual 3.
     assert!((result.x[0] - 5.0).abs() < 1e-10);
     assert!((result.residual_norm - 3.0).abs() < 1e-10);

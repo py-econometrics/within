@@ -1,7 +1,9 @@
 //! Solves that start from given coefficients.
 
 use rstest::rstest;
-use within::{Design, Effect, LsmrOptions, PreconditionerConfig, ResponseInput, Solution, Solver};
+use within::{
+    Design, Effect, LsmrOptions, PreconditionerConfig, ResponseInput, Solution, Solver, Stop,
+};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -130,7 +132,7 @@ fn a_response_in_the_largest_terms_span_ignores_its_start() {
     let solver = Solver::new(panel, None, additive(), quiet()).expect("solver");
     let cold = solve_one(&solver, &y, None);
     let started = warm(&solver, &y, &vec![1.0; solver.n_dofs()], &tight());
-    assert_eq!((started.iterations, started.converged), (0, true));
+    assert_eq!((started.iterations, started.stop), (0, Stop::Exact));
     assert_eq!(started.x, cold.x);
 }
 
@@ -161,7 +163,7 @@ fn a_shifted_start_converges_within_rounding(
     start[..8].iter_mut().for_each(|x| *x -= third);
     start[8..].iter_mut().for_each(|x| *x += third);
     let started = warm(&solver, &y, &start, &LsmrOptions::default());
-    assert_eq!(started.converged, converges);
+    assert_eq!(started.converged(), converges);
     if converges {
         assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-9);
     }
@@ -178,8 +180,9 @@ fn a_large_response_hides_no_rounding() {
         tol: 1e-2,
         ..Default::default()
     };
-    let started = |size| warm(&solver, &y, &[size; 4], &loose).converged;
-    assert_eq!([1e155, 1e160].map(started), [true, false]);
+    let started = |size| warm(&solver, &y, &[size; 4], &loose);
+    assert_converged(&started(1e155));
+    assert_eq!(started(1e160).stop, Stop::StartRefuted);
 }
 
 /// Responses solved together, one of them without a start, on a budget only the others converge on. The
@@ -203,10 +206,12 @@ fn each_response_has_its_own_start() {
         ..Default::default()
     };
     let started = solver.solve(&responses, &budget, quiet()).expect("solve");
-    let converged: Vec<_> = started.solutions.iter().map(|s| s.converged).collect();
-    assert_eq!(converged, [true, false, true, false]);
+    for i in [1, 3] {
+        assert_eq!(started.solutions[i].stop, Stop::IterationLimit);
+    }
     for i in [0, 2] {
         let (started, cold) = (&started.solutions[i], &cold.solutions[i]);
+        assert_converged(started);
         assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-8);
     }
 }
@@ -229,7 +234,7 @@ fn a_start_worse_than_zero_does_not_converge() {
     };
     let started = warm(&solver, &y, &start, &loose);
     assert_converged(&solve_one(&solver, &y, &loose));
-    assert!(!started.converged);
+    assert_eq!(started.stop, Stop::StartRefuted);
 }
 
 /// The rounding of a large `y` is that of a solve from zero too: it does not refute its own solution.

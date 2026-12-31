@@ -207,10 +207,9 @@ fn a_column_the_block_misleads_starts_over() {
         let mut column = Column::new(&op, 0, RightHandSide::new(&b), TOL).unwrap();
         (column.iterations, column.measured) = (1, Some(left.to_vec()));
         let result = in_scope(|scope| column.rest(&op, &m, options, scope)).unwrap();
-        assert_eq!(
-            (result.converged(), &result.x[..]),
-            (ends == solved, &ends[..])
-        );
+        assert_eq!(&result.x[..], &ends[..]);
+        assert_eq!(result.converged(), ends == solved);
+        assert!(result.converged() || result.stop_reason == LsmrStopReason::MaxIterations);
     }
 }
 

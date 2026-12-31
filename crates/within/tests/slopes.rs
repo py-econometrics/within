@@ -126,7 +126,7 @@ fn single_slope_recovers_per_level_ols_and_fitted_values() {
 
     let result = solve_single(&levels, &z, true, None, &y);
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(result.unidentified.is_empty());
 
     let (a, b) = per_level_intercept_slope(&levels, &z, &y, None, 3);
@@ -153,7 +153,7 @@ fn slope_only_term_recovers_per_level_projection() {
 
     let result = solve_single(&levels, &z, false, None, &y);
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(result.unidentified.is_empty());
     assert_eq!(r.x.len(), 3);
 
@@ -189,7 +189,7 @@ fn rank_drops_report_deterministically_with_exact_zeros() {
 
     let result = run(&additive());
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     // Ascending (level, column) order.
     assert_eq!(drops(&result), [(0, 2, 1)]);
 
@@ -312,7 +312,7 @@ fn weighted_solve_matches_closed_form_and_masks_zero_weight_rows() {
 
     let result = solve_single(&levels, &z, true, Some(&w), &y);
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert_eq!(drops(&result), [(0, 2, 1)]);
     assert_eq!(r.x[3 + 2], 0.0);
 
@@ -379,7 +379,7 @@ fn three_slopes_solve_bounded_with_exact_rank_drops() {
     .solve([&y], &LsmrOptions::default(), quiet())
     .expect("solve");
     let r = &result.solutions[0];
-    assert!(r.converged);
+    assert!(r.converged());
     assert!(
         r.iterations <= 30,
         "conditioning cliff: {} iterations",

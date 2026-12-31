@@ -158,8 +158,7 @@ fn a_singular_preconditioner_cannot_certify_the_direction_it_annihilates(#[case]
     )
     .expect("singular-preconditioner solve");
 
-    assert!(!result.converged(), "{:?}", result.stop_reason);
-    assert_eq!(result.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_stop!(result, LsmrStopReason::FalseConvergence { .. });
     let residual = normal_equation_residual(&a, &result.x, &b);
     assert!(
         (residual - 1.0).abs() < 1e-9,
@@ -211,21 +210,21 @@ fn a_singular_preconditioner_certifies_when_a_annihilates_its_kernel(
 #[case::equal_columns(
     &[1.0, 1.0, 0.0, 0.0, 2.0, 2.0],
     &[1.0, 1.0, 1.0],
-    LsmrStopReason::FalseConvergence,
+    |stop| matches!(stop, LsmrStopReason::FalseConvergence { backward_error: Some(_) }),
     0,
     18.0
 )]
 #[case::rounded_alpha(
     &[1.0, 0.0, 0.0, 1.0, 1.0, 1.0],
     &[1.0, 2.0, 4.0],
-    LsmrStopReason::MaxIterations,
+    |stop| stop == LsmrStopReason::MaxIterations,
     100,
     60.5
 )]
 fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
     #[case] a: &[f64],
     #[case] b: &[f64],
-    #[case] stop_reason: LsmrStopReason,
+    #[case] stops: fn(LsmrStopReason) -> bool,
     #[case] iterations: usize,
     #[case] unsolved_squared: f64,
 ) {
@@ -248,7 +247,7 @@ fn a_singular_preconditioner_cannot_certify_a_rotated_direction_it_annihilates(
     .expect("singular-preconditioner solve");
 
     assert!(!result.converged(), "{:?}", result.stop_reason);
-    assert_eq!(result.stop_reason, stop_reason);
+    assert!(stops(result.stop_reason), "{:?}", result.stop_reason);
     assert_eq!(result.iterations, iterations);
     let residual = normal_equation_residual(&a, &result.x, b);
     let unsolved = unsolved_squared.sqrt();
@@ -525,7 +524,7 @@ fn a_power_of_two_scaling_reproduces_the_unit_scale_solve(
         .map(|i| (1.0 + i as f64 / (op.rows - 1) as f64).ln() + 0.1 * (-1f64).powi(i as i32))
         .collect();
     let unit = solve(&op, &b);
-    assert_eq!(unit.stop_reason, LsmrStopReason::NormalEquationTolerance);
+    assert_stop!(unit, LsmrStopReason::NormalEquationTolerance { .. });
 
     let (s, t) = (2f64.powi(design_exp), 2f64.powi(rhs_exp));
     let scaled_op = DenseOp {
@@ -535,11 +534,8 @@ fn a_power_of_two_scaling_reproduces_the_unit_scale_solve(
     let scaled_b: Vec<f64> = b.iter().map(|bi| bi * t).collect();
     let r = solve(&scaled_op, &scaled_b);
 
-    assert_eq!(
-        (r.stop_reason, r.iterations),
-        (unit.stop_reason, unit.iterations)
-    );
-    assert!(r.converged());
+    assert_stop!(r, LsmrStopReason::NormalEquationTolerance { .. });
+    assert_eq!(r.iterations, unit.iterations);
     assert!((r.residual_norm / t / unit.residual_norm - 1.0).abs() < 1e-10);
     assert!(
         (r.normal_eq_residual / unit.normal_eq_residual - 1.0).abs() < 1e-6,

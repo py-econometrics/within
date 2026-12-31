@@ -55,7 +55,9 @@ fn main() {
     let (s, times) = (&r.solutions[0], timings.totals());
     eprintln!(
         "warmup: iterations={} converged={} residual={:.2e} {times:.4?}",
-        s.iterations, s.converged, s.residual
+        s.iterations,
+        s.converged(),
+        s.residual
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).

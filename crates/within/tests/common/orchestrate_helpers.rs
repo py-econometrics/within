@@ -80,7 +80,7 @@ pub fn one(result: Result<SolveResult, WithinError>) -> Solution {
 /// [`assert_normal_equations_satisfied`], never through it.
 pub fn assert_converged(result: &Solution) {
     assert!(
-        result.converged,
+        result.converged(),
         "solver did not converge in {} iterations",
         result.iterations
     );

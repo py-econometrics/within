@@ -67,7 +67,7 @@ proptest! {
         let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
 
         prop_assert!(
-            result.solutions[0].converged,
+            result.solutions[0].converged(),
             "Solver did not converge after {} iterations (residual: {:.2e}, n_obs: {})",
             result.solutions[0].iterations, result.solutions[0].residual, y.len(),
         );
@@ -81,7 +81,7 @@ proptest! {
         let params = default_params();
         let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
 
-        prop_assume!(result.solutions[0].converged);
+        prop_assume!(result.solutions[0].converged());
 
         let n_obs = y.len();
         let n_factors = cats.ncols();
@@ -138,7 +138,7 @@ proptest! {
             .expect("build solver")
             .solve([&y], &params, Control::default())
             .expect("solve");
-        prop_assume!(result.solutions[0].converged);
+        prop_assume!(result.solutions[0].converged());
 
         // Reconstruct r = y − D x from the coefficients ALONE, sharing no code with within.
         let x = &result.solutions[0].x;

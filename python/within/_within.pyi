@@ -144,9 +144,9 @@ class CoefficientLayout:
 class SolveResult:
     """Result of a fixed-effects solve.
 
-    With a 2-D ``y``, ``converged``, ``iterations`` and ``residual`` are
-    lists with one entry for each column (check ``all(result.converged)``), and ``x`` and
-    ``demeaned`` are column-major.
+    With a 2-D ``y``, ``stop``, ``backward_error``, ``converged``, ``iterations`` and
+    ``residual`` are lists with one entry for each column (check ``all(result.converged)``),
+    and ``x`` and ``demeaned`` are column-major.
 
     Attributes:
         x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
@@ -163,12 +163,25 @@ class SolveResult:
         layout: Translation between an address and its index along ``x``'s first axis.
         demeaned: Response vector after subtracting estimated fixed effects,
             in the shape of ``y``.
-        converged: Whether the solve stopped certified: on the reduced, weighted
-            system LSMR iterates on, a measured residual ``||r|| <= tol * ||b||``
-            or backward error within ``tol``; or nothing to do (a zero
-            right-hand side, a start its audit certifies).
-            ``False`` at the iteration limit and on a stop its audits refuted,
-            however small ``residual`` reads.
+        stop: Why the solve ended, on the reduced, weighted system LSMR
+            iterates on:
+
+            - ``"converged"``: a measured backward error within ``tol``, or a
+              measured residual ``||r|| <= tol * ||b||``; ``backward_error``
+              is then ``None``.
+            - ``"exact"``: nothing to solve for, as the right-hand side or the
+              start's residual is exactly zero.
+            - ``"iteration_limit"``: ``maxiter`` came first.
+            - ``"floor"``: LSMR's estimate met ``tol`` and the measurement did
+              not: after the last restart too, or where the preconditioner
+              hides all that is left. Or the residual is not finite.
+            - ``"start_refuted"``: the solution met ``tol``, but fits worse
+              than zero does or does not give its ``demeaned``. Solve again
+              without the start.
+        backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
+            with ``nu`` at most the norm of ``A``, that met ``tol``
+            (``"converged"``) or missed it (``"floor"``); else ``None``.
+        converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.
         iterations: Total number of LSMR iterations performed.
         residual: Relative normal-equation residual of the system LSMR
             iterates on, the largest term partialled out: usually the LSMR
@@ -178,7 +191,7 @@ class SolveResult:
             NaN where the measured residual is not finite. It is not the
             certified quantity and bounds it in neither direction; in the
             preconditioner's metric it can differ from
-            the unpreconditioned value by large factors. ``converged`` says
+            the unpreconditioned value by large factors. ``stop`` says
             whether the tolerance was met. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
@@ -192,6 +205,10 @@ class SolveResult:
     def layout(self) -> CoefficientLayout: ...
     @property
     def demeaned(self) -> NDArray[np.float64]: ...
+    @property
+    def stop(self) -> str | Any: ...
+    @property
+    def backward_error(self) -> float | None | Any: ...
     @property
     def converged(self) -> bool | Any: ...
     @property

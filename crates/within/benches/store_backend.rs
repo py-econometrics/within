@@ -101,7 +101,7 @@ fn bench_store_backends(c: &mut Criterion) {
                     Solver::new(p.categories_c.view(), None, precond_ref, Control::default())
                         .unwrap();
                 let r = solver.solve([&p.y], &p.params, Control::default()).unwrap();
-                assert!(r.solutions[0].converged);
+                assert!(r.solutions[0].converged());
             });
         });
 
@@ -112,7 +112,7 @@ fn bench_store_backends(c: &mut Criterion) {
                     Solver::new(p.categories_f.view(), None, precond_ref, Control::default())
                         .unwrap();
                 let r = solver.solve([&p.y], &p.params, Control::default()).unwrap();
-                assert!(r.solutions[0].converged);
+                assert!(r.solutions[0].converged());
             });
         });
     }

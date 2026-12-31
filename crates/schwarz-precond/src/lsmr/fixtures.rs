@@ -264,3 +264,15 @@ pub(crate) fn assert_close<const K: usize>(x: &[[f64; K]], y: &[[f64; K]], bound
     let entries = x.as_flattened().iter().zip(y.as_flattened());
     entries.for_each(|(x, y)| assert!((x - y).abs() <= bound, "{x:e} against {y:e}"));
 }
+
+/// Asserts the pattern of a result's stop reason, which a failure prints.
+macro_rules! assert_stop {
+    ($result:expr, $stop:pat) => {
+        assert!(
+            matches!($result.stop_reason, $stop),
+            "{:?}",
+            $result.stop_reason
+        )
+    };
+}
+pub(crate) use assert_stop;

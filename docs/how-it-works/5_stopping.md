@@ -110,8 +110,7 @@ An audit that ends a pass without certifying **refutes** the stop. LSMR then **r
 $x_k$: a fresh bidiagonalization on the measured residual, with the trigger tightened by the
 measured ratio of the metric backward error to the unpreconditioned one (never looser than
 `tol`). A run restarts at most twice. If its last audit still refutes, it ends in **false
-convergence**: `converged = false`, with `residual` the relative normal-equation residual measured
-at $x_k$ in the $M^{-1}$ metric (NaN if $\lVert r_k \rVert$ is not finite).
+convergence**, reported as `Floor` (5.6).
 
 False convergence ends the solve under `Adaptive` too: only a stall moves it from the diagonal to
 Schwarz (chapter 3, 3.2), even where Schwarz would certify. In a test on small panels with weights
@@ -157,15 +156,24 @@ now, the solve can end in false convergence; rebuild the map from the new weight
 
 | Field | Meaning |
 |---|---|
-| `converged` | the run stopped certified (5.3), or had nothing to do: a zero right-hand side, or a start (an exact warm start, say) whose gradient is zero in the $M^{-1}$ metric and that the start's own audit certifies |
+| `stop` | why the solve ended, with the backward error where an audit measured one (below) |
+| `converged` | computed from `stop`: `Converged` or `Exact` |
 | `iterations` | summed over passes, restarts and ladder rungs |
 | `residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in the $M^{-1}$ metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead; at a start with $\alpha_1 = 0$, the unpreconditioned $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$, measured; NaN where no relative value exists |
 
 `residual` is the quantity LSMR tracks for free at every iteration; the certified quantities exist
-only where an audit measured them. A run that hits `maxiter` reports `converged = false`; so does
-one whose stop is refuted after its restarts, or at `maxiter`, where it does not restart, and one
-whose start has a zero metric gradient that the start's audit refutes. None of these is ever
-reported as converged.
+only where an audit measured them, so they belong to the reason:
+
+| `stop` | The solve ended |
+|---|---|
+| `Converged(Residual)` | certified by $\lVert r \rVert$ (5.3) |
+| `Converged(BackwardError(e))` | certified by the backward error `e` |
+| `Exact` | with nothing to solve for: $b$ or the start's residual is exactly zero |
+| `IterationLimit` | at `maxiter`, also where a refuted stop had a restart left |
+| `Floor { backward_error }` | refuted after its restarts, or at a start with a zero metric gradient; without a backward error where $\lVert r \rVert$ was not finite |
+| `StartRefuted` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
+
+In Python, `stop` is the name in snake case, and `backward_error` stands beside it.
 
 ---
 
@@ -178,7 +186,7 @@ reported as converged.
 | Estimates, certification | `crates/schwarz-precond/src/lsmr/recurrence.rs` (`Recurrence`, `Tolerances`) |
 | Measured residual, unpreconditioned gradient, the start's hidden gradient | `crates/schwarz-precond/src/lsmr/bidiag.rs` |
 | $\nu$ for $A_r$: the largest column norm | `crates/within/src/system.rs` (`Design::reduce`), read by `crates/within/src/system/operator.rs` (`norm_floor`) |
-| Stop reasons and `converged` | `crates/schwarz-precond/src/lsmr.rs` (`LsmrStopReason`, `LsmrResult::converged`) |
+| Stop reasons | `crates/schwarz-precond/src/lsmr.rs` (`LsmrStopReason`), `crates/within/src/solver.rs` (`Stop`, `Certificate`) |
 
 ## References
 

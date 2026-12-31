@@ -4,9 +4,9 @@ use ndarray::array;
 use rstest::rstest;
 use schwarz_precond::Operator;
 use within::{
-    solve, ApproxCholConfig, ApproxSchurConfig, Control, Effect, LocalSolverConfig, LsmrOptions,
-    MemBuffer, MemStack, Preconditioner, PreconditionerConfig, ScalingConfig, ScalingFailure,
-    SchurMode, Solver, StepEvent,
+    solve, ApproxCholConfig, ApproxSchurConfig, Certificate, Control, Design, Effect,
+    LocalSolverConfig, LsmrOptions, MemBuffer, MemStack, Preconditioner, PreconditionerConfig,
+    ScalingConfig, ScalingFailure, SchurMode, Solver, StepEvent, Stop,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
@@ -177,17 +177,42 @@ fn test_solver_accepts_prebuilt_design() {
 
     let solver = Solver::new(design, None, &precond, quiet()).expect("prebuilt design");
     let result = common::solve_one(&solver, &y, &params);
-    assert!(result.converged);
+    assert!(result.converged());
+}
+
+fn uneven_design() -> Design<'static> {
+    let levels = vec![
+        (0..60).map(|i| i * i % 11).collect(),
+        (0..60).map(|i| i / 9).collect(),
+    ];
+    common::make_design(levels).expect("design")
+}
+
+/// Only a response the effects explain ends with a residual within the tolerance.
+#[test]
+fn a_converged_solve_says_which_measurement_met_the_tolerance() {
+    let design = uneven_design();
+    let y = common::make_deterministic_y(&design);
+    let solver = Solver::new(design, None, None, quiet()).expect("solver");
+    let options = LsmrOptions {
+        tol: 1e-6,
+        ..default_params()
+    };
+    let solved = common::solve_one(&solver, &y, &options);
+    let Stop::Converged(Certificate::BackwardError(error)) = solved.stop else {
+        panic!("{:?}", solved.stop);
+    };
+    assert!(0.0 < error && error <= 1e-6, "{error:e}");
+
+    let explained: Vec<f64> = y.iter().zip(&solved.demeaned).map(|(y, r)| y - r).collect();
+    let stop = common::solve_one(&solver, &explained, &options).stop;
+    assert_eq!(stop, Stop::Converged(Certificate::Residual));
 }
 
 /// A zero response needs no iteration, and the other gets too few.
 #[test]
 fn a_solve_ends_with_how_many_responses_converged() {
-    let levels = vec![
-        (0..60).map(|i| i * i % 11).collect(),
-        (0..60).map(|i| i / 9).collect(),
-    ];
-    let design = common::make_design(levels).expect("design");
+    let design = uneven_design();
     let ys = [vec![0.0; 60], common::make_deterministic_y(&design)];
     let few = LsmrOptions {
         maxiter: 1,
@@ -201,7 +226,8 @@ fn a_solve_ends_with_how_many_responses_converged() {
         .expect("solver")
         .solve(&ys, &few, Control::listening(&heard));
     let solutions = result.expect("solve").solutions;
-    assert!(solutions[0].converged && !solutions[1].converged);
+    let stops: Vec<_> = solutions.iter().map(|s| s.stop).collect();
+    assert_eq!(stops, [Stop::Exact, Stop::IterationLimit]);
     assert_eq!(heard.into_inner(), ["1 of 2 responses converged"]);
 }
 
@@ -299,7 +325,7 @@ fn large_weights_keep_an_exact_fit(#[case] precond: PreconditionerConfig) {
     let solver =
         Solver::new(categories.view(), Some(&weights), &precond, quiet()).expect("solver build");
     let result = common::solve_one(&solver, &y, &default_params());
-    assert!(result.converged);
+    assert!(result.converged());
     assert!(
         result.demeaned.iter().all(|r| r.abs() < 1e-9),
         "{:?}",
@@ -332,7 +358,7 @@ fn a_column_identified_by_light_rows_is_not_absorbed() {
     )
     .expect("solver build");
     let result = common::solve_one(&solver, &y, &tight);
-    assert!(result.converged);
+    assert!(result.converged());
     assert!(
         result.demeaned.iter().all(|r| r.abs() < 1e-6),
         "{:?}",
@@ -379,7 +405,7 @@ fn rounding_on_few_rows_identifies_nothing(
         let mut y = vec![0.0; weights.len()];
         y[one] = 1.0;
         let result = common::solve_one(&solver, &y, &default_params());
-        assert!(result.converged, "row {one}");
+        assert!(result.converged(), "row {one}");
         // The residual of a least-squares fit is orthogonal to every column.
         for term in &levels {
             for z in slopes.iter().chain(intercept.then_some(&ones)) {
@@ -427,7 +453,7 @@ fn subnormal_level_weights_stay_finite(
     )
     .expect("solver build");
     let result = common::solve_one(&solver, &y, &default_params());
-    assert!(result.converged);
+    assert!(result.converged());
     let heaviest = weights.iter().copied().fold(0.0, f64::max);
     for (r, &w) in result.demeaned.iter().zip(&weights) {
         assert!(r.is_finite(), "{:?}", result.demeaned);
@@ -459,7 +485,7 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     // The squares of the second underflow.
     for unit in [1.0, 1e-170] {
         let alone = common::one(solver.solve([&y.map(|y| y * unit)], &default_params(), quiet()));
-        assert!(alone.converged && alone.iterations == 0);
+        assert!(alone.converged() && alone.iterations == 0);
         let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
         common::assert_solutions_close(&demeaned, &left, 1e-12);
     }
@@ -468,7 +494,7 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     let expected = common::solve_one(&solver, &other, &default_params());
     let ys = [&y, &other, &y, &other, &y];
     let batch = (solver.solve(ys, &default_params(), quiet())).expect("batch");
-    assert!(expected.converged && batch.solutions.iter().all(|s| s.converged));
+    assert!(expected.converged() && batch.solutions.iter().all(|s| s.converged()));
     let expected = [&left[..], &expected.demeaned].into_iter().cycle();
     for (solution, expected) in batch.solutions.iter().zip(expected) {
         common::assert_solutions_close(&solution.demeaned, expected, 1e-7);
@@ -483,7 +509,7 @@ fn a_constant_response_under_large_weights_needs_no_iterations(#[values(1e-170, 
     let weights: Vec<f64> = (1..=6).map(|i| 1e280 * f64::from(i)).collect();
     let solver = Solver::new(categories.view(), Some(&weights), None, quiet()).expect("solver");
     let result = common::one(solver.solve([&[y; 6]], &default_params(), quiet()));
-    assert!(result.converged && result.iterations == 0);
+    assert!(result.converged() && result.iterations == 0);
     assert!(result.demeaned.iter().all(|r| r.abs() < 1e-12 * y));
 }
 
@@ -496,7 +522,7 @@ fn a_small_effect_on_long_levels_is_solved() {
     let y: Vec<f64> = (0..rows).map(|i| 1.7e9 + effect * (i % 2) as f64).collect();
     let solver = Solver::new(categories.view(), None, None, quiet()).expect("solver");
     let result = common::solve_one(&solver, &y, &default_params());
-    assert!(result.converged);
+    assert!(result.converged());
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(left < 1e-3 * effect, "{left}");
 }
@@ -517,7 +543,7 @@ fn a_response_the_largest_term_explains_needs_no_iterations(
         .collect();
     let solver = Solver::new(categories.view(), Some(&weights), None, quiet()).expect("solver");
     let result = common::solve_one(&solver, &y, &default_params());
-    assert!(result.converged);
+    assert!(result.converged());
     assert_eq!(result.iterations == 0, signal == 0.0);
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(left < 0.25 * unit, "{left}");

@@ -254,7 +254,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
   exit audit does or moves the backward-error trigger by the measured ratio of the backward error
   in the $M^{-1}$ metric to the unpreconditioned one, the pass going on. A restart's first step
   measures the same ratio, and its pass triggers at `tol` times it, never looser.
-- **False convergence:** a small stopping quantity with a large true one, e.g. when $\ker M^{-1}$
+- **False convergence** (API: `Stop::Floor`, `"floor"` in Python): a small stopping quantity with a large true one, e.g. when $\ker M^{-1}$
   meets $\mathrm{range}\, A_r^\top$, where the gradient in the $M^{-1}$ metric vanishes but the true one
   does not.
 - **Reorthogonalization window** (API: `local_size`): the number of recent basis vectors each

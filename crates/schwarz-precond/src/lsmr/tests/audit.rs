@@ -4,13 +4,13 @@ use rstest::rstest;
 use super::super::bidiag::{BidiagStep, Bidiagonalization, Restart, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
-use super::super::recurrence::{Tolerances, Verdict};
+use super::super::recurrence::Tolerances;
 use super::super::{
     Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
     RightHandSide,
 };
 use crate::lsmr::fixtures::{
-    in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
+    assert_stop, in_scope, lsmr, single, DenseOp, DiagOp, FixedIterations, OverdeterminedOp,
 };
 use crate::lsmr::IdentityOp;
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
@@ -147,7 +147,10 @@ fn a_stop_the_true_residual_confirms_is_certified() {
 fn a_residual_stop_the_gradient_certifies_reports_the_normal_equation() {
     let r = scripted_run(&[0.5], 0.5e-11, 5, None);
     assert!(r.converged());
-    assert_eq!(r.stop_reason, LsmrStopReason::NormalEquationTolerance);
+    let LsmrStopReason::NormalEquationTolerance { backward_error } = r.stop_reason else {
+        panic!("{:?}", r.stop_reason);
+    };
+    assert!((backward_error / 1e-11 - 1.0).abs() < 1e-12);
     assert_eq!(r.iterations, 1);
     assert_eq!(r.residual_norm, 0.5);
 }
@@ -168,7 +171,11 @@ fn a_refuted_stop_restarts_from_its_iterate(#[values(1.0, 1e-9)] refuted: f64) {
 fn restarts_are_capped_before_the_stop_is_refused() {
     let r = scripted_run(&[1.0, 1.0, 1.0], 1.0, 5, None);
     assert!(!r.converged());
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    let backward_error = Some(1.0);
+    assert_eq!(
+        r.stop_reason,
+        LsmrStopReason::FalseConvergence { backward_error }
+    );
     assert_eq!(r.iterations, 3);
     assert_eq!(r.residual_norm, 1.0);
     assert_eq!(r.normal_eq_residual, 1.0);
@@ -176,15 +183,24 @@ fn restarts_are_capped_before_the_stop_is_refused() {
     assert!(r.true_residual.is_none());
 }
 
-/// A spent budget or a non-numeric residual leaves nothing to restart with.
+const NOT_FINITE: LsmrStopReason = LsmrStopReason::FalseConvergence {
+    backward_error: None,
+};
+
+/// A spent budget or a non-numeric residual leaves nothing to restart with; only the first could
+/// go on with more iterations.
 #[rstest]
-#[case::budget_exhausted(1.0, 1)]
-#[case::nan_residual(f64::NAN, 5)]
-#[case::infinite_residual(f64::INFINITY, 5)]
-fn a_refuted_stop_without_a_restart_is_refused(#[case] true_residual: f64, #[case] maxiter: usize) {
+#[case::budget_exhausted(1.0, 1, LsmrStopReason::MaxIterations)]
+#[case::nan_residual(f64::NAN, 5, NOT_FINITE)]
+#[case::infinite_residual(f64::INFINITY, 5, NOT_FINITE)]
+fn a_refuted_stop_without_a_restart_is_refused(
+    #[case] true_residual: f64,
+    #[case] maxiter: usize,
+    #[case] stop_reason: LsmrStopReason,
+) {
     let r = scripted_run(&[true_residual], 1.0, maxiter, None);
     assert!(!r.converged());
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!(r.stop_reason, stop_reason);
     assert_eq!(r.iterations, 1);
     // The scripted restart's first step is `(1, 1)`: the refuted iterate's `‖Âᵀr‖`, not the
     // claimed 0. A residual that is not finite leaves no relative value, not its absolute norm.
@@ -208,7 +224,7 @@ fn a_hidden_gradient_against_a_zero_rhs_reports_no_relative_value() {
         MlsmrOptions::new(1e-10, 10),
     )
     .expect("solve");
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
     assert_eq!(r.iterations, 0);
     assert!(r.normal_eq_residual.is_nan(), "{}", r.normal_eq_residual);
 }
@@ -229,7 +245,7 @@ fn a_refused_stop_reports_its_iterates_normal_equation_residual(#[values(1.0, 4.
         MlsmrOptions::new(1e-12, 1),
     )
     .expect("solve");
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!(r.stop_reason, LsmrStopReason::MaxIterations);
     assert_eq!(r.x, vec![0.0]);
     assert_eq!(r.normal_eq_residual, 1.0);
 }
@@ -264,10 +280,10 @@ fn each_certificate_leg_is_explicit(
     #[case] expected: bool,
 ) {
     let tolerances = Tolerances::new(1.0, 1e-10);
-    let verdict = tolerances
+    let stop = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(verdict, Some(Verdict::Certified(_))), expected);
+    assert_eq!(stop.converged(), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.
@@ -407,7 +423,7 @@ fn the_operators_floor_certifies_a_normal_equation_stop(
     let r = lsmr(&op, &[1.0, 2.0, 3.0, 5.0], 1e-10, 100, None).expect("solve");
     assert_eq!(r.converged(), certifies, "{:?}", r.stop_reason);
     if !certifies {
-        assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+        assert_stop!(r, LsmrStopReason::FalseConvergence { .. });
     }
 }
 

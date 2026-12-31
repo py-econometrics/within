@@ -30,7 +30,7 @@ let y: Vec<f64> = (0..n_obs).map(|i| i as f64 * 0.01).collect();
 // Solve with library defaults: LSMR + the adaptive diagonal→Schwarz ladder
 let result = solve(categories.view(), [&y], None, &LsmrOptions::default(), None, Control::default())
     .expect("solve should succeed");
-assert!(result.solutions[0].converged);
+assert!(result.solutions[0].converged());
 println!("LSMR converged in {} iterations", result.solutions[0].iterations);
 
 // Tighter tolerance, library-default preconditioner
@@ -38,13 +38,13 @@ let lsmr = LsmrOptions { tol: 1e-10, ..LsmrOptions::default() };
 let precond = PreconditionerConfig::default();
 let result = solve(categories.view(), [&y], None, &lsmr, &precond, Control::default())
     .expect("solve should succeed");
-assert!(result.solutions[0].converged);
+assert!(result.solutions[0].converged());
 
 // Or opt into a diagonal/Jacobi preconditioner.
 let diagonal = PreconditionerConfig::Diagonal;
 let result = solve(categories.view(), [&y], None, &lsmr, &diagonal, Control::default())
     .expect("solve should succeed");
-assert!(result.solutions[0].converged);
+assert!(result.solutions[0].converged());
 ```
 
 ## Architecture
