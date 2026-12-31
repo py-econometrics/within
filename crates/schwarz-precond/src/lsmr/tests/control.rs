@@ -1,18 +1,24 @@
 //! What stops a call, and what a call tells.
 
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
+use inflight::pack::Packing;
 use inflight::parallel::testing::in_pool;
-use inflight::{Collect, Convergence, Listen, Tally};
+use inflight::{try_run, Collect, Convergence, Listen, Scope, Tally};
 use rstest::rstest;
 
 use super::block::{columns, dense, OPTIONS};
-use crate::lsmr::fixtures::{jacobi, noise, DiagOp};
-use crate::lsmr::plan::MANY_ROWS;
-use crate::lsmr::{mlsmr, vec_norm, IdentityOp, Iteration, MlsmrOptions, RightHandSide};
-use crate::{Control, Interrupt, Interruption, LsmrScope, SolveError};
+use crate::lsmr::fixtures::{jacobi, noise};
+use crate::lsmr::plan::{Plan, MANY_ROWS};
+use crate::lsmr::{mlsmr, solve, vec_norm, IdentityOp, Iteration, MlsmrOptions, RightHandSide};
+use crate::{
+    Control, Interrupt, Interruption, LsmrScope, MemStack, Operator, Pack, PackMut, SolveError,
+    Threads,
+};
 
 /// Stops the run at the ask this many others came before.
 struct StopAfter(AtomicUsize);
@@ -68,22 +74,79 @@ fn a_call_counts_its_columns_and_converges(#[values(1, 3, 9)] count: usize) {
     assert!(errors.last() < errors.first(), "{errors:?}");
 }
 
-/// Where rows and unknowns are many a block starts once the one before it ends, so a call holds the
-/// vectors of one.
-#[test]
-fn a_large_problem_solves_one_block_at_a_time() {
-    let op = DiagOp((0..MANY_ROWS).map(|i| 1.0 + (i % 5) as f64).collect());
-    let bs: Vec<Vec<f64>> = (0..16)
-        .map(|j| (0..MANY_ROWS).map(noise(j)).collect())
-        .collect();
+/// Two blocks meet at their first iterations, unless the plan has one wait for the other's end.
+#[rstest]
+#[case::one(Threads::ONE, 50)]
+#[case::all(Threads::All, 10_000)]
+fn blocks_run_at_once_as_planned(#[case] at_once: Threads, #[case] patience: u64) {
+    let (op, bs) = (dense(), columns(16));
     let rhs = bs.iter().map(RightHandSide::new).collect();
-    let heard = Collect::new(|at: &Iteration| Some(at.response / 8));
-    let (m, control) = (IdentityOp { n: MANY_ROWS }, Control::listening(&heard));
-    let few = MlsmrOptions::new(OPTIONS.tol, 2);
-    in_pool(2, || mlsmr(&op, rhs, &m, few, control)).unwrap();
-    let blocks: Vec<usize> = heard.into_inner();
-    assert_eq!((blocks.first(), blocks.last()), (Some(&0), Some(&1)));
-    assert!(blocks.is_sorted(), "{blocks:?}");
+    let (started, arrived) = (Mutex::new(BTreeSet::new()), Condvar::new());
+    let heard = Collect::new(|at: &Iteration| {
+        let mut started = started.lock().unwrap();
+        if !started.insert(at.response / 8) {
+            return None;
+        }
+        arrived.notify_all();
+        let patience = Duration::from_millis(patience);
+        let alone = |started: &mut BTreeSet<_>| started.len() < 2;
+        let waited = arrived.wait_timeout_while(started, patience, alone);
+        Some(!waited.unwrap().1.timed_out())
+    });
+    let packing = Packing::even();
+    let plan = Plan { packing, at_once };
+    let run = |scope: &Scope<_>| solve(&op, rhs, &jacobi(&op), OPTIONS, plan, scope);
+    in_pool(2, || try_run(Control::listening(&heard), LsmrScope, run)).unwrap();
+    assert_eq!(heard.into_inner()[0], at_once == Threads::All);
+}
+
+/// An unknown per four of many rows, and the widest pack it was given.
+struct Tall(AtomicUsize);
+
+impl Operator for Tall {
+    fn nrows(&self) -> usize {
+        MANY_ROWS
+    }
+    fn ncols(&self) -> usize {
+        MANY_ROWS / 4
+    }
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        self.0.fetch_max(x.width(), Relaxed);
+        let x = x.as_flat();
+        let rows = y.into_flat().chunks_mut(x.len());
+        rows.for_each(|y| y.copy_from_slice(x));
+        Ok(())
+    }
+    fn apply_adjoint_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        let y = y.into_flat();
+        y.fill(0.0);
+        let rows = x.as_flat().chunks(y.len());
+        rows.for_each(|x| y.iter_mut().zip(x).for_each(|(y, x)| *y += x));
+        Ok(())
+    }
+}
+
+/// The plan is for the operator's shape and the window, not for one of them alone.
+#[rstest]
+#[case::no_window(None, 4)]
+#[case::a_window(Some(1), 8)]
+fn a_call_plans_by_its_shape_and_window(#[case] local_size: Option<usize>, #[case] widest: usize) {
+    let op = Tall(AtomicUsize::new(0));
+    let b: Vec<f64> = (0..MANY_ROWS).map(noise(1)).collect();
+    let rhs = (0..8).map(|_| RightHandSide::new(&b)).collect();
+    let options = MlsmrOptions {
+        local_size,
+        ..MlsmrOptions::new(OPTIONS.tol, 1)
+    };
+    mlsmr(
+        &op,
+        rhs,
+        &IdentityOp { n: op.ncols() },
+        options,
+        Control::default(),
+    )
+    .unwrap();
+    assert_eq!(op.0.into_inner(), widest);
 }
 
 /// Each right-hand side under its first place and with its count, also where a later call gets them

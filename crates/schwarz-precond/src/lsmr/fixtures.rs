@@ -36,7 +36,7 @@ pub(crate) fn mlsmr<'a>(
     validate(op, preconditioner, options.tol)?;
     let plan = Plan {
         packing: inflight::pack::Packing::even(),
-        blocks: Threads::All,
+        at_once: Threads::All,
     };
     in_scope(|scope| solve(op, rhs, preconditioner, options, plan, scope))
 }

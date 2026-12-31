@@ -399,9 +399,10 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, at most eight in one; how many depends on the size of `A` and the number
-/// of right-hand sides. On a hard problem that takes fewer iterations than one space each. So an `x`
-/// depends on the other right-hand sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, at most eight in one; how many depends on the size of `A`, the number
+/// of right-hand sides and [`local_size`](MlsmrOptions::local_size). On a hard problem that takes fewer
+/// iterations than one space each. So an `x` depends on the other right-hand sides, within `tol`, but
+/// not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -424,19 +425,19 @@ pub fn mlsmr<'a>(
     control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
-    let plan = Plan::new(operator.nrows(), operator.ncols(), rhs.len());
+    let window = options.local_size.unwrap_or(0);
+    let plan = Plan::new(operator.nrows(), operator.ncols(), rhs.len(), window);
     inflight::try_run(control, LsmrScope, |scope| {
         solve(operator, rhs, preconditioner, options, plan, scope)
     })
 }
 
-/// [`mlsmr`] in the blocks of `plan`.
 fn solve<'a>(
     operator: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
-    plan: Plan,
+    Plan { packing, at_once }: Plan,
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs: RightHandSide<'a>, _| {
@@ -449,10 +450,10 @@ fn solve<'a>(
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
-    let packs = plan.packing.packs(rest.len());
+    let packs = packing.packs(rest.len());
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
-    plan.blocks.try_for_each_item(&mut blocks[..], |_, block| {
+    at_once.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
