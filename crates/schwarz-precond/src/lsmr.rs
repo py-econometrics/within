@@ -267,7 +267,8 @@ pub struct MlsmrOptions<'a> {
     /// residual, and of the backward error for the normal equations.
     pub tol: f64,
     /// Iterations to spend at most on each right-hand side, those of a space it shares and those before
-    /// a [`resume`](LsmrResult::resume) included. One that waits for others to escalate spends its own.
+    /// a [`resume`](LsmrResult::resume) included, but not those of a run an error ends, after which it goes
+    /// on from an earlier `x`. One that waits for others to escalate spends its own.
     pub maxiter: usize,
     /// Hands off to a stronger preconditioner mid-run; see [`EscalationPolicy`]. Right-hand sides that
     /// share a space stop together, once each one left has asked at some iteration.
@@ -361,8 +362,8 @@ pub struct Iteration {
     /// [`resume`](LsmrResult::resume) keeps its first, which a new one beside it may share.
     pub response: usize,
     /// Its iterations so far, this one included. Numbers repeat where it goes back to an earlier `x`
-    /// after an overflow, and one is left out where a step breaks down on it alone, which leaves no
-    /// estimate.
+    /// after an overflow or where the preconditioner shows indefinite, and one is left out where a step
+    /// breaks down on it alone, which leaves no estimate.
     pub iteration: usize,
     /// `‖r‖ / ‖b‖`, with `r = b − A x`, or over the `‖r‖` its call starts from if `b = 0`. It stays
     /// large where `A` cannot explain `b`.
@@ -404,8 +405,8 @@ impl Reports for LsmrScope {
 /// operator asks the same source and returns [`SolveError::Interrupted`].
 ///
 /// # Errors
-/// An error on one right-hand side is the call's, which then returns no results. Input is checked
-/// before the first iteration.
+/// An error on one right-hand side is the call's, which then returns no results; it names the
+/// [`response`](Iteration::response). Input is checked before the first iteration.
 pub fn mlsmr<'a>(
     operator: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
@@ -428,9 +429,10 @@ fn solve<'a>(
     packing: Packing,
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
-    let new = |j, rhs, _| {
-        let refused = |what| named(j, invalid_input(what));
-        Column::new(operator, j, rhs, options.tol).map_err(refused)
+    let new = |j, rhs: RightHandSide<'a>, _| {
+        let j = rhs.response.unwrap_or(j);
+        let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
+        Column::new(operator, j, rhs, options.tol).map_err(named)
     };
     let ended = (rhs.len() > 1).then(|| scope.count(rhs.len(), "columns"));
     let tell_ended = |columns| ended.iter().for_each(|ended| ended.advance(columns));
@@ -452,15 +454,15 @@ fn solve<'a>(
         });
         tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
-            Err(error) if !of_the_run(&error) => return Err(error),
             // Its columns go on alone.
+            Err(error) if !of_the_run(&error) => return Err(error),
             _ => {}
         }
         // Side by side on many rows too: that takes less memory than the block did.
         Threads::All.try_for_each_item(&mut block[..], |_, column| {
             if column.done.is_none() {
                 let result = column.rest(operator, preconditioner, options, scope);
-                column.done = Some(result.map_err(|error| named(column.response, error))?);
+                column.done = Some(result.map_err(|error| of_response(column.response, error))?);
                 tell_ended(1);
             }
             Ok(())
@@ -469,19 +471,17 @@ fn solve<'a>(
     Ok(columns.into_iter().map(Column::finish).collect())
 }
 
-/// Whether `error` may come from the space a run built, not from the right-hand side: an overflow, or a
+/// Whether `error` is of the numbers of a run, which another start or space may avoid: an overflow, or a
 /// singular metric that rounding shows as indefinite.
 fn of_the_run(error: &SolveError) -> bool {
-    matches!(
-        error,
-        SolveError::NonFinite { .. } | SolveError::InvalidInput { .. }
-    )
+    use SolveError::{IndefinitePreconditioner, NonFinite};
+    matches!(error, NonFinite { .. } | IndefinitePreconditioner { .. })
 }
 
-/// `error` with the right-hand side it is of.
-fn named(j: usize, mut error: SolveError) -> SolveError {
-    if let SolveError::NonFinite { message, .. } | SolveError::InvalidInput { message, .. } =
-        &mut error
+/// `error` with the right-hand side `j`, where it is [`of_the_run`].
+fn of_response(j: usize, mut error: SolveError) -> SolveError {
+    if let SolveError::NonFinite { message, .. }
+    | SolveError::IndefinitePreconditioner { message } = &mut error
     {
         *message = format!("right-hand side {j}: {message}");
     }
@@ -754,15 +754,12 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
 }
 
 impl<'a> Column<'a> {
-    /// A column not started yet, of the call's `j`-th right-hand side, or what is wrong with that.
+    /// A column not started yet, or what is wrong with its right-hand side.
     fn new(
         operator: &dyn Operator,
-        j: usize,
+        response: usize,
         RightHandSide {
-            b,
-            start,
-            before,
-            response,
+            b, start, before, ..
         }: RightHandSide<'a>,
         tol: f64,
     ) -> Result<Self, String> {
@@ -802,7 +799,7 @@ impl<'a> Column<'a> {
             start,
             measured: None,
             iterations: before,
-            response: response.unwrap_or(j),
+            response,
             done: None,
         })
     }

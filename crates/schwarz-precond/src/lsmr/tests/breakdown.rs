@@ -260,7 +260,7 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
     };
     assert_eq!(
         err.to_string(),
-        "invalid solver input at mlsmr: right-hand side 0: preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)"
+        "preconditioner indefinite: right-hand side 0: ⟨p̃, M⁻¹p̃⟩ < 0"
     );
 }
 
@@ -359,5 +359,8 @@ fn an_indefinite_metric_is_refused_after_reorthogonalization(
         ..MlsmrOptions::new(1e-12, 50)
     };
     let r = single(&a, b, &DiagOp(m.to_vec()), None, options);
-    assert!(matches!(r, Err(SolveError::InvalidInput { .. })), "{m:?}");
+    assert!(
+        matches!(r, Err(SolveError::IndefinitePreconditioner { .. })),
+        "{m:?}"
+    );
 }

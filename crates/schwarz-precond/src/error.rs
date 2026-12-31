@@ -86,9 +86,7 @@ pub enum SolveError {
         #[source]
         source: LocalSolveError,
     },
-    /// Solver input was invalid: refused before the bidiagonalization starts, or, for a
-    /// preconditioner whose `M⁻¹` turns out indefinite, when a start's or an iteration's
-    /// `⟨p̃, M⁻¹p̃⟩` shows it (context `mlsmr`), which may be mid-solve.
+    /// Solver input was invalid: refused before the bidiagonalization starts, or by an operator.
     #[error("invalid solver input at {context}: {message}")]
     InvalidInput {
         /// Context string identifying the validation site.
@@ -103,6 +101,12 @@ pub enum SolveError {
         /// Context string identifying where the value was found.
         context: &'static str,
         /// The offending quantity and its value.
+        message: String,
+    },
+    /// A start's or an iteration's `⟨p̃, M⁻¹p̃⟩` shows that `M⁻¹` is not positive semidefinite.
+    #[error("preconditioner indefinite: {message}")]
+    IndefinitePreconditioner {
+        /// The offending quantity.
         message: String,
     },
     /// Stopped by the call's [`Control`](inflight::Control), or by a product of its own accord.

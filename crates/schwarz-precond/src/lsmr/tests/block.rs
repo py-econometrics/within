@@ -10,9 +10,10 @@ use crate::lsmr::fixtures::{
     scaled, single, DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
-    packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp,
-    LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    invalid_input, packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
+    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
+use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 const TOL: f64 = 1e-10;
 
@@ -188,17 +189,20 @@ fn a_refuted_column_goes_on_alone() {
 }
 
 /// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry, and a huge one overflows:
-/// the column goes back to its start, and keeps the block's `x` where the budget does not reach.
+/// the column goes back to its start, and keeps the block's `x` where the budget does not reach. So
+/// it does where that error alone shows `M⁻¹ = diag(−1, 1)` as indefinite.
 #[test]
 fn a_column_the_block_misleads_starts_over() {
-    let (op, m) = (IdentityOp { n: 2 }, DiagOp(vec![0.0, 1.0]));
+    let op = IdentityOp { n: 2 };
     let (b, solved) = ([0.0, 1.0], [0.0, 1.0]);
     let off = [1.0, 1.0];
-    for (left, maxiter, ends) in [
-        (off, 10, solved),
-        (off, 1, off),
-        ([f64::MAX; 2], 10, solved),
+    for (first, left, maxiter, ends) in [
+        (0.0, off, 10, solved),
+        (0.0, off, 1, off),
+        (0.0, [f64::MAX; 2], 10, solved),
+        (-1.0, off, 10, solved),
     ] {
+        let m = DiagOp(vec![first, 1.0]);
         let options = MlsmrOptions::new(TOL, maxiter);
         let mut column = Column::new(&op, 0, RightHandSide::new(&b), TOL).unwrap();
         (column.iterations, column.measured) = (1, Some(left.to_vec()));
@@ -286,10 +290,43 @@ fn an_error_of_a_column_names_it() {
     let rhs = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     let rhs = rhs.iter().map(RightHandSide::new).collect();
     let error = mlsmr(&op, rhs, &m, OPTIONS).unwrap_err().to_string();
-    assert!(
-        error.contains("right-hand side 1: preconditioner indefinite"),
-        "{error}"
-    );
+    assert!(error.contains("indefinite: right-hand side 1"), "{error}");
+}
+
+/// Refuses packs.
+struct OneAtATime;
+
+impl Operator for OneAtATime {
+    fn nrows(&self) -> usize {
+        20
+    }
+    fn ncols(&self) -> usize {
+        20
+    }
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        if x.width() > 1 {
+            return Err(invalid_input("one column at a time".into()));
+        }
+        y.into_flat().copy_from_slice(x.as_flat());
+        Ok(())
+    }
+    fn apply_adjoint_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.apply_with(x, y, stack)
+    }
+}
+
+/// What an operator refuses is no trouble with a column's numbers: the call ends, and blames none.
+#[test]
+fn an_error_of_an_operator_ends_the_call() {
+    let bs = columns(2);
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let error = mlsmr(&dense(), rhs, &OneAtATime, OPTIONS).unwrap_err();
+    assert_eq!(error, invalid_input("one column at a time".into()));
 }
 
 /// Two steps use the space up, and what deflation dropped the estimate does not show: the columns

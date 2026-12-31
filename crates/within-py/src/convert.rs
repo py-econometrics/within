@@ -37,7 +37,9 @@ pub(crate) trait IntoPyErr {
 impl IntoPyErr for SolveError {
     fn into_py_err(self) -> PyErr {
         match self {
-            SolveError::InvalidInput { .. } => value_err(self),
+            SolveError::InvalidInput { .. } | SolveError::IndefinitePreconditioner { .. } => {
+                value_err(self)
+            }
             SolveError::Interrupted(reason) => reason.into(),
             _ => runtime_err(self),
         }

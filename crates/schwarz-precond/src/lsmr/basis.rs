@@ -150,9 +150,8 @@ impl<'a, const K: usize> Block<'a, K> {
 }
 
 fn indefinite() -> SolveError {
-    SolveError::InvalidInput {
-        context: "mlsmr",
-        message: "preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)".to_string(),
+    SolveError::IndefinitePreconditioner {
+        message: "⟨p̃, M⁻¹p̃⟩ < 0".to_string(),
     }
 }
 
