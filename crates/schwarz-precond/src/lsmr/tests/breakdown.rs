@@ -260,7 +260,7 @@ fn test_mlsmr_rejects_indefinite_preconditioner() {
     };
     assert_eq!(
         err.to_string(),
-        "invalid solver input at mlsmr: preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)"
+        "invalid solver input at mlsmr: right-hand side 0: preconditioner indefinite (⟨p̃, M⁻¹p̃⟩ < 0)"
     );
 }
 

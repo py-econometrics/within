@@ -429,8 +429,8 @@ fn solve<'a>(
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
-        let named = |what| invalid_input(format!("right-hand side {j}: {what}"));
-        Column::new(operator, j, rhs, options.tol).map_err(named)
+        let refused = |what| named(j, invalid_input(what));
+        Column::new(operator, j, rhs, options.tol).map_err(refused)
     };
     let ended = (rhs.len() > 1).then(|| scope.count(rhs.len(), "columns"));
     let tell_ended = |columns| ended.iter().for_each(|ended| ended.advance(columns));
@@ -452,20 +452,40 @@ fn solve<'a>(
         });
         tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
-            // An overflow of the block need not be one of its columns, which go on alone.
-            Ok(()) | Err(SolveError::NonFinite { .. }) => {}
-            Err(error) => return Err(error),
+            Err(error) if !of_the_run(&error) => return Err(error),
+            // Its columns go on alone.
+            _ => {}
         }
         // Side by side on many rows too: that takes less memory than the block did.
         Threads::All.try_for_each_item(&mut block[..], |_, column| {
             if column.done.is_none() {
-                column.done = Some(column.rest(operator, preconditioner, options, scope)?);
+                let result = column.rest(operator, preconditioner, options, scope);
+                column.done = Some(result.map_err(|error| named(column.response, error))?);
                 tell_ended(1);
             }
             Ok(())
         })
     })?;
     Ok(columns.into_iter().map(Column::finish).collect())
+}
+
+/// Whether `error` may come from the space a run built, not from the right-hand side: an overflow, or a
+/// singular metric that rounding shows as indefinite.
+fn of_the_run(error: &SolveError) -> bool {
+    matches!(
+        error,
+        SolveError::NonFinite { .. } | SolveError::InvalidInput { .. }
+    )
+}
+
+/// `error` with the right-hand side it is of.
+fn named(j: usize, mut error: SolveError) -> SolveError {
+    if let SolveError::NonFinite { message, .. } | SolveError::InvalidInput { message, .. } =
+        &mut error
+    {
+        *message = format!("right-hand side {j}: {message}");
+    }
+    error
 }
 
 /// Rows from which an iteration has work enough for the threads: blocks are as wide as they get, and run
@@ -846,8 +866,8 @@ impl<'a> Column<'a> {
     }
 
     /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where
-    /// that ends in a false convergence or an overflow, the column goes back to its `start`, with the
-    /// rest of its budget.
+    /// that ends in a false convergence or an error [`of_the_run`], the column goes back to its `start`,
+    /// with the rest of its budget.
     fn rest(
         &mut self,
         operator: &dyn Operator,
@@ -859,7 +879,7 @@ impl<'a> Column<'a> {
         let result = self.alone(operator, preconditioner, options, scope);
         let misled = match &result {
             Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
-            Err(error) => matches!(error, SolveError::NonFinite { .. }),
+            Err(error) => of_the_run(error),
         };
         if !(from_block && misled) {
             return result;

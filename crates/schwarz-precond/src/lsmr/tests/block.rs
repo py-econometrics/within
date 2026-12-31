@@ -13,7 +13,6 @@ use crate::lsmr::{
     packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp,
     LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
-use crate::SolveError;
 
 const TOL: f64 = 1e-10;
 
@@ -266,19 +265,31 @@ fn a_refused_step_is_not_charged() {
     assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
 }
 
-/// Together the columns show the metric indefinite, which each alone would hide.
+/// Together the columns show the metric indefinite, as rounding may a singular one; alone they solve.
 #[test]
-fn an_error_that_is_no_overflow_surfaces() {
+fn a_metric_indefinite_in_the_block_alone_fails_no_column() {
     let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
     let mut rhs = vec![
         RightHandSide::new(&[1.2, 0.0, 1.0]),
         RightHandSide::new(&[0.0, 1.2, 1.0]),
     ];
     rhs.iter_mut().for_each(|rhs| rhs.before = 200);
-    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS);
-    assert!(one.is_ok());
-    let both = mlsmr(&op, rhs, &m, OPTIONS);
-    assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
+    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS).unwrap();
+    let both = mlsmr(&op, rhs, &m, OPTIONS).unwrap();
+    assert_eq!(fingerprint(&both[0]), fingerprint(&one[0]));
+}
+
+/// An error a column has alone too is the call's, and names it.
+#[test]
+fn an_error_of_a_column_names_it() {
+    let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
+    let rhs = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let rhs = rhs.iter().map(RightHandSide::new).collect();
+    let error = mlsmr(&op, rhs, &m, OPTIONS).unwrap_err().to_string();
+    assert!(
+        error.contains("right-hand side 1: preconditioner indefinite"),
+        "{error}"
+    );
 }
 
 /// Two steps use the space up, and what deflation dropped the estimate does not show: the columns

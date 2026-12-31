@@ -127,7 +127,9 @@ class TestErrorHandling:
         cats = as_solver_categories([path[:-1], path[1:]])
         y = np.where(np.arange(len(cats)) % 2 == 0, 1e305, -1e305)
         options = LsmrOptions(maxiter=20_000)
-        with pytest.raises(RuntimeError, match="non-finite value at lsmr: solution"):
+        with pytest.raises(
+            RuntimeError, match="non-finite value at lsmr: right-hand side 0: solution"
+        ):
             solve(cats, y, options=options)
 
 
