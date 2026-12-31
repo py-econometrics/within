@@ -18,7 +18,7 @@ mod trigger;
 
 use std::borrow::Cow;
 
-use inflight::pack::{with_width, Packing};
+use inflight::pack::{with_width, Packing, DEFAULT_MAX_WIDTH};
 use inflight::{Control, Reports, Scope};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
@@ -389,8 +389,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, which on a hard problem takes fewer iterations than one space each. So
-/// an `x` depends on the other right-hand sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, at most eight in one; how many depends on the numbers of rows and of
+/// right-hand sides. On a hard problem that takes fewer iterations than one space each. So an `x`
+/// depends on the other right-hand sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -413,8 +414,9 @@ pub fn mlsmr<'a>(
     control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
+    let packing = packing(operator.nrows(), rhs.len());
     inflight::try_run(control, LsmrScope, |scope| {
-        solve(operator, rhs, preconditioner, options, scope)
+        solve(operator, rhs, preconditioner, options, packing, scope)
     })
 }
 
@@ -423,6 +425,7 @@ fn solve<'a>(
     rhs: Vec<RightHandSide<'a>>,
     preconditioner: &dyn Operator,
     options: MlsmrOptions<'_>,
+    packing: Packing,
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     let new = |j, rhs, _| {
@@ -434,10 +437,15 @@ fn solve<'a>(
     let columns = Threads::All.schedule(1).map(rhs, new);
     let mut columns = columns.into_iter().collect::<Result<Vec<_>, _>>()?;
     let mut rest = &mut columns[..];
-    let packs = Packing::even().packs(rest.len());
+    let packs = packing.packs(rest.len());
     let split = packs.filter_map(|(width, _)| rest.split_off_mut(..width));
     let mut blocks = split.collect::<Vec<_>>();
-    Threads::All.try_for_each_item(&mut blocks[..], |_, block| {
+    let threads = if operator.nrows() < MANY_ROWS {
+        Threads::All
+    } else {
+        Threads::ONE
+    };
+    threads.try_for_each_item(&mut blocks[..], |_, block| {
         let solved = with_width!(block.len(), K => match block.as_chunks_mut::<K>().0 {
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
@@ -445,18 +453,36 @@ fn solve<'a>(
         tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
             // An overflow of the block need not be one of its columns, which go on alone.
-            Err(SolveError::NonFinite { .. }) => Ok(()),
-            solved => solved,
+            Ok(()) | Err(SolveError::NonFinite { .. }) => {}
+            Err(error) => return Err(error),
         }
+        // Side by side on many rows too: that takes less memory than the block did.
+        Threads::All.try_for_each_item(&mut block[..], |_, column| {
+            if column.done.is_none() {
+                column.done = Some(column.rest(operator, preconditioner, options, scope)?);
+                tell_ended(1);
+            }
+            Ok(())
+        })
     })?;
-    let finish = |_, column: Column<'a>, _| {
-        let left = column.done.is_none();
-        let result = column.finish(operator, preconditioner, options, scope);
-        tell_ended(usize::from(left));
-        result
+    Ok(columns.into_iter().map(Column::finish).collect())
+}
+
+/// Rows from which an iteration has work enough for the threads: blocks are as wide as they get, and run
+/// one after another, as each holds a dozen vectors per column.
+const MANY_ROWS: usize = 262_144;
+
+/// How `columns` right-hand sides of `rows` rows split into blocks: as wide as four of them need to hold
+/// all columns, as under [`MANY_ROWS`] they run side by side, but no narrower than `least`, as a wide
+/// block takes fewer iterations. The bounds rest on timings of 5,000 to 300,000 rows on 4 threads. By
+/// the shape alone: an `x` depends on its block.
+fn packing(rows: usize, columns: usize) -> Packing {
+    let least = match rows {
+        0..32_768 => 1,
+        32_768..MANY_ROWS => 4,
+        _ => DEFAULT_MAX_WIDTH,
     };
-    let results = Threads::All.schedule(1).map(columns, finish);
-    results.into_iter().collect()
+    Packing::even().up_to(columns.div_ceil(4).clamp(least, DEFAULT_MAX_WIDTH))
 }
 
 /// One pass of the block, on the columns whose gradient it reads.
@@ -811,21 +837,12 @@ impl<'a> Column<'a> {
     }
 
     /// The column's result, with what its caller needs to go on.
-    fn finish(
-        mut self,
-        operator: &dyn Operator,
-        preconditioner: &dyn Operator,
-        options: MlsmrOptions<'_>,
-        scope: &Scope<'_, LsmrScope>,
-    ) -> Result<LsmrResult<'a>, SolveError> {
-        let result = match self.done.take() {
-            Some(done) => done,
-            None => self.rest(operator, preconditioner, options, scope)?,
-        };
-        Ok(LsmrResult {
+    fn finish(mut self) -> LsmrResult<'a> {
+        let result = self.done.take().expect("every column ran");
+        LsmrResult {
             b: (!result.converged()).then_some(self.b),
             ..result
-        })
+        }
     }
 
     /// Solves alone what a block leaves of the column. The metric may hardly show the error left: where

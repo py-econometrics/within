@@ -273,7 +273,8 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
 
     let history = History::new();
     let heard = Control::listening(&history);
-    let batch = solver.solve([&hard, &easy, &hard], &tight(), heard);
+    // On so few rows, up to four would get a space each.
+    let batch = solver.solve([&hard, &easy, &hard, &hard, &hard], &tight(), heard);
     let batch = batch.expect("mixed batch");
     assert!(solver.has_escalated());
     assert!(batch.solutions.iter().all(|s| s.converged));

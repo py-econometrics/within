@@ -74,7 +74,8 @@ current iterate** on it: nothing done on the diagonal is thrown away. The ladder
 over both rungs.
 
 A batch is solved **together**: its responses share Krylov spaces (block LSMR), which takes a hard
-problem fewer iterations. Those that share a space move up together too, once each one left has
+problem fewer iterations. On fewer rows they spread over more and narrower spaces, down to one each.
+Those that share a space move up together too, once each one left has
 stalled at some iteration: one that has not still gains, in a space that serves the others. So a
 batch may end on the diagonal where one of its responses alone would move up, and one that waits
 spends its own `maxiter`, which matters only where that is small.

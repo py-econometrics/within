@@ -463,12 +463,14 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
         let demeaned: Vec<f64> = alone.demeaned.iter().map(|r| r / unit).collect();
         common::assert_solutions_close(&demeaned, &left, 1e-12);
     }
-    // Beside one that the effects do explain in part.
+    // Beside one that the effects do explain in part, among enough to share a space on so few rows.
     let other = [1.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0];
     let expected = common::solve_one(&solver, &other, &default_params());
-    let batch = (solver.solve([&y, &other], &default_params(), quiet())).expect("batch");
+    let ys = [&y, &other, &y, &other, &y];
+    let batch = (solver.solve(ys, &default_params(), quiet())).expect("batch");
     assert!(expected.converged && batch.solutions.iter().all(|s| s.converged));
-    for (solution, expected) in batch.solutions.iter().zip([&left[..], &expected.demeaned]) {
+    let expected = [&left[..], &expected.demeaned].into_iter().cycle();
+    for (solution, expected) in batch.solutions.iter().zip(expected) {
         common::assert_solutions_close(&solution.demeaned, expected, 1e-7);
     }
 }
