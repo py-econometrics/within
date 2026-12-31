@@ -5,7 +5,7 @@ use crate::config::{LocalSolverConfig, LsmrOptions};
 use crate::design::Channel;
 use crate::design::Design;
 use crate::system::ReducedDesign;
-use crate::{Control, Effect, PreconditionerConfig, Solver};
+use crate::{Control, Effect, PreconditionerConfig, Solver, Stop};
 
 /// DGP kept in lockstep with `surplus_component_sampled_matches_exact_reduction`
 /// in `tests/slopes_routing.rs`. A positive slope-only term is not centered by
@@ -315,11 +315,14 @@ fn an_aliased_slope_converges(#[case] spec: SlopeSpec) {
     // At δ = 1e-8 and 1e-6 no solve certifies 1e-12: the measured backward error stalls a few times
     // above it (gm ~1e-10 and ~1e-12), and the audit rightly reports it unconverged (#544).
     let attainable = !matches!(spec, SlopeSpec::NearYearIndex(d) if d == 1e-8 || d == 1e-6);
-    assert!(
-        out.converged() == attainable && group_mean < 1e-9,
-        "converged={}, gm={group_mean:.3e}",
-        out.converged()
-    );
+    assert!(group_mean < 1e-9, "gm={group_mean:.3e}");
+    match out.stop {
+        Stop::Converged(_) => assert!(attainable),
+        Stop::Floor {
+            backward_error: Some(error),
+        } => assert!(!attainable && error > 1e-12, "{error:e}"),
+        stop => panic!("{stop:?}"),
+    }
 }
 
 /// Two crossed slope terms on one covariate: large enough for the diagonal to stall.

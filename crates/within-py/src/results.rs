@@ -134,17 +134,7 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-fn stop_name(stop: Stop) -> &'static str {
-    match stop {
-        Stop::Converged(_) => "converged",
-        Stop::Exact => "exact",
-        Stop::IterationLimit => "iteration_limit",
-        Stop::Floor { .. } => "floor",
-        Stop::StartRefuted => "start_refuted",
-    }
-}
-
-/// `None` where it was not measured.
+/// The one that decided the stop.
 fn backward_error(stop: Stop) -> Option<f64> {
     match stop {
         Stop::Converged(Certificate::BackwardError(error)) => Some(error),
@@ -166,7 +156,7 @@ pub(crate) fn into_py_result(
         }
     }
     let one = shape.len() == 1;
-    let stop = each(&result.solutions, one, |s| stop_name(s.stop));
+    let stop = each(&result.solutions, one, |s| s.stop.name());
     let backward_error = each(&result.solutions, one, |s| backward_error(s.stop));
     let converged = each(&result.solutions, one, Solution::converged);
     let iterations = each(&result.solutions, one, |s| s.iterations);

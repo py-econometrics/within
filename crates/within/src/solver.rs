@@ -240,6 +240,7 @@ impl Solution {
 /// Why the solve for one response ended, in terms of the reduced system `A_r x ≈ b` it iterates on
 /// and the residual `r = b − A_r x` measured there.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Stop {
     /// `x` was measured to meet [`tol`](LsmrOptions::tol).
     Converged(Certificate),
@@ -247,8 +248,8 @@ pub enum Stop {
     Exact,
     /// [`maxiter`](LsmrOptions::maxiter) came first.
     IterationLimit,
-    /// LSMR's estimate met `tol` and the measurement did not, after the last restart too; or `‖r‖` was
-    /// not finite.
+    /// LSMR's estimate met `tol` and the measurement did not: after the last restart too, or where the
+    /// preconditioner hides all that is left. Or `‖r‖` was not finite.
     Floor {
         /// The [backward error](Certificate::BackwardError) that misses `tol`; `None` where `‖r‖` was
         /// not finite.
@@ -257,6 +258,19 @@ pub enum Stop {
     /// The solution met `tol` but failed the check of a solve [from a start](ResponseInput::with_start):
     /// solve again without the start.
     StartRefuted,
+}
+
+impl Stop {
+    /// The variant in snake case, as Python has it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Converged(_) => "converged",
+            Self::Exact => "exact",
+            Self::IterationLimit => "iteration_limit",
+            Self::Floor { .. } => "floor",
+            Self::StartRefuted => "start_refuted",
+        }
+    }
 }
 
 /// The measurement that met [`tol`](LsmrOptions::tol) (how-it-works 5.3).

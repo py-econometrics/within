@@ -300,6 +300,23 @@ class TestSolverBatch:
         assert batch.iterations == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
 
+    def test_a_solve_says_why_it_did_not_converge(self):
+        # Two terms in a chain, on which a smooth start has next to no gradient.
+        n = 399
+        i = np.arange(2 * n)
+        cats = as_solver_categories([i // 2 + i % 2, i // 2])
+        y = np.random.default_rng(0).standard_normal(2 * n)
+        smooth = 1e4 * np.cos(np.pi * (np.arange(n) + 0.5) / n)
+        start = np.concatenate([np.zeros(n + 1), smooth])
+        solver = Solver(cats, preconditioner=PreconditionerConfig.Diagonal())
+        refuted = solver.solve(y, LsmrOptions(tol=1e-2), start=start)
+        assert refuted.stop == "start_refuted" and refuted.backward_error is None
+
+        solver = Solver(cats, preconditioner=PreconditionerConfig.Additive())
+        floor = solver.solve(y, LsmrOptions(tol=1e-17))
+        assert floor.stop == "floor" and floor.backward_error > 1e-17
+        assert not refuted.converged and not floor.converged
+
     def test_one_response_gives_plain_values(self, problem):
         cats, y = problem
         categories = as_solver_categories(cats)

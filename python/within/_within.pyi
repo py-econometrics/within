@@ -173,7 +173,8 @@ class SolveResult:
               start's residual is exactly zero.
             - ``"iteration_limit"``: ``maxiter`` came first.
             - ``"floor"``: LSMR's estimate met ``tol`` and the measurement did
-              not, after the last restart too; or the residual is not finite.
+              not: after the last restart too, or where the preconditioner
+              hides all that is left. Or the residual is not finite.
             - ``"start_refuted"``: the solution met ``tol``, but fits worse
               than zero does or does not give its ``demeaned``. Solve again
               without the start.

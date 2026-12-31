@@ -187,7 +187,7 @@ The data also leave shifts between terms open: adding a constant to every worker
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
-If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result. In the first two cases, check whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value; more iterations do not help. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
+If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result. In the first two cases, check first whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value, as more iterations do not help there. With an attainable `tol`, raise `maxiter` at an `"iteration_limit"`. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
 
 ## Rust API
 
