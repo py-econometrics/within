@@ -48,5 +48,5 @@ pub use solver::{
     solve, IntoDesign, PreconditionerInput, ResponseInput, Solution, SolveResult, Solver,
 };
 
-/// Rows from which a sweep over observations runs in parallel.
+/// Entries from which an elementwise sweep runs in parallel.
 pub(crate) const PAR_THRESHOLD: usize = 10_000;

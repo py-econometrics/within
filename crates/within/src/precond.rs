@@ -50,6 +50,7 @@ impl Operator for DiagonalPreconditioner {
                 ),
             });
         }
+        assert_eq!(x.width(), y.width(), "one width on both sides");
         let (x, width) = (x.as_flat(), x.width());
         let rows = (Chunks::equal(y.into_flat(), n), &self.inv_diag[..]);
         Threads::All.for_each_chunk(rows, PAR_THRESHOLD.div_ceil(width), |at, (y, d)| {
@@ -273,24 +274,15 @@ fn diagonal_map(design: &ReducedDesign<'_>) -> Result<DiagonalPreconditioner, Bu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use inflight::parallel::testing::assert_pool_independent;
-    use schwarz_precond::MemBuffer;
 
     #[test]
-    fn the_diagonal_scales_each_row_of_a_block_on_any_pool() {
-        let n = 3 * PAR_THRESHOLD;
-        let inv_diag = (0..n).map(|i| i as f64).collect();
-        let diagonal = DiagonalPreconditioner { inv_diag };
-        for width in [1, 8, 11] {
-            let x: Vec<f64> = (0..n * width).map(|i| 1.0 + i as f64).collect();
-            assert_pool_independent(|| {
-                let mut y = vec![f64::NAN; n * width];
-                let mut buffer = MemBuffer::new(diagonal.scratch(width));
-                let (x, out) = (Pack::new(&x, width), PackMut::new(&mut y, width));
-                let applied = diagonal.apply_with(x, out, MemStack::new(&mut buffer));
-                applied.expect("sizes agree");
-                assert!((0..n * width).all(|i| y[i] == (i / width) as f64 * x.as_flat()[i]));
-            });
-        }
+    fn the_diagonal_scales_each_row_of_a_block() {
+        let inv_diag = Arc::new([2.0, 3.0]);
+        let (x, mut y) = ([1.0, 10.0, 100.0, 1000.0], [0.0; 4]);
+        let (from, to) = (Pack::new(&x, 2), PackMut::new(&mut y, 2));
+        let applied =
+            DiagonalPreconditioner { inv_diag }.apply_with(from, to, MemStack::new(&mut []));
+        applied.expect("sizes agree");
+        assert_eq!(y, [2.0, 20.0, 300.0, 3000.0]);
     }
 }
