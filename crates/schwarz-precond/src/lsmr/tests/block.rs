@@ -10,8 +10,8 @@ use crate::lsmr::fixtures::{
     scaled, single, DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
-    invalid_input, packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
-    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    invalid_input, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp,
+    LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
 use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
@@ -337,16 +337,6 @@ fn a_block_out_of_space_leaves_its_columns_their_budget() {
     let rhs = bs.iter().map(RightHandSide::new).collect();
     let results = mlsmr(&op, rhs, &IdentityOp { n: 8 }, OPTIONS).unwrap();
     assert!(results.iter().all(|r| r.converged() && r.iterations < 100));
-}
-
-/// Few rows make blocks narrower and more, down to columns alone.
-#[rstest]
-#[case::few_rows(32_767, [1, 1, 2, 4, 8])]
-#[case::more(32_768, [1, 3, 4, 4, 8])]
-#[case::many(262_144, [1, 3, 8, 8, 8])]
-fn blocks_are_as_wide_as_the_rows_allow(#[case] rows: usize, #[case] widths: [usize; 5]) {
-    let widest = |columns| packing(rows, columns).packs(columns).next().unwrap().0;
-    assert_eq!([1, 3, 8, 16, 32].map(widest), widths);
 }
 
 /// No right-hand side is no work, and an error names the one refused, by its first place if resumed.

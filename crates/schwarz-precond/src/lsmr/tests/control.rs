@@ -10,7 +10,8 @@ use rstest::rstest;
 
 use super::block::{columns, dense, OPTIONS};
 use crate::lsmr::fixtures::{jacobi, noise, DiagOp};
-use crate::lsmr::{mlsmr, vec_norm, IdentityOp, Iteration, MlsmrOptions, RightHandSide, MANY_ROWS};
+use crate::lsmr::plan::MANY_ROWS;
+use crate::lsmr::{mlsmr, vec_norm, IdentityOp, Iteration, MlsmrOptions, RightHandSide};
 use crate::{Control, Interrupt, Interruption, LsmrScope, SolveError};
 
 /// Stops the run at the ask this many others came before.
@@ -67,9 +68,10 @@ fn a_call_counts_its_columns_and_converges(#[values(1, 3, 9)] count: usize) {
     assert!(errors.last() < errors.first(), "{errors:?}");
 }
 
-/// On many rows a block starts once the one before it ends, so a call holds the vectors of one.
+/// Where rows and unknowns are many a block starts once the one before it ends, so a call holds the
+/// vectors of one.
 #[test]
-fn many_rows_solve_one_block_at_a_time() {
+fn a_large_problem_solves_one_block_at_a_time() {
     let op = DiagOp((0..MANY_ROWS).map(|i| 1.0 + (i % 5) as f64).collect());
     let bs: Vec<Vec<f64>> = (0..16)
         .map(|j| (0..MANY_ROWS).map(noise(j)).collect())
