@@ -189,8 +189,8 @@ fn a_refuted_column_goes_on_alone() {
 }
 
 /// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry, and a huge one overflows:
-/// the column goes back to its start, and keeps the block's `x` where the budget does not reach. So
-/// it does where that error alone shows `M⁻¹ = diag(−1, 1)` as indefinite.
+/// the column goes back to its start, as where only that error shows `M⁻¹ = diag(−1, 1)` indefinite.
+/// After a false convergence it keeps the block's `x` where the budget does not reach.
 #[test]
 fn a_column_the_block_misleads_starts_over() {
     let op = IdentityOp { n: 2 };
@@ -350,7 +350,7 @@ fn blocks_are_as_wide_as_the_rows_allow(#[case] rows: usize, #[case] widths: [us
     assert_eq!([1, 3, 8, 16, 32].map(widest), widths);
 }
 
-/// No right-hand side is no work, and an error names the one refused.
+/// No right-hand side is no work, and an error names the one refused, by its first place if resumed.
 #[test]
 fn any_number_of_columns_is_checked_first() {
     let op = dense();
@@ -358,9 +358,16 @@ fn any_number_of_columns_is_checked_first() {
     assert!(solve(vec![]).unwrap().is_empty());
     let [good, mut bad] = columns(2).try_into().unwrap();
     bad[7] = f64::NAN;
-    let error = solve(vec![RightHandSide::new(&good), RightHandSide::new(&bad)]).unwrap_err();
-    assert!(
-        error.to_string().contains("right-hand side 1: entry 7"),
-        "{error}"
-    );
+    for (response, named) in [
+        (None, "right-hand side 1: "),
+        (Some(5), "right-hand side 5: "),
+    ] {
+        let mut bad = RightHandSide::new(&bad);
+        bad.response = response;
+        let error = solve(vec![RightHandSide::new(&good), bad]).unwrap_err();
+        assert!(
+            error.to_string().contains(&format!("{named}entry 7")),
+            "{error}"
+        );
+    }
 }
