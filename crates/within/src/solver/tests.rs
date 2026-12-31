@@ -119,7 +119,7 @@ fn solvers_built_from_a_borrowed_design_share_its_storage() {
     .unwrap();
     let a = unweighted.solve([&y], None, Control::default()).unwrap();
     let b = weighted.solve([&y], None, Control::default()).unwrap();
-    assert!(a.solutions[0].converged && b.solutions[0].converged);
+    assert!(a.solutions[0].converged() && b.solutions[0].converged());
     assert_ne!(a.solutions[0].x, b.solutions[0].x);
 }
 
@@ -316,9 +316,9 @@ fn an_aliased_slope_converges(#[case] spec: SlopeSpec) {
     // above it (gm ~1e-10 and ~1e-12), and the audit rightly reports it unconverged (#544).
     let attainable = !matches!(spec, SlopeSpec::NearYearIndex(d) if d == 1e-8 || d == 1e-6);
     assert!(
-        out.converged == attainable && group_mean < 1e-9,
+        out.converged() == attainable && group_mean < 1e-9,
         "converged={}, gm={group_mean:.3e}",
-        out.converged
+        out.converged()
     );
 }
 
@@ -475,9 +475,9 @@ fn an_alias_through_a_zero_loading_still_converges() {
     let out = solve_tight(&solver, &y);
     let group_mean = max_abs_group_mean(&solver.design, &out.demeaned);
     assert!(
-        out.converged && group_mean < 1e-9,
+        out.converged() && group_mean < 1e-9,
         "converged={}, iterations={}, gm={group_mean:.3e}",
-        out.converged,
+        out.converged(),
         out.iterations
     );
 }

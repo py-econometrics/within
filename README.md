@@ -177,9 +177,9 @@ the configuration used to construct it as `.config`, preserved across pickling a
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `converged`, `iterations`, `residual`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (the one measured there, or `None`), `converged`, `iterations`, `residual`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
 
@@ -187,7 +187,7 @@ The data also leave shifts between terms open: adding a constant to every worker
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
-If `converged` is `False`, check whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value; more iterations do not help. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
+If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where the solve made no more progress but its result was measured to miss `tol`, `"start_refuted"` where a solve from `start` met `tol` with a wrong result. In the first two cases, check whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value; more iterations do not help. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
 
 ## Rust API
 
@@ -201,7 +201,7 @@ let y: &[f64] = /* response vector */;
 
 // Default: LSMR + the adaptive ladder (None → library default)
 let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None, Control::default())?;
-assert!(r.solutions[0].converged);
+assert!(r.solutions[0].converged());
 
 // Tighter tolerance with Schwarz built up front
 let lsmr = LsmrOptions { tol: 1e-10, ..LsmrOptions::default() };
@@ -239,7 +239,7 @@ let weighted = Solver::new(&design, Some(&weights), None, Control::default())?;
 let result = unweighted.solve([&y], None, Control::default())?;
 let weighted_result = weighted.solve([&y], None, Control::default())?;
 let one_shot_result = solve(&design, [&y], None, None, None, Control::default())?;
-assert!(weighted_result.solutions[0].converged && one_shot_result.solutions[0].converged);
+assert!(weighted_result.solutions[0].converged() && one_shot_result.solutions[0].converged());
 
 // Internal factor positions stay private; result lookup uses caller labels.
 let address = CoefficientAddress {

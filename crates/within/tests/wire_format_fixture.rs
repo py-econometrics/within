@@ -58,7 +58,7 @@ fn wire_format_fixture_deserializes_and_solves() {
         .expect("build solver from fixture");
     let result = common::solve_one(&solver, &y, &LsmrOptions::default());
 
-    assert!(result.converged, "fixture-built solver should converge");
+    assert!(result.converged(), "fixture-built solver should converge");
 
     // Compare against a fresh build to detect any semantic regression.
     let fresh =
@@ -116,7 +116,7 @@ fn preconditioner_round_trips(#[case] shape: Shape) {
 
     let solver2 = Solver::new(effects(), None, restored, quiet()).expect("solver from round-trip");
     let r2 = common::solve_one(&solver2, &y, &LsmrOptions::default());
-    assert!(r1.converged && r2.converged);
+    assert!(r1.converged() && r2.converged());
     assert_eq!(r1.x.len(), r2.x.len());
     for (a, b) in r1.x.iter().zip(r2.x.iter()) {
         assert!(
@@ -167,7 +167,7 @@ fn level_fixture_deserializes_and_solves() {
     )
     .expect("solver");
     let fresh = common::solve_one(&fresh, &y, &LsmrOptions::default());
-    assert!(result.converged && fresh.converged);
+    assert!(result.converged() && fresh.converged());
     for (a, b) in result.x.iter().zip(&fresh.x) {
         assert!((a - b).abs() < 1e-9, "level fixture vs fresh: {a} vs {b}");
     }

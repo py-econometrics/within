@@ -158,7 +158,7 @@ fn a_pivot_that_underflows_leaves_the_last_x_to_measure() {
     let eps = f64::from_bits(1);
     let (rows, cols, data) = (2, 2, vec![eps, 0.0, 0.75, 0.46875]);
     let r = lsmr(&DenseOp { rows, cols, data }, &[1.0, 0.0], 0.0, 2, None).expect("solve");
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert_eq!(r.stop_reason, LsmrStopReason::MaxIterations);
     assert_eq!((r.x, r.iterations), (vec![2.0 * eps, 0.0], 2));
 }
 
@@ -215,10 +215,15 @@ fn a_subnormal_rhs_bounds_the_operator_by_its_own_norm() {
     .expect("subnormal-rhs warm solve");
 
     assert!(r.converged(), "{:?}", r.stop_reason);
-    assert_eq!(
-        r.stop_reason,
-        LsmrStopReason::InitialNormalEquationResidualZero
+    assert!(
+        matches!(
+            r.stop_reason,
+            LsmrStopReason::NormalEquationTolerance { .. }
+        ),
+        "{:?}",
+        r.stop_reason
     );
+    assert_eq!(r.iterations, 0);
 }
 
 /// A warm start's reference `‖Aᵀb‖` leaves the double range while `‖A‖` and `‖b‖` do not.
@@ -296,7 +301,11 @@ fn a_rounded_subnormal_rhs_norm_does_not_overstate_the_operator() {
     )
     .expect("warm solve");
     assert!(!r.converged(), "{:?}", r.stop_reason);
-    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+    assert!(
+        matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
+        "{:?}",
+        r.stop_reason
+    );
 }
 
 /// Small cosines keep their digits on graded columns, and no product of two `‖A‖` is formed: a lost

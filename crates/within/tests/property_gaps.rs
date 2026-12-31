@@ -73,7 +73,7 @@ proptest! {
         // LSMR converges on the least-squares system min ||y - Dx||^2 for any y.
         let result = common::one(solve(cats.view(), [&y], None, &params, &precond, quiet()));
         prop_assert!(
-            result.converged,
+            result.converged(),
             "4-factor solve did not converge (n_obs={}, residual={:.2e})",
             y.len(),
             result.residual
@@ -93,7 +93,7 @@ proptest! {
         };
         let result = solve(cats.view(), [&y], None, &params, &precond, quiet()).unwrap();
 
-        if !result.solutions[0].converged {
+        if !result.solutions[0].converged() {
             return Ok(());
         }
 
@@ -114,7 +114,7 @@ proptest! {
         let result = common::one(solve(cats.view(), [&y], None, &params, None, quiet()));
 
         prop_assert!(
-            result.converged,
+            result.converged(),
             "single-factor LSMR did not converge in {} iterations (residual={:.2e}, n_levels={})",
             result.iterations,
             result.residual,

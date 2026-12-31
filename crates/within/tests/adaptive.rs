@@ -8,7 +8,7 @@ use inflight::parallel::testing::in_pool;
 use rstest::rstest;
 use within::{
     Control, Design, Effect, History, Interrupt, Interrupting, Interruption, LsmrOptions,
-    PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Timings,
+    PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Stop, Timings,
 };
 
 #[path = "common/orchestrate_helpers.rs"]
@@ -132,10 +132,7 @@ fn the_ladder_spends_exactly_the_callers_budget(#[case] maxiter: usize, #[case] 
     let result = common::solve_one(&solver, &y, &budget);
 
     assert_eq!(solver.has_escalated(), escalates);
-    assert!(
-        !result.converged,
-        "the budget must be too small to converge"
-    );
+    assert_eq!(result.stop, Stop::IterationLimit);
     assert_eq!(
         result.iterations, maxiter,
         "the ladder must spend exactly the caller's budget"
@@ -235,7 +232,7 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let (batch, parts) = timed();
     assert_eq!(parts, ["lsmr", "preconditioner", "solve"]);
     assert!(solver.has_escalated(), "the ladder must hand off");
-    assert!(batch.solutions.iter().all(|s| s.converged));
+    assert!(batch.solutions.iter().all(|s| s.converged()));
 
     for (k, (ladder, &diagonal)) in batch.solutions.iter().zip(&diagonal).enumerate() {
         let ladder = ladder.iterations;
@@ -277,7 +274,7 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let batch = solver.solve([&hard, &easy, &hard, &hard, &hard], &tight(), heard);
     let batch = batch.expect("mixed batch");
     assert!(solver.has_escalated());
-    assert!(batch.solutions.iter().all(|s| s.converged));
+    assert!(batch.solutions.iter().all(|s| s.converged()));
     // Fewer than a stall takes, so it never saw the map.
     assert!(
         (1..=8).contains(&batch.solutions[1].iterations),
@@ -343,7 +340,7 @@ fn concurrent_first_solves_all_finish_on_the_map(
     assert!(solver.has_escalated(), "the ladder must hand off");
     for (k, r) in results.iter().enumerate() {
         assert!(
-            r.converged && r.iterations < diagonal.iterations,
+            r.converged() && r.iterations < diagonal.iterations,
             "solve {k} finished on the diagonal: {} iterations vs {}",
             r.iterations,
             diagonal.iterations
@@ -407,7 +404,7 @@ fn a_stop_ends_a_solve_with_its_reason() {
             let config = adaptive(eager_stall());
             let solver = Solver::new(&design, None, config, quiet()).expect("solver");
             let stopped = solver.solve([&y], &tight(), control);
-            assert!(common::solve_one(&solver, &y, &tight()).converged && solver.has_escalated());
+            assert!(common::solve_one(&solver, &y, &tight()).converged() && solver.has_escalated());
             stopped
         });
     });

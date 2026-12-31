@@ -11,7 +11,7 @@
 //! let categories = Array2::<u32>::zeros((10_000, 2));
 //! let y = vec![0.0; 10_000];
 //! let r = solve(categories.view(), [&y], None, None, None, Control::default()).unwrap();
-//! assert!(r.solutions[0].converged);
+//! assert!(r.solutions[0].converged());
 //! ```
 //!
 //! # Reproducibility
@@ -45,7 +45,8 @@ pub use precond::Preconditioner;
 pub use report::{History, Step, StepEvent};
 pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
 pub use solver::{
-    solve, IntoDesign, PreconditionerInput, ResponseInput, Solution, SolveResult, Solver,
+    solve, Certificate, IntoDesign, PreconditionerInput, ResponseInput, Solution, SolveResult,
+    Solver, Stop,
 };
 
 /// Rows from which a sweep over observations runs in parallel.

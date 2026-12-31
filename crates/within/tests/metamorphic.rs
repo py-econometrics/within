@@ -62,11 +62,11 @@ proptest! {
         let params = tight_params();
 
         let base = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
-        prop_assert!(base.solutions[0].converged);
+        prop_assert!(base.solutions[0].converged());
 
         let y_scaled: Vec<f64> = y.iter().map(|v| c * v).collect();
         let scaled = solve(cats.view(), [&y_scaled], None, &params, &precond, Control::default()).unwrap();
-        prop_assert!(scaled.solutions[0].converged);
+        prop_assert!(scaled.solutions[0].converged());
 
         let expected: Vec<f64> = base.solutions[0].demeaned.iter().map(|v| c * v).collect();
         let floor = residual_bound(&y_scaled, None) + c.abs() * residual_bound(&y, None);
@@ -92,11 +92,11 @@ proptest! {
         let params = tight_params();
 
         let base = solve(cats.view(), [&y], Some(w.as_slice()), &params, &precond, Control::default()).unwrap();
-        prop_assert!(base.solutions[0].converged);
+        prop_assert!(base.solutions[0].converged());
 
         let w_scaled: Vec<f64> = w.iter().map(|v| k * v).collect();
         let scaled = solve(cats.view(), [&y], Some(w_scaled.as_slice()), &params, &precond, Control::default()).unwrap();
-        prop_assert!(scaled.solutions[0].converged);
+        prop_assert!(scaled.solutions[0].converged());
 
         let floor = residual_bound(&y, Some(&w_scaled)) + residual_bound(&y, Some(&w));
         let (num, tol) = l2_close(&scaled.solutions[0].demeaned, &base.solutions[0].demeaned, floor);
@@ -122,11 +122,11 @@ proptest! {
         let params = tight_params();
 
         let batch = solve(cats.view(), &ys, None, &params, &precond, Control::default()).unwrap();
-        prop_assert!(batch.solutions.iter().all(|s| s.converged));
+        prop_assert!(batch.solutions.iter().all(|s| s.converged()));
 
         for (j, y) in ys.iter().enumerate() {
             let single = solve(cats.view(), [y], None, &params, &precond, Control::default()).unwrap();
-            prop_assert!(single.solutions[0].converged);
+            prop_assert!(single.solutions[0].converged());
             let (num, tol) = l2_close(&batch.solutions[j].demeaned, &single.solutions[0].demeaned, 2.0 * residual_bound(y, None));
             prop_assert!(
                 num <= tol,
@@ -147,7 +147,7 @@ proptest! {
     ) {
         let params = tight_params();
         let result = solve(cats.view(), [&y], None, &params, &precond, Control::default()).unwrap();
-        prop_assert!(result.solutions[0].converged);
+        prop_assert!(result.solutions[0].converged());
 
         for u in &result.unidentified {
             let slot = result.layout.index(*u).unwrap();
@@ -193,7 +193,7 @@ fn saturated_single_factor_recovers_level_means(
         Control::default(),
     )
     .unwrap();
-    assert!(result.solutions[0].converged);
+    assert!(result.solutions[0].converged());
 
     for (level, &mean) in [2.0, 4.0, 5.0].iter().enumerate() {
         let label = u32::try_from(level).expect("fixture level fits u32");

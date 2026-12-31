@@ -200,7 +200,7 @@ mod tests {
     #[rstest]
     #[case::early_loosens(false, FAR, 16.0 * TOL, refuted(2.0 * TOL), Some(8.0 * TOL), false)]
     #[case::early_tightens(false, FAR, 16.0 * TOL, refuted(128.0 * TOL), Some(TOL / 8.0), false)]
-    #[case::early_certifies(false, FAR, 16.0 * TOL, certified(LsmrStopReason::NormalEquationTolerance), None, true)]
+    #[case::early_certifies(false, FAR, 16.0 * TOL, certified(LsmrStopReason::NormalEquationTolerance { backward_error: TOL }), None, true)]
     #[case::early_unmeasured(false, FAR, 16.0 * TOL, None, None, false)]
     #[case::early_no_ratio(false, FAR, 16.0 * TOL, refuted(f64::NAN), None, false)]
     #[case::metric_high(true, FAR, 4.0 * TOL, refuted(2.0 * TOL), Some(2.0 * TOL), false)]

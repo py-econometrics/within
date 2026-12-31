@@ -68,7 +68,7 @@ struct Fingerprint {
     demeaned: Vec<u64>,
     residual: u64,
     iterations: usize,
-    converged: bool,
+    stop: String,
 }
 
 impl Panel {
@@ -102,7 +102,7 @@ impl Panel {
             demeaned: bits(&s.demeaned),
             residual: s.residual.to_bits(),
             iterations: s.iterations,
-            converged: s.converged,
+            stop: format!("{:?}", s.stop),
         };
         r.solutions.iter().map(fingerprint).collect()
     }

@@ -7,7 +7,10 @@ use numpy::IntoPyArray;
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
-use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solution, SolveResult};
+use within::{
+    BuildWarning, Certificate, Channel, CoefficientAddress, CoefficientLayout, Solution,
+    SolveResult, Stop,
+};
 
 use crate::convert::value_err;
 
@@ -25,6 +28,8 @@ pub struct PySolveResult {
     pub unidentified: Vec<PyUnidentifiedDirection>,
     pub layout: PyCoefficientLayout,
     pub demeaned: Py<numpy::PyArrayDyn<f64>>,
+    pub stop: PerResponse<&'static str>,
+    pub backward_error: PerResponse<Option<f64>>,
     pub converged: PerResponse<bool>,
     pub iterations: PerResponse<usize>,
     pub residual: PerResponse<f64>,
@@ -129,6 +134,25 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
+fn stop_name(stop: Stop) -> &'static str {
+    match stop {
+        Stop::Converged(_) => "converged",
+        Stop::Exact => "exact",
+        Stop::IterationLimit => "iteration_limit",
+        Stop::Floor { .. } => "floor",
+        Stop::StartRefuted => "start_refuted",
+    }
+}
+
+/// `None` where it was not measured.
+fn backward_error(stop: Stop) -> Option<f64> {
+    match stop {
+        Stop::Converged(Certificate::BackwardError(error)) => Some(error),
+        Stop::Floor { backward_error } => backward_error,
+        _ => None,
+    }
+}
+
 /// `shape` is that of `y`: `x` and `demeaned` have its columns, a value for each response its rank.
 pub(crate) fn into_py_result(
     py: Python<'_>,
@@ -142,7 +166,9 @@ pub(crate) fn into_py_result(
         }
     }
     let one = shape.len() == 1;
-    let converged = each(&result.solutions, one, |s| s.converged);
+    let stop = each(&result.solutions, one, |s| stop_name(s.stop));
+    let backward_error = each(&result.solutions, one, |s| backward_error(s.stop));
+    let converged = each(&result.solutions, one, Solution::converged);
     let iterations = each(&result.solutions, one, |s| s.iterations);
     let residual = each(&result.solutions, one, |s| s.residual);
     let n_rhs = result.solutions.len();
@@ -172,6 +198,8 @@ pub(crate) fn into_py_result(
             inner: result.layout,
         },
         demeaned: array(n_obs, demeaned)?,
+        stop,
+        backward_error,
         converged,
         iterations,
         residual,

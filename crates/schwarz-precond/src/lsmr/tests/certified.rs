@@ -71,7 +71,11 @@ fn every_stop_converges_and_meets_its_tolerance(
                 let options = MlsmrOptions::new(tol, 1_000);
                 let r = single(&a, &b, &DiagOp(m), None, options).expect("solve");
                 if !r.converged() {
-                    assert_eq!(r.stop_reason, LsmrStopReason::FalseConvergence);
+                    assert!(
+                        matches!(r.stop_reason, LsmrStopReason::FalseConvergence { .. }),
+                        "{:?}",
+                        r.stop_reason
+                    );
                     misses += 1;
                     continue;
                 }

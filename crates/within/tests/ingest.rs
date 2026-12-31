@@ -55,8 +55,8 @@ fn f_order_view_matches_owned_columns() {
         .expect("solver");
     let result_owned = common::solve_one(&solver, &y, &default_params());
 
-    assert!(result_view.converged);
-    assert!(result_owned.converged);
+    assert!(result_view.converged());
+    assert!(result_owned.converged());
     assert_eq!(result_view.x, result_owned.x, "must be bit-identical");
 }
 
@@ -89,7 +89,7 @@ fn c_order_view_matches_f_order_bitwise() {
         quiet(),
     ));
 
-    assert!(result_c.converged);
+    assert!(result_c.converged());
     assert_eq!(result_c.x, result_f.x, "must be bit-identical");
     common::assert_solution_finite(&result_c);
 }

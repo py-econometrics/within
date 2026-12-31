@@ -63,7 +63,7 @@ fn test_zero_weight_returns_zero(
         quiet(),
     ));
     assert!(
-        result.converged,
+        result.converged(),
         "zero-Gramian system should trivially converge"
     );
     assert!(
@@ -131,7 +131,7 @@ fn test_gappy_labels_match_manually_compacted_design() {
         quiet(),
     ));
 
-    assert!(gappy.converged);
+    assert!(gappy.converged());
     assert_eq!(gappy.x.len(), 3);
     assert_eq!(gappy_result.layout.n_levels(0), Some(3));
     common::assert_solutions_close(&gappy.x, &compact.x, 1e-6);
@@ -207,7 +207,7 @@ fn test_zero_rhs_zero_solution() {
     let solver = Solver::new(design, None, None, quiet()).expect("solver build");
     let result = common::solve_one(&solver, &y, &params);
 
-    assert!(result.converged, "zero RHS should trivially converge");
+    assert!(result.converged(), "zero RHS should trivially converge");
     assert_eq!(result.iterations, 0, "zero RHS should need 0 iterations");
     assert!(
         result.x.iter().all(|&v| v == 0.0),
@@ -268,7 +268,7 @@ fn weights_near_the_float_range_keep_the_fit() {
         &PreconditionerConfig::Diagonal,
         quiet(),
     ));
-    assert!(result.converged);
+    assert!(result.converged());
     assert!((result.x[0] - 1.0).abs() <= 1e-14, "{:?}", result.x);
     assert!(
         result.demeaned.iter().all(|d| d.abs() <= 1e-14),

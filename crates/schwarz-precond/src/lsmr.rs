@@ -78,14 +78,13 @@ pub struct LsmrResult<'a> {
 
 impl<'a> LsmrResult<'a> {
     /// Whether the run stopped certified: a tolerance stop that survived its audits, a zero
-    /// right-hand side, an exact start, or a pass that began at a zero normal-equation residual.
+    /// right-hand side, an exact start, or one whose gradient vanishes and that is certified itself.
     pub fn converged(&self) -> bool {
         matches!(
             self.stop_reason,
             LsmrStopReason::ZeroRhs
-                | LsmrStopReason::InitialNormalEquationResidualZero
                 | LsmrStopReason::ResidualTolerance
-                | LsmrStopReason::NormalEquationTolerance
+                | LsmrStopReason::NormalEquationTolerance { .. }
                 | LsmrStopReason::WarmStartExact
         )
     }
@@ -105,20 +104,21 @@ impl<'a> LsmrResult<'a> {
 }
 
 /// Reason an LSMR solve stopped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LsmrStopReason {
     /// The right-hand side was exactly zero.
     ZeroRhs,
-    /// The start's gradient vanished in the `M⁻¹` metric (`α₁ = 0`), and the measured
-    /// `‖r‖` or `‖Aᵀr‖ / (ν‖r‖)` certifies the start itself.
-    InitialNormalEquationResidualZero,
     /// A measured `‖rₖ‖ ≤ tol·‖b‖`; for a zero `b`, `tol·‖b − A x₀‖`, as no backward error below
     /// `1/κ(A)` exists there.
     ResidualTolerance,
     /// `‖Aᵀrₖ‖ / (ν ‖rₖ‖)` met the relative tolerance, certified by measured `rₖ` and `Aᵀrₖ`, with
     /// `ν ≤ ‖A‖₂` the [`norm_floor`](crate::Operator::norm_floor).
-    NormalEquationTolerance,
-    /// The iteration budget was exhausted before convergence.
+    NormalEquationTolerance {
+        /// The measured `‖Aᵀrₖ‖ / (ν ‖rₖ‖)`; 0 for a zero `Aᵀrₖ`, whatever `ν`.
+        backward_error: f64,
+    },
+    /// The iteration budget was exhausted before convergence, an audit that refutes the last
+    /// iterate included.
     MaxIterations,
     /// The warm start already solved the system: `b − A x0` was exactly zero.
     WarmStartExact,
@@ -126,7 +126,11 @@ pub enum LsmrStopReason {
     /// and `‖Aᵀ(b − A x)‖ / (ν ‖b − A x‖)`, with `ν` the [`norm_floor`](crate::Operator::norm_floor),
     /// both missed the tolerance, or `‖b − A x‖` was not finite; or an `α₁ = 0` start whose hidden
     /// gradient misses it.
-    FalseConvergence,
+    FalseConvergence {
+        /// The last audit's `‖Aᵀ(b − A x)‖ / (ν ‖b − A x‖)`, infinite for a `ν` of 0; `None` where
+        /// `‖b − A x‖` was not finite.
+        backward_error: Option<f64>,
+    },
     /// The [`EscalationHandler`] requested a handoff to a stronger preconditioner.
     Escalated,
 }
@@ -875,7 +879,7 @@ impl<'a> Column<'a> {
         let from_block = self.measured.is_some();
         let result = self.alone(operator, preconditioner, options, scope);
         let misled = match &result {
-            Ok(result) => result.stop_reason == LsmrStopReason::FalseConvergence,
+            Ok(result) => matches!(result.stop_reason, LsmrStopReason::FalseConvergence { .. }),
             Err(error) => of_the_run(error),
         };
         if !(from_block && misled) {
@@ -959,7 +963,8 @@ impl<'a> Column<'a> {
             let residual_norm = staged.norm();
             // A non-finite `‖b − A x‖` leaves no relative value to report.
             let mut normal_eq_residual = f64::NAN;
-            if let Some(Verdict::Refuted { backward_error }) = verdict {
+            let backward_error = verdict.and_then(Verdict::refuted);
+            if let Some(backward_error) = backward_error {
                 (bidiag, step1) = staged.start()?;
                 if restarts < MAX_RESTARTS && self.iterations < options.maxiter {
                     restarts += 1;
@@ -975,7 +980,12 @@ impl<'a> Column<'a> {
                 // measures `x`.
                 normal_eq_residual = self.relative(step1.gradient());
             }
-            let stop_reason = LsmrStopReason::FalseConvergence;
+            // With a restart left, only the budget kept the run from going on.
+            let stop_reason = if backward_error.is_some() && restarts < MAX_RESTARTS {
+                LsmrStopReason::MaxIterations
+            } else {
+                LsmrStopReason::FalseConvergence { backward_error }
+            };
             return Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
@@ -991,8 +1001,14 @@ impl<'a> Column<'a> {
         // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
         // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
         // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
-        let (converged, normal_eq_residual) = match bidiag.hidden_gradient(&self.b, self.b_norm)? {
-            None => (true, 0.0),
+        let hidden = bidiag.hidden_gradient(&self.b, self.b_norm)?;
+        let (stop_reason, normal_eq_residual) = match hidden {
+            None => {
+                let stop_reason = LsmrStopReason::NormalEquationTolerance {
+                    backward_error: 0.0,
+                };
+                (stop_reason, 0.0)
+            }
             Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
                 let normar = Magnitude::product(residual_norm, gradient_per_unit_residual);
                 let verdict = (self.tolerances)
@@ -1003,13 +1019,14 @@ impl<'a> Column<'a> {
                 } else {
                     f64::NAN
                 };
-                (matches!(verdict, Some(Verdict::Certified(_))), relative)
+                let stop_reason = match verdict {
+                    Some(Verdict::Certified(stop_reason)) => stop_reason,
+                    refused => LsmrStopReason::FalseConvergence {
+                        backward_error: refused.and_then(Verdict::refuted),
+                    },
+                };
+                (stop_reason, relative)
             }
-        };
-        let stop_reason = if converged {
-            LsmrStopReason::InitialNormalEquationResidualZero
-        } else {
-            LsmrStopReason::FalseConvergence
         };
         let x = (self.take_x()).unwrap_or_else(|| vec![0.0; bidiag.v().len()]);
         Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason))

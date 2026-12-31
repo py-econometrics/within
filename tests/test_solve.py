@@ -294,6 +294,8 @@ class TestSolverBatch:
         options = LsmrOptions(maxiter=1)
         batch = solver.solve(np.column_stack([np.zeros_like(y), y]), options)
         single = solver.solve(y, options)
+        assert batch.stop == ["exact", "iteration_limit"]
+        assert batch.backward_error == [None, None]
         assert batch.converged == [True, False]
         assert batch.iterations == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
@@ -303,7 +305,8 @@ class TestSolverBatch:
         categories = as_solver_categories(cats)
         result = solve(categories, y)
         assert result.x.shape == (100,) and result.demeaned.shape == y.shape
-        assert result.converged is True
+        assert result.stop == "converged" and result.converged is True
+        assert 0 < result.backward_error <= LsmrOptions().tol
         assert isinstance(result.iterations, int)
         assert isinstance(result.residual, float)
         # A matrix of one column is still a matrix.

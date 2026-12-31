@@ -123,6 +123,6 @@ the configuration whose ladder it belongs to as `.config`, preserved across pick
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (the one measured there, or `None`), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are lists with an entry for each; check `all(result.converged)`.
