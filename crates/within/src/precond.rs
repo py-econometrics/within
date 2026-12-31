@@ -1,6 +1,7 @@
 //! `M ≈ S⁻¹`: the diagonal and Schwarz preconditioners, read from `diag(S)` and `G`'s pair
 //! factors, and the opaque public [`Preconditioner`] handle.
 
+use inflight::parallel::{Chunks, Threads};
 use inflight::{Control, Scope};
 use schwarz_precond::{MemStack, Operator, Pack, PackMut, StackReq};
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,7 @@ use std::sync::Arc;
 
 use crate::config::{PreconditionerConfig, Rung};
 use crate::system::ReducedDesign;
-use crate::{BuildError, BuildWarning, Step};
+use crate::{BuildError, BuildWarning, Step, PAR_THRESHOLD};
 use schwarz::SchwarzMap;
 
 mod ladder;
@@ -35,7 +36,7 @@ impl Operator for DiagonalPreconditioner {
         &self,
         x: Pack,
         y: PackMut,
-        stack: &mut MemStack,
+        _: &mut MemStack,
     ) -> Result<(), schwarz_precond::SolveError> {
         let n = self.inv_diag.len();
         if x.rows() != n || y.rows() != n {
@@ -49,12 +50,16 @@ impl Operator for DiagonalPreconditioner {
                 ),
             });
         }
-        x.by_column(y, stack, |x, y, _| {
-            for ((yi, &xi), &di) in y.iter_mut().zip(x.iter()).zip(self.inv_diag.iter()) {
-                *yi = di * xi;
+        let (x, width) = (x.as_flat(), x.width());
+        let rows = (Chunks::equal(y.into_flat(), n), &self.inv_diag[..]);
+        Threads::All.for_each_chunk(rows, PAR_THRESHOLD.div_ceil(width), |at, (y, d)| {
+            let y = y.into_values().chunks_exact_mut(width);
+            let x = x[at * width..].chunks_exact(width);
+            for ((y, x), d) in y.zip(x).zip(d) {
+                y.iter_mut().zip(x).for_each(|(y, x)| *y = d * x);
             }
-            Ok(())
-        })
+        });
+        Ok(())
     }
 
     /// A diagonal operator is symmetric (`M^T = M`), so the adjoint is `apply`.
@@ -263,4 +268,29 @@ fn diagonal_map(design: &ReducedDesign<'_>) -> Result<DiagonalPreconditioner, Bu
     Ok(DiagonalPreconditioner {
         inv_diag: Arc::from(diag),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inflight::parallel::testing::assert_pool_independent;
+    use schwarz_precond::MemBuffer;
+
+    #[test]
+    fn the_diagonal_scales_each_row_of_a_block_on_any_pool() {
+        let n = 3 * PAR_THRESHOLD;
+        let inv_diag = (0..n).map(|i| i as f64).collect();
+        let diagonal = DiagonalPreconditioner { inv_diag };
+        for width in [1, 8, 11] {
+            let x: Vec<f64> = (0..n * width).map(|i| 1.0 + i as f64).collect();
+            assert_pool_independent(|| {
+                let mut y = vec![f64::NAN; n * width];
+                let mut buffer = MemBuffer::new(diagonal.scratch(width));
+                let (x, out) = (Pack::new(&x, width), PackMut::new(&mut y, width));
+                let applied = diagonal.apply_with(x, out, MemStack::new(&mut buffer));
+                applied.expect("sizes agree");
+                assert!((0..n * width).all(|i| y[i] == (i / width) as f64 * x.as_flat()[i]));
+            });
+        }
+    }
 }
