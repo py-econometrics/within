@@ -399,10 +399,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, at most eight in one; how many depends on the size of `A`, the number
-/// of right-hand sides and [`local_size`](MlsmrOptions::local_size). On a hard problem that takes fewer
-/// iterations than one space each. So an `x` depends on the other right-hand sides, within `tol`, but
-/// not on the number of threads.
+/// Several share Krylov spaces, at most eight in one; how many depends on the size of the problem.
+/// On a hard one that takes fewer iterations than one space each. So an `x` depends on the other
+/// right-hand sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -425,8 +424,7 @@ pub fn mlsmr<'a>(
     control: Control<'_, LsmrScope>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
-    let window = options.local_size.unwrap_or(0);
-    let plan = Plan::new(operator.nrows(), operator.ncols(), rhs.len(), window);
+    let plan = Plan::new(operator, rhs.len(), options.local_size);
     inflight::try_run(control, LsmrScope, |scope| {
         solve(operator, rhs, preconditioner, options, plan, scope)
     })

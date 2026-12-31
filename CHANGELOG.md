@@ -37,7 +37,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory, or 1.8× where the terms have nearly as many levels as rows. Easy panels can take longer than in 0.5.1 on 8 or more threads, up to 1.5×, or 1.9× where a solve takes under 2 ms. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660, #797, #810, #813).
+- Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory, or 1.8× where the terms have nearly as many levels as rows. Easy panels can take longer than in 0.5.1, up to 1.9× on 12 threads. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660, #797, #810).
 - Panels under about 500k rows are cut finer, so 4 threads solve one response up to 1.6× faster; `x` changes within `tol` (#797).
 - One response takes about a third less peak memory on 1M rows where the terms have nearly as many levels as rows (#810).
 - Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760, #798).
