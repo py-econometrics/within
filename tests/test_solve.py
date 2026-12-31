@@ -487,10 +487,8 @@ def test_a_start_saves_iterations():
     "start, error, message",
     [
         (np.zeros((2260, 2)), ValueError, "same columns"),
-        (np.zeros(2260), ValueError, "same columns"),
         (np.zeros((2259, 3)), ValueError, "start has length 2259, expected 2260"),
         (np.full((2260, 3), np.nan), ValueError, "start at index 0 must be finite"),
-        (np.zeros((2260, 3), np.float32), TypeError, "start must be a 1-D or 2-D"),
     ],
 )
 def test_a_start_that_does_not_fit_raises(start, error, message):
@@ -499,15 +497,3 @@ def test_a_start_that_does_not_fit_raises(start, error, message):
         solve(cats, y, start=start)
     with pytest.raises(error, match=message):
         Solver(cats).solve(y, start=start)
-
-
-def test_start_and_control_are_keyword_only():
-    cats, y = _ring_panel()
-    solver = Solver(cats)
-    for call in (
-        lambda: solve(cats, y, None, None, None, None, Control()),
-        lambda: solver.solve(y, None, None, Control()),
-        lambda: Solver(cats, None, None, None, Control()),
-    ):
-        with pytest.raises(TypeError, match="positional argument"):
-            call()

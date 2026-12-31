@@ -106,12 +106,6 @@ impl<'a> WeightedRows<'a> {
 }
 
 impl Sum2 {
-    fn add_product(&mut self, a: f64, b: f64) {
-        let p = a * b;
-        self.add(p);
-        self.lo += a.mul_add(b, -p);
-    }
-
     fn quotient(self, divisor: Self) -> Self {
         let (s, s_lo) = two_sum(self.hi, self.lo);
         let (d, d_lo) = two_sum(divisor.hi, divisor.lo);

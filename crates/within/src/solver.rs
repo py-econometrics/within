@@ -6,13 +6,13 @@ use std::borrow::Cow;
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrStopReason, RightHandSide, SolveError};
+use schwarz_precond::{LsmrStopReason, RightHandSide};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::system::{norm, Departure, Fit, ReducedDesign, SystemMatrix};
+use crate::system::{norm, Fit, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, Step, StepEvent, WithinError};
 
 #[cfg(test)]
@@ -109,16 +109,12 @@ impl From<&Preconditioner> for PreconditionerInput {
 /// use within::{Control, ResponseInput, Solver};
 ///
 /// let categories = ndarray::array![[0u32, 0], [1, 0], [0, 1], [2, 1], [2, 2], [1, 2]];
-/// let y = [1.0, 2.0, 3.0, 5.0, 4.0, 1.0];
-/// let first = Solver::new(categories.view(), None, None, Control::default())?;
-/// let cold = first.solve([&y], None, Control::default())?;
+/// let solver = Solver::new(categories.view(), None, None, Control::default())?;
+/// let first = solver.solve([&[1.0, 2.0, 3.0, 5.0, 4.0, 1.0]], None, Control::default())?;
 ///
-/// // The next step of a reweighted fit starts where the last one ended.
-/// let weights = [1.0, 1.1, 0.9, 1.0, 1.2, 1.0];
-/// let next = Solver::new(categories.view(), Some(&weights), None, Control::default())?;
-/// let warm = ResponseInput::new(&y).with_start(&cold.solutions[0].x);
+/// let next = ResponseInput::new(&[1.1, 2.0, 3.0, 5.0, 4.0, 1.0]).with_start(&first.solutions[0].x);
 /// let other = ResponseInput::new(&[0.0, 1.0, 0.0, 2.0, 1.0, 1.0]);
-/// let result = next.solve([warm, other], None, Control::default())?;
+/// let result = solver.solve([next, other], None, Control::default())?;
 /// assert!(result.solutions.iter().all(|s| s.converged));
 /// # Ok::<(), within::WithinError>(())
 /// ```
@@ -141,19 +137,14 @@ impl<'a> ResponseInput<'a> {
     /// Starts at the coefficients `x` instead, laid out as [`Solution::x`]: those of any solver on
     /// the same design, whatever its weights and preconditioner.
     ///
-    /// The tolerance stays relative to `y`. It bounds the backward error, not the distance to the exact
-    /// fit: on an ill-conditioned design a solve that starts nearby and stops early can end further from
-    /// it than one from zero, so tighten [`tol`](LsmrOptions::tol) where that matters.
+    /// The tolerance stays relative to `y`, but an early stop can end further from the exact fit than a
+    /// solve from zero; tighten [`tol`](LsmrOptions::tol) where that matters.
     ///
-    /// The solution is checked: if it fits `y` worse than zero does, or its coefficients do not give its
-    /// `demeaned` within the tolerance, as after a start with huge values that cancel, the response is
-    /// solved again from zero, whose iterations are then the ones returned.
+    /// [`converged`](Solution::converged) then also needs a solution that fits `y` no worse than zero does
+    /// and whose `x` gives its `demeaned`, up to rounding. Where a poor start makes it `false`, solve again
+    /// without the start. One of the wrong length, not finite or too large to compute with is an error.
     ///
-    /// Ignored, but finite like the rest: the values of the largest term, which follow from the others.
-    /// The fit of a row of weight 0, which no data determine, can depend on the start.
-    ///
-    /// The solve refuses an `x` without one value for each of [`Solver::n_dofs`] as
-    /// [`WithinError::StartLengthMismatch`], and one not finite as [`WithinError::InvalidStart`].
+    /// The values of the largest term are not used, as they follow from the others.
     #[must_use]
     pub fn with_start(self, x: impl Into<Cow<'a, [f64]>>) -> Self {
         Self {
@@ -223,8 +214,9 @@ pub struct Solution {
     pub demeaned: Vec<f64>,
     /// Whether the solve stopped certified: a measured `‖r‖ ≤ tol·‖b‖`, or a measured backward
     /// error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol` with `ν ≤ ‖A_r‖₂` (how-it-works 5.3); or it had nothing to
-    /// do (a zero right-hand side, or a start its audit certifies). `false` at `maxiter` and on a
-    /// stop its audits refuted, however small [`residual`](Self::residual) reads.
+    /// do (a zero right-hand side, or a start its audit certifies). `false` at `maxiter`, on a stop its
+    /// audits refuted, however small [`residual`](Self::residual) reads, and where a solution from a
+    /// start fails [its check](ResponseInput::with_start).
     pub converged: bool,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
@@ -268,29 +260,13 @@ impl std::fmt::Debug for Solver<'_> {
     }
 }
 
-/// Whether a fit from a start is one LSMR could certify from zero. It sees neither a residual larger than
-/// `b` where the gradient is small, nor what rounding leaves in `e`'s span, nor what the coefficients lose
-/// in the caller's units: `y − D x` must be `demeaned` within what `tol` is relative to, `‖b‖` for a
-/// residual that meets it and else the residual.
-fn holds(fit: &Fit, norm: f64, tol: f64) -> bool {
-    let Some(Departure { off, residual }) = fit.departure else {
-        return true;
-    };
-    let scale = if residual <= tol * norm {
-        norm
-    } else {
-        residual
-    };
-    off <= tol * scale && residual <= (1.0 + tol) * norm
-}
-
 /// One response on its way up the ladder.
+#[derive(Default)]
 struct Column<'y> {
     y: &'y [f64],
-    /// Dropped where it cannot help, the solve from it fails, or its solution does not hold.
     start: Option<&'y [f64]>,
-    /// `‖b‖`, set where it has a start.
-    norm: f64,
+    /// `‖b‖`, where the solve is from the start: its solution must then [`hold`](Fit::holds).
+    norm: Option<f64>,
     /// What to go on with from the rung below.
     stalled: Option<RightHandSide<'static>>,
     /// `None` while it is open.
@@ -305,19 +281,21 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<Vec<Solution>, WithinError> {
-        let first = self.ladder.current()?;
+        let mut rung = self.ladder.current()?;
         let columns = inputs.iter().map(|input| Column {
             y: &input.y,
             start: input.start.as_deref(),
-            norm: 0.0,
-            stalled: None,
-            solution: None,
+            ..Column::default()
         });
         let mut columns: Vec<_> = columns.collect();
-        self.climb(&first, columns.iter_mut().collect(), lsmr, scope)?;
-        // One whose start was dropped takes the way it would have taken without, from the first rung.
-        let open = columns.iter_mut().filter(|c| c.solution.is_none());
-        self.climb(&first, open.collect(), lsmr, scope)?;
+        let mut open: Vec<_> = columns.iter_mut().collect();
+        while !open.is_empty() {
+            self.run(&rung, &mut open, lsmr, scope)?;
+            open.retain(|column| column.solution.is_none());
+            if !open.is_empty() {
+                rung = self.ladder.above(&self.design, &rung, scope)?;
+            }
+        }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
         let converged = solutions.iter().filter(|s| s.converged).count();
@@ -331,27 +309,7 @@ impl<'a> Solver<'a> {
         Ok(solutions)
     }
 
-    /// `open` from the rung `first` up, until each has its solution or has dropped its start.
-    fn climb(
-        &self,
-        first: &Current<'_>,
-        mut open: Vec<&mut Column<'_>>,
-        lsmr: &LsmrOptions,
-        scope: &Scope<'_, Step>,
-    ) -> Result<(), WithinError> {
-        let mut above = None;
-        while !open.is_empty() {
-            let rung = above.as_ref().unwrap_or(first);
-            self.run(rung, &mut open, lsmr, scope)?;
-            open.retain(|column| column.stalled.is_some());
-            if !open.is_empty() {
-                above = Some(self.ladder.above(&self.design, rung, scope)?);
-            }
-        }
-        Ok(())
-    }
-
-    /// `columns` on `rung`, from their iterates on the one below: each ends here or is left for the next.
+    /// `columns` on `rung`, from their iterates on the one below: each ends here or stays open.
     fn run(
         &self,
         rung: &Current<'_>,
@@ -366,16 +324,7 @@ impl<'a> Solver<'a> {
                 None => self.right_hand_side(column),
             });
         let rhs = rhs.collect::<Result<_, WithinError>>()?;
-        let results = match rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope) {
-            // As from a start too large to compute with.
-            Err(SolveError::NonFinite { .. } | SolveError::InvalidInput { .. })
-                if columns.iter().any(|column| column.start.is_some()) =>
-            {
-                columns.iter_mut().for_each(|column| column.start = None);
-                return Ok(());
-            }
-            results => results?,
-        };
+        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
             if result.stop_reason == LsmrStopReason::Escalated {
@@ -384,28 +333,17 @@ impl<'a> Solver<'a> {
             }
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
-            let refuted = result.stop_reason == LsmrStopReason::FalseConvergence;
             // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
             // final refuted-audit exits, NaN without one. See `Solution::residual`.
             let residual = result.normal_eq_residual;
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
-            let started = column.start.is_some();
-            let fit = self.design.fit(column.y, &x, measured, started);
-            if started
-                && (refuted
-                    || !fit
-                        .as_ref()
-                        .is_ok_and(|fit| holds(fit, column.norm, lsmr.tol)))
-            {
-                column.start = None;
-                return Ok(());
-            }
-            let Fit { x, demeaned, .. } = fit?;
+            let check = column.norm.filter(|_| converged).map(|b| (b, lsmr.tol));
+            let Fit { x, demeaned, holds } = self.design.fit(column.y, &x, measured, check)?;
             column.solution = Some(Solution {
                 x,
                 demeaned,
-                converged,
+                converged: converged && holds,
                 iterations,
                 residual,
             });
@@ -429,12 +367,12 @@ impl<'a> Solver<'a> {
         if let Some((index, &value)) = start.iter().enumerate().find(|(_, x)| !x.is_finite()) {
             return Err(WithinError::InvalidStart { index, value });
         }
-        column.norm = norm(&b);
+        let norm = norm(&b);
         // Zero is exact for a `b` of 0, and no check resolves one whose square under- or overflows.
-        if !column.norm.powi(2).is_normal() {
-            column.start = None;
+        if !norm.powi(2).is_normal() {
             return Ok(RightHandSide::new(b));
         }
+        column.norm = Some(norm);
         Ok(RightHandSide::new(b).with_start(self.design.start(start)))
     }
 

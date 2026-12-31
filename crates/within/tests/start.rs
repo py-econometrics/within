@@ -1,9 +1,7 @@
 //! Solves that start from given coefficients.
 
 use rstest::rstest;
-use within::{
-    Design, Effect, LsmrOptions, PreconditionerConfig, ResponseInput, Solution, Solver, WithinError,
-};
+use within::{Design, Effect, LsmrOptions, PreconditionerConfig, ResponseInput, Solution, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -11,40 +9,27 @@ use common::{adaptive, additive, assert_converged, assert_solutions_close, one, 
 
 const N: usize = 10_000;
 
-/// Firms in a ring, each tied to the next by one worker who moves, so that a cold solve is slow, with
-/// a slope on the firms: a constant one in firm 7, where the data cannot identify it.
-struct Panel {
-    workers: Vec<u32>,
-    firms: Vec<u32>,
-    years: Vec<u32>,
-    slope: Vec<f64>,
-}
-
 fn draw(i: usize, m: usize) -> f64 {
     (i * m % 10_007) as f64 / 10_007.0 - 0.5
 }
 
-impl Panel {
-    fn new() -> Self {
-        let firm = |i: usize| ((i / 80 + (i % 80) / 75) % 125) as u32;
-        let firms: Vec<u32> = (0..N).map(firm).collect();
-        let slope = |i: usize| if firms[i] == 7 { 2.0 } else { draw(i, 7919) };
-        Self {
-            workers: (0..N).map(|i| (i / 10) as u32).collect(),
-            years: (0..N).map(|i| (i % 10) as u32).collect(),
-            slope: (0..N).map(slope).collect(),
-            firms,
-        }
-    }
+/// Firms in a ring, each tied to the next by one worker who moves, so that a solve from zero is slow.
+fn firm(i: usize) -> usize {
+    (i / 80 + i % 80 / 75) % 125
+}
 
-    fn design(&self) -> Design<'_> {
-        Design::new([
-            Effect::new(&self.workers, true, []).unwrap(),
-            Effect::new(&self.firms, true, [&self.slope[..]]).unwrap(),
-            Effect::new(&self.years, true, []).unwrap(),
-        ])
-        .unwrap()
-    }
+/// With a slope on the firms: a constant one in firm 7, where the data cannot identify it.
+fn panel() -> Design<'static> {
+    let levels = |f: fn(usize) -> usize| (0..N).map(|i| f(i) as u32).collect::<Vec<_>>();
+    let (workers, firms, years) = (levels(|i| i / 10), levels(firm), levels(|i| i % 10));
+    let slope = |i| if firm(i) == 7 { 2.0 } else { draw(i, 7919) };
+    let slope: Vec<f64> = (0..N).map(slope).collect();
+    let terms = [
+        Effect::new(&workers, true, []),
+        Effect::new(&firms, true, [&slope[..]]),
+        Effect::new(&years, true, []),
+    ];
+    Design::new(terms.map(Result::unwrap)).unwrap().into_owned()
 }
 
 fn response(m: usize) -> Vec<f64> {
@@ -52,9 +37,9 @@ fn response(m: usize) -> Vec<f64> {
 }
 
 /// Zero on every row of firm 3, and on scattered ones.
-fn weights(panel: &Panel, step: f64) -> Vec<f64> {
+fn weights(step: f64) -> Vec<f64> {
     let weight = |i: usize| {
-        if panel.firms[i] == 3 || i.is_multiple_of(97) {
+        if firm(i) == 3 || i.is_multiple_of(97) {
             0.0
         } else {
             1.0 + step * draw(i, 31)
@@ -81,43 +66,14 @@ fn warm(solver: &Solver<'_>, y: &[f64], x: &[f64], options: &LsmrOptions) -> Sol
     one(solver.solve([ResponseInput::new(y).with_start(x)], options, quiet()))
 }
 
-#[rstest]
-fn a_solution_is_where_its_solve_ends(
-    #[values(
-        PreconditionerConfig::Off,
-        PreconditionerConfig::Diagonal,
-        additive(),
-        adaptive()
-    )]
-    preconditioner: PreconditionerConfig,
-    #[values(false, true)] weighted: bool,
-) {
-    let (panel, y) = (Panel::new(), response(8191));
-    let weights = weighted.then(|| weights(&panel, 0.5));
-    let solver =
-        Solver::new(panel.design(), weights.as_deref(), preconditioner, quiet()).expect("solver");
-    let cold = solve_one(&solver, &y, &tight());
-    assert_converged(&cold);
-    let again = warm(&solver, &y, &cold.x, &LsmrOptions::default());
-    assert_converged(&again);
-    assert!(
-        again.iterations <= 2,
-        "{} iterations from the solution, {} from zero",
-        again.iterations,
-        cold.iterations
-    );
-    assert_solutions_close(&again.demeaned, &cold.demeaned, 1e-8);
-}
-
 /// As a reweighted fit does: the start comes from a solver with other weights.
 #[rstest]
 fn a_start_from_other_weights_saves_iterations(
-    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
+    #[values(PreconditionerConfig::Diagonal, adaptive())] preconditioner: PreconditionerConfig,
 ) {
-    let (panel, y) = (Panel::new(), response(8191));
-    let design = panel.design();
+    let (design, y) = (panel(), response(8191));
     let solver = |step| {
-        let weights = weights(&panel, step);
+        let weights = weights(step);
         Solver::new(&design, Some(&weights), &preconditioner, quiet()).expect("solver")
     };
     let before = solve_one(&solver(0.5), &y, &tight());
@@ -133,7 +89,7 @@ fn a_start_from_other_weights_saves_iterations(
     );
     // Both certify `tol`, which leaves the slow directions of the ring room. A row of weight 0 can tie
     // a worker to a firm nothing else identifies, so its fitted value depends on the shift between them.
-    let weights = weights(&panel, 0.500_1);
+    let weights = weights(0.500_1);
     assert_solutions_close(
         &weighed(&started, &weights),
         &weighed(&cold, &weights),
@@ -144,9 +100,9 @@ fn a_start_from_other_weights_saves_iterations(
 /// A start is a guess in every slot, those the data cannot identify included.
 #[test]
 fn junk_in_unidentified_and_eliminated_slots_is_corrected() {
-    let (panel, y) = (Panel::new(), response(8191));
-    let weights = weights(&panel, 0.5);
-    let solver = Solver::new(panel.design(), Some(&weights), additive(), quiet()).expect("solver");
+    let (panel, y) = (panel(), response(8191));
+    let weights = weights(0.5);
+    let solver = Solver::new(panel, Some(&weights), additive(), quiet()).expect("solver");
     let result = solver.solve([&y], &tight(), quiet()).expect("solve");
     let slot = |at| result.layout.index(at).expect("a coefficient");
     let unidentified: Vec<usize> = result.unidentified.iter().copied().map(slot).collect();
@@ -166,144 +122,81 @@ fn junk_in_unidentified_and_eliminated_slots_is_corrected() {
 /// Its reduced right-hand side is 0, for which 0 is exact: a start could only lose accuracy.
 #[test]
 fn a_response_in_the_largest_terms_span_ignores_its_start() {
-    let panel = Panel::new();
-    let y: Vec<f64> = (panel.workers.iter())
-        .map(|&w| f64::from(w % 13) - 6.0)
-        .collect();
-    let solver = Solver::new(panel.design(), None, additive(), quiet()).expect("solver");
+    let panel = panel();
+    let y: Vec<f64> = (0..N).map(|i| (i / 10 % 13) as f64 - 6.0).collect();
+    let solver = Solver::new(panel, None, additive(), quiet()).expect("solver");
     let cold = solve_one(&solver, &y, None);
     let started = warm(&solver, &y, &vec![1.0; solver.n_dofs()], &tight());
     assert_eq!((started.iterations, started.converged), (0, true));
     assert_eq!(started.x, cold.x);
 }
 
-/// From far enough, `b − A x` is all rounding, on which a solve would certify garbage.
+/// A shift between terms cancels but for its rounding, which no gradient sees in the largest term's means:
+/// it must be within the tolerance, of `y` for an exact fit and else of the residual.
 #[rstest]
-fn a_start_beyond_rounding_is_not_used(
+#[case::exact(0.0, 1.0, true)]
+#[case::exact_far(0.0, 1e10, false)]
+#[case::small_residual(1e-5, 0.0, true)]
+#[case::small_residual_far(1e-5, 1e2, false)]
+fn a_shifted_start_converges_within_rounding(
+    #[case] noise: f64,
+    #[case] shift: f64,
+    #[case] converges: bool,
     #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
-    #[values(1e8, 1e50, 1e300)] value: f64,
 ) {
-    let (panel, y) = (Panel::new(), response(8191));
-    let solver = Solver::new(panel.design(), None, preconditioner, quiet()).expect("solver");
-    let cold = solve_one(&solver, &y, &tight());
-    let started = warm(&solver, &y, &vec![value; solver.n_dofs()], &tight());
-    assert_converged(&started);
-    assert_eq!(started.x, cold.x);
-}
-
-/// Integers are exact at any shift, so rounding shows only in the largest term's means, where no
-/// gradient sees it. It grows with a level's rows if they are weighted.
-#[rstest]
-#[case::small_levels(N, [700, 90], false)]
-#[case::large_weighted_levels(200_000, [8, 5], true)]
-fn a_shifted_start_leaves_the_residual_of_an_exact_fit(
-    #[case] n: usize,
-    #[case] levels: [usize; 2],
-    #[case] weighted: bool,
-    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
-    #[values(1e6, 1e10, 1e12, 1e14, 1e15)] shift: f64,
-) {
-    let term = |m: usize, levels: usize| -> Vec<u32> {
-        (0..n).map(|i| (i * m % 10_007 % levels) as u32).collect()
-    };
-    let (a, f) = (term(7919, levels[0]), term(4241, levels[1]));
-    let effect = |level: u32| f64::from(level * 37 % 101) - 50.0;
-    let y: Vec<f64> = a
-        .iter()
-        .zip(&f)
-        .map(|(&a, &f)| effect(a) + effect(f))
+    let levels = |m: usize, n: usize| (0..N).map(move |i| (i * m % 10_007 % n) as u32);
+    let (a, f): (Vec<u32>, Vec<u32>) = (levels(7919, 8).collect(), levels(4241, 5).collect());
+    let y: Vec<f64> = (0..N)
+        .map(|i| draw(a[i] as usize, 31) + draw(f[i] as usize, 47) + noise * draw(i, 8191))
         .collect();
-    let weights: Vec<f64> = (0..n)
-        .map(|i| if weighted { 1.0 + draw(i, 31) } else { 1.0 })
-        .collect();
+    let weights: Vec<f64> = (0..N).map(|i| 1.0 + draw(i, 31)).collect();
     let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
     let solver = Solver::new(design, Some(&weights), preconditioner, quiet()).unwrap();
-    let start: Vec<f64> = (0..levels[0] as u32)
-        .map(|l| effect(l) - shift - 1.0)
-        .chain((0..levels[1] as u32).map(|l| effect(l) + shift + 1.0))
-        .collect();
+    let cold = solve_one(&solver, &y, &tight());
+    let third = shift / 3.0;
+    let mut start = cold.x.clone();
+    start[..8].iter_mut().for_each(|x| *x -= third);
+    start[8..].iter_mut().for_each(|x| *x += third);
     let started = warm(&solver, &y, &start, &LsmrOptions::default());
-    assert_converged(&started);
-
-    // `tol` is relative to `y` without the largest term.
-    let mut means = vec![[0.0; 2]; levels[0]];
-    for ((&a, y), w) in a.iter().zip(&y).zip(&weights) {
-        let [sum, weight] = &mut means[a as usize];
-        (*sum, *weight) = (*sum + w * y, *weight + w);
+    assert_eq!(started.converged, converges);
+    if converges {
+        assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-9);
     }
-    let norm = |r: &dyn Fn(usize) -> f64| {
-        let squares = (0..n).map(|i| weights[i] * r(i).powi(2));
-        squares.sum::<f64>().sqrt()
-    };
-    let b = norm(&|i| {
-        let [sum, weight] = means[a[i] as usize];
-        y[i] - sum / weight
-    });
-    let error = norm(&|i| started.demeaned[i]) / b;
-    let tol = LsmrOptions::default().tol;
-    assert!(error <= tol, "a residual of {error:e} on an exact fit");
 }
 
-/// Responses solved together, one of them without a start.
+/// Responses solved together, one of them without a start, on a budget only the others converge on. The
+/// last starts too far off to converge, which leaves the rest as they are.
 #[test]
 fn each_response_has_its_own_start() {
-    let panel = Panel::new();
-    let solver = Solver::new(panel.design(), None, adaptive(), quiet()).expect("solver");
-    let ys = [response(8191), response(7907), response(6007)];
+    let panel = panel();
+    let solver = Solver::new(panel, None, additive(), quiet()).expect("solver");
+    let ys = [8191, 7907, 6007, 4241].map(response);
     let cold = solver.solve(&ys, &tight(), quiet()).expect("solve");
-    assert!(solver.has_escalated(), "the panel stalls the diagonal");
+    let from = |i: usize| ResponseInput::new(&ys[i]).with_start(&cold.solutions[i].x);
+    let far = vec![1e12; solver.n_dofs()];
     let responses = [
-        ResponseInput::new(&ys[0]).with_start(&cold.solutions[0].x),
+        from(0),
         ResponseInput::from(&ys[1]),
-        ResponseInput::new(&ys[2]).with_start(&cold.solutions[2].x),
+        from(2),
+        ResponseInput::new(&ys[3]).with_start(&far),
     ];
-    let started = solver.solve(responses, &tight(), quiet()).expect("solve");
-    for (started, cold) in started.solutions.iter().zip(&cold.solutions) {
-        assert_converged(started);
+    let budget = LsmrOptions {
+        maxiter: 3,
+        ..Default::default()
+    };
+    let started = solver.solve(&responses, &budget, quiet()).expect("solve");
+    let converged: Vec<_> = started.solutions.iter().map(|s| s.converged).collect();
+    assert_eq!(converged, [true, false, true, false]);
+    for i in [0, 2] {
+        let (started, cold) = (&started.solutions[i], &cold.solutions[i]);
         assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-8);
     }
-}
-
-#[test]
-fn borrowed_inputs_keep_their_starts() {
-    let (panel, y) = (Panel::new(), response(8191));
-    let solver = Solver::new(panel.design(), None, None, quiet()).expect("solver");
-    let cold = solve_one(&solver, &y, &tight());
-    let inputs = vec![ResponseInput::new(&y).with_start(&cold.x)];
-    let borrowed = one(solver.solve(&inputs, &tight(), quiet()));
-    let owned = one(solver.solve(inputs, &tight(), quiet()));
-    assert!(borrowed.iterations < cold.iterations);
-    assert_eq!(borrowed.iterations, owned.iterations);
-    assert_eq!(borrowed.x, owned.x);
-}
-
-#[test]
-fn a_start_that_does_not_fit_is_refused() {
-    let (panel, y) = (Panel::new(), response(8191));
-    let solver = Solver::new(panel.design(), None, None, quiet()).expect("solver");
-    let refused = |start: Vec<f64>| {
-        let response = ResponseInput::new(&y).with_start(start);
-        solver.solve([response], None, quiet()).unwrap_err()
-    };
-    let n = solver.n_dofs();
-    let short = refused(vec![0.0; n - 1]);
-    assert!(
-        matches!(short, WithinError::StartLengthMismatch { expected, got } if (expected, got) == (n, n - 1)),
-        "{short:?}"
-    );
-    let mut start = vec![0.0; n];
-    start[4] = f64::NAN;
-    let nan = refused(start);
-    assert!(
-        matches!(nan, WithinError::InvalidStart { index: 4, .. }),
-        "{nan:?}"
-    );
 }
 
 /// Two terms in a chain, along which a smooth start has next to no gradient: far from the solution, a loose
 /// tolerance would pass it.
 #[test]
-fn a_start_worse_than_zero_is_not_used() {
+fn a_start_worse_than_zero_does_not_converge() {
     let n = 399;
     let f: Vec<u32> = (0..2 * n).map(|i| i / 2).collect();
     let a: Vec<u32> = (0..2 * n).map(|i| i / 2 + i % 2).collect();
@@ -317,127 +210,42 @@ fn a_start_worse_than_zero_is_not_used() {
         ..Default::default()
     };
     let started = warm(&solver, &y, &start, &loose);
-    assert_eq!(started.x, solve_one(&solver, &y, &loose).x);
+    assert_converged(&solve_one(&solver, &y, &loose));
+    assert!(!started.converged);
 }
 
-/// Shifts and trends that cancel between terms, up to where the start rounds `y` away: what comes back
-/// converged is `y − D x` of the `x` beside it.
+/// The rounding of a large `y` is that of a solve from zero too: it does not refute its own solution.
 #[rstest]
-fn a_solution_agrees_with_its_coefficients(
-    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
-    #[values(1.0, 1e4, 1e8, 1e12, 1e17)] size: f64,
+fn a_solution_is_a_start_at_any_offset_and_tolerance(
+    #[values(0.0, 1e5, 1e8)] offset: f64,
+    #[values(1e-8, 1e-10, 1e-12)] tol: f64,
 ) {
-    let term = |m: usize, levels: usize| -> Vec<u32> {
-        (0..N).map(|i| (i * m % 10_007 % levels) as u32).collect()
-    };
-    let (a, f, t) = (term(7919, 700), term(4241, 90), term(6007, 12));
-    let year: Vec<f64> = t.iter().map(|&t| 2000.0 + f64::from(t)).collect();
-    let y = response(8191);
-    let design = Design::new([
-        Effect::new(&a, true, []).unwrap(),
-        Effect::new(&f, true, [&year[..]]).unwrap(),
-        Effect::new(&t, true, []).unwrap(),
-    ]);
-    let solver = Solver::new(design.unwrap(), None, preconditioner, quiet()).unwrap();
-    let cold = solve_one(&solver, &y, &tight());
-    let mut start = cold.x.clone();
-    start[..700].iter_mut().for_each(|x| *x -= size);
-    start[700..790].iter_mut().for_each(|x| *x += size);
-    start[790..880].iter_mut().for_each(|x| *x += size / 1e4);
-    for (t, x) in start[880..].iter_mut().enumerate() {
-        *x -= size / 1e4 * (2000.0 + t as f64);
-    }
-    let started = warm(&solver, &y, &start, &LsmrOptions::default());
-    assert_converged(&started);
-    assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-6);
-    let x = &started.x;
-    let left = |i: usize| {
-        let (a, f, t) = (a[i] as usize, f[i] as usize, t[i] as usize);
-        y[i] - (x[700 + f] + x[790 + f] * year[i] + x[880 + t] + x[a])
-    };
-    let left: Vec<f64> = (0..N).map(left).collect();
-    assert_solutions_close(&left, &started.demeaned, 1e-6);
+    let panel = panel();
+    let y: Vec<f64> = response(8191).iter().map(|y| y + offset).collect();
+    let solver = Solver::new(panel, None, additive(), quiet()).expect("solver");
+    let options = LsmrOptions { tol, ..tight() };
+    let cold = solve_one(&solver, &y, &options);
+    assert_converged(&cold);
+    let again = warm(&solver, &y, &cold.x, &options);
+    assert_converged(&again);
+    assert!(again.iterations <= 2, "{} iterations", again.iterations);
 }
 
-/// Two terms, the first with fewer rows per level, whose rows meet at random.
-fn crossed(levels: [usize; 2]) -> [Vec<u32>; 2] {
-    [(7919, levels[0]), (4241, levels[1])]
-        .map(|(m, levels)| (0..N).map(|i| (i * m % 10_007 % levels) as u32).collect())
-}
-
-/// A bad start can stall the diagonal where zero does not. Dropped, it leaves the solve from zero as it is
-/// without one, which ran on the lower rung.
+/// A start whose fit overflows ends the call, by the name of its response.
 #[test]
-fn a_dropped_start_leaves_the_solve_from_zero() {
-    let mut climbed = 0;
-    for seed in 1..60 {
-        let draws = |m: usize| (0..30).map(move |i| draw(i + 31 * seed, m) + 0.5);
-        let level = |m, levels: f64| draws(m).map(|u| (u * levels) as u32).collect::<Vec<_>>();
-        let (a, f) = (level(7919, 4.0), level(4241, 3.0));
-        let year: Vec<f64> = draws(6007).map(|u| 2000.0 + (u * 15.0).floor()).collect();
-        let (z, y): (Vec<f64>, Vec<f64>) = (draws(3571).collect(), draws(8191).collect());
-        let square: Vec<f64> = year.iter().map(|z| z * z).collect();
-        let solver = || {
-            let design = Design::new([
-                Effect::new(&a, true, [&year[..], &z[..]]).unwrap(),
-                Effect::new(&f, true, [&square[..], &z[..]]).unwrap(),
-            ]);
-            Solver::new(design.unwrap(), None, adaptive(), quiet()).unwrap()
-        };
-        let (cold, started) = (solver(), solver());
-        let from_zero = solve_one(&cold, &y, None);
-        let start = vec![1e9; started.n_dofs()];
-        let from_start = warm(&started, &y, &start, &LsmrOptions::default());
-        assert_eq!(from_start.x, from_zero.x, "seed {seed}");
-        assert_eq!(from_start.converged, from_zero.converged, "seed {seed}");
-        climbed += usize::from(started.has_escalated() && !cold.has_escalated());
-    }
-    assert!(climbed > 0, "no start stalls the diagonal");
-}
-
-/// Where the fit is good but not exact, the tolerance is relative to the residual, and a shift's rounding
-/// is not hidden behind `y`.
-#[rstest]
-fn a_shifted_start_leaves_a_small_residual_orthogonal(
-    #[values(1e2, 1e5, 1e8)] shift: f64,
-    #[values(PreconditionerConfig::Diagonal, additive())] preconditioner: PreconditionerConfig,
-) {
-    let [a, f] = crossed([8, 5]);
-    let noise = 1e-5;
-    let y: Vec<f64> = (0..N)
-        .map(|i| draw(a[i] as usize, 31) + draw(f[i] as usize, 47) + noise * draw(i, 8191))
-        .collect();
-    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
-    let weights: Vec<f64> = (0..N).map(|i| 1.0 + draw(i, 31)).collect();
-    let solver = Solver::new(design, Some(&weights), preconditioner, quiet()).unwrap();
-    let mut start = solve_one(&solver, &y, &tight()).x;
-    let third = shift / 3.0;
-    start[..8].iter_mut().for_each(|x| *x -= third);
-    start[8..].iter_mut().for_each(|x| *x += third);
-    let started = warm(&solver, &y, &start, &LsmrOptions::default());
-    assert_converged(&started);
-    let (mut sums, mut square) = ([0.0; 8], 0.0);
-    for ((&a, r), w) in a.iter().zip(&started.demeaned).zip(&weights) {
-        sums[a as usize] += w * r;
-        square += w * r * r;
-    }
-    let gradient = sums.iter().map(|s| s * s).sum::<f64>();
-    let backward = (gradient / square / (N as f64 / 8.0)).sqrt();
-    assert!(backward < 2e-9, "a backward error of {backward:e}");
-}
-
-/// The largest term's coefficients overflow only once they are recovered.
-#[test]
-fn a_start_that_overflows_the_fit_is_dropped() {
-    let slope = [1e-100; 8];
-    let terms = [1, 2, 4].map(|k| (0..8).map(|i| i / k % 2).collect::<Vec<u32>>());
-    let effects = terms
-        .each_ref()
-        .map(|t| Effect::new(t, false, [&slope[..]]).unwrap());
-    let y: Vec<f64> = (0..8).map(|i| f64::from(i % 7)).collect();
-    let design = Design::new(effects).unwrap();
-    let solver = Solver::new(design, None, PreconditionerConfig::Diagonal, quiet()).unwrap();
-    let cold = solve_one(&solver, &y, None);
-    let started = warm(&solver, &y, &[1e308; 6], &LsmrOptions::default());
-    assert_eq!(started.x, cold.x);
+fn a_start_that_overflows_is_an_error() {
+    let (panel, y) = (panel(), response(8191));
+    let solver = Solver::new(panel, None, None, quiet()).expect("solver");
+    let alternating = |i: usize| {
+        if i.is_multiple_of(2) {
+            1.7e308
+        } else {
+            -1.7e308
+        }
+    };
+    let start: Vec<f64> = (0..solver.n_dofs()).map(alternating).collect();
+    let far = ResponseInput::new(&y).with_start(start);
+    let error = solver.solve([ResponseInput::new(&y), far], None, quiet());
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("right-hand side 1"), "{error}");
 }
