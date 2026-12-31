@@ -5,7 +5,10 @@ use within::{Design, Effect, LsmrOptions, PreconditionerConfig, ResponseInput, S
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
-use common::{adaptive, additive, assert_converged, assert_solutions_close, one, quiet, solve_one};
+use common::{
+    adaptive, additive, assert_converged, assert_solutions_close, make_design, one, quiet,
+    solve_one,
+};
 
 const N: usize = 10_000;
 
@@ -150,7 +153,7 @@ fn a_shifted_start_converges_within_rounding(
         .map(|i| draw(a[i] as usize, 31) + draw(f[i] as usize, 47) + noise * draw(i, 8191))
         .collect();
     let weights: Vec<f64> = (0..N).map(|i| 1.0 + draw(i, 31)).collect();
-    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
+    let design = make_design(vec![a, f]).unwrap();
     let solver = Solver::new(design, Some(&weights), preconditioner, quiet()).unwrap();
     let cold = solve_one(&solver, &y, &tight());
     let third = shift / 3.0;
@@ -162,6 +165,21 @@ fn a_shifted_start_converges_within_rounding(
     if converges {
         assert_solutions_close(&started.demeaned, &cold.demeaned, 1e-9);
     }
+}
+
+/// The square of a large `y` overflows, which must not pass what the shift rounds away.
+#[test]
+fn a_large_response_hides_no_rounding() {
+    let design = make_design(vec![vec![0, 0, 1, 1], vec![0, 1, 0, 1]]).unwrap();
+    let solver = Solver::new(design, None, PreconditionerConfig::Diagonal, quiet()).unwrap();
+    let (crossed, first) = ([1.0, -1.0, -1.0, 1.0], [0.0, 0.0, 1.0, 1.0]);
+    let y = [0, 1, 2, 3].map(|i| 1e155 + 1e145 * crossed[i] + 1e141 * first[i]);
+    let loose = LsmrOptions {
+        tol: 1e-2,
+        ..Default::default()
+    };
+    let started = |size| warm(&solver, &y, &[size; 4], &loose).converged;
+    assert_eq!([1e155, 1e160].map(started), [true, false]);
 }
 
 /// Responses solved together, one of them without a start, on a budget only the others converge on. The
@@ -201,7 +219,7 @@ fn a_start_worse_than_zero_does_not_converge() {
     let f: Vec<u32> = (0..2 * n).map(|i| i / 2).collect();
     let a: Vec<u32> = (0..2 * n).map(|i| i / 2 + i % 2).collect();
     let y: Vec<f64> = (0..2 * n as usize).map(|i| draw(i, 4241)).collect();
-    let design = Design::new([&a, &f].map(|t| Effect::new(t, true, []).unwrap())).unwrap();
+    let design = make_design(vec![a, f]).unwrap();
     let solver = Solver::new(design, None, PreconditionerConfig::Diagonal, quiet()).unwrap();
     let smooth = |j: u32| 1e4 * (std::f64::consts::PI * (f64::from(j) + 0.5) / f64::from(n)).cos();
     let start: Vec<f64> = (0..=n).map(|_| 0.0).chain((0..n).map(smooth)).collect();
@@ -236,14 +254,7 @@ fn a_solution_is_a_start_at_any_offset_and_tolerance(
 fn a_start_that_overflows_is_an_error() {
     let (panel, y) = (panel(), response(8191));
     let solver = Solver::new(panel, None, None, quiet()).expect("solver");
-    let alternating = |i: usize| {
-        if i.is_multiple_of(2) {
-            1.7e308
-        } else {
-            -1.7e308
-        }
-    };
-    let start: Vec<f64> = (0..solver.n_dofs()).map(alternating).collect();
+    let start = [1.7e308, -1.7e308].repeat(solver.n_dofs() / 2);
     let far = ResponseInput::new(&y).with_start(start);
     let error = solver.solve([ResponseInput::new(&y), far], None, quiet());
     let error = error.unwrap_err().to_string();

@@ -99,8 +99,15 @@ impl ReducedDesign<'_> {
 
     /// The unknowns `x` at the caller's `β`, whose part for `e` follows from them. 0 where `A` has no
     /// column to show it, as LSMR would never move that entry.
-    pub(crate) fn start(&self, beta: &[f64]) -> Vec<f64> {
+    pub(crate) fn start(&self, beta: &[f64]) -> Result<Vec<f64>, WithinError> {
         let (design, layout) = (&self.split, self.layout());
+        let (expected, got) = (layout.n_dofs(), beta.len());
+        if got != expected {
+            return Err(WithinError::StartLengthMismatch { expected, got });
+        }
+        if let Some((index, &value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
+            return Err(WithinError::InvalidStart { index, value });
+        }
         let mut x = vec![0.0; design.unknowns().len()];
         for (term, at) in design.unknowns().blocks() {
             let block = &mut x[at];
@@ -108,7 +115,7 @@ impl ReducedDesign<'_> {
             design.slopes[term].transform(layout.term(term), block);
         }
         self.absorbed.iter().for_each(|&j| x[j] = 0.0);
-        x
+        Ok(x)
     }
 
     /// Whether `x`, `x_e` included, and the residual `r`, of a `y` in the internal order, are a solution
@@ -138,12 +145,13 @@ impl ReducedDesign<'_> {
                     None => off.add(x),
                 }
             }
-            let s = sqrt.map_or(1.0, |s| s[i]);
+            // Over `b` first, as the square of a large `y` overflows.
+            let s = sqrt.map_or(1.0, |s| s[i]) / b;
             [off.hi + off.lo, r[i], y[i]].map(|v| (s * v).powi(2))
         };
         let [off, r, y] = sums(y.len(), row).map(f64::sqrt);
-        let scale = if r <= tol * b { b } else { r };
-        off <= tol * scale + 4.0 * f64::EPSILON * y && r <= (1.0 + tol) * b
+        let scale = if r <= tol { 1.0 } else { r };
+        off <= tol * scale + row_rounding(0, y, 0.0) && r <= 1.0 + tol
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero

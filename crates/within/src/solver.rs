@@ -261,10 +261,8 @@ impl std::fmt::Debug for Solver<'_> {
 }
 
 /// One response on its way up the ladder.
-#[derive(Default)]
 struct Column<'y> {
-    y: &'y [f64],
-    start: Option<&'y [f64]>,
+    input: &'y ResponseInput<'y>,
     /// `‖b‖`, where the solve is from the start: its solution must then [`hold`](Fit::holds).
     norm: Option<f64>,
     /// What to go on with from the rung below.
@@ -283,9 +281,10 @@ impl<'a> Solver<'a> {
     ) -> Result<Vec<Solution>, WithinError> {
         let mut rung = self.ladder.current()?;
         let columns = inputs.iter().map(|input| Column {
-            y: &input.y,
-            start: input.start.as_deref(),
-            ..Column::default()
+            input,
+            norm: None,
+            stalled: None,
+            solution: None,
         });
         let mut columns: Vec<_> = columns.collect();
         let mut open: Vec<_> = columns.iter_mut().collect();
@@ -339,7 +338,8 @@ impl<'a> Solver<'a> {
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
             let check = column.norm.filter(|_| converged).map(|b| (b, lsmr.tol));
-            let Fit { x, demeaned, holds } = self.design.fit(column.y, &x, measured, check)?;
+            let Fit { x, demeaned, holds } =
+                self.design.fit(&column.input.y, &x, measured, check)?;
             column.solution = Some(Solution {
                 x,
                 demeaned,
@@ -356,24 +356,17 @@ impl<'a> Solver<'a> {
         &self,
         column: &mut Column<'_>,
     ) -> Result<RightHandSide<'static>, WithinError> {
-        let b = self.design.reduce(column.y)?;
-        let Some(start) = column.start else {
+        let b = self.design.reduce(&column.input.y)?;
+        let Some(start) = &column.input.start else {
             return Ok(RightHandSide::new(b));
         };
-        let (expected, got) = (self.n_dofs(), start.len());
-        if got != expected {
-            return Err(WithinError::StartLengthMismatch { expected, got });
-        }
-        if let Some((index, &value)) = start.iter().enumerate().find(|(_, x)| !x.is_finite()) {
-            return Err(WithinError::InvalidStart { index, value });
-        }
-        let norm = norm(&b);
+        let (start, norm) = (self.design.start(start)?, norm(&b));
         // Zero is exact for a `b` of 0, and no check resolves one whose square under- or overflows.
         if !norm.powi(2).is_normal() {
             return Ok(RightHandSide::new(b));
         }
         column.norm = Some(norm);
-        Ok(RightHandSide::new(b).with_start(self.design.start(start)))
+        Ok(RightHandSide::new(b).with_start(start))
     }
 
     /// Construct a solver.
