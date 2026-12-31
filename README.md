@@ -102,11 +102,13 @@ with the largest float.
 
 | Function | Description |
 |---|---|
-| `solve(design, y, weights?, options?, preconditioner?, threads?, control?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses, solved together where the rows are many, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
+| `solve(design, y, weights?, options?, preconditioner?, threads?, *, start?, control?)` | `y` has shape `(n_obs,)`, or `(n_obs, k)` for several responses, solved together where the rows are many, which takes hard problems fewer iterations. A C-order matrix is copied on every call. Returns `SolveResult`. |
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
 `threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
+
+`start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where `converged` is false, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
 
 `control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
 
@@ -122,6 +124,7 @@ from within import Design, Solver, solve
 design = Design(fe)
 solver = Solver(design)
 r = solver.solve(y)                            # reuses preconditioner
+r = solver.solve(y, start=r.x)                 # starts from earlier coefficients
 r = solver.solve(Y)                            # several responses, one per column
 
 precond = solver.preconditioner                # picklable property
@@ -134,8 +137,8 @@ weighted = solve(design, y, weights=np.ones(n))
 | Property / Method | Description |
 |---|---|
 | `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
-| `Solver(design, weights?, preconditioner?, threads?, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
-| `.solve(y, options?, threads?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
+| `Solver(design, weights?, preconditioner?, threads?, *, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
+| `.solve(y, options?, threads?, *, start?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
 
 
@@ -254,6 +257,8 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 `Preconditioner` for reuse. LSMR options are `impl Into<Option<&LsmrOptions>>`, so
 `None` accepts the defaults and `&opts` overrides them. Several responses are solved together,
 `solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`.
+`ResponseInput::new(&y).with_start(&x)` in place of `&y` starts from the coefficients `x` of an
+earlier solve on the same design.
 
 The `Control` comes last: it can stop the call, say at a `Deadline`, and a listener such as
 `Timings` or `History` hears its `Step`s. `Control::default()` does neither.
@@ -266,6 +271,7 @@ The `Control` comes last: it can stop the call, say at a `Deadline`, and a liste
 | `Schwarz` | `{ local_solver: LocalSolverConfig }` |
 | `LocalSolverConfig` | `{ approx_chol, schur: SchurMode, dense_threshold, scaling }` |
 | `SchurMode` | `Approximate(ApproxSchurConfig)` \| `Exact` |
+| `ResponseInput` | `ResponseInput::new(y)`, `.with_start(x)`; `&y` converts into one that starts at zero |
 | `Preconditioner` | Opaque built handle — reuse via `Solver::new(.., precond, control)` (owned or `&`) |
 | `Effect` | `Effect::new(levels: &[u32], intercept: bool, slopes: impl IntoIterator<Item = &[f64]>) -> Result<Self, BuildError>` |
 | `CoefficientAddress` | `{ channel: Channel { term, column }, level: u32 }` |

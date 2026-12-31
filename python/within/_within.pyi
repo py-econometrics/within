@@ -156,7 +156,8 @@ class SolveResult:
             labels to these slots. Slots for unidentified directions hold the
             minimal-norm value ``0``, never NaN. Determined only up to shifts
             between terms that change no fitted value: which ``x`` is returned
-            can depend on the preconditioner and change between versions.
+            can depend on the preconditioner and the start, and change between
+            versions.
         unidentified: Per-level directions the data cannot identify, as
             :class:`UnidentifiedDirection` records, the same for every response.
         layout: Translation between an address and its index along ``x``'s first axis.
@@ -307,6 +308,8 @@ def solve(
     options: LsmrOptions | None = None,
     preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
     threads: int | None = None,
+    *,
+    start: NDArray[np.float64] | None = None,
     control: Control | None = None,
 ) -> SolveResult:
     """Solve fixed-effects normal equations for one response vector or several.
@@ -347,6 +350,13 @@ def solve(
             pool, or one like it kept for later calls, in a forked child or
             where the OS once refused the global one its threads. The result is
             the same at any count.
+        start: Coefficients to start from in place of zero, laid out as
+            ``SolveResult.x``, with a column for each of ``y``'s: those of any solve
+            on the same design, whatever its weights and preconditioner. ``tol``
+            stays relative to ``y``, but an early stop can end further from the
+            exact fit than a solve from zero; tighten ``tol`` where that matters.
+            From a poor start the solve can fail to converge: where ``converged``
+            is false, solve again without it.
         control: Stops the call, times it and keeps how it converged.
 
     Returns:
@@ -417,6 +427,7 @@ class Solver:
         weights: NDArray[np.float64] | None = None,
         preconditioner: (PreconditionerConfig | Preconditioner | None) = None,
         threads: int | None = None,
+        *,
         control: Control | None = None,
     ) -> None:
         """Build the design and preconditioner on ``threads`` threads; see :func:`solve`."""
@@ -426,6 +437,8 @@ class Solver:
         y: NDArray[np.float64],
         options: LsmrOptions | None = None,
         threads: int | None = None,
+        *,
+        start: NDArray[np.float64] | None = None,
         control: Control | None = None,
     ) -> SolveResult:
         """Solve for one response vector or several, as :func:`solve` does."""

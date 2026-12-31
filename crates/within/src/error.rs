@@ -185,4 +185,20 @@ pub enum WithinError {
         /// The offending value.
         value: f64,
     },
+    /// A start does not have one value for each coefficient.
+    #[error("start has length {got}, expected {expected}")]
+    StartLengthMismatch {
+        /// The design's `n_dofs`.
+        expected: usize,
+        /// Actual length of the start.
+        got: usize,
+    },
+    /// A non-finite value in a start.
+    #[error("start at index {index} must be finite, got {value}")]
+    InvalidStart {
+        /// Index of the offending value.
+        index: usize,
+        /// The offending value.
+        value: f64,
+    },
 }

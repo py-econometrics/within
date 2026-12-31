@@ -44,7 +44,9 @@ pub use inflight::{Control, Deadline, Flag, Interrupt, Interrupting, Interruptio
 pub use precond::Preconditioner;
 pub use report::{History, Step, StepEvent};
 pub use schwarz_precond::{Iteration, MemBuffer, MemStack, StackReq};
-pub use solver::{solve, IntoDesign, PreconditionerInput, Solution, SolveResult, Solver};
+pub use solver::{
+    solve, IntoDesign, PreconditionerInput, ResponseInput, Solution, SolveResult, Solver,
+};
 
 /// Rows from which a sweep over observations runs in parallel.
 pub(crate) const PAR_THRESHOLD: usize = 10_000;

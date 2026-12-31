@@ -1,21 +1,37 @@
 //! The change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in;
-//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per response: `b` and
+//! `x_e`, `β = R [x; x_e]` and `y − D β` out. Each pass runs once per solve of a response: `b` and
 //! `x_e` read `A`'s rows [split](super::blocks), `y − D β` reads `D̃`'s.
 
 use std::ops::Range;
 
-use rayon::prelude::*;
+use inflight::parallel::{Blocks, Threads};
 
 use super::blocks::{row_rounding, DynamicKept, Unweighted};
 use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
+use crate::linalg::Sum2;
 use crate::{SolveError, WithinError};
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
     pub(crate) x: Vec<f64>,
     pub(crate) demeaned: Vec<f64>,
+    /// Whether the two agree, checked on request.
+    pub(crate) holds: bool,
+}
+
+/// `‖v‖`, the same on any thread count.
+pub(crate) fn norm(v: &[f64]) -> f64 {
+    let [square] = sums(v.len(), |i| [v[i] * v[i]]);
+    square.sqrt()
+}
+
+/// `Σ_i row(i)`, the same on any thread count.
+fn sums<const K: usize>(n: usize, row: impl Fn(usize) -> [f64; K] + Sync) -> [f64; K] {
+    let add = |a: [f64; K], b: [f64; K]| std::array::from_fn(|k| a[k] + b[k]);
+    let leaf = |(_, rows): (usize, Range<usize>)| rows.map(&row).fold([0.0; K], add);
+    Threads::All.fold_tree(Blocks::new(0..n, 1 << 14), leaf, add)
 }
 
 impl ReducedDesign<'_> {
@@ -67,9 +83,7 @@ impl ReducedDesign<'_> {
             let ax = s * block.loading.map_or(1.0, |z| z[i]) * x[block.levels[i] as usize];
             [b[i] * ax, ax * ax, b[i] * b[i]]
         };
-        let add = |a: [f64; 3], b: [f64; 3]| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-        let rows = (0..b.len()).into_par_iter().with_min_len(1 << 14);
-        let [product, ax, b2] = rows.map(row).reduce(|| [0.0; 3], add);
+        let [product, ax, b2] = sums(b.len(), row);
         // `A_eᵀ A_e` is diagonal and `b` orthogonal to `A_e`.
         let fitted = x_e.iter().zip(&design.eliminated_inverse);
         let fitted = fitted
@@ -83,13 +97,72 @@ impl ReducedDesign<'_> {
         slack.is_normal() && product.abs() > slack
     }
 
+    /// The unknowns `x` at the caller's `β`, whose part for `e` follows from them. 0 where `A` has no
+    /// column to show it, as LSMR would never move that entry.
+    pub(crate) fn start(&self, beta: &[f64]) -> Result<Vec<f64>, WithinError> {
+        let (design, layout) = (&self.split, self.layout());
+        let (expected, got) = (layout.n_dofs(), beta.len());
+        if got != expected {
+            return Err(WithinError::StartLengthMismatch { expected, got });
+        }
+        if let Some((index, &value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
+            return Err(WithinError::InvalidStart { index, value });
+        }
+        let mut x = vec![0.0; design.unknowns().len()];
+        for (term, at) in design.unknowns().blocks() {
+            let block = &mut x[at];
+            block.copy_from_slice(&beta[layout.term_dofs(term)]);
+            design.slopes[term].transform(layout.term(term), block);
+        }
+        self.absorbed.iter().for_each(|&j| x[j] = 0.0);
+        Ok(x)
+    }
+
+    /// Whether `x`, `x_e` included, and the residual `r`, of a `y` in the internal order, are a solution
+    /// LSMR could certify from zero, to `tol` for a right-hand side of norm `b`. It sees neither an `r`
+    /// larger than `b` where the gradient is small, nor what rounding leaves in `e`'s span: `y − D̃ x` must
+    /// be `r` within what `tol` is relative to, `b` for an `r` that meets it and else `r`, or within the
+    /// rounding of `y`, which a solve from zero has too.
+    ///
+    /// Summed with the error of each step, as a plain sum over large terms that cancel can make the same
+    /// error as `r`.
+    fn holds(&self, y: &[f64], x: &[f64], r: &[f64], (b, tol): (f64, f64)) -> bool {
+        let layout = self.layout();
+        let channels = (0..layout.n_terms()).flat_map(|term| layout.channels(term));
+        let blocks: Vec<_> = channels
+            .map(|channel| (self.channel_block(channel), &x[layout.dofs(channel)]))
+            .collect();
+        let sqrt = self.sqrt_weights();
+        let row = |i: usize| {
+            let mut off = Sum2 {
+                hi: y[i],
+                lo: -r[i],
+            };
+            for (block, x) in &blocks {
+                let x = -x[block.levels[i] as usize];
+                match block.loading {
+                    Some(z) => off.add_product(z[i], x),
+                    None => off.add(x),
+                }
+            }
+            // Over `b` first, as the square of a large `y` overflows.
+            let s = sqrt.map_or(1.0, |s| s[i]) / b;
+            [off.hi + off.lo, r[i], y[i]].map(|v| (s * v).powi(2))
+        };
+        let [off, r, y] = sums(y.len(), row).map(f64::sqrt);
+        let scale = if r <= tol { 1.0 } else { r };
+        off <= tol * scale + row_rounding(0, y, 0.0) && r <= 1.0 + tol
+    }
+
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units.
+    /// weight erased a row. An error where a coefficient is not finite in the caller's units. They
+    /// [`hold`](Self::holds) for a `check` of `(‖b‖, tol)`, or without one.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
+        check: Option<(f64, f64)>,
     ) -> Result<Fit, SolveError> {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
@@ -102,6 +175,7 @@ impl ReducedDesign<'_> {
             _ => demean(design, &y, x, &x_e),
         };
         let mut beta = design.place(x, &x_e);
+        let holds = check.is_none_or(|check| self.holds(&y, &beta, &demeaned, check));
         design.back_transform(&mut beta);
         if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
             return Err(SolveError::NonFinite {
@@ -110,6 +184,7 @@ impl ReducedDesign<'_> {
             });
         }
         Ok(Fit {
+            holds,
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
         })

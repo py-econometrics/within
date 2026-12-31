@@ -174,6 +174,30 @@ impl OrthogonalSlopes {
         }
     }
 
+    /// The inverse of [`Self::back_transform`], `block ← R_t⁻¹·block`, a dropped slope through the ones
+    /// kept.
+    pub(super) fn transform(&self, layout: &TermLayout, block: &mut [f64]) {
+        let v = self.columns.len();
+        if v == 0 {
+            return;
+        }
+        let slope =
+            |j: usize, level: usize| layout.block_column(layout.slope_column(j)).start + level;
+        let (mut map, mut b) = (vec![0.0; (1 + v) * v], vec![0.0; v]);
+        for l in 0..layout.n_levels() {
+            map.fill(0.0);
+            self.to_caller(l, &mut map);
+            (0..v).for_each(|j| b[j] = block[slope(j, l)]);
+            let (mean, along) = map.split_at(v);
+            for (k, z) in along.chunks_exact(v).enumerate() {
+                block[slope(k, l)] = dot(z, &b);
+            }
+            if let Some(intercept) = layout.intercept_column() {
+                block[layout.block_column(intercept)][l] += dot(mean, &b);
+            }
+        }
+    }
+
     /// Map this term's block of solve-basis coefficients back: `block ← R_t·block`.
     pub(super) fn back_transform(&self, layout: &TermLayout, block: &mut [f64]) {
         let slope =

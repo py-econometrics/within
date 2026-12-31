@@ -29,6 +29,12 @@ impl Sum2 {
         self.lo += err;
     }
 
+    pub(crate) fn add_product(&mut self, a: f64, b: f64) {
+        let p = a * b;
+        self.add(p);
+        self.lo += a.mul_add(b, -p);
+    }
+
     pub(crate) fn merge(&mut self, other: Self) {
         self.add(other.hi);
         self.lo += other.lo;

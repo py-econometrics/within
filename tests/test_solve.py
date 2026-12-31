@@ -454,3 +454,46 @@ class TestEffectDesign:
         assert from_effects.converged
         np.testing.assert_array_equal(from_effects.x, from_categories.x)
         np.testing.assert_array_equal(from_effects.demeaned, from_categories.demeaned)
+
+
+def _ring_panel():
+    """Firms in a ring, each tied to the next by one worker who moves: slow from zero."""
+    i = np.arange(20_000)
+    firm = (i // 80 + (i % 80) // 75) % 250
+    y = np.random.default_rng(0).standard_normal((i.size, 3)) + (i // 80 % 9)[:, None]
+    return as_solver_categories([i // 10, firm, i % 10]), np.asfortranarray(y)
+
+
+def test_a_start_saves_iterations():
+    cats, y = _ring_panel()
+    options = LsmrOptions(tol=1e-11, maxiter=5000)
+    diagonal = PreconditionerConfig.Diagonal()
+    solver = Solver(cats, preconditioner=diagonal)
+    cold = solver.solve(y, options=options)
+    few = min(cold.iterations) / 4
+    for order in "FC":
+        start = np.array(cold.x, order=order)
+        several = solver.solve(y, options=options, start=start)
+        assert all(several.converged) and max(several.iterations) < few
+        np.testing.assert_allclose(several.demeaned, cold.demeaned, atol=1e-8)
+
+        one = solve(
+            cats, y[:, 0], options=options, preconditioner=diagonal, start=start[:, 0]
+        )
+        assert one.converged and one.iterations < few
+
+
+@pytest.mark.parametrize(
+    "start, message",
+    [
+        (np.zeros((2260, 2)), "same columns"),
+        (np.zeros((2259, 3)), "start has length 2259, expected 2260"),
+        (np.full((2260, 3), np.nan), "start at index 0 must be finite"),
+    ],
+)
+def test_a_start_that_does_not_fit_raises(start, message):
+    cats, y = _ring_panel()
+    with pytest.raises(ValueError, match=message):
+        solve(cats, y, start=start)
+    with pytest.raises(ValueError, match=message):
+        Solver(cats).solve(y, start=start)
