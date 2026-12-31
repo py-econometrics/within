@@ -192,14 +192,6 @@ impl<const K: usize> SolutionState<K> {
     }
 }
 
-/// What an audit's measurements decide.
-pub(super) enum Verdict {
-    /// The measured `r`, or `r` and `Aᵀr`, meet the tolerance.
-    Certified(LsmrStopReason),
-    /// Neither leg holds; `backward_error` is the measured, unpreconditioned `‖Aᵀr‖ / (ν‖r‖)`.
-    Refuted { backward_error: f64 },
-}
-
 /// The run's tolerances: what an audit certifies against, fixed for the run.
 #[derive(Clone, Copy)]
 pub(super) struct Tolerances {
@@ -230,27 +222,29 @@ impl Tolerances {
         self.rel_tol
     }
 
-    /// The stop a measured `‖r‖` certifies, asking `gradient` for the measured `‖Aᵀr‖` and a
+    /// How a run would end at a measured `‖r‖`, asking `gradient` for the measured `‖Aᵀr‖` and a
     /// norm floor `ν ≤ ‖A‖₂` only when `‖r‖` alone misses: their ratio bounds the true backward
-    /// error. A non-finite `‖r‖` gets no verdict, and nothing to restart from.
+    /// error.
     pub(super) fn certify(
         &self,
         residual: f64,
         gradient: impl FnOnce() -> Result<(Magnitude, f64), SolveError>,
-    ) -> Result<Option<Verdict>, SolveError> {
+    ) -> Result<LsmrStopReason, SolveError> {
         if !residual.is_finite() {
-            return Ok(None);
+            let backward_error = None;
+            return Ok(LsmrStopReason::FalseConvergence { backward_error });
         }
         if residual <= self.abs_tol() {
-            return Ok(Some(Verdict::Certified(LsmrStopReason::ResidualTolerance)));
+            return Ok(LsmrStopReason::ResidualTolerance);
         }
         let (normar, floor) = gradient()?;
         let backward_error = backward_error(normar, floor, residual);
-        Ok(Some(if backward_error <= self.rel_tol {
-            Verdict::Certified(LsmrStopReason::NormalEquationTolerance { backward_error })
+        Ok(if backward_error <= self.rel_tol {
+            LsmrStopReason::NormalEquationTolerance { backward_error }
         } else {
-            Verdict::Refuted { backward_error }
-        }))
+            let backward_error = Some(backward_error);
+            LsmrStopReason::FalseConvergence { backward_error }
+        })
     }
 }
 

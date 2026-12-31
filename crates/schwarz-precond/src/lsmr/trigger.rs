@@ -2,7 +2,8 @@
 //! measures moves it. It reads the run's [`Tolerances`], which audits certify against, and
 //! never moves them.
 
-use super::recurrence::{Tolerances, Verdict};
+use super::recurrence::Tolerances;
+use super::LsmrStopReason;
 
 /// How far above its trigger a first pass's metric estimate is measured once. On #606's 19 panels
 /// under the ladder and fixed Schwarz (tol 1e-8): without it, 73,264 iterations in all, as with no
@@ -75,15 +76,17 @@ impl Trigger {
         (leg.is_some() || early).then_some(Asked { leg, estimate })
     }
 
-    /// Whether the audit `asked` for ends the pass; `None` for a residual that is not finite.
+    /// Whether the audit `asked` for ends the pass, where the run would end with `stop`.
     ///
     /// A refuted audit measures the ratio of the metric backward error to the unpreconditioned
     /// one, and the trigger moves to the estimate at which the unpreconditioned error meets the
     /// tolerance, the pass going on. An estimate reading better than the truth at a trigger is drift,
     /// or a ratio the restart measures: it ends the pass.
-    pub(super) fn ends_pass(&mut self, asked: Asked, verdict: Option<&Verdict>) -> bool {
-        let ratio = match verdict {
-            Some(&Verdict::Refuted { backward_error }) => Some(asked.estimate / backward_error),
+    pub(super) fn ends_pass(&mut self, asked: Asked, stop: LsmrStopReason) -> bool {
+        let ratio = match stop {
+            LsmrStopReason::FalseConvergence { backward_error } => {
+                backward_error.map(|error| asked.estimate / error)
+            }
             _ => None,
         };
         // A ratio that is not finite, from a NaN backward error or an overflow against a subnormal
@@ -101,7 +104,7 @@ impl Trigger {
                 self.level = self.tolerances.rel_tol() * ratio;
                 false
             }
-            None => asked.leg.is_some() || matches!(verdict, Some(Verdict::Certified(_))),
+            None => asked.leg.is_some() || stop.converged(),
         }
     }
 }
@@ -111,7 +114,6 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::lsmr::LsmrStopReason;
 
     /// Powers of two, so each level a test reads is exact.
     const TOL: f64 = 1.0 / 16384.0;
@@ -122,12 +124,9 @@ mod tests {
         Tolerances::new(1.0, TOL)
     }
 
-    fn refuted(backward_error: f64) -> Option<Verdict> {
-        Some(Verdict::Refuted { backward_error })
-    }
-
-    fn certified(stop: LsmrStopReason) -> Option<Verdict> {
-        Some(Verdict::Certified(stop))
+    fn refuted(backward_error: impl Into<Option<f64>>) -> LsmrStopReason {
+        let backward_error = backward_error.into();
+        LsmrStopReason::FalseConvergence { backward_error }
     }
 
     /// The audit `ask` asks for, which the case expects.
@@ -141,7 +140,7 @@ mod tests {
     fn loosened() -> Trigger {
         let mut trigger = Trigger::new(tolerances(), None, 1);
         let asked = audit_asked(&mut trigger, FAR, 16.0 * TOL);
-        assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL).as_ref()));
+        assert!(!trigger.ends_pass(asked, refuted(2.0 * TOL)));
         assert_eq!(trigger.level, 8.0 * TOL);
         trigger
     }
@@ -180,7 +179,7 @@ mod tests {
     fn a_block_trusts_no_low_estimate() {
         let mut trigger = Trigger::new(tolerances(), None, 4);
         let asked = audit_asked(&mut trigger, FAR, 50.0 * TOL);
-        assert!(trigger.ends_pass(asked, refuted(64.0 * TOL).as_ref()));
+        assert!(trigger.ends_pass(asked, refuted(64.0 * TOL)));
     }
 
     /// A restarted pass's trigger is `tol` times the ratio, never looser, and makes no early audit.
@@ -200,18 +199,18 @@ mod tests {
     #[rstest]
     #[case::early_loosens(false, FAR, 16.0 * TOL, refuted(2.0 * TOL), Some(8.0 * TOL), false)]
     #[case::early_tightens(false, FAR, 16.0 * TOL, refuted(128.0 * TOL), Some(TOL / 8.0), false)]
-    #[case::early_certifies(false, FAR, 16.0 * TOL, certified(LsmrStopReason::NormalEquationTolerance { backward_error: TOL }), None, true)]
-    #[case::early_unmeasured(false, FAR, 16.0 * TOL, None, None, false)]
+    #[case::early_certifies(false, FAR, 16.0 * TOL, LsmrStopReason::NormalEquationTolerance { backward_error: TOL }, None, true)]
+    #[case::early_unmeasured(false, FAR, 16.0 * TOL, refuted(None), None, false)]
     #[case::early_no_ratio(false, FAR, 16.0 * TOL, refuted(f64::NAN), None, false)]
     #[case::metric_high(true, FAR, 4.0 * TOL, refuted(2.0 * TOL), Some(2.0 * TOL), false)]
     #[case::metric_low(true, FAR, 4.0 * TOL, refuted(64.0 * TOL), None, true)]
     #[case::residual_drifted(true, TOL, 4.0 * TOL, refuted(2.0 * TOL), None, true)]
-    #[case::trigger_certifies(true, TOL, 4.0 * TOL, certified(LsmrStopReason::ResidualTolerance), None, true)]
+    #[case::trigger_certifies(true, TOL, 4.0 * TOL, LsmrStopReason::ResidualTolerance, None, true)]
     fn an_audit_moves_the_trigger_or_ends_the_pass(
         #[case] loosen: bool,
         #[case] residual: f64,
         #[case] estimate: f64,
-        #[case] verdict: Option<Verdict>,
+        #[case] stop: LsmrStopReason,
         #[case] moved_to: Option<f64>,
         #[case] ends: bool,
     ) {
@@ -222,7 +221,7 @@ mod tests {
         };
         let before = trigger.level;
         let asked = audit_asked(&mut trigger, residual, estimate);
-        assert_eq!(trigger.ends_pass(asked, verdict.as_ref()), ends);
+        assert_eq!(trigger.ends_pass(asked, stop), ends);
         assert_eq!(trigger.level, moved_to.unwrap_or(before));
     }
 }

@@ -27,7 +27,7 @@ use bidiag::{BidiagStep, Bidiagonalization, ModifiedGolubKahan, Restart, Staged}
 pub(crate) use kernels::map_add;
 use kernels::{norm, normalize, zip_rows};
 use magnitude::Magnitude;
-use recurrence::{backward_error, Recurrence, SolutionState, Tolerances, Verdict};
+use recurrence::{backward_error, Recurrence, SolutionState, Tolerances};
 use trigger::Trigger;
 
 /// Euclidean norm of a vector.
@@ -80,13 +80,7 @@ impl<'a> LsmrResult<'a> {
     /// Whether the run stopped certified: a tolerance stop that survived its audits, a zero
     /// right-hand side, an exact start, or one whose gradient vanishes and that is certified itself.
     pub fn converged(&self) -> bool {
-        matches!(
-            self.stop_reason,
-            LsmrStopReason::ZeroRhs
-                | LsmrStopReason::ResidualTolerance
-                | LsmrStopReason::NormalEquationTolerance { .. }
-                | LsmrStopReason::WarmStartExact
-        )
+        self.stop_reason.converged()
     }
 
     /// The right-hand side to go on with from this `x`, under another preconditioner or a larger
@@ -133,6 +127,15 @@ pub enum LsmrStopReason {
     },
     /// The [`EscalationHandler`] requested a handoff to a stronger preconditioner.
     Escalated,
+}
+
+impl LsmrStopReason {
+    fn converged(self) -> bool {
+        !matches!(
+            self,
+            Self::MaxIterations | Self::FalseConvergence { .. } | Self::Escalated
+        )
+    }
 }
 
 /// One completed iteration's progress.
@@ -708,31 +711,30 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 (solution.correction(j), Some(asked))
             };
             let audited = column.audit(bidiag, column.iterate(x))?;
-            let verdict = audited.verdict.as_ref();
-            if asked.is_some_and(|asked| !trigger.ends_pass(asked, verdict)) {
+            if asked.is_some_and(|asked| !trigger.ends_pass(asked, audited.stop)) {
                 bidiag = audited.staged.resume();
                 continue;
             }
             finite_entries(&audited.x)?;
             running[j] = None;
-            if K == 1 || audited.verdict.is_some() {
+            let residual_norm = audited.staged.norm();
+            if K == 1 || residual_norm.is_finite() {
                 column.iterations += spent;
             }
-            if let Some(Verdict::Certified(stop_reason)) = audited.verdict {
-                let residual_norm = audited.staged.norm();
+            if audited.stop.converged() {
                 let r;
                 (r, bidiag) = audited.staged.into_residual();
                 column.b = Cow::default();
                 let gradient = column.relative(Magnitude::product(rhs_norm[j], normar));
                 column.done = Some(LsmrResult {
                     true_residual: Some(r),
-                    ..column.result(audited.x, residual_norm, gradient, stop_reason)
+                    ..column.result(audited.x, residual_norm, gradient, audited.stop)
                 });
             } else if K == 1 {
                 return Ok(Some((audited, step.norm)));
             } else {
                 bidiag = audited.staged.resume();
-                if audited.verdict.is_some() {
+                if residual_norm.is_finite() {
                     column.measured = Some(audited.x);
                 }
             }
@@ -958,20 +960,27 @@ impl<'a> Column<'a> {
                 options,
                 scope,
             )?;
-            let Some((Audited { x, staged, verdict }, metric_norm)) = refuted else {
+            let Some((audited, metric_norm)) = refuted else {
                 return Ok(self
                     .done
                     .take()
                     .expect("a pass returns the lone column it leaves"));
             };
+            let Audited {
+                x,
+                staged,
+                mut stop,
+            } = audited;
             let residual_norm = staged.norm();
-            let (stop_reason, normal_eq_residual) =
-                if let Some(Verdict::Refuted { backward_error }) = verdict {
-                    (bidiag, step1) = staged.start()?;
-                    let stop_reason = if restarts == MAX_RESTARTS {
-                        let backward_error = Some(backward_error);
-                        LsmrStopReason::FalseConvergence { backward_error }
-                    } else if self.iterations < options.maxiter {
+            // A non-finite `‖b − A x‖` leaves no relative value to report.
+            let mut normal_eq_residual = f64::NAN;
+            if let LsmrStopReason::FalseConvergence {
+                backward_error: Some(backward_error),
+            } = stop
+            {
+                (bidiag, step1) = staged.start()?;
+                if restarts < MAX_RESTARTS {
+                    if self.iterations < options.maxiter {
                         restarts += 1;
                         self.measured = Some(x);
                         // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
@@ -980,21 +989,14 @@ impl<'a> Column<'a> {
                         // recurrence drift cannot fake.
                         ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
                         continue;
-                    } else {
-                        LsmrStopReason::MaxIterations
-                    };
-                    // The estimate is the refuted claim; the first step from the staged residual
-                    // measures `x`.
-                    (stop_reason, self.relative(step1.gradient()))
-                } else {
-                    // A non-finite `‖b − A x‖` leaves no relative value to report.
-                    let backward_error = None;
-                    (
-                        LsmrStopReason::FalseConvergence { backward_error },
-                        f64::NAN,
-                    )
-                };
-            return Ok(self.result(x, residual_norm, normal_eq_residual, stop_reason));
+                    }
+                    stop = LsmrStopReason::MaxIterations;
+                }
+                // The estimate is the refuted claim; the first step from the staged residual
+                // measures `x`.
+                normal_eq_residual = self.relative(step1.gradient());
+            }
+            return Ok(self.result(x, residual_norm, normal_eq_residual, stop));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
     }
@@ -1007,7 +1009,7 @@ impl<'a> Column<'a> {
         residual_norm: f64,
     ) -> Result<LsmrResult<'a>, SolveError> {
         // No residual is staged here: `β₁` is the start's measured `‖r‖` and the hidden
-        // gradient its `‖Aᵀr‖`, which go to the audits' verdict. An `‖Aᵀr‖` measured exactly
+        // gradient its `‖Aᵀr‖`, which are certified as an audit's are. An `‖Aᵀr‖` measured exactly
         // zero certifies without asking for `‖A‖₂`'s floor, which a zero `A` would fail.
         let hidden = bidiag.hidden_gradient(&self.b, self.b_norm)?;
         let (stop_reason, normal_eq_residual) = match hidden {
@@ -1018,23 +1020,13 @@ impl<'a> Column<'a> {
             }
             Some((gradient_per_unit_residual, unpreconditioned_reference)) => {
                 let normar = Magnitude::product(residual_norm, gradient_per_unit_residual);
-                let verdict = (self.tolerances)
+                let stop_reason = (self.tolerances)
                     .certify(residual_norm, || Ok((normar, bidiag.norm_floor()?)))?;
                 // A zero `Aᵀb` (a warm start on `b = 0`) leaves no relative value.
                 let relative = if unpreconditioned_reference.is_normal() {
                     (normar / unpreconditioned_reference).to_f64()
                 } else {
                     f64::NAN
-                };
-                let stop_reason = match verdict {
-                    Some(Verdict::Certified(stop_reason)) => stop_reason,
-                    Some(Verdict::Refuted { backward_error }) => {
-                        let backward_error = Some(backward_error);
-                        LsmrStopReason::FalseConvergence { backward_error }
-                    }
-                    None => LsmrStopReason::FalseConvergence {
-                        backward_error: None,
-                    },
                 };
                 (stop_reason, relative)
             }
@@ -1050,9 +1042,9 @@ impl<'a> Column<'a> {
         x: Vec<f64>,
     ) -> Result<Audited<B, K>, SolveError> {
         let mut staged = stream.stage(&x, &self.b)?;
-        let verdict =
+        let stop =
             (self.tolerances).certify(staged.norm(), || staged.unpreconditioned_gradient())?;
-        Ok(Audited { x, staged, verdict })
+        Ok(Audited { x, staged, stop })
     }
 
     /// The pass's `x`: its `correction` to the `x` it started from.
@@ -1065,12 +1057,11 @@ impl<'a> Column<'a> {
     }
 }
 
-/// An audit's measurement of one `x`: `x`, the staged `b − A x`, and its verdict where `‖b − A x‖`
-/// is finite.
+/// An audit's measurement of one `x`: `x`, the staged `b − A x`, and the stop if the run ended here.
 struct Audited<B, const K: usize> {
     x: Vec<f64>,
     staged: Staged<B, K>,
-    verdict: Option<Verdict>,
+    stop: LsmrStopReason,
 }
 
 /// Only an audit measures `x`, and a non-finite entry never recovers.

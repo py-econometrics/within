@@ -4,7 +4,7 @@ use rstest::rstest;
 use super::super::bidiag::{BidiagStep, Bidiagonalization, Restart, Staged, TrueResidual};
 use super::super::magnitude::Magnitude;
 use super::super::mat::Mat;
-use super::super::recurrence::{Tolerances, Verdict};
+use super::super::recurrence::Tolerances;
 use super::super::{
     Column, EscalationHandler, EscalationPolicy, LsmrResult, LsmrStopReason, MlsmrOptions,
     RightHandSide,
@@ -280,10 +280,10 @@ fn each_certificate_leg_is_explicit(
     #[case] expected: bool,
 ) {
     let tolerances = Tolerances::new(1.0, 1e-10);
-    let verdict = tolerances
+    let stop = tolerances
         .certify(residual, || Ok((Magnitude::from(normar), floor)))
         .unwrap();
-    assert_eq!(matches!(verdict, Some(Verdict::Certified(_))), expected);
+    assert_eq!(stop.converged(), expected);
 }
 
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.
