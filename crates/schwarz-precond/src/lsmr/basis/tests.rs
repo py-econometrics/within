@@ -31,7 +31,10 @@ fn alpha<const N: usize>(v: [f64; N], p: [f64; N]) -> Result<f64, SolveError> {
 #[case::overflowing_beside_one([-1.5 * 2f64.powi(1023), 1.5 * 2f64.powi(1023), 0.0], [2f64.powi(-1023), 0.0, 0.0])]
 #[case::underflowing_bound([-2e300, 1e308, 0.0], [1e-316, 0.0, 0.0])]
 fn an_indefinite_pair_is_refused(#[case] v: [f64; 3], #[case] p: [f64; 3]) {
-    assert!(matches!(alpha(v, p), Err(SolveError::InvalidInput { .. })));
+    assert!(matches!(
+        alpha(v, p),
+        Err(SolveError::IndefinitePreconditioner { .. })
+    ));
 }
 
 /// Its square is subnormal.
@@ -93,7 +96,10 @@ fn a_block_without_directions_stays_as_given() {
 fn a_block_shows_an_indefinite_metric_its_columns_hide() {
     let (mut x, mut p) = ([[1.0, 2.0], [0.0, -0.5]], [[1.0, 2.0], [0.0, 1.0]]);
     let basis = ortho_of(&mut x, Some(&mut p), Some(0.0), 1e-10);
-    assert!(matches!(basis, Err(SolveError::InvalidInput { .. })));
+    assert!(matches!(
+        basis,
+        Err(SolveError::IndefinitePreconditioner { .. })
+    ));
 }
 
 /// A column that is rounding has a sign that says nothing about the metric.

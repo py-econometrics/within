@@ -20,11 +20,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust, `schwarz-precond`: `SchwarzPreconditioner::new(subdomains, n_dofs)` replaces `new` and `with_n_dofs`; handle the `BuildError` it returns for subdomains that do not fit, which panicked (#752).
 - Rust, `schwarz-precond`: `SchwarzPreconditioner` is no longer `Clone`; share it in an `Arc` (#752).
 - Rust, `schwarz-precond`: `BuildError::PartitionWeightLengthMismatch` is removed; drop its match arms (#752).
+- Rust, `schwarz-precond`: an indefinite preconditioner is the new `SolveError::IndefinitePreconditioner`, not `InvalidInput` (#814).
 - Rust, `schwarz-precond`: `Threads` is inflight 0.9's; update inflight with it (#736).
 
 ### Added
 
-- Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls (#787).
+- Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
@@ -39,6 +40,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760, #798).
 - Which of several dependent slopes drops can differ between levels where it did not before; of two proportional ones it is still the smaller. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
+- An overflow or an indefinite preconditioner in a solve names the response, as in `right-hand side 2: ...` (#814).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
 

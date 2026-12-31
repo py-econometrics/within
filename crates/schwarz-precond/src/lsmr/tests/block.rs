@@ -10,10 +10,10 @@ use crate::lsmr::fixtures::{
     scaled, single, DenseOp, DiagOp, FixedIterations,
 };
 use crate::lsmr::{
-    packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy, IdentityOp,
-    LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
+    invalid_input, packing, together, vec_norm, Column, EscalationHandler, EscalationPolicy,
+    IdentityOp, LsmrResult, LsmrStopReason, MlsmrOptions, Progress, RightHandSide,
 };
-use crate::SolveError;
+use crate::{MemStack, Operator, Pack, PackMut, SolveError};
 
 const TOL: f64 = 1e-10;
 
@@ -189,17 +189,20 @@ fn a_refuted_column_goes_on_alone() {
 }
 
 /// `M⁻¹ = diag(0, 1)` never mends an error the block left in the first entry, and a huge one overflows:
-/// the column goes back to its start, and keeps the block's `x` where the budget does not reach.
+/// the column goes back to its start, as where only that error shows `M⁻¹ = diag(−1, 1)` indefinite.
+/// After a false convergence it keeps the block's `x` where the budget does not reach.
 #[test]
 fn a_column_the_block_misleads_starts_over() {
-    let (op, m) = (IdentityOp { n: 2 }, DiagOp(vec![0.0, 1.0]));
+    let op = IdentityOp { n: 2 };
     let (b, solved) = ([0.0, 1.0], [0.0, 1.0]);
     let off = [1.0, 1.0];
-    for (left, maxiter, ends) in [
-        (off, 10, solved),
-        (off, 1, off),
-        ([f64::MAX; 2], 10, solved),
+    for (first, left, maxiter, ends) in [
+        (0.0, off, 10, solved),
+        (0.0, off, 1, off),
+        (0.0, [f64::MAX; 2], 10, solved),
+        (-1.0, off, 10, solved),
     ] {
+        let m = DiagOp(vec![first, 1.0]);
         let options = MlsmrOptions::new(TOL, maxiter);
         let mut column = Column::new(&op, 0, RightHandSide::new(&b), TOL).unwrap();
         (column.iterations, column.measured) = (1, Some(left.to_vec()));
@@ -266,19 +269,64 @@ fn a_refused_step_is_not_charged() {
     assert_eq!(results[0].x, [1.0, 0.0, 0.0]);
 }
 
-/// Together the columns show the metric indefinite, which each alone would hide.
+/// Together the columns show the metric indefinite, as rounding may a singular one; alone they solve.
 #[test]
-fn an_error_that_is_no_overflow_surfaces() {
+fn a_metric_indefinite_in_the_block_alone_fails_no_column() {
     let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
     let mut rhs = vec![
         RightHandSide::new(&[1.2, 0.0, 1.0]),
         RightHandSide::new(&[0.0, 1.2, 1.0]),
     ];
     rhs.iter_mut().for_each(|rhs| rhs.before = 200);
-    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS);
-    assert!(one.is_ok());
-    let both = mlsmr(&op, rhs, &m, OPTIONS);
-    assert!(matches!(both, Err(SolveError::InvalidInput { .. })));
+    let one = mlsmr(&op, rhs[..1].to_vec(), &m, OPTIONS).unwrap();
+    let both = mlsmr(&op, rhs, &m, OPTIONS).unwrap();
+    assert_eq!(fingerprint(&both[0]), fingerprint(&one[0]));
+}
+
+/// An error a column has alone too is the call's, and names it.
+#[test]
+fn an_error_of_a_column_names_it() {
+    let (op, m) = (IdentityOp { n: 3 }, DiagOp(vec![1.0, 1.0, -1.0]));
+    let rhs = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let rhs = rhs.iter().map(RightHandSide::new).collect();
+    let error = mlsmr(&op, rhs, &m, OPTIONS).unwrap_err().to_string();
+    assert!(error.contains("indefinite: right-hand side 1"), "{error}");
+}
+
+/// Refuses packs.
+struct OneAtATime;
+
+impl Operator for OneAtATime {
+    fn nrows(&self) -> usize {
+        20
+    }
+    fn ncols(&self) -> usize {
+        20
+    }
+    fn apply_with(&self, x: Pack, y: PackMut, _: &mut MemStack) -> Result<(), SolveError> {
+        if x.width() > 1 {
+            return Err(invalid_input("one column at a time".into()));
+        }
+        y.into_flat().copy_from_slice(x.as_flat());
+        Ok(())
+    }
+    fn apply_adjoint_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.apply_with(x, y, stack)
+    }
+}
+
+/// What an operator refuses is no trouble with a column's numbers: the call ends, and blames none.
+#[test]
+fn an_error_of_an_operator_ends_the_call() {
+    let bs = columns(2);
+    let rhs = bs.iter().map(RightHandSide::new).collect();
+    let error = mlsmr(&dense(), rhs, &OneAtATime, OPTIONS).unwrap_err();
+    assert_eq!(error, invalid_input("one column at a time".into()));
 }
 
 /// Two steps use the space up, and what deflation dropped the estimate does not show: the columns
@@ -302,7 +350,7 @@ fn blocks_are_as_wide_as_the_rows_allow(#[case] rows: usize, #[case] widths: [us
     assert_eq!([1, 3, 8, 16, 32].map(widest), widths);
 }
 
-/// No right-hand side is no work, and an error names the one refused.
+/// No right-hand side is no work, and an error names the one refused, by its first place if resumed.
 #[test]
 fn any_number_of_columns_is_checked_first() {
     let op = dense();
@@ -310,9 +358,16 @@ fn any_number_of_columns_is_checked_first() {
     assert!(solve(vec![]).unwrap().is_empty());
     let [good, mut bad] = columns(2).try_into().unwrap();
     bad[7] = f64::NAN;
-    let error = solve(vec![RightHandSide::new(&good), RightHandSide::new(&bad)]).unwrap_err();
-    assert!(
-        error.to_string().contains("right-hand side 1: entry 7"),
-        "{error}"
-    );
+    for (response, named) in [
+        (None, "right-hand side 1: "),
+        (Some(5), "right-hand side 5: "),
+    ] {
+        let mut bad = RightHandSide::new(&bad);
+        bad.response = response;
+        let error = solve(vec![RightHandSide::new(&good), bad]).unwrap_err();
+        assert!(
+            error.to_string().contains(&format!("{named}entry 7")),
+            "{error}"
+        );
+    }
 }

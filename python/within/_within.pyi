@@ -260,9 +260,9 @@ class History:
     def iteration(self) -> NDArray[np.int64]:
         """The response's iterations so far, this one included.
 
-        Numbers repeat where it goes back to an earlier solution after an overflow, and
-        one is left out where a step breaks down on the response alone, which leaves
-        no estimate.
+        Numbers repeat where it goes back to an earlier solution after an overflow or
+        where the preconditioner shows indefinite, and one is left out where a step
+        breaks down on the response alone, which leaves no estimate.
         """
     @property
     def relative_residual(self) -> NDArray[np.float64]:
