@@ -122,7 +122,7 @@ proptest! {
         let params = tight_params();
 
         let batch = solve(cats.view(), &ys, None, &params, &precond, Control::default()).unwrap();
-        prop_assert!(batch.solutions.iter().all(|s| s.converged()));
+        prop_assert!(batch.converged());
 
         for (j, y) in ys.iter().enumerate() {
             let single = solve(cats.view(), [y], None, &params, &precond, Control::default()).unwrap();

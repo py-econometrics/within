@@ -36,6 +36,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
 - Python: `Preconditioner.variant_name` is `"Diagonal"` or `"Additive"`, which tells whether an `Adaptive` one has escalated (#821).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
+- Rust: `SolveResult::converged()` is true where every response converged, and a design converts from `&Array2<u32>` and from an array of `Effect`s too (#825).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it with `SolveError::Interrupted` and hears its convergence and finished columns (#761).
 - Rust, `schwarz-precond`: `Operator::update_with` and `update_scratch` let an operator compute `Y ← f(Y) + A X` in place, which saves LSMR a vector per column (#762).

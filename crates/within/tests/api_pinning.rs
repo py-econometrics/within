@@ -3,7 +3,7 @@
 
 use ndarray::Array2;
 use within::config::Staleness;
-use within::{solve, LsmrOptions, PreconditionerConfig, Solver};
+use within::{solve, Effect, LsmrOptions, PreconditionerConfig, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -75,6 +75,14 @@ fn solve_free_function_precond_call_shapes_compile() {
     let _ = solve(categories.view(), [&y], None, &lsmr, &prec, quiet()).expect("&Prec form");
     let _ =
         solve(categories.view(), [&y], None, &lsmr, cfg.clone(), quiet()).expect("owned Cfg form");
+}
+
+#[test]
+fn design_input_call_shapes_compile() {
+    let categories = cats();
+    let _ = Solver::new(&categories, None, None, quiet()).expect("&Array2 form");
+    let effect = Effect::new(&[0, 1, 1], true, []).expect("effect");
+    let _ = Solver::new([effect], None, None, quiet()).expect("[Effect; N] form");
 }
 
 #[test]

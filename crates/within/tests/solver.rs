@@ -225,9 +225,10 @@ fn a_solve_ends_with_how_many_responses_converged() {
     let result = solver
         .expect("solver")
         .solve(&ys, &few, Control::listening(&heard));
-    let solutions = result.expect("solve").solutions;
-    let stops: Vec<_> = solutions.iter().map(|s| s.stop).collect();
+    let result = result.expect("solve");
+    let stops: Vec<_> = result.solutions.iter().map(|s| s.stop).collect();
     assert_eq!(stops, [Stop::Exact, Stop::IterationLimit]);
+    assert!(!result.converged());
     assert_eq!(heard.into_inner(), ["1 of 2 responses converged"]);
 }
 
@@ -494,7 +495,7 @@ fn a_response_orthogonal_to_every_effect_is_its_own_residual(
     let expected = common::solve_one(&solver, &other, &default_params());
     let ys = [&y, &other, &y, &other, &y];
     let batch = (solver.solve(ys, &default_params(), quiet())).expect("batch");
-    assert!(expected.converged() && batch.solutions.iter().all(|s| s.converged()));
+    assert!(expected.converged() && batch.converged());
     let expected = [&left[..], &expected.demeaned].into_iter().cycle();
     for (solution, expected) in batch.solutions.iter().zip(expected) {
         common::assert_solutions_close(&solution.demeaned, expected, 1e-7);

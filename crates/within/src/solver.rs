@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use inflight::parallel::Threads;
 use inflight::{try_run, Control, Level, Scope};
-use ndarray::ArrayView2;
+use ndarray::{Array2, ArrayView2};
 use rayon::prelude::*;
 use schwarz_precond::{LsmrStopReason, RightHandSide, SolveError};
 
@@ -22,7 +22,7 @@ mod tests;
 use crate::precond::{Current, Ladder};
 
 /// Fallible conversion into a [`Design`] for [`Solver::new`]: a categories
-/// matrix (`ArrayView2<u32>`), a list of [`Effect`] terms, a pass-through
+/// matrix (`&Array2<u32>` or its view), a list of [`Effect`] terms, a pass-through
 /// [`Design`], or a `&Design` whose storage the solver then shares.
 pub trait IntoDesign<'a> {
     /// Build the [`Design`], validating inputs along the way.
@@ -32,6 +32,12 @@ pub trait IntoDesign<'a> {
 impl<'a> IntoDesign<'a> for ArrayView2<'a, u32> {
     fn into_design(self) -> Result<Design<'a>, BuildError> {
         Design::from_categories(self)
+    }
+}
+
+impl<'a> IntoDesign<'a> for &'a Array2<u32> {
+    fn into_design(self) -> Result<Design<'a>, BuildError> {
+        Design::from_categories(self.view())
     }
 }
 
@@ -48,6 +54,12 @@ impl<'a> IntoDesign<'a> for &Design<'a> {
 }
 
 impl<'a> IntoDesign<'a> for Vec<Effect<'a>> {
+    fn into_design(self) -> Result<Design<'a>, BuildError> {
+        Design::new(self)
+    }
+}
+
+impl<'a, const N: usize> IntoDesign<'a> for [Effect<'a>; N] {
     fn into_design(self) -> Result<Design<'a>, BuildError> {
         Design::new(self)
     }
@@ -116,7 +128,7 @@ impl From<&Preconditioner> for PreconditionerInput {
 /// let next = ResponseInput::new(&[1.1, 2.0, 3.0, 5.0, 4.0, 1.0]).with_start(&first.solutions[0].x);
 /// let other = ResponseInput::new(&[0.0, 1.0, 0.0, 2.0, 1.0, 1.0]);
 /// let result = solver.solve([next, other], None, Control::default())?;
-/// assert!(result.solutions.iter().all(|s| s.converged()));
+/// assert!(result.converged());
 /// # Ok::<(), within::WithinError>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -240,6 +252,13 @@ pub struct SolveResult {
     pub warnings: Vec<BuildWarning>,
     /// Address ↔ flat-`x`-index translation for this design's coefficients.
     pub layout: CoefficientLayout,
+}
+
+impl SolveResult {
+    /// Whether every response's solve [`converged`](Solution::converged).
+    pub fn converged(&self) -> bool {
+        self.solutions.iter().all(Solution::converged)
+    }
 }
 
 /// The solution for one response.
