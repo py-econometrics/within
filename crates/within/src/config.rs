@@ -17,12 +17,22 @@ pub use schwarz_precond::{Staleness, StalenessError};
 pub(crate) const DEFAULT_DENSE_SCHUR_THRESHOLD: usize = 24;
 
 /// Configuration for approximate Cholesky factorization.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproxCholConfig {
     /// Random seed for the factorization sampler.
     pub seed: u64,
-    /// Optional split/merge count for denser AC2-style factorizations.
+    /// Copies each edge is split into, 2 by default: more make a denser, more accurate factor. `None`
+    /// splits none.
     pub split_merge: Option<u32>,
+}
+
+impl Default for ApproxCholConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            split_merge: Some(2),
+        }
+    }
 }
 
 /// Schur reduction mode: sampled bounds per-subdomain cost, exact trades speed for fidelity.
@@ -57,10 +67,7 @@ pub struct LocalSolverConfig {
 impl Default for LocalSolverConfig {
     fn default() -> Self {
         Self {
-            approx_chol: ApproxCholConfig {
-                seed: 0,
-                split_merge: Some(2),
-            },
+            approx_chol: ApproxCholConfig::default(),
             schur: SchurMode::default(),
             dense_threshold: DEFAULT_DENSE_SCHUR_THRESHOLD,
             scaling: ScalingConfig::default(),

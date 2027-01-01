@@ -18,7 +18,7 @@ Typical usage::
 
     schwarz = PreconditionerConfig.Additive(
         local_solver=LocalSolverConfig(
-            approx_chol=ApproxCholConfig(split_merge=2),
+            approx_chol=ApproxCholConfig(seed=1),
             schur=Schur.approximate(ApproxSchurConfig(split=2)),
         ),
     )

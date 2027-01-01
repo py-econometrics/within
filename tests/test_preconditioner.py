@@ -75,12 +75,12 @@ class TestAdvancedConfigs:
     def test_approx_chol_config_defaults(self):
         cfg = ApproxCholConfig()
         assert cfg.seed == 0
-        assert cfg.split_merge is None
+        assert cfg.split_merge == 2
 
     def test_approx_chol_config_custom(self):
-        cfg = ApproxCholConfig(seed=42, split_merge=2)
+        cfg = ApproxCholConfig(seed=42, split_merge=None)
         assert cfg.seed == 42
-        assert cfg.split_merge == 2
+        assert cfg.split_merge is None
 
     def test_approx_schur_config_defaults(self):
         cfg = ApproxSchurConfig()
