@@ -122,7 +122,7 @@ impl From<&Preconditioner> for PreconditionerInput {
 /// use within::{Control, ResponseInput, Solver};
 ///
 /// let categories = ndarray::array![[0u32, 0], [1, 0], [0, 1], [2, 1], [2, 2], [1, 2]];
-/// let solver = Solver::new(categories.view(), None, None, Control::default())?;
+/// let solver = Solver::new(&categories, None, None, Control::default())?;
 /// let first = solver.solve([&[1.0, 2.0, 3.0, 5.0, 4.0, 1.0]], None, Control::default())?;
 ///
 /// let next = ResponseInput::new(&[1.1, 2.0, 3.0, 5.0, 4.0, 1.0]).with_start(&first.solutions[0].x);
@@ -255,7 +255,7 @@ pub struct SolveResult {
 }
 
 impl SolveResult {
-    /// Whether every response's solve [`converged`](Solution::converged).
+    /// Whether every response's solve [`converged`](Solution::converged); true without responses.
     pub fn converged(&self) -> bool {
         self.solutions.iter().all(Solution::converged)
     }
@@ -498,9 +498,8 @@ impl<'a> Solver<'a> {
 
     /// Construct a solver.
     ///
-    /// `design` accepts raw categories (`ArrayView2<u32>`), a pre-built
-    /// [`Design`], or `&Design` to share one design across solvers (its levels
-    /// are shared; owned slope columns are copied). `preconditioner` accepts:
+    /// `design` is anything implementing [`IntoDesign`]; `&Design` shares one design across solvers
+    /// (its levels are shared; owned slope columns are copied). `preconditioner` accepts:
     /// - `None` — build the library default preconditioner
     /// - `&PreconditionerConfig` / `Some(&PreconditionerConfig)` — build from a
     ///   [`PreconditionerConfig`] variant
@@ -524,7 +523,7 @@ impl<'a> Solver<'a> {
     /// let categories = ndarray::Array2::<u32>::zeros((100, 2));
     /// let (deadline, timings) = (Deadline::after(Duration::from_secs(60)), Timings::new());
     /// let control = Control::new(&deadline, &timings);
-    /// let solver = Solver::new(categories.view(), None, None, control)?;
+    /// let solver = Solver::new(&categories, None, None, control)?;
     /// let result = solver.solve([&[0.0; 100]], None, control)?;
     /// assert!(timings.totals()["lsmr"] <= timings.totals()["solve"]);
     /// # Ok::<(), within::WithinError>(())

@@ -260,7 +260,7 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 `Preconditioner` for reuse. LSMR options are `impl Into<Option<&LsmrOptions>>`, so
 `None` accepts the defaults and `&opts` overrides them. Several responses are solved together,
 `solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`;
-`converged()` checks them all.
+`SolveResult::converged()` checks them all.
 `ResponseInput::new(&y).with_start(&x)` in place of `&y` starts from the coefficients `x` of an
 earlier solve on the same design.
 
@@ -283,7 +283,7 @@ The `Control` comes last: it can stop the call, say at a `Deadline`, and a liste
 
 ### Varying slopes
 
-Pass an array or a `Vec` of `Effect`s instead of a categories array. Each term is a factor's
+Pass a list of `Effect`s, an array or a `Vec`, instead of a categories matrix. Each term is a factor's
 level codes plus an optional intercept and zero or more slope covariates
 (per-level slopes, as in fixest's `f[z]` notation).
 
