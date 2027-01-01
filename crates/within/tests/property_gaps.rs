@@ -76,7 +76,7 @@ proptest! {
             result.converged(),
             "4-factor solve did not converge (n_obs={}, residual={:.2e})",
             y.len(),
-            result.residual
+            result.normal_eq_residual
         );
     }
 
@@ -117,7 +117,7 @@ proptest! {
             result.converged(),
             "single-factor LSMR did not converge in {} iterations (residual={:.2e}, n_levels={})",
             result.iterations,
-            result.residual,
+            result.normal_eq_residual,
             n_levels
         );
         prop_assert!(result.x.iter().all(|v| v.is_finite()), "non-finite x");

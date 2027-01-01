@@ -292,7 +292,7 @@ pub struct Solution {
     /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there), or where a stop
     /// came before the rung had an estimate. It bounds [`backward_error`](Self::backward_error) in
     /// neither direction, and can differ from it by large factors (how-it-works 5.1, 5.6).
-    pub residual: f64,
+    pub normal_eq_residual: f64,
 }
 
 impl Solution {
@@ -475,9 +475,7 @@ impl<'a> Solver<'a> {
             let audit = matches!(stop, Stop::IterationLimit | Stop::Interrupted(_));
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
-            // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
-            // final refuted-audit exits, NaN without one. See `Solution::residual`.
-            let residual = result.normal_eq_residual;
+            let normal_eq_residual = result.normal_eq_residual;
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
             let check = column.norm.filter(|_| converged).map(|b| (b, lsmr.tol));
@@ -492,7 +490,7 @@ impl<'a> Solver<'a> {
                 stop,
                 backward_error,
                 iterations,
-                residual,
+                normal_eq_residual,
             });
         });
         Ok(())

@@ -54,10 +54,10 @@ fn main() {
     let r = solver.solve([&y], &params, control).expect("solve");
     let (s, times) = (&r.solutions[0], timings.totals());
     eprintln!(
-        "warmup: iterations={} converged={} residual={:.2e} {times:.4?}",
+        "warmup: iterations={} converged={} normal_eq_residual={:.2e} {times:.4?}",
         s.iterations,
         s.converged(),
-        s.residual
+        s.normal_eq_residual
     );
 
     // Profiled region: pure iteration hot loop (preconditioner reused).

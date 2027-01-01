@@ -133,7 +133,7 @@ def _solve_once(
         setup_time=control.timings.setup,
         solve_time=control.timings.lsmr,
         iterations=result.iterations,
-        final_residual=result.residual,
+        final_residual=result.normal_eq_residual,
         demeaning_error=demean_err,
         converged=result.converged,
     )

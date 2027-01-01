@@ -32,7 +32,7 @@ def assert_normal_equations_satisfied(cats, y, result, tol, weights=None):
     Recomputes the relative normal-equation residual
     ``||D^T W (y - Dx)|| / ||D^T W y||`` from ``result.demeaned`` (``y - Dx``,
     produced separately from the LSMR recurrence) and the raw categories. Unlike
-    ``result.residual`` -- now the solver's own stopping estimate -- this cannot
+    ``result.normal_eq_residual`` -- now the solver's own stopping estimate -- this cannot
     be satisfied by the solver merely reporting convergence.
     """
     y = np.asarray(y, dtype=np.float64)
@@ -183,14 +183,14 @@ class TestSolveDefaults:
         result = solve(as_solver_categories(cats), y)
         assert result.converged
         assert result.iterations > 0
-        # `residual` is an estimate, not the certified quantity: accuracy is the oracle's.
+        # `normal_eq_residual` is an estimate, not the certified quantity: accuracy is the oracle's.
         assert_normal_equations_satisfied(cats, y, result, 1e-6)
 
     def test_residual_falls_as_the_solve_goes_on(self, problem):
         cats, y = problem
         categories = as_solver_categories(cats)
         first, second, third = (
-            solve(categories, y, options=LsmrOptions(maxiter=k)).residual
+            solve(categories, y, options=LsmrOptions(maxiter=k)).normal_eq_residual
             for k in (1, 2, 3)
         )
         assert first > second > third > 0
@@ -332,7 +332,9 @@ class TestSolverBatch:
         assert batch.backward_error == errors and single.backward_error > options.tol
         assert (~batch.converged).tolist() == [False, True]
         assert batch.iterations.tolist() == [0, 1]
-        assert batch.residual == pytest.approx([0.0, single.residual])
+        assert batch.normal_eq_residual == pytest.approx(
+            [0.0, single.normal_eq_residual]
+        )
 
     def test_a_solve_says_why_it_did_not_converge(self):
         # Two terms in a chain, on which a smooth start has next to no gradient.
@@ -359,7 +361,7 @@ class TestSolverBatch:
         assert result.stop == "converged" and result.converged is True
         assert 0 < result.backward_error <= LsmrOptions().tol
         assert isinstance(result.iterations, int)
-        assert isinstance(result.residual, float)
+        assert isinstance(result.normal_eq_residual, float)
         # A matrix of one column is still a matrix.
         column = solve(categories, y[:, None])
         assert column.converged.shape == column.stop.shape == (1,)

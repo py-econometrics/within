@@ -75,7 +75,7 @@ pub fn one(result: Result<SolveResult, WithinError>) -> Solution {
     solutions.remove(0)
 }
 
-/// The solve certified its tolerance. `result.residual` is an estimate that bounds the certified
+/// The solve certified its tolerance. `result.normal_eq_residual` is an estimate that bounds the certified
 /// quantity in neither direction, so accuracy is checked against an oracle such as
 /// [`assert_normal_equations_satisfied`], never through it.
 pub fn assert_converged(result: &Solution) {
@@ -89,7 +89,7 @@ pub fn assert_converged(result: &Solution) {
 /// Independent optimality oracle for a purely categorical fixed-effects design:
 /// recomputes the relative normal-equation residual `‖DᵀW(y−Dx)‖ / ‖DᵀWy‖` from
 /// `result.demeaned` (`y − Dx`, produced by a matvec separate from the LSMR
-/// recurrence) and the raw categories. Unlike `result.residual`, which is now the
+/// recurrence) and the raw categories. Unlike `result.normal_eq_residual`, which is now the
 /// solver's own stopping estimate, this cannot be satisfied by the solver merely
 /// reporting convergence. `categories[f][i]` is observation `i`'s level in factor `f`.
 pub fn assert_normal_equations_satisfied(
