@@ -3,9 +3,10 @@
 use std::ffi::CString;
 
 use numpy::ndarray::{ArrayD, ShapeBuilder};
-use numpy::IntoPyArray;
+use numpy::{get_array_module, IntoPyArray};
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
+use pyo3::IntoPyObjectExt;
 
 use within::{
     BuildWarning, Certificate, Channel, CoefficientAddress, CoefficientLayout, Solution,
@@ -14,13 +15,6 @@ use within::{
 
 use crate::convert::value_err;
 
-/// A value for the one response of a 1-D `y`, a list with one for each column of a 2-D one.
-#[derive(IntoPyObjectRef)]
-pub enum PerResponse<T> {
-    One(T),
-    Each(Vec<T>),
-}
-
 #[pyclass(get_all, module = "within._within")]
 #[pyo3(name = "SolveResult")]
 pub struct PySolveResult {
@@ -28,11 +22,11 @@ pub struct PySolveResult {
     pub unidentified: Vec<PyUnidentifiedDirection>,
     pub layout: PyCoefficientLayout,
     pub demeaned: Py<numpy::PyArrayDyn<f64>>,
-    pub stop: PerResponse<&'static str>,
-    pub backward_error: PerResponse<Option<f64>>,
-    pub converged: PerResponse<bool>,
-    pub iterations: PerResponse<usize>,
-    pub residual: PerResponse<f64>,
+    pub stop: Py<PyAny>,
+    pub backward_error: Py<PyAny>,
+    pub converged: Py<PyAny>,
+    pub iterations: Py<PyAny>,
+    pub residual: Py<PyAny>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -134,12 +128,31 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-/// The one that decided the stop.
-fn backward_error(stop: Stop) -> Option<f64> {
+/// The one that decided the stop, NaN where none did.
+fn backward_error(stop: Stop) -> f64 {
     match stop {
-        Stop::Converged(Certificate::BackwardError(error)) => Some(error),
-        Stop::Floor { backward_error } => backward_error,
-        _ => None,
+        Stop::Converged(Certificate::BackwardError(error)) => error,
+        Stop::Floor { backward_error } => backward_error.unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    }
+}
+
+/// A value for the one response of a 1-D `y`, an array of `dtype` with an entry for each column of a 2-D
+/// one: a list would be true whatever it holds.
+fn each<'py, T: IntoPyObject<'py>>(
+    py: Python<'py>,
+    of: &[Solution],
+    one: bool,
+    dtype: &str,
+    value: fn(&Solution) -> T,
+) -> PyResult<Py<PyAny>> {
+    match of {
+        [solution] if one => value(solution).into_py_any(py),
+        _ => {
+            let values: Vec<T> = of.iter().map(value).collect();
+            let array = get_array_module(py)?.call_method1("array", (values, dtype))?;
+            Ok(array.unbind())
+        }
     }
 }
 
@@ -149,18 +162,12 @@ pub(crate) fn into_py_result(
     result: SolveResult,
     shape: &[usize],
 ) -> PyResult<PySolveResult> {
-    fn each<T>(of: &[Solution], one: bool, value: fn(&Solution) -> T) -> PerResponse<T> {
-        match of {
-            [solution] if one => PerResponse::One(value(solution)),
-            _ => PerResponse::Each(of.iter().map(value).collect()),
-        }
-    }
-    let one = shape.len() == 1;
-    let stop = each(&result.solutions, one, |s| s.stop.name());
-    let backward_error = each(&result.solutions, one, |s| backward_error(s.stop));
-    let converged = each(&result.solutions, one, Solution::converged);
-    let iterations = each(&result.solutions, one, |s| s.iterations);
-    let residual = each(&result.solutions, one, |s| s.residual);
+    let (of, one) = (&result.solutions[..], shape.len() == 1);
+    let stop = each(py, of, one, "U", |s| s.stop.name())?;
+    let backward_error = each(py, of, one, "f8", |s| backward_error(s.stop))?;
+    let converged = each(py, of, one, "?", Solution::converged)?;
+    let iterations = each(py, of, one, "i8", |s| s.iterations)?;
+    let residual = each(py, of, one, "f8", |s| s.residual)?;
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let (x, demeaned) = match <[Solution; 1]>::try_from(result.solutions) {

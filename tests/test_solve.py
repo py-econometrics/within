@@ -294,10 +294,10 @@ class TestSolverBatch:
         options = LsmrOptions(maxiter=1)
         batch = solver.solve(np.column_stack([np.zeros_like(y), y]), options)
         single = solver.solve(y, options)
-        assert batch.stop == ["exact", "iteration_limit"]
-        assert batch.backward_error == [None, None]
-        assert batch.converged == [True, False]
-        assert batch.iterations == [0, 1]
+        assert batch.stop.tolist() == ["exact", "iteration_limit"]
+        assert np.isnan(batch.backward_error).tolist() == [True, True]
+        assert (~batch.converged).tolist() == [False, True]
+        assert batch.iterations.tolist() == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
 
     def test_a_solve_says_why_it_did_not_converge(self):
@@ -310,7 +310,7 @@ class TestSolverBatch:
         start = np.concatenate([np.zeros(n + 1), smooth])
         solver = Solver(cats, preconditioner=PreconditionerConfig.Diagonal())
         refuted = solver.solve(y, LsmrOptions(tol=1e-2), start=start)
-        assert refuted.stop == "start_refuted" and refuted.backward_error is None
+        assert refuted.stop == "start_refuted" and np.isnan(refuted.backward_error)
 
         solver = Solver(cats, preconditioner=PreconditionerConfig.Additive())
         floor = solver.solve(y, LsmrOptions(tol=1e-17))
@@ -327,7 +327,9 @@ class TestSolverBatch:
         assert isinstance(result.iterations, int)
         assert isinstance(result.residual, float)
         # A matrix of one column is still a matrix.
-        assert solve(categories, y[:, None]).converged == [True]
+        column = solve(categories, y[:, None])
+        assert column.converged.shape == column.stop.shape == (1,)
+        assert column.converged and column.backward_error == result.backward_error
 
 
 class TestSolverSerde:

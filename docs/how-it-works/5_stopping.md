@@ -173,7 +173,7 @@ only where an audit measured them, so they belong to the reason:
 | `Floor { backward_error }` | refuted after its restarts, or at a start with a zero metric gradient; without a backward error where $\lVert r \rVert$ was not finite |
 | `StartRefuted` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
 
-In Python, `stop` is the name in snake case, and `backward_error` stands beside it.
+In Python, `stop` is the name in snake case, and `backward_error` stands beside it, NaN where the reason has none.
 
 ---
 
