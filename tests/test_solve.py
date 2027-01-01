@@ -100,6 +100,15 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
         layout.slots(u.term, layout.n_columns(u.term))
     with pytest.raises(IndexError):
         layout.labels(layout.n_terms)
+    # Nor do those no unsigned integer holds, as pandas' code for a missing label.
+    for args in [(-1, 0, 0), (0, -1, 0), (0, 2**32, 0), (0, 0, -1)]:
+        with pytest.raises(IndexError, match="out of range"):
+            layout.index(*args)
+    for method in (layout.n_levels, layout.n_columns, layout.labels, layout.address):
+        with pytest.raises(IndexError, match="-1 is out of range"):
+            method(-1)
+    with pytest.raises(IndexError, match="-1 is out of range"):
+        layout.slots(0, -1)
 
 
 def test_a_design_lays_out_a_start_from_another_sample():

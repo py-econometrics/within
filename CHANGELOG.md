@@ -54,6 +54,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
+- Python: `CoefficientLayout`'s methods raise their documented `IndexError` for a negative argument too, not `OverflowError` (#822).
 - A solve that misses its tolerance by a little at three checks in a row no longer runs on to a much tighter one, which could double its iterations (#786).
 - Weights or slope values that span much of the float range within a level no longer panic under Schwarz (#776, #799).
 - A slope that depends on others of its term is dropped whatever their units; beside slopes hundreds of times larger it could be kept, for a wrong fit reported as converged (#807).

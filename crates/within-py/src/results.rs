@@ -4,7 +4,8 @@ use std::ffi::CString;
 
 use numpy::ndarray::{ArrayD, ShapeBuilder};
 use numpy::{get_array_module, IntoPyArray, PyArray1};
-use pyo3::exceptions::{PyIndexError, PyUserWarning};
+use pyo3::conversion::FromPyObjectOwned;
+use pyo3::exceptions::{PyIndexError, PyOverflowError, PyUserWarning};
 use pyo3::prelude::*;
 use pyo3::types::PySlice;
 use pyo3::IntoPyObjectExt;
@@ -50,6 +51,19 @@ impl PyUnidentifiedDirection {
     }
 }
 
+/// An integer that `T` cannot hold, as a negative one, is out of range like any other: an
+/// `IndexError`, where the plain conversion raises `OverflowError`.
+fn coordinate<'py, T: FromPyObjectOwned<'py>>(value: &Bound<'py, PyAny>) -> PyResult<T> {
+    value.extract::<T>().map_err(|error| {
+        let error: PyErr = error.into();
+        if error.is_instance_of::<PyOverflowError>(value.py()) {
+            PyIndexError::new_err(format!("{value} is out of range"))
+        } else {
+            error
+        }
+    })
+}
+
 /// Where each coefficient sits along the first axis of ``SolveResult.x``, and of a ``start``.
 #[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "CoefficientLayout")]
@@ -70,18 +84,22 @@ impl PyCoefficientLayout {
         self.inner.n_terms()
     }
 
-    fn n_levels(&self, term: usize) -> PyResult<usize> {
+    fn n_levels(&self, #[pyo3(from_py_with = coordinate)] term: usize) -> PyResult<usize> {
         self.inner.n_levels(term).ok_or_else(|| self.term_oob(term))
     }
 
-    fn n_columns(&self, term: usize) -> PyResult<usize> {
+    fn n_columns(&self, #[pyo3(from_py_with = coordinate)] term: usize) -> PyResult<usize> {
         self.inner
             .n_columns(term)
             .ok_or_else(|| self.term_oob(term))
     }
 
     /// The labels of the term's levels, ascending.
-    fn labels<'py>(&self, py: Python<'py>, term: usize) -> PyResult<Bound<'py, PyArray1<u32>>> {
+    fn labels<'py>(
+        &self,
+        py: Python<'py>,
+        #[pyo3(from_py_with = coordinate)] term: usize,
+    ) -> PyResult<Bound<'py, PyArray1<u32>>> {
         let labels = self.inner.labels(term).ok_or_else(|| self.term_oob(term))?;
         Ok(PyArray1::from_iter(py, labels))
     }
@@ -90,8 +108,8 @@ impl PyCoefficientLayout {
     fn slots<'py>(
         &self,
         py: Python<'py>,
-        term: usize,
-        column: usize,
+        #[pyo3(from_py_with = coordinate)] term: usize,
+        #[pyo3(from_py_with = coordinate)] column: usize,
     ) -> PyResult<Bound<'py, PySlice>> {
         let slots = self.inner.slots(Channel { term, column }).ok_or_else(|| {
             PyIndexError::new_err(format!(
@@ -106,7 +124,12 @@ impl PyCoefficientLayout {
         ))
     }
 
-    fn index(&self, term: usize, level: u32, column: usize) -> PyResult<usize> {
+    fn index(
+        &self,
+        #[pyo3(from_py_with = coordinate)] term: usize,
+        #[pyo3(from_py_with = coordinate)] level: u32,
+        #[pyo3(from_py_with = coordinate)] column: usize,
+    ) -> PyResult<usize> {
         let at = CoefficientAddress {
             channel: Channel { term, column },
             level,
@@ -118,7 +141,10 @@ impl PyCoefficientLayout {
         })
     }
 
-    fn address(&self, index: usize) -> PyResult<(usize, u32, usize)> {
+    fn address(
+        &self,
+        #[pyo3(from_py_with = coordinate)] index: usize,
+    ) -> PyResult<(usize, u32, usize)> {
         self.inner
             .address(index)
             .map(|at| (at.channel.term, at.level, at.channel.column))
