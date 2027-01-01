@@ -43,8 +43,9 @@ Two-tier public API:
   (``LocalSolverConfig``, ``ApproxCholConfig``, ``ApproxSchurConfig``,
   ``ScalingConfig``, ``Schur``, ``Staleness``).
 
-Threads: every heavy call takes ``threads=``, the size of the pool it runs on;
-the default is the global Rayon pool.
+Threads: every heavy call takes ``threads=``, the number it runs on; the
+default is ``RAYON_NUM_THREADS`` or all. Calls at the same time each have their
+own.
 
 Thread safety: the heavy work runs with the interpreter detached and reads the
 caller's arrays in place. As with NumPy itself, an input array must not be

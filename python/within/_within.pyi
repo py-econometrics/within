@@ -326,8 +326,7 @@ class Control:
         timeout: Seconds after which a call stops; each call has its own. A
             solve returns what it has, each response still running with its last
             ``x`` and ``stop`` at ``"interrupted"``, and a setup raises
-            ``TimeoutError``. No stop ends a call's wait for another on the same
-            thread pool.
+            ``TimeoutError``.
         history: Whether to keep a :class:`History`, about 32 bytes for each
             iteration of each response.
     """
@@ -386,11 +385,9 @@ def solve(
             reuses an existing factorisation. Rebuild one that was built while
             whole levels had zero weight if they have weight now: the solve can
             end with ``converged=False``.
-        threads: Run on a pool of this many threads, built on first use and
-            kept for later calls with the same count; a count above the
-            available parallelism runs on that many. Default: the global Rayon
-            pool, or one like it kept for later calls, in a forked child or
-            where the OS once refused the global one its threads. Without a
+        threads: Run on this many threads, at most the available parallelism,
+            which is the default unless ``RAYON_NUM_THREADS`` is set. Calls at
+            the same time each have threads of their own. Without a
             ``timeout``, the result is the same at any count.
         start: Coefficients to start from in place of zero, laid out as ``SolveResult.x``
             (see ``Design.layout``), with a column for each of ``y``'s: those of any solve

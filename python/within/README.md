@@ -59,7 +59,7 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 
 `design` is a 2-D `uint32` array of category codes with shape `(n_obs, n_factors)`, or a list of `Effect` terms for varying slopes. A `UserWarning` is emitted when a C-contiguous array is passed — if the data is already sorted by the largest factor, `np.asfortranarray(design)` gives faster solves; unsorted input is copied internally either way.
 
-`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. Without a `timeout`, the result is the same at any count.
+`threads` runs the call on that many threads, at most the available parallelism, which is the default unless `RAYON_NUM_THREADS` is set. Calls at the same time each have threads of their own. Without a `timeout`, the result is the same at any count.
 
 `start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where such a solve ends unconverged, other than at a `timeout`, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
 
