@@ -433,7 +433,9 @@ class Preconditioner:
     ) -> NDArray[np.float64]:
         """Apply the preconditioner: ``y = M⁻¹ x``; ``threads`` as in :func:`solve`.
 
-        ``x`` has one entry per kept unknown (``nrows``), not ``n_dofs``.
+        ``x`` and ``y`` have one entry per kept unknown (``nrows``), in the order of
+        ``SolveResult.x`` without the eliminated term. For a term with slopes, an entry
+        belongs to a combination of its level's coefficients, in the solver's units.
         """
         ...
     @property

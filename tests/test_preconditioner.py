@@ -149,6 +149,21 @@ class TestFePreconditioner:
         with pytest.raises(ValueError):
             precond.apply(x)
 
+    def test_preconditioner_apply_wrong_dtype_raises(self, solver_and_precond):
+        solver, precond, categories, y = solver_and_precond
+        with pytest.raises(TypeError, match="x must be .* float64 .* dtype float32"):
+            precond.apply(np.ones(precond.nrows, dtype=np.float32))
+
+    def test_preconditioner_entries_follow_the_layout(self):
+        """Levels ascend by label, and the larger factor is eliminated."""
+        f, g = np.array([7, 3, 11, 3, 7, 7, 3]), np.array([0, 1, 2, 2, 0, 1, 3])
+        F, G = (np.equal.outer(c, np.unique(c)).astype(float) for c in (f, g))
+        schur = F.T @ F - F.T @ G @ np.diag(1 / G.sum(axis=0)) @ G.T @ F
+        fe = np.asfortranarray(np.column_stack([f, g]).astype(np.uint32))
+        solver = Solver(fe, preconditioner=PreconditionerConfig.Diagonal())
+        diagonal = solver.preconditioner.apply(np.ones(3))
+        np.testing.assert_allclose(diagonal, 1 / np.diag(schur))
+
     def test_preconditioner_repr_additive(self, solver_and_precond):
         solver, precond, categories, y = solver_and_precond
         assert "Additive" in repr(precond)

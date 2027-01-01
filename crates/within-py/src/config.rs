@@ -9,7 +9,6 @@
 
 use std::num::NonZeroU32;
 
-use numpy::PyReadonlyArray1;
 use pyo3::prelude::*;
 use std::sync::Mutex;
 
@@ -20,7 +19,7 @@ use within::config::{
 use within::{BuildError, MemBuffer, MemStack, Preconditioner, PreconditionerInput, Schwarz};
 
 use crate::budget::ThreadBudget;
-use crate::convert::{runtime_err, value_err, IntoPyErr};
+use crate::convert::{readonly_f64_1d, runtime_err, value_err, IntoPyErr};
 
 #[pyclass(frozen, module = "within._within")]
 #[pyo3(name = "ApproxCholConfig")]
@@ -350,10 +349,11 @@ impl PyPreconditioner {
     fn apply<'py>(
         &self,
         py: Python<'py>,
-        x: PyReadonlyArray1<'py, f64>,
+        x: &Bound<'py, PyAny>,
         threads: Option<isize>,
     ) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
         let budget = ThreadBudget::new(threads)?;
+        let x = readonly_f64_1d("x", x)?;
         let x_slice = x
             .as_slice()
             .map_err(|_| pyo3::exceptions::PyValueError::new_err("x must be contiguous"))?;
