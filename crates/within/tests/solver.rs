@@ -199,14 +199,61 @@ fn a_converged_solve_says_which_measurement_met_the_tolerance() {
         ..default_params()
     };
     let solved = common::solve_one(&solver, &y, &options);
-    let Stop::Converged(Certificate::BackwardError(error)) = solved.stop else {
-        panic!("{:?}", solved.stop);
-    };
+    assert_eq!(solved.stop, Stop::Converged(Certificate::BackwardError));
+    let error = solved.backward_error.expect("it met the tolerance");
     assert!(0.0 < error && error <= 1e-6, "{error:e}");
 
     let explained: Vec<f64> = y.iter().zip(&solved.demeaned).map(|(y, r)| y - r).collect();
     let stop = common::solve_one(&solver, &explained, &options).stop;
     assert_eq!(stop, Stop::Converged(Certificate::Residual));
+}
+
+/// As one cut off at the iterate another is certified at shows; rows without weight have no part in it,
+/// and no square leaves the range.
+#[rstest]
+fn an_unconverged_solve_has_the_backward_error_an_audit_measures(
+    #[values(false, true)] weighted: bool,
+    #[values(1.0, 1e-200, 1e200)] scale: f64,
+) {
+    let design = uneven_design();
+    let mut y = common::make_deterministic_y(&design);
+    y.iter_mut().for_each(|y| *y *= scale);
+    let weights: Vec<f64> = (0..y.len()).map(|i| (i % 4) as f64).collect();
+    let weights = weighted.then_some(&weights[..]);
+    let solver =
+        Solver::new(design, weights, &PreconditionerConfig::Diagonal, quiet()).expect("solver");
+    let solve = |tol, maxiter| {
+        let options = LsmrOptions {
+            tol,
+            maxiter,
+            ..default_params()
+        };
+        common::solve_one(&solver, &y, &options)
+    };
+    let certified = solve(1e-3, 1000);
+    let cut = solve(f64::MIN_POSITIVE, certified.iterations);
+    assert_eq!(cut.stop, Stop::IterationLimit);
+    let [certified, cut] = [certified, cut].map(|s| s.backward_error.expect("measured"));
+    assert!(
+        (cut / certified - 1.0).abs() < 1e-6,
+        "{cut:e}, {certified:e}"
+    );
+}
+
+/// A gradient that overflows must not read as a zero one.
+#[test]
+fn a_backward_error_that_overflows_is_none() {
+    let design = uneven_design();
+    let y = common::make_deterministic_y(&design);
+    let y: Vec<f64> = y.iter().map(|y| y * 1e200).collect();
+    let solver = Solver::new(design, Some(&[1e200; 60]), None, quiet()).expect("solver");
+    let options = LsmrOptions {
+        tol: f64::MIN_POSITIVE,
+        maxiter: 1,
+        ..default_params()
+    };
+    let cut = common::solve_one(&solver, &y, &options);
+    assert_eq!((cut.stop, cut.backward_error), (Stop::IterationLimit, None));
 }
 
 /// A zero response needs no iteration, and the other gets too few.

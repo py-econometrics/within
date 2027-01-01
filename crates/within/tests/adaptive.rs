@@ -417,6 +417,8 @@ fn a_stop_leaves_a_solve_its_last_iterate() {
             };
             let same = common::solve_one(&solver(), &y, &few);
             assert_eq!((&stopped.x, &stopped.demeaned), (&same.x, &same.demeaned));
+            assert!(stopped.backward_error.is_some());
+            assert_eq!(stopped.backward_error, same.backward_error);
             assert!(
                 common::solve_one(&stopping, &y, &tight()).converged() && stopping.has_escalated()
             );

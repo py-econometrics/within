@@ -5,10 +5,11 @@
 use std::ops::Range;
 
 use inflight::parallel::{Blocks, Threads};
+use schwarz_precond::Operator;
 
 use super::blocks::{row_rounding, DynamicKept, Unweighted};
 use super::term::TermRow;
-use super::{ReducedDesign, SplitDesign};
+use super::{ReducedDesign, SplitDesign, SystemMatrix};
 use crate::design::{Channel, Whole};
 use crate::linalg::Sum2;
 
@@ -18,12 +19,23 @@ pub(crate) struct Fit {
     pub(crate) demeaned: Vec<f64>,
     /// Whether the two agree, checked on request.
     pub(crate) holds: bool,
+    /// As in [`Solution::backward_error`](crate::Solution::backward_error), measured on request.
+    pub(crate) backward_error: Option<f64>,
 }
 
 /// `‖v‖`, the same on any thread count.
 pub(crate) fn norm(v: &[f64]) -> f64 {
     let [square] = sums(v.len(), |i| [v[i] * v[i]]);
-    square.sqrt()
+    if square.is_normal() || square.is_nan() {
+        return square.sqrt();
+    }
+    // The squares leave the range long before the norm does.
+    let peak = v.iter().fold(0.0f64, |peak, v| peak.max(v.abs()));
+    if peak == 0.0 {
+        return 0.0;
+    }
+    let [square] = sums(v.len(), |i| [(v[i] / peak).powi(2)]);
+    peak * square.sqrt()
 }
 
 /// `Σ_i row(i)`, the same on any thread count.
@@ -139,15 +151,26 @@ impl ReducedDesign<'_> {
         off <= tol * scale + row_rounding(0, y, 0.0) && r <= 1.0 + tol
     }
 
+    /// `‖A_rᵀr‖ / (ν‖r‖)` for `r = W^{1/2}` `demeaned`, one `A_rᵀ` apply.
+    fn backward_error(&self, demeaned: &[f64]) -> f64 {
+        let weighted = self.split.weights.scaled(demeaned);
+        let r = weighted.as_deref().unwrap_or(demeaned);
+        let matrix = SystemMatrix::new(self);
+        let mut gradient = vec![0.0; matrix.ncols()];
+        (matrix.apply_adjoint(r, &mut gradient)).expect("sizes agree");
+        norm(&gradient) / norm(r) / self.floor
+    }
+
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
     /// weight erased a row. They [`hold`](Self::holds) for a `check` of `(‖b‖, tol)`, or without one.
-    /// A coefficient can overflow in the caller's units.
+    /// `audit` asks for the backward error. A coefficient can overflow in the caller's units.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
         check: Option<(f64, f64)>,
+        audit: bool,
     ) -> Fit {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
@@ -159,11 +182,14 @@ impl ReducedDesign<'_> {
             }
             _ => demean(design, &y, x, &x_e),
         };
+        let backward_error = audit.then(|| self.backward_error(&demeaned));
         let mut beta = design.place(x, &x_e);
         let holds = check.is_none_or(|check| self.holds(&y, &beta, &demeaned, check));
         design.back_transform(&mut beta);
         Fit {
             holds,
+            // None where it overflows.
+            backward_error: backward_error.filter(|error| error.is_finite()),
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
         }
