@@ -3,11 +3,16 @@
 use std::fmt::Debug;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
 
 use inflight::parallel::testing::in_pool;
+use inflight::{Closed, Listen, Opened};
 use rstest::rstest;
 use within::{
-    Control, Design, Effect, History, Interrupt, Interrupting, Interruption, LsmrOptions,
+    Control, Design, Effect, Flag, History, Interrupt, Interrupting, Interruption, LsmrOptions,
     PreconditionerConfig, ScalingFailure, Schwarz, Solver, Staleness, Step, Stop, Timings,
 };
 
@@ -389,6 +394,64 @@ fn a_stop_ends_a_setup_with_its_reason(#[values(false, true)] fails: bool) {
     let terms = || levels.iter().map(|l| term(&l[..800])).collect::<Vec<_>>();
     let config = PreconditionerConfig::Schwarz(schwarz);
     stop_everywhere(|control| Solver::new(terms(), None, &config, control));
+}
+
+/// Holds every preconditioner build it hears until told to go on.
+struct HoldBuilds {
+    began: Sender<()>,
+    go_on: Mutex<Receiver<()>>,
+}
+
+impl Listen<Step> for HoldBuilds {
+    fn open(&self, step: &Step) -> Opened<'_, Step> {
+        if let Step::Preconditioner = step {
+            self.began.send(()).expect("the test listens");
+            let go_on = self.go_on.lock().expect("one build");
+            go_on
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the other solve waits for this build though stopped");
+        }
+        Opened::Same
+    }
+}
+
+/// Raises its flag as a run of LSMR ends, the first scope of a solve to close.
+#[derive(Default)]
+struct StopAfterLsmr(Flag);
+
+impl Listen<Step> for StopAfterLsmr {
+    fn closed(&self, _: Closed) {
+        self.0.raise(Interruption::Requested);
+    }
+}
+
+#[test]
+fn a_stop_reaches_a_solve_that_waits_for_the_build_of_another() {
+    let solver = Solver::new(crossed_panel(), None, adaptive(eager_stall()), quiet()).unwrap();
+    let y = common::make_deterministic_y(&crossed_panel());
+    let (began, begins) = channel();
+    let (go_on, goes_on) = channel();
+    let hold = HoldBuilds {
+        began,
+        go_on: Mutex::new(goes_on),
+    };
+    thread::scope(|s| {
+        let builder = s.spawn(|| solver.solve([&y], &tight(), Control::listening(&hold)));
+        begins
+            .recv_timeout(Duration::from_secs(10))
+            .expect("an eager stall builds");
+        let stop = StopAfterLsmr::default();
+        let waited = solver.solve([&y], &tight(), Control::new(&stop.0, &stop));
+        // Gone where the build gave up on this, and then the builder's panic tells.
+        let _ = go_on.send(());
+        let stop = &waited.expect("solve").solutions[0].stop;
+        assert!(
+            matches!(stop, Stop::Interrupted(Interruption::Requested)),
+            "{stop:?}"
+        );
+        let built = builder.join().expect("the build goes on in time");
+        assert!(built.expect("solve").solutions[0].converged());
+    });
 }
 
 /// Each at the iterate a budget of its iterations gives, also within the deferred build; and a later

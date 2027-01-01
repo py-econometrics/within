@@ -109,7 +109,7 @@ with the largest float.
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
-`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. Without a `timeout`, the result is the same at any count.
+`threads` runs the call on that many threads, at most the available parallelism, which is the default unless `RAYON_NUM_THREADS` is set. Calls at the same time each have threads of their own. Without a `timeout`, the result is the same at any count.
 
 `start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where such a solve ends unconverged, other than at a `timeout`, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
 

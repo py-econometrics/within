@@ -4,7 +4,10 @@ import os
 import subprocess
 import sys
 import textwrap
+import time
+from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pytest
 
 import within
@@ -72,11 +75,12 @@ _POOL_PROBE = textwrap.dedent(
     )
     y = rng.standard_normal(n)
     diagonal = within.PreconditionerConfig.Diagonal()
+    threads = eval(sys.argv[1])
     before = os_threads()
-    within.solve(cats, y, preconditioner=diagonal, threads=1)
+    within.solve(cats, y, preconditioner=diagonal, threads=threads)
     first = os_threads()
     for _ in range(3):
-        within.solve(cats, y, preconditioner=diagonal, threads=1)
+        within.solve(cats, y, preconditioner=diagonal, threads=threads)
     print(first - before, os_threads() - first)
     """
 )
@@ -86,13 +90,45 @@ _POOL_PROBE = textwrap.dedent(
     not (sys.platform.startswith("linux") or sys.platform == "darwin"),
     reason="no OS thread count on this platform",
 )
-def test_a_call_runs_on_one_pool_of_its_count_and_reuses_it() -> None:
-    """In a fresh process, `threads=1` adds one thread, once: work that escaped the budget
-    would start the global pool, and a pool built per call would add one each time."""
+@pytest.mark.parametrize(("threads", "added"), [(1, "1"), (None, "2")])
+def test_a_call_runs_on_one_pool_of_its_count_and_reuses_it(threads, added) -> None:
+    """In a fresh process, a call adds its threads, once: work that escaped the budget
+    would start the global pool, and a pool built per call would add some each time."""
     out = subprocess.run(
-        [sys.executable, "-c", _POOL_PROBE], capture_output=True, text=True, check=True
+        [sys.executable, "-c", _POOL_PROBE, repr(threads)],
+        env={**os.environ, "RAYON_NUM_THREADS": "2"},
+        capture_output=True,
+        text=True,
+        check=True,
     )
-    assert out.stdout.split() == ["1", "0"]
+    assert out.stdout.split() == [added, "0"]
+
+
+@pytest.mark.parametrize("threads", [1, None])
+def test_calls_at_once_do_not_wait_for_each_other(threads) -> None:
+    """On a pool they shared, a call beside the long one would wait for its end (#842)."""
+
+    def seconds(rows: int) -> float:
+        # A chain, which the diagonal takes seconds to solve at 40k rows.
+        at = np.arange(rows)
+        chain = as_solver_categories([at // 2, (at + 1) // 2])
+        asked = time.perf_counter()
+        within.solve(
+            chain,
+            np.sin(np.outer(at, np.arange(1, 17))),
+            options=within.LsmrOptions(maxiter=20_000),
+            preconditioner=PreconditionerConfig.Diagonal(),
+            threads=threads,
+            control=within.Control(timeout=1.0),
+        )
+        return time.perf_counter() - asked
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        long = executor.submit(seconds, 40_000)
+        beside = [seconds(100)]
+        while not long.done():
+            beside.append(seconds(100))
+    assert max(beside) < long.result() / 2
 
 
 _DEFERRED_BUILD_PROBE = textwrap.dedent(

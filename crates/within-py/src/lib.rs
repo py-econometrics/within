@@ -29,7 +29,6 @@ use results::{PyCoefficientLayout, PySolveResult, PyUnidentifiedDirection};
 
 #[pymodule(gil_used = false)]
 fn _within(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    budget::register_fork_hook(m)?;
     m.add_class::<PySolveResult>()?;
     m.add_class::<PyUnidentifiedDirection>()?;
     m.add_class::<PyCoefficientLayout>()?;
