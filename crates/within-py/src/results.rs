@@ -3,7 +3,7 @@
 use std::ffi::CString;
 
 use numpy::ndarray::{ArrayD, ShapeBuilder};
-use numpy::IntoPyArray;
+use numpy::{Element, IntoPyArray, PyArray1, PyFixedUnicode};
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
 
@@ -14,11 +14,12 @@ use within::{
 
 use crate::convert::value_err;
 
-/// A value for the one response of a 1-D `y`, a list with one for each column of a 2-D one.
+/// A value for the one response of a 1-D `y`, an array with an entry for each column of a 2-D one: a
+/// list would be true whatever it holds.
 #[derive(IntoPyObjectRef)]
 pub enum PerResponse<T> {
     One(T),
-    Each(Vec<T>),
+    Each(Py<PyAny>),
 }
 
 #[pyclass(get_all, module = "within._within")]
@@ -143,24 +144,44 @@ fn backward_error(stop: Stop) -> Option<f64> {
     }
 }
 
+/// A stop's name as an array holds it, at the length of the longest.
+fn fixed(name: &str) -> PyFixedUnicode<15> {
+    let mut text = [0; 15];
+    for (at, letter) in name.chars().enumerate() {
+        text[at] = letter.into();
+    }
+    text.into()
+}
+
 /// `shape` is that of `y`: `x` and `demeaned` have its columns, a value for each response its rank.
 pub(crate) fn into_py_result(
     py: Python<'_>,
     result: SolveResult,
     shape: &[usize],
 ) -> PyResult<PySolveResult> {
-    fn each<T>(of: &[Solution], one: bool, value: fn(&Solution) -> T) -> PerResponse<T> {
+    /// `entry` is a value as an array holds it.
+    fn each<T, E: Element>(
+        py: Python<'_>,
+        of: &[Solution],
+        one: bool,
+        value: fn(&Solution) -> T,
+        entry: fn(T) -> E,
+    ) -> PerResponse<T> {
         match of {
             [solution] if one => PerResponse::One(value(solution)),
-            _ => PerResponse::Each(of.iter().map(value).collect()),
+            _ => {
+                let entries = of.iter().map(|solution| entry(value(solution)));
+                PerResponse::Each(PyArray1::from_iter(py, entries).into_any().unbind())
+            }
         }
     }
-    let one = shape.len() == 1;
-    let stop = each(&result.solutions, one, |s| s.stop.name());
-    let backward_error = each(&result.solutions, one, |s| backward_error(s.stop));
-    let converged = each(&result.solutions, one, Solution::converged);
-    let iterations = each(&result.solutions, one, |s| s.iterations);
-    let residual = each(&result.solutions, one, |s| s.residual);
+    let (of, one) = (&result.solutions[..], shape.len() == 1);
+    let stop = each(py, of, one, |s| s.stop.name(), fixed);
+    let error = |error: Option<f64>| error.unwrap_or(f64::NAN);
+    let backward_error = each(py, of, one, |s| backward_error(s.stop), error);
+    let converged = each(py, of, one, Solution::converged, |c| c);
+    let iterations = each(py, of, one, |s| s.iterations, |n| n as i64);
+    let residual = each(py, of, one, |s| s.residual, |r| r);
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let (x, demeaned) = match <[Solution; 1]>::try_from(result.solutions) {

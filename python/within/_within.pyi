@@ -5,7 +5,7 @@ Most users should import from ``within`` directly rather than from
 ``within._within``.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -145,8 +145,8 @@ class SolveResult:
     """Result of a fixed-effects solve.
 
     With a 2-D ``y``, ``stop``, ``backward_error``, ``converged``, ``iterations`` and
-    ``residual`` are lists with one entry for each column (check ``all(result.converged)``),
-    and ``x`` and ``demeaned`` are column-major.
+    ``residual`` are arrays with one entry for each column, and ``x`` and ``demeaned`` are
+    column-major. ``np.all(result.converged)`` checks a result for either ``y``.
 
     Attributes:
         x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
@@ -180,7 +180,8 @@ class SolveResult:
               without the start.
         backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
             with ``nu`` at most the norm of ``A``, that met ``tol``
-            (``"converged"``) or missed it (``"floor"``); else ``None``.
+            (``"converged"``) or missed it (``"floor"``); else ``None``, or NaN
+            in an array.
         converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.
         iterations: Total number of LSMR iterations performed.
         residual: Relative normal-equation residual of the system LSMR
@@ -206,7 +207,11 @@ class SolveResult:
     @property
     def demeaned(self) -> NDArray[np.float64]: ...
     @property
-    def stop(self) -> str | Any: ...
+    def stop(
+        self,
+    ) -> (
+        Literal["converged", "exact", "iteration_limit", "floor", "start_refuted"] | Any
+    ): ...
     @property
     def backward_error(self) -> float | None | Any: ...
     @property

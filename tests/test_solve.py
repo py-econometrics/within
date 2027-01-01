@@ -294,11 +294,22 @@ class TestSolverBatch:
         options = LsmrOptions(maxiter=1)
         batch = solver.solve(np.column_stack([np.zeros_like(y), y]), options)
         single = solver.solve(y, options)
-        assert batch.stop == ["exact", "iteration_limit"]
-        assert batch.backward_error == [None, None]
-        assert batch.converged == [True, False]
-        assert batch.iterations == [0, 1]
+        assert batch.stop.tolist() == ["exact", "iteration_limit"]
+        assert np.isnan(batch.backward_error).tolist() == [True, True]
+        assert batch.converged.tolist() == [True, False]
+        assert batch.iterations.tolist() == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
+
+    def test_a_check_for_one_response_does_not_pass_for_several(self, problem):
+        cats, y = problem
+        Y = np.column_stack([y, 2 * y])
+        failed = solve(as_solver_categories(cats), Y, options=LsmrOptions(maxiter=1))
+        with pytest.raises(ValueError, match="ambiguous"):
+            bool(failed.converged)
+        with pytest.raises(ValueError, match="ambiguous"):
+            bool(failed.stop == "iteration_limit")
+        assert not np.all(failed.converged)
+        assert Y[:, ~failed.converged].shape == Y.shape
 
     def test_a_solve_says_why_it_did_not_converge(self):
         # Two terms in a chain, on which a smooth start has next to no gradient.
@@ -327,7 +338,9 @@ class TestSolverBatch:
         assert isinstance(result.iterations, int)
         assert isinstance(result.residual, float)
         # A matrix of one column is still a matrix.
-        assert solve(categories, y[:, None]).converged == [True]
+        column = solve(categories, y[:, None])
+        assert column.converged.shape == column.stop.shape == (1,)
+        assert column.converged and column.backward_error == result.backward_error
 
 
 class TestSolverSerde:
