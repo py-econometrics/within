@@ -10,8 +10,8 @@
 //!
 //! let categories = Array2::<u32>::zeros((10_000, 2));
 //! let y = vec![0.0; 10_000];
-//! let r = solve(categories.view(), [&y], None, None, None, Control::default()).unwrap();
-//! assert!(r.solutions[0].converged());
+//! let r = solve(&categories, [&y], None, None, None, Control::default()).unwrap();
+//! assert!(r.converged());
 //! ```
 //!
 //! # Reproducibility

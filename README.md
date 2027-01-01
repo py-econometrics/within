@@ -203,19 +203,19 @@ let categories = /* Array2<u32> of shape (n_obs, n_factors) */;
 let y: &[f64] = /* response vector */;
 
 // Default: LSMR + the adaptive ladder (None → library default)
-let r = solve(categories.view(), [&y], None, &LsmrOptions::default(), None, Control::default())?;
-assert!(r.solutions[0].converged());
+let r = solve(&categories, [&y], None, None, None, Control::default())?;
+assert!(r.converged());
 
 // Tighter tolerance with Schwarz built up front
 let lsmr = LsmrOptions { tol: 1e-10, ..LsmrOptions::default() };
 let precond = PreconditionerConfig::Schwarz(Schwarz {
     local_solver: LocalSolverConfig::default(),
 });
-let r = solve(categories.view(), [&y], None, &lsmr, &precond, Control::default())?;
+let r = solve(&categories, [&y], None, &lsmr, &precond, Control::default())?;
 
 // Opt into diagonal/Jacobi preconditioning
 let diagonal = PreconditionerConfig::Diagonal;
-let r = solve(categories.view(), [&y], None, &lsmr, &diagonal, Control::default())?;
+let r = solve(&categories, [&y], None, &lsmr, &diagonal, Control::default())?;
 ```
 
 Persistent solver — build once, solve many:
@@ -242,7 +242,7 @@ let weighted = Solver::new(&design, Some(&weights), None, Control::default())?;
 let result = unweighted.solve([&y], None, Control::default())?;
 let weighted_result = weighted.solve([&y], None, Control::default())?;
 let one_shot_result = solve(&design, [&y], None, None, None, Control::default())?;
-assert!(weighted_result.solutions[0].converged() && one_shot_result.solutions[0].converged());
+assert!(weighted_result.converged() && one_shot_result.converged());
 
 // Coefficients are addressed by the caller's labels.
 let address = CoefficientAddress {
@@ -259,7 +259,8 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 (e.g. `PreconditionerConfig::Off` for the identity), or an owned/borrowed
 `Preconditioner` for reuse. LSMR options are `impl Into<Option<&LsmrOptions>>`, so
 `None` accepts the defaults and `&opts` overrides them. Several responses are solved together,
-`solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`.
+`solver.solve([&y, &x], None, Control::default())?`, with a `Solution` for each in `solutions`;
+`SolveResult::converged()` checks them all.
 `ResponseInput::new(&y).with_start(&x)` in place of `&y` starts from the coefficients `x` of an
 earlier solve on the same design.
 
@@ -283,7 +284,7 @@ each response still running at its last `x`, with `Stop::Interrupted`.
 
 ### Varying slopes
 
-Pass a `Vec<Effect>` instead of a categories array. Each term is a factor's
+Pass a list of `Effect`s, an array or a `Vec`, instead of a categories matrix. Each term is a factor's
 level codes plus an optional intercept and zero or more slope covariates
 (per-level slopes, as in fixest's `f[z]` notation).
 
@@ -294,7 +295,7 @@ let firm: &[u32] = /* level codes */;
 let year: &[u32] = /* level codes */;
 let x: &[f64] = /* covariate whose slope varies by firm */;
 
-let terms = vec![
+let terms = [
     Effect::new(firm, true, [x])?,  // firm intercept + firm-specific x slope
     Effect::new(year, true, [])?,   // year intercept
 ];
@@ -305,7 +306,7 @@ let at = CoefficientAddress { channel: Channel { term: 0, column: 1 }, level: 3 
 println!("{}", r.solutions[0].x[r.layout.index(at).unwrap()]);
 ```
 
-`Solver::new` takes the same `Vec<Effect>`, so a slope design can be reused
+`Solver::new` takes the same effects, so a slope design can be reused
 across solves like any other.
 
 ### Lower-level access

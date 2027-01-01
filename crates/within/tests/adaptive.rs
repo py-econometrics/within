@@ -232,7 +232,7 @@ fn every_batch_rhs_resumes_on_the_escalated_rung() {
     let (batch, parts) = timed();
     assert_eq!(parts, ["lsmr", "preconditioner", "solve"]);
     assert!(solver.has_escalated(), "the ladder must hand off");
-    assert!(batch.solutions.iter().all(|s| s.converged()));
+    assert!(batch.converged());
 
     for (k, (ladder, &diagonal)) in batch.solutions.iter().zip(&diagonal).enumerate() {
         let ladder = ladder.iterations;
@@ -274,7 +274,7 @@ fn a_column_that_never_stalls_ends_on_the_diagonal() {
     let batch = solver.solve([&hard, &easy, &hard, &hard, &hard], &tight(), heard);
     let batch = batch.expect("mixed batch");
     assert!(solver.has_escalated());
-    assert!(batch.solutions.iter().all(|s| s.converged()));
+    assert!(batch.converged());
     // Fewer than a stall takes, so it never saw the map.
     assert!(
         (1..=8).contains(&batch.solutions[1].iterations),

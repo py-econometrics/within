@@ -89,7 +89,7 @@ impl Nests<LsmrScope> for Step {
 ///
 /// let categories = ndarray::array![[0u32, 0], [1, 0], [0, 1], [2, 1], [2, 2]];
 /// let (y, history) = ([1.0, 2.0, 3.0, 5.0, 4.0], History::new());
-/// let result = solve(categories.view(), [&y], None, None, None, Control::listening(&history))?;
+/// let result = solve(&categories, [&y], None, None, None, Control::listening(&history))?;
 /// assert_eq!(history.records().len(), result.solutions[0].iterations);
 /// # Ok::<(), within::WithinError>(())
 /// ```
