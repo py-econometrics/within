@@ -20,7 +20,7 @@ mod trigger;
 use std::borrow::Cow;
 
 use inflight::pack::with_width;
-use inflight::{Control, Reports, Scope};
+use inflight::{Control, Interruption, Reports, Scope};
 
 use crate::{MemBuffer, MemStack, Operator, Pack, PackMut, SolveError, Threads};
 use basis::tolerance;
@@ -59,14 +59,15 @@ pub struct LsmrResult<'a> {
     /// Iterations performed, those before a [`resume`](Self::resume) included.
     pub iterations: usize,
     /// `‖b − A x‖`: measured at an audited stop and at an `α₁ = 0` start, the recurrence's
-    /// estimate at any other.
+    /// estimate at any other. Infinite where it overflowed, NaN where an interruption came before
+    /// the first pass or between two.
     pub residual_norm: f64,
     /// The relative normal-equation residual. Usually the recurrence's estimate of
     /// `‖Âᵀ(b − A x)‖ / ‖Âᵀb‖`, in the `M⁻¹` metric when preconditioned; after a final refuted
     /// audit, that metric quantity measured at `x`; at an `α₁ = 0` start, the measured,
-    /// unpreconditioned `‖Aᵀ(b − A x)‖ / ‖Aᵀb‖`. NaN where no relative value exists: a measured
-    /// `‖b − A x‖` that is not finite, or an `α₁ = 0` start with `Aᵀb` not normal. It bounds the
-    /// certified quantity in neither direction.
+    /// unpreconditioned `‖Aᵀ(b − A x)‖ / ‖Aᵀb‖`. NaN where no relative value exists: a
+    /// [`residual_norm`](Self::residual_norm) that is not finite, or an `α₁ = 0` start with `Aᵀb` not
+    /// normal. It bounds the certified quantity in neither direction.
     pub normal_eq_residual: f64,
     /// Reason the solver stopped.
     pub stop_reason: LsmrStopReason,
@@ -92,7 +93,7 @@ impl<'a> LsmrResult<'a> {
     pub fn resume(self) -> Option<RightHandSide<'a>> {
         Some(RightHandSide {
             b: self.b?,
-            start: self.residual_norm.is_finite().then(|| self.x.into()),
+            start: (self.residual_norm != f64::INFINITY).then(|| self.x.into()),
             before: self.iterations,
             response: Some(self.response),
         })
@@ -129,13 +130,18 @@ pub enum LsmrStopReason {
     },
     /// The [`EscalationHandler`] requested a handoff to a stronger preconditioner.
     Escalated,
+    /// The call's [`Control`], or a product of its own accord, stopped it here.
+    Interrupted(Interruption),
 }
 
 impl LsmrStopReason {
     fn converged(self) -> bool {
         !matches!(
             self,
-            Self::MaxIterations | Self::FalseConvergence { .. } | Self::Escalated
+            Self::MaxIterations
+                | Self::FalseConvergence { .. }
+                | Self::Escalated
+                | Self::Interrupted(_)
         )
     }
 }
@@ -410,8 +416,10 @@ impl Reports for LsmrScope {
 /// the audits, or the `α₁ = 0` start's hidden-gradient check) miss the tolerance, the run does not
 /// report converged.
 ///
-/// `control` is asked once an iteration and may end the call. For a stop within a long product, an
-/// operator asks the same source and returns [`SolveError::Interrupted`].
+/// `control` is asked once an iteration and may stop the call. Each right-hand side still running then
+/// ends in [`LsmrStopReason::Interrupted`] at its last `x`, and may [`resume`](LsmrResult::resume). For a
+/// stop within a long product, an operator asks the same source and returns
+/// [`SolveError::Interrupted`]; in an audit's, that costs the iterations since the last start.
 ///
 /// # Errors
 /// An error on one right-hand side is the call's, which then returns no results; it names the
@@ -425,9 +433,18 @@ pub fn mlsmr<'a>(
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(operator, preconditioner, options.tol)?;
     let plan = Plan::new(operator, rhs.len(), options.local_size);
-    inflight::try_run(control, LsmrScope, |scope| {
-        solve(operator, rhs, preconditioner, options, plan, scope)
-    })
+    let mut solved = None;
+    let ran = inflight::try_run(control, LsmrScope, |scope| {
+        let results = solve(operator, rhs, preconditioner, options, plan, scope)?;
+        let results = solved.insert(results);
+        // For the scope, which ends interrupted.
+        let interrupted = results.iter().find_map(|result| match result.stop_reason {
+            LsmrStopReason::Interrupted(reason) => Some(reason),
+            _ => None,
+        });
+        interrupted.map_or(Ok(()), |reason| Err(SolveError::Interrupted(reason)))
+    });
+    solved.ok_or_else(|| ran.expect_err("no results"))
 }
 
 fn solve<'a>(
@@ -456,12 +473,17 @@ fn solve<'a>(
             [block] if K > 1 => together(operator, preconditioner, block, options, scope),
             _ => Ok(()),
         });
-        tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         match solved {
+            Err(SolveError::Interrupted(reason)) => {
+                for column in block.iter_mut().filter(|column| column.done.is_none()) {
+                    column.done = Some(column.interrupted(operator, reason));
+                }
+            }
             // Its columns go on alone.
             Err(error) if !of_the_run(&error) => return Err(error),
             _ => {}
         }
+        tell_ended(block.iter().filter(|column| column.done.is_some()).count());
         // Side by side under any plan: these are the columns of one block.
         Threads::All.try_for_each_item(&mut block[..], |_, column| {
             if column.done.is_none() {
@@ -500,12 +522,11 @@ fn together<const K: usize>(
     options: MlsmrOptions<'_>,
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<(), SolveError> {
-    scope.check()?;
-    // Zero start vectors need no stream.
-    let zero = |column: &Column<'_>| column.x().is_none() && column.b_norm == 0.0;
-    if columns.iter().all(zero) {
+    // First, as a stop must find a column to end.
+    if columns.iter().all(|column| column.done.is_some()) {
         return Ok(());
     }
+    scope.check()?;
     let local_size = options.local_size.unwrap_or(0);
     let mut stream = ModifiedGolubKahan::<_, _, K>::new(operator, preconditioner, local_size);
     for column in columns.iter_mut().filter(|column| column.x().is_some()) {
@@ -597,9 +618,9 @@ struct Running {
 }
 
 /// One pass from `step1`, on the correction to the columns' starts. A column it certifies, or whose
-/// budget or escalation rule ends it, is done. One whose stop is refuted goes on from the `x` measured:
-/// a lone one is returned with its stream and the `‖Â‖` estimate. Any other, as after an error, is left
-/// as it came.
+/// budget or escalation rule ends it, is done, as is each one left at an interruption. One whose stop
+/// is refuted goes on from the `x` measured: a lone one is returned with its stream and the `‖Â‖`
+/// estimate. Any other, as after an error, is left as it came.
 fn pass<B: Bidiagonalization<K>, const K: usize>(
     columns: &mut [Column<'_>; K],
     mut bidiag: B,
@@ -624,7 +645,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
             }
         })
     });
-    let mut spent = 0;
+    let (mut spent, mut interrupted) = (0, None);
     loop {
         // One that has not stalled yet still gains, in a space all share, so the block goes on for it.
         let escalated = running.iter().flatten().all(|running| running.stalled);
@@ -637,6 +658,8 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
                 LsmrStopReason::MaxIterations
             } else if escalated {
                 LsmrStopReason::Escalated
+            } else if let Some(reason) = interrupted {
+                LsmrStopReason::Interrupted(reason)
             } else {
                 continue;
             };
@@ -651,8 +674,14 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
         if running.iter().all(Option::is_none) {
             return Ok(None);
         }
-        scope.check()?;
-        let step = bidiag.step()?;
+        let step = scope.check().map_err(SolveError::from);
+        let step = match step.and_then(|()| bidiag.step()) {
+            Err(SolveError::Interrupted(reason)) => {
+                interrupted = Some(reason);
+                continue;
+            }
+            step => step?,
+        };
         let ended = match recurrence.step(&step) {
             Ok(taken) => {
                 solution.update(bidiag.v(), &taken);
@@ -740,7 +769,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
 }
 
 impl<'a> Column<'a> {
-    /// A column not started yet, or what is wrong with its right-hand side.
+    /// A column not started yet, done if zero, or what is wrong with its right-hand side.
     fn new(
         operator: &dyn Operator,
         response: usize,
@@ -777,7 +806,7 @@ impl<'a> Column<'a> {
         if !b_norm.is_finite() {
             return Err(format!("norm must be finite, got {b_norm}"));
         }
-        Ok(Self {
+        let mut column = Self {
             b,
             b_norm,
             reference: None,
@@ -787,7 +816,11 @@ impl<'a> Column<'a> {
             iterations: before,
             response,
             done: None,
-        })
+        };
+        if b_norm == 0.0 && column.start.is_none() {
+            column.done = Some(column.result(vec![0.0; n], 0.0, 0.0, LsmrStopReason::ZeroRhs));
+        }
+        Ok(column)
     }
 
     /// What a pass starts from; a warm stream measures `b − A x`, not `b`.
@@ -875,13 +908,19 @@ impl<'a> Column<'a> {
             Ok(result) if !settled => LsmrResult {
                 iterations: again.iterations,
                 stop_reason: match again.stop_reason {
-                    LsmrStopReason::MaxIterations => LsmrStopReason::MaxIterations,
-                    _ => result.stop_reason,
+                    LsmrStopReason::FalseConvergence { .. } => result.stop_reason,
+                    ended => ended,
                 },
                 ..result
             },
             _ => again,
         })
+    }
+
+    /// The column's result where an interruption finds it outside a pass.
+    fn interrupted(&mut self, operator: &dyn Operator, reason: Interruption) -> LsmrResult<'a> {
+        let x = (self.take_x()).unwrap_or_else(|| vec![0.0; operator.ncols()]);
+        self.result(x, f64::NAN, f64::NAN, LsmrStopReason::Interrupted(reason))
     }
 
     /// Solves the column by itself, from its `x`.
@@ -892,26 +931,36 @@ impl<'a> Column<'a> {
         options: MlsmrOptions<'_>,
         scope: &Scope<'_, LsmrScope>,
     ) -> Result<LsmrResult<'a>, SolveError> {
+        match self.run(operator, preconditioner, options, scope) {
+            Err(SolveError::Interrupted(reason)) => Ok(self.interrupted(operator, reason)),
+            result => result,
+        }
+    }
+
+    /// [`alone`](Self::alone), with an interruption outside a pass as an error.
+    fn run(
+        &mut self,
+        operator: &dyn Operator,
+        preconditioner: &dyn Operator,
+        options: MlsmrOptions<'_>,
+        scope: &Scope<'_, LsmrScope>,
+    ) -> Result<LsmrResult<'a>, SolveError> {
         // Before the stream's vectors: every column left comes here after a stop.
         scope.check()?;
         let local_size = options.local_size.unwrap_or(0);
-        // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
-        let staged = match self.x() {
-            None => (self.b_norm > 0.0)
-                .then(|| Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size)),
+        // A warm start vector must be formed in the stream to be measured.
+        let mut staged = match self.x() {
+            None => Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size),
             Some(x0) => {
                 let staged = Staged::warm(operator, preconditioner, x0, &self.b, local_size)?;
                 // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
                 let norm = finite(staged.norm(), "warm-start residual norm")?;
-                (norm > 0.0).then_some(staged)
+                if norm == 0.0 {
+                    let x = self.take_x().expect("measured above");
+                    return Ok(self.result(x, 0.0, 0.0, LsmrStopReason::WarmStartExact));
+                }
+                staged
             }
-        };
-        let Some(mut staged) = staged else {
-            let (x, stop_reason) = match self.take_x() {
-                Some(x0) => (x0, LsmrStopReason::WarmStartExact),
-                None => (vec![0.0; operator.ncols()], LsmrStopReason::ZeroRhs),
-            };
-            return Ok(self.result(x, 0.0, 0.0, stop_reason));
         };
         if self.x().is_some() && self.b_norm > 0.0 && self.reference.is_none() {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
@@ -951,31 +1000,32 @@ impl<'a> Column<'a> {
                 staged,
                 mut stop,
             } = audited;
-            let residual_norm = staged.norm();
-            // A non-finite `‖b − A x‖` leaves no relative value to report.
-            let mut normal_eq_residual = f64::NAN;
-            if let LsmrStopReason::FalseConvergence {
+            let LsmrStopReason::FalseConvergence {
                 backward_error: Some(backward_error),
             } = stop
-            {
-                (bidiag, step1) = staged.start()?;
-                if restarts < MAX_RESTARTS {
-                    if self.iterations < options.maxiter {
-                        restarts += 1;
-                        self.measured = Some(x);
-                        // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
-                        // (against the refuted pass's `‖Â‖` estimate):
-                        // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
-                        // recurrence drift cannot fake.
-                        ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
-                        continue;
-                    }
-                    stop = LsmrStopReason::MaxIterations;
+            else {
+                // `‖b − A x‖` overflowed, which leaves no relative value to report.
+                return Ok(self.result(x, f64::INFINITY, f64::NAN, stop));
+            };
+            let residual_norm = staged.norm();
+            // Before a product that may be interrupted.
+            self.measured = Some(x);
+            (bidiag, step1) = staged.start()?;
+            if restarts < MAX_RESTARTS {
+                if self.iterations < options.maxiter {
+                    restarts += 1;
+                    // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                    // (against the refuted pass's `‖Â‖` estimate):
+                    // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                    // recurrence drift cannot fake.
+                    ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
+                    continue;
                 }
-                // The estimate is the refuted claim; the first step from the staged residual
-                // measures `x`.
-                normal_eq_residual = self.relative(step1.gradient());
+                stop = LsmrStopReason::MaxIterations;
             }
+            // The estimate is the refuted claim; the first step from the staged residual measures `x`.
+            let normal_eq_residual = self.relative(step1.gradient());
+            let x = self.take_x().expect("measured above");
             return Ok(self.result(x, residual_norm, normal_eq_residual, stop));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
