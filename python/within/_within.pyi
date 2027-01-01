@@ -156,7 +156,7 @@ class SolveResult:
     """Result of a fixed-effects solve.
 
     With a 2-D ``y``, ``stop``, ``backward_error``, ``converged``, ``iterations`` and
-    ``residual`` are arrays with one entry for each column, and ``x`` and ``demeaned`` are
+    ``normal_eq_residual`` are arrays with one entry for each column, and ``x`` and ``demeaned`` are
     column-major. ``np.all(result.converged)`` checks a result for either ``y``.
 
     Attributes:
@@ -202,7 +202,7 @@ class SolveResult:
             overflowed.
         converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.
         iterations: Total number of LSMR iterations performed.
-        residual: Relative normal-equation residual of the system LSMR
+        normal_eq_residual: Relative normal-equation residual of the system LSMR
             iterates on, the largest term partialled out: usually the LSMR
             recurrence's estimate, free at every iteration; after a final
             refuted audit, or at a start with no gradient in the
@@ -232,7 +232,7 @@ class SolveResult:
     @property
     def iterations(self) -> int | Any: ...
     @property
-    def residual(self) -> float | Any: ...
+    def normal_eq_residual(self) -> float | Any: ...
 
 class Effect:
     """One factor's effect: level codes, an optional intercept, and slope covariates.

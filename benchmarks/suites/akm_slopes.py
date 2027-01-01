@@ -179,7 +179,7 @@ def run_akm_slopes(opts: SuiteOptions) -> list[BenchmarkResult]:
                         setup_time=control.timings.setup,
                         solve_time=control.timings.lsmr,
                         iterations=r.iterations,
-                        final_residual=r.residual,
+                        final_residual=r.normal_eq_residual,
                         demeaning_error=max_abs_group_mean(
                             case.categories, case.n_levels, r.demeaned
                         ),

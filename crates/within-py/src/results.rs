@@ -25,7 +25,7 @@ pub struct PySolveResult {
     pub backward_error: Py<PyAny>,
     pub converged: Py<PyAny>,
     pub iterations: Py<PyAny>,
-    pub residual: Py<PyAny>,
+    pub normal_eq_residual: Py<PyAny>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -212,7 +212,7 @@ pub(crate) fn into_py_result(
     let backward_error = each(py, of, one, "f8", |s| s.backward_error.unwrap_or(f64::NAN))?;
     let converged = each(py, of, one, "?", Solution::converged)?;
     let iterations = each(py, of, one, "i8", |s| s.iterations)?;
-    let residual = each(py, of, one, "f8", |s| s.residual)?;
+    let normal_eq_residual = each(py, of, one, "f8", |s| s.normal_eq_residual)?;
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let (x, demeaned) = match <[Solution; 1]>::try_from(result.solutions) {
@@ -244,7 +244,7 @@ pub(crate) fn into_py_result(
         backward_error,
         converged,
         iterations,
-        residual,
+        normal_eq_residual,
     })
 }
 

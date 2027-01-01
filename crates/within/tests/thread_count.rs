@@ -66,7 +66,7 @@ fn panel() -> Panel {
 struct Fingerprint {
     x: Vec<u64>,
     demeaned: Vec<u64>,
-    residual: u64,
+    normal_eq_residual: u64,
     iterations: usize,
     stop: String,
 }
@@ -100,7 +100,7 @@ impl Panel {
         let fingerprint = |s: &Solution| Fingerprint {
             x: bits(&s.x),
             demeaned: bits(&s.demeaned),
-            residual: s.residual.to_bits(),
+            normal_eq_residual: s.normal_eq_residual.to_bits(),
             iterations: s.iterations,
             stop: format!("{:?}", s.stop),
         };

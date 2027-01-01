@@ -237,7 +237,7 @@ approx-chol computes each local solve; these are the terms its configuration nam
 - **$\lVert \hat A \rVert$ estimate** (code: `metric_norm_estimate`; not: floor): the largest
   column norm of the bidiagonal $B_k$ a pass has seen, a lower bound on $\lVert \hat A \rVert_2$,
   which the metric backward-error estimate divides by.
-- **Relative normal-equation residual** (API: `residual`): $\lVert A_r^\top r_k \rVert /
+- **Relative normal-equation residual** (API: `normal_eq_residual`): $\lVert A_r^\top r_k \rVert /
   \lVert A_r^\top b \rVert$, in the $M^{-1}$ metric when preconditioned. Reported as the
   recurrence's estimate, except after a final refuted audit (the metric value, measured) and at a
   start with $\alpha_1 = 0$ (the unpreconditioned value, measured); NaN where no relative value

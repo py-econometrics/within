@@ -167,10 +167,10 @@ now, the solve can end in false convergence; rebuild the map from the new weight
 | `backward_error` | measured at $x_k$ where it certified the solve (5.3) and, at the cost of about an iteration, where the solve did not converge; none where $\lVert r \rVert$ certified it, at `Exact` and `StartRefuted`, and where it overflowed |
 | `converged` | computed from `stop`: `Converged` or `Exact` |
 | `iterations` | summed over passes, restarts and ladder rungs |
-| `residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in the $M^{-1}$ metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead; at a start with $\alpha_1 = 0$, the unpreconditioned $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$, measured; NaN where no relative value exists |
+| `normal_eq_residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in the $M^{-1}$ metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead; at a start with $\alpha_1 = 0$, the unpreconditioned $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$, measured; NaN where no relative value exists |
 
-`residual` is the quantity LSMR tracks for free at every iteration. Only `backward_error` compares
-with `tol`; `residual` can be tens of times smaller or larger.
+`normal_eq_residual` is the quantity LSMR tracks for free at every iteration. Only `backward_error`
+compares with `tol`; `normal_eq_residual` can be tens of times smaller or larger.
 
 | `stop` | The solve ended |
 |---|---|

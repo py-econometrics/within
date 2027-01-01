@@ -69,7 +69,7 @@ proptest! {
         prop_assert!(
             result.solutions[0].converged(),
             "Solver did not converge after {} iterations (residual: {:.2e}, n_obs: {})",
-            result.solutions[0].iterations, result.solutions[0].residual, y.len(),
+            result.solutions[0].iterations, result.solutions[0].normal_eq_residual, y.len(),
         );
     }
 

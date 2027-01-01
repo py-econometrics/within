@@ -113,7 +113,7 @@ fn test_slope_chain_design_converges_fast() {
     assert!(
         result.converged(),
         "slope-chain solve did not converge (residual: {:.2e})",
-        result.residual
+        result.normal_eq_residual
     );
     assert!(
         result.iterations < 100,
