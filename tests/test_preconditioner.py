@@ -82,6 +82,28 @@ class TestAdvancedConfigs:
         assert cfg.seed == 42
         assert cfg.split_merge is None
 
+    @pytest.mark.parametrize(
+        ("config", "other"),
+        [
+            (LsmrOptions, {"tol": 1e-6}),
+            (ApproxCholConfig, {"seed": 1}),
+            (ApproxSchurConfig, {"split": 2}),
+            (ScalingConfig, {"on_failure": "error"}),
+        ],
+    )
+    def test_configs_compare_and_hash_by_value(self, config, other):
+        assert config() == config() and hash(config()) == hash(config())
+        assert config(**other) != config()
+
+    def test_equal_zero_tolerances_hash_alike(self):
+        zero, negative = LsmrOptions(tol=0.0), LsmrOptions(tol=-0.0)
+        assert zero == negative and hash(zero) == hash(negative)
+
+    def test_schur_modes_compare_and_hash_by_value(self):
+        default = Schur.approximate(ApproxSchurConfig())
+        assert Schur.approximate() == default != Schur.exact()
+        assert hash(Schur.approximate()) == hash(default)
+
     def test_approx_schur_config_defaults(self):
         cfg = ApproxSchurConfig()
         assert cfg.split == 1

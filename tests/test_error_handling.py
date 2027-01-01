@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -50,12 +52,19 @@ class TestErrorHandling:
         with pytest.raises(TypeError, match="uint32"):
             solve(cats, y)
 
-    def test_int64_categories_raises_typeerror(self):
-        """int64 categories (the pandas.factorize default) should raise a TypeError naming uint32."""
-        cats = np.array([[0, 0], [1, 1]], dtype=np.int64, order="F")
-        y = np.array([1.0, 2.0])
-        with pytest.raises(TypeError, match="uint32"):
-            solve(cats, y)
+    @pytest.mark.parametrize("dtype", [np.int64, np.uint16, np.uint64])
+    def test_categories_of_another_integer_dtype_name_the_cast(self, dtype):
+        """int64 is what np.unique and pandas.factorize give."""
+        cats = np.array([[0, 0], [1, 1]], dtype=dtype, order="F")
+        cast = (
+            f"dtype {dtype.__name__}; cast codes in [0, 2**32) with .astype(np.uint32)"
+        )
+        with pytest.raises(TypeError, match=re.escape(cast)):
+            solve(cats, np.array([1.0, 2.0]))
+
+    def test_uint32_categories_of_another_shape_name_no_cast(self):
+        with pytest.raises(TypeError, match="got a 1-D array of dtype uint32$"):
+            solve(np.array([0, 1], dtype=np.uint32), np.array([1.0, 2.0]))
 
     def test_wrong_dtype_effect(self):
         """An Effect should name the argument and the dtype it got."""
@@ -177,7 +186,7 @@ class TestEffectErrors:
 
     def test_terms_of_another_length_are_not_blamed_on_the_response(self):
         terms = [Effect(np.zeros(n, dtype=np.uint32), intercept=True) for n in (2, 3)]
-        with pytest.raises(ValueError, match="has 3 observations, expected 2"):
+        with pytest.raises(ValueError, match="term 1 has 3 observations, expected 2"):
             solve(terms, np.ones(3))
 
     def test_slope_term_alongside_other_terms_solves(self):

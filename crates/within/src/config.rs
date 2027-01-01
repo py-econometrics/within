@@ -17,7 +17,7 @@ pub use schwarz_precond::{Staleness, StalenessError};
 pub(crate) const DEFAULT_DENSE_SCHUR_THRESHOLD: usize = 24;
 
 /// Configuration for approximate Cholesky factorization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ApproxCholConfig {
     /// Random seed for the factorization sampler.
@@ -37,7 +37,7 @@ impl Default for ApproxCholConfig {
 }
 
 /// Schur reduction mode: sampled bounds per-subdomain cost, exact trades speed for fidelity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SchurMode {
     /// Approximate Schur via clique-tree sampling.
     Approximate(ApproxSchurConfig),
@@ -135,7 +135,7 @@ impl Default for ScalingConfig {
 /// };
 /// let _ = config;
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ApproxSchurConfig {
     /// Star-edge split factor: `1` is standard, `k > 1` a denser approximation at more fill-in.
     pub split: NonZeroU32,
@@ -211,7 +211,7 @@ pub(crate) enum Rung<'c> {
 }
 
 /// LSMR solver configuration: tolerances and reorthogonalization window.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LsmrOptions {
     /// Relative residual convergence tolerance.
     pub tol: f64,

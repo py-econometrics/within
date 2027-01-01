@@ -18,7 +18,7 @@ pub enum BuildError {
     #[error("no terms provided: a design needs at least one factor or effect")]
     EmptyDesign,
     /// One effect does not match the first effect's observation count.
-    #[error("column {column} has {got} observations, expected {expected}")]
+    #[error("term {column} has {got} observations, expected {expected}")]
     ObservationCountMismatch {
         /// Index of the mismatched effect.
         column: usize,

@@ -505,9 +505,7 @@ class TestEffectDesign:
 
         categories = np.asfortranarray(np.column_stack([col0, col1]))
         from_categories = solve(categories, y)
-        from_effects = solve(
-            [Effect(col0, intercept=True), Effect(col1, intercept=True)], y
-        )
+        from_effects = solve([Effect(col0), Effect(col1, intercept=True)], y)
 
         assert from_effects.converged
         np.testing.assert_array_equal(from_effects.x, from_categories.x)
