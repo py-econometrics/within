@@ -577,6 +577,12 @@ class LocalSolverConfig:
 
     Omit ``schur`` for the library default (approximate Schur); pass
     ``Schur.exact()`` for the exact complement.
+
+    Where intercepts and slopes of several levels nearly cancel, Schwarz solves these
+    together: whole levels, an eighth as many as ``max_linked`` (default 64), and then up to
+    ``max_linked`` of their unknowns; ``0`` turns this off. With several slopes per effect, 128
+    can save iterations. Setup time then grows with its square, and memory is at most about
+    8 bytes times ``max_linked`` for each unknown.
     """
 
     @property
@@ -587,10 +593,13 @@ class LocalSolverConfig:
     def dense_threshold(self) -> int: ...
     @property
     def scaling(self) -> ScalingConfig: ...
+    @property
+    def max_linked(self) -> int: ...
     def __init__(
         self,
         approx_chol: ApproxCholConfig | None = None,
         schur: Schur | None = None,
         dense_threshold: int | None = None,
         scaling: ScalingConfig | None = None,
+        max_linked: int | None = None,
     ) -> None: ...

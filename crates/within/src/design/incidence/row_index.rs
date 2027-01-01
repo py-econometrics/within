@@ -64,6 +64,12 @@ impl RowIndex {
         }
     }
 
+    /// `f` on each of the rows at positions `at`.
+    #[inline(always)]
+    pub(crate) fn for_each<F: FnMut(usize)>(&self, at: Range<usize>, f: F) {
+        self.fold(at, 0, f, &|f: &mut F, _, row| f(row));
+    }
+
     /// `out[k] = col[self[k]]`.
     pub(crate) fn gather<T: Copy + Send + Sync>(&self, col: &[T]) -> Vec<T> {
         match self {

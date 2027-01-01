@@ -2,9 +2,9 @@
 //!
 //! Each cross-factor channel pair hands approx-chol its Gram factor `V`, one column per
 //! observation, and its block-diagonal approximate inverse becomes one Schwarz subdomain. No pair
-//! holds two channels of one level, so one more subdomain holds `S`'s level blocks of the kept
-//! terms with more than one channel, each inverted exactly. Overlap is handled by
-//! partition-of-unity weights, which [`SchwarzPreconditioner`] holds.
+//! holds two channels of one level, so one more subdomain holds the levels of the kept terms with
+//! more than one channel, and those of others that are linked, and solves linked ones together
+//! ([`linked_levels`]). Overlap is handled by partition-of-unity weights, which [`SchwarzPreconditioner`] holds.
 //!
 //! A covariate that two terms' slopes share gets one more subdomain ([`shared`]).
 
@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{LocalSolverConfig, ScalingFailure};
 use crate::design::ChannelPair;
-use crate::linalg::{DenseBlocks, GramBasisWorkspace, PivotOrder};
-use crate::system::{shared_covariates, LevelBlocks, ReducedDesign};
+use crate::linalg::DenseBlocks;
+use crate::system::{linked_levels, shared_covariates, LinkedLevels, ReducedDesign};
 use crate::{BuildError, BuildWarning};
 use pairs::{factor_config, form, pair_blocks, FormedPair, PairBlock};
 pub(super) use pairs::{has_pair_blocks, scaling_policy};
@@ -71,6 +71,7 @@ fn build_subdomains(
     let mut built: Vec<Built> = blocks.iter().map(|_| Ok(Default::default())).collect();
     let covariates = shared_covariates(design);
     let mut over_shared = vec![None; covariates.len()];
+    let mut levels = Ok(LinkedLevels::default());
     let mut small: Vec<_> = built.iter_mut().zip(blocks).collect();
     small.sort_by_key(|(_, block)| block.n_cells());
     let cells: Vec<usize> = small.iter().map(|(_, block)| block.n_cells()).collect();
@@ -78,6 +79,7 @@ fn build_subdomains(
     // The largest forms first, so its factor, the longest, runs beside the others' forming.
     large.sort_by_key(|(_, block)| std::cmp::Reverse(block.n_vertices()));
     rayon::scope(|scope| {
+        scope.spawn(|_| levels = linked_levels(design, config.max_linked, control.interrupt()));
         for (slot, block) in small {
             scope.spawn(move |_| *slot = formed(block).and_then(factored));
         }
@@ -110,11 +112,16 @@ fn build_subdomains(
     }
     domains.extend(over_shared.into_iter().flatten());
 
-    // One more subdomain over the level blocks: the pairs hold no two channels of one level.
-    // Built inside the closure: its gathered entries are freed once the level subdomain is.
-    domains.extend(level_domain(|block| {
-        LevelBlocks::of(design).for_each(block)
-    }));
+    // The pairs hold no two channels of one level.
+    let LinkedLevels {
+        unknowns: dofs,
+        bases,
+        inverses,
+    } = levels?;
+    if !dofs.is_empty() {
+        let solver = BlockSolver::Levels { bases, inverses };
+        domains.push(Subdomain { dofs, solver });
+    }
 
     Ok((domains, warnings))
 }
@@ -176,39 +183,17 @@ fn domain(
     }))
 }
 
-/// The subdomain over the channels of the level blocks `blocks` hands over, `None` without one.
-/// Its local solve is each block's generalized inverse `WᵀW`: `W` the pivoted Gram–Schmidt basis
-/// with `W S_gg Wᵀ = I`, so `S_gg`'s inverse on the channels it keeps and 0 on those whose residual
-/// falls below the rank tolerance.
-fn level_domain(
-    blocks: impl FnOnce(&mut dyn FnMut(&[usize], &[f64])),
-) -> Option<Subdomain<BlockSolver>> {
-    let (mut dofs, mut inverses) = (Vec::new(), DenseBlocks::default());
-    // One workspace per block width, so the sweep allocates per width, not per block.
-    let mut bases: Vec<Option<GramBasisWorkspace>> = Vec::new();
-    blocks(&mut |unknowns, s| {
-        let k = unknowns.len();
-        bases.resize_with(bases.len().max(k + 1), || None);
-        let basis = bases[k].get_or_insert_with(|| GramBasisWorkspace::new(k));
-        let gb = basis.orthonormalize(PivotOrder::Largest, |g| g.copy_from_slice(s));
-        let entry = |a: usize, b: usize| gb.rows.chunks_exact(k).map(|r| r[a] * r[b]).sum();
-        let to_u32 = |j: usize| u32::try_from(j).expect("the DOF space fits u32");
-        let slots: Vec<u32> = (dofs.len()..dofs.len() + k).map(to_u32).collect();
-        let inverse: Vec<f64> = (0..k * k).map(|ab| entry(ab / k, ab % k)).collect();
-        (inverses.push(&slots, &inverse)).expect("a level block is a live channel or more");
-        dofs.extend(unknowns.iter().map(|&j| to_u32(j)));
-    });
-    (!dofs.is_empty()).then_some(Subdomain {
-        dofs,
-        solver: BlockSolver::Levels(inverses),
-    })
-}
-
-/// One pair's factor, its local order the factored matrix's numbering; or the level blocks.
+/// One pair's factor, its local order the factored matrix's numbering; or
+/// the [`LinkedLevels`].
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) enum BlockSolver {
-    Pair { inverse: Box<ApproxInverse> },
-    Levels(DenseBlocks),
+    Pair {
+        inverse: Box<ApproxInverse>,
+    },
+    Levels {
+        bases: DenseBlocks,
+        inverses: DenseBlocks,
+    },
     Shared(shared::SharedSolver),
 }
 
@@ -219,7 +204,7 @@ impl LocalSolver for BlockSolver {
     fn n_local(&self) -> usize {
         match self {
             Self::Pair { inverse } => inverse.n(),
-            Self::Levels(levels) => levels.end,
+            Self::Levels { bases, inverses } => bases.end.max(inverses.end),
             Self::Shared(shared) => shared.lift.len(),
         }
     }
@@ -227,9 +212,12 @@ impl LocalSolver for BlockSolver {
     fn scratch(&self, width: usize, threads: Threads) -> StackReq {
         match self {
             Self::Pair { inverse } => inverse.pack_scratch(width, threads),
-            Self::Levels(levels) => pack_scratch::<f64>(levels.end, width, PACKING, |width| {
-                StackReq::new::<f64>(levels.widest * width)
-            }),
+            Self::Levels { bases, inverses } => {
+                let widest = bases.widest.max(inverses.widest);
+                pack_scratch::<f64>(self.n_local(), width, PACKING, |width| {
+                    StackReq::new::<f64>(widest * width)
+                })
+            }
             Self::Shared(shared) => shared.scratch(width, threads),
         }
     }
@@ -247,8 +235,13 @@ impl LocalSolver for BlockSolver {
         match self {
             Self::Pair { inverse } => (inverse.apply_with(&mut x, threads, stack)).map_err(failed),
             Self::Shared(shared) => shared.solve(x, threads, stack).map_err(failed),
-            Self::Levels(levels) => by_packs(&mut x, PACKING, stack, |x, stack| {
-                with_width!(x.width(), K => levels.apply::<K>(false, x.into_rows(), stack));
+            Self::Levels { bases, inverses } => by_packs(&mut x, PACKING, stack, |x, stack| {
+                with_width!(x.width(), K => {
+                    let x = x.into_rows();
+                    bases.apply::<K>(false, x, stack);
+                    inverses.apply::<K>(false, x, stack);
+                    bases.apply::<K>(true, x, stack);
+                });
                 Ok(())
             }),
         }
@@ -259,7 +252,7 @@ impl LocalSolver for BlockSolver {
             Self::Pair { inverse } => inverse.n_steps(),
             Self::Shared(shared) => shared.inverse.n_steps(),
             // Its blocks run one after another on the thread that applies it, whatever its size.
-            Self::Levels(_) => 0,
+            Self::Levels { .. } => 0,
         }
     }
 }
@@ -327,47 +320,6 @@ mod tests {
             x.iter().enumerate().all(|(i, v)| i == 4 || *v != 0.0),
             "{x:?}"
         );
-    }
-
-    /// The level solve applies each block's inverse where it has full rank (how-it-works 6.4's F1
-    /// block), and on a singular one a generalized inverse `X`, `S X S = S`, 0 on the channel the
-    /// basis drops; nothing crosses between blocks.
-    #[test]
-    fn level_solve_inverts_each_block() {
-        use schwarz_precond::MemBuffer;
-        use std::array::from_fn;
-        let (full, singular) = ([1.0, -0.426, -0.426, 0.455], [1.0, 1.0, 1.0, 1.0]);
-        let domain = level_domain(|block| {
-            block(&[0, 1], &full);
-            block(&[2, 3], &singular);
-        })
-        .expect("two blocks");
-        let mut buffer = MemBuffer::new(domain.solver.scratch(12, Threads::All));
-        // The map applied to the identity three times over: `x[i][j]` is its entry `(i, j % 4)`.
-        let mut x: [[f64; 12]; 4] = from_fn(|i| from_fn(|j| f64::from(i == j % 4)));
-        let stack = MemStack::new(&mut buffer);
-        (domain.solver)
-            .solve_local((&mut x[..]).into(), Threads::All, stack)
-            .expect("solve");
-        assert!(x.iter().all(|x| x[..4] == x[4..8] && x[..4] == x[8..]));
-        let product = |s: &[f64; 4], at: usize| -> [f64; 4] {
-            let sx = |a: usize, b: usize| (0..2).map(|d| s[2 * a + d] * x[at + d][at + b]).sum();
-            [sx(0, 0), sx(0, 1), sx(1, 0), sx(1, 1)]
-        };
-        let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() < 1e-12);
-        assert!(close(product(&full, 0), [1.0, 0.0, 0.0, 1.0]), "S X = I");
-        let sx = product(&singular, 2);
-        let sxs = [0, 1, 2, 3].map(|k| {
-            (0..2)
-                .map(|c| sx[2 * (k / 2) + c] * singular[2 * c + k % 2])
-                .sum()
-        });
-        assert!(close(sxs, singular), "S X S = S: {sxs:?}");
-        assert_eq!(
-            x[2..].iter().filter(|row| row[2..4] == [0.0, 0.0]).count(),
-            1
-        );
-        assert!((0..2).all(|j| x[j][2..4] == [0.0, 0.0] && x[j + 2][..2] == [0.0, 0.0]));
     }
 
     #[test]

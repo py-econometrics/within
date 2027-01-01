@@ -16,6 +16,9 @@ pub use schwarz_precond::{Staleness, StalenessError};
 /// Default block dimension at or below which a block is factored exactly.
 pub(crate) const DEFAULT_DENSE_SCHUR_THRESHOLD: usize = 24;
 
+/// Default size of a set of linked levels.
+pub(crate) const DEFAULT_MAX_LINKED: usize = 64;
+
 /// Configuration for approximate Cholesky factorization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -63,6 +66,11 @@ pub struct LocalSolverConfig {
     pub dense_threshold: usize,
     /// Certification policy for the diagonal scaling of signed components.
     pub scaling: ScalingConfig,
+    /// Where intercepts and slopes of several levels nearly cancel, Schwarz solves these together: whole levels,
+    /// an eighth as many as this, and then up to this many unknowns of these; `0` disables. With several
+    /// slopes per term more can save iterations, for a setup whose time grows with its square, and
+    /// for memory of about 8 bytes times this for each unknown at most.
+    pub max_linked: usize,
 }
 
 impl Default for LocalSolverConfig {
@@ -72,6 +80,7 @@ impl Default for LocalSolverConfig {
             schur: SchurMode::default(),
             dense_threshold: DEFAULT_DENSE_SCHUR_THRESHOLD,
             scaling: ScalingConfig::default(),
+            max_linked: DEFAULT_MAX_LINKED,
         }
     }
 }

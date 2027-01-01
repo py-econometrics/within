@@ -261,12 +261,13 @@ pub struct PyLocalSolverConfig(LocalSolverConfig);
 #[pymethods]
 impl PyLocalSolverConfig {
     #[new]
-    #[pyo3(signature = (approx_chol=None, schur=None, dense_threshold=None, scaling=None))]
+    #[pyo3(signature = (approx_chol=None, schur=None, dense_threshold=None, scaling=None, max_linked=None))]
     fn new(
         approx_chol: Option<&Bound<'_, PyApproxCholConfig>>,
         schur: Option<&Bound<'_, PySchur>>,
         dense_threshold: Option<usize>,
         scaling: Option<&Bound<'_, PyScalingConfig>>,
+        max_linked: Option<usize>,
     ) -> Self {
         let defaults = LocalSolverConfig::default();
         Self(LocalSolverConfig {
@@ -274,6 +275,7 @@ impl PyLocalSolverConfig {
             schur: schur.map_or(defaults.schur, |c| c.get().0.clone()),
             dense_threshold: dense_threshold.unwrap_or(defaults.dense_threshold),
             scaling: scaling.map_or(defaults.scaling, |c| c.get().0),
+            max_linked: max_linked.unwrap_or(defaults.max_linked),
         })
     }
 
@@ -295,6 +297,11 @@ impl PyLocalSolverConfig {
     #[getter]
     fn scaling(&self) -> PyScalingConfig {
         PyScalingConfig(self.0.scaling)
+    }
+
+    #[getter]
+    fn max_linked(&self) -> usize {
+        self.0.max_linked
     }
 }
 
