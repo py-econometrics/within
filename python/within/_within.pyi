@@ -423,8 +423,12 @@ class Preconditioner:
     payload produced by ``__reduce__`` / ``pickle.dumps``).
 
     It acts on the kept unknowns, those left after the largest term is
-    eliminated: ``nrows`` and ``ncols`` count them, and there are fewer than
-    the design's ``n_dofs``.
+    eliminated: the one with the most coefficients, on a tie the last.
+    ``nrows`` and ``ncols`` count them, and there are fewer than the design's
+    ``n_dofs``. They come in the order of ``SolveResult.x``, but in a term with
+    slopes a level's entries are combinations of its coefficients, not one
+    each. Which term is eliminated and how slopes combine can change between
+    versions.
     """
 
     def __init__(self, data: bytes) -> None: ...
@@ -433,9 +437,7 @@ class Preconditioner:
     ) -> NDArray[np.float64]:
         """Apply the preconditioner: ``y = M⁻¹ x``; ``threads`` as in :func:`solve`.
 
-        ``x`` and ``y`` have one entry per kept unknown (``nrows``), in the order of
-        ``SolveResult.x`` without the eliminated term. For a term with slopes, an entry
-        belongs to a combination of its level's coefficients, in the solver's units.
+        ``x`` has one entry per kept unknown (``nrows``), not ``n_dofs``.
         """
         ...
     @property
