@@ -107,7 +107,7 @@ pub struct PyEffect {
 #[pymethods]
 impl PyEffect {
     #[new]
-    #[pyo3(signature = (levels, intercept, slopes=None))]
+    #[pyo3(signature = (levels, intercept=true, slopes=None))]
     fn new<'py>(
         py: Python<'py>,
         levels: &Bound<'py, PyAny>,

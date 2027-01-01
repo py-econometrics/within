@@ -44,7 +44,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Python: a `CoefficientLayout` compares and hashes by value, not by identity (#822).
+- Python: a `CoefficientLayout` compares and hashes by value, not by identity (#822). So do `LsmrOptions`, `ApproxCholConfig`, `ApproxSchurConfig`, `ScalingConfig` and `Schur` (#844).
+- Python: `Effect(levels)` has an intercept; pass `intercept=False` for slopes alone (#844).
+- Python: integer codes other than `uint32` are still refused, but the error names the cast, `.astype(np.uint32)`, and the range it is safe in (#844).
 - Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory, or 1.8× where the terms have nearly as many levels as rows. Easy panels can take longer than in 0.5.1, up to 1.9× on 12 threads. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660, #797, #810).
 - Panels under about 500k rows are cut finer, so 4 threads solve one response up to 1.6× faster; `x` changes within `tol` (#797).
 - One response takes about a third less peak memory on 1M rows where the terms have nearly as many levels as rows (#810).

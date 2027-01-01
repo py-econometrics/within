@@ -7,6 +7,7 @@
 // `#[pyclass(from_py_object)]` expands to `.clone()` on the `Copy` config classes.
 #![allow(clippy::clone_on_copy)]
 
+use std::hash::{Hash, Hasher};
 use std::num::NonZeroU32;
 
 use pyo3::prelude::*;
@@ -21,8 +22,14 @@ use within::{BuildError, MemBuffer, MemStack, Preconditioner, PreconditionerInpu
 use crate::budget::ThreadBudget;
 use crate::convert::{readonly_f64_1d, runtime_err, value_err, IntoPyErr};
 
-#[pyclass(frozen, module = "within._within")]
+/// What a float hashes by: equal ones alike, so `-0.0` as `0.0`.
+fn float_key(x: f64) -> u64 {
+    (x + 0.0).to_bits()
+}
+
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "ApproxCholConfig")]
+#[derive(PartialEq, Hash)]
 pub struct PyApproxCholConfig(ApproxCholConfig);
 
 #[pymethods]
@@ -44,8 +51,9 @@ impl PyApproxCholConfig {
     }
 }
 
-#[pyclass(frozen, module = "within._within")]
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "ApproxSchurConfig")]
+#[derive(PartialEq, Hash)]
 pub struct PyApproxSchurConfig(ApproxSchurConfig);
 
 #[pymethods]
@@ -65,9 +73,9 @@ impl PyApproxSchurConfig {
 }
 
 /// Schur reduction mode: approximate (the library default) or exact.
-#[pyclass(frozen, module = "within._within")]
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "Schur")]
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Hash)]
 pub struct PySchur(SchurMode);
 
 #[pymethods]
@@ -98,9 +106,17 @@ impl PySchur {
 }
 
 /// Certification policy for the diagonal scaling of signed components.
-#[pyclass(frozen, module = "within._within")]
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "ScalingConfig")]
+#[derive(PartialEq)]
 pub struct PyScalingConfig(ScalingConfig);
+
+impl Hash for PyScalingConfig {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let tolerance = float_key(self.0.tolerance);
+        (tolerance, self.0.max_iterations, self.on_failure_str()).hash(state);
+    }
+}
 
 #[pymethods]
 impl PyScalingConfig {
@@ -298,12 +314,15 @@ impl PyLocalSolverConfig {
     }
 }
 
-#[pyclass(frozen, get_all, module = "within._within")]
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "LsmrOptions")]
-pub struct PyLsmrOptions {
-    pub tol: f64,
-    pub maxiter: usize,
-    pub local_size: Option<usize>,
+#[derive(PartialEq)]
+pub struct PyLsmrOptions(LsmrOptions);
+
+impl Hash for PyLsmrOptions {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (float_key(self.0.tol), self.0.maxiter, self.0.local_size).hash(state);
+    }
 }
 
 #[pymethods]
@@ -316,11 +335,26 @@ impl PyLsmrOptions {
                 "tol must be finite and nonnegative, got {tol}"
             )));
         }
-        Ok(Self {
+        Ok(Self(LsmrOptions {
             tol,
             maxiter,
             local_size,
-        })
+        }))
+    }
+
+    #[getter]
+    fn tol(&self) -> f64 {
+        self.0.tol
+    }
+
+    #[getter]
+    fn maxiter(&self) -> usize {
+        self.0.maxiter
+    }
+
+    #[getter]
+    fn local_size(&self) -> Option<usize> {
+        self.0.local_size
     }
 }
 
@@ -464,12 +498,7 @@ pub(crate) fn resolve_lsmr_config(config: Option<&Bound<'_, PyAny>>) -> PyResult
         return Ok(LsmrOptions::default());
     };
     if let Ok(lsmr) = c.cast::<PyLsmrOptions>() {
-        let lsmr = lsmr.get();
-        return Ok(LsmrOptions {
-            tol: lsmr.tol,
-            maxiter: lsmr.maxiter,
-            local_size: lsmr.local_size,
-        });
+        return Ok(lsmr.get().0.clone());
     }
     Err(PyErr::new::<pyo3::exceptions::PyTypeError, _>(
         "options must be LsmrOptions",

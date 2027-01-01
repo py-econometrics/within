@@ -235,15 +235,16 @@ class SolveResult:
     def normal_eq_residual(self) -> float | Any: ...
 
 class Effect:
-    """One factor's effect: level codes, an optional intercept, and slope covariates.
+    """One factor's effect: level codes, an intercept, and slope covariates.
 
+    ``intercept=False`` leaves the slopes alone, as fixest's ``f[[z]]`` does.
     Rescale extreme slopes: the README gives the range the solver takes.
     """
 
     def __init__(
         self,
         levels: NDArray[np.uint32],
-        intercept: bool,
+        intercept: bool = True,
         slopes: list[NDArray[np.float64]] | None = None,
     ) -> None: ...
 

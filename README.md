@@ -68,7 +68,7 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 ### Varying slopes
 
 Pass a list of `Effect` terms instead of a categories array. Each term is a
-factor's level codes plus an optional intercept and zero or more slope
+factor's level codes, an intercept unless `intercept=False`, and zero or more slope
 covariates (per-level slopes, as in fixest's `f[z]` notation).
 
 ```python
