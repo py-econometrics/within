@@ -2,7 +2,7 @@ use ndarray::array;
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use rstest::rstest;
-use within::{solve, LsmrOptions, PreconditionerConfig, Solver};
+use within::{solve, Channel, Design, LsmrOptions, PreconditionerConfig, Solver};
 
 #[path = "common/orchestrate_helpers.rs"]
 mod common;
@@ -134,6 +134,12 @@ fn test_gappy_labels_match_manually_compacted_design() {
     assert!(gappy.converged());
     assert_eq!(gappy.x.len(), 3);
     assert_eq!(gappy_result.layout.n_levels(0), Some(3));
+    let design = Design::from_categories(gappy_categories.view()).expect("gappy-label design");
+    assert_eq!(design.layout(), &gappy_result.layout);
+    let labels = design.layout().labels(0).expect("term 0");
+    assert_eq!(labels.collect::<Vec<_>>(), [0, 2, 4]);
+    let slots = |column| design.layout().slots(Channel { term: 0, column });
+    assert_eq!((slots(0), slots(1)), (Some(0..3), None));
     common::assert_solutions_close(&gappy.x, &compact.x, 1e-6);
     common::assert_solutions_close(&gappy.demeaned, &compact.demeaned, 1e-6);
 

@@ -17,7 +17,7 @@ use crate::convert::{
     coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d, readonly_u32_2d,
     value_err, warn_c_contiguous,
 };
-use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
+use crate::results::{emit_build_warnings, into_py_result, PyCoefficientLayout, PySolveResult};
 
 #[pyfunction]
 #[pyo3(signature = (design, y, weights=None, options=None, preconditioner=None, threads=None, *, start=None, control=None))]
@@ -255,6 +255,13 @@ impl PyDesign {
     #[getter]
     fn n_dofs(&self) -> usize {
         self.design.n_dofs()
+    }
+
+    #[getter]
+    fn layout(&self) -> PyCoefficientLayout {
+        PyCoefficientLayout {
+            inner: self.design.layout().clone(),
+        }
     }
 }
 

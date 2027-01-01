@@ -40,7 +40,8 @@ take. "(not: …)" lists synonyms we don't use.
 - **Factor:** a categorical variable that classifies observations. Its values are **levels**.
 - **Label:** the caller's `u32` code for a level. Labels need not be contiguous; results are
   addressed by label.
-- **Position:** a level's compact index $0, \dots, L_t - 1$, over the levels that occur.
+- **Position:** a level's compact index $0, \dots, L_t - 1$, over the levels that occur, in
+  ascending order of their labels.
 - **Term** (API: `Effect`): a factor together with its coefficient columns, an optional
   intercept and zero or more slopes. Each term has its own factor; "cross-factor" means
   "between two different terms". A design built from a categories array has one intercept-only

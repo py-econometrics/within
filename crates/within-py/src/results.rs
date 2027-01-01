@@ -3,9 +3,10 @@
 use std::ffi::CString;
 
 use numpy::ndarray::{ArrayD, ShapeBuilder};
-use numpy::{get_array_module, IntoPyArray};
+use numpy::{get_array_module, IntoPyArray, PyArray1};
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
+use pyo3::types::PySlice;
 use pyo3::IntoPyObjectExt;
 
 use within::{
@@ -54,7 +55,7 @@ impl PyUnidentifiedDirection {
 #[pyo3(name = "CoefficientLayout")]
 #[derive(Clone)]
 pub struct PyCoefficientLayout {
-    inner: CoefficientLayout,
+    pub(crate) inner: CoefficientLayout,
 }
 
 #[pymethods]
@@ -77,6 +78,31 @@ impl PyCoefficientLayout {
         self.inner
             .n_columns(term)
             .ok_or_else(|| self.term_oob(term))
+    }
+
+    fn labels<'py>(&self, py: Python<'py>, term: usize) -> PyResult<Bound<'py, PyArray1<u32>>> {
+        let labels = self.inner.labels(term);
+        let labels = labels.ok_or_else(|| self.term_oob(term))?;
+        Ok(PyArray1::from_iter(py, labels))
+    }
+
+    fn slots<'py>(
+        &self,
+        py: Python<'py>,
+        term: usize,
+        column: usize,
+    ) -> PyResult<Bound<'py, PySlice>> {
+        let slots = self.inner.slots(Channel { term, column }).ok_or_else(|| {
+            PyIndexError::new_err(format!(
+                "coefficient column (term={term}, column={column}) out of range"
+            ))
+        })?;
+        Ok(PySlice::new(
+            py,
+            slots.start as isize,
+            slots.end as isize,
+            1,
+        ))
     }
 
     fn index(&self, term: usize, level: u32, column: usize) -> PyResult<usize> {

@@ -153,6 +153,12 @@ impl<'a> Design<'a> {
     pub fn n_dofs(&self) -> usize {
         self.incidence.layout().n_dofs()
     }
+
+    /// Where each coefficient sits in [`Solution::x`](crate::Solution::x), and in a start.
+    #[inline]
+    pub fn layout(&self) -> &CoefficientLayout {
+        self.incidence.layout()
+    }
 }
 
 #[cfg(test)]

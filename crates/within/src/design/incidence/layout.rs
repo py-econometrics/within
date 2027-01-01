@@ -99,15 +99,26 @@ impl CoefficientLayout {
         self.terms.get(term).map(TermLayout::n_columns)
     }
 
+    /// The caller's labels of `term`'s levels, ascending, or `None` if `term` is out of range.
+    pub fn labels(&self, term: usize) -> Option<impl Iterator<Item = u32> + '_> {
+        let encoding = &self.terms.get(term)?.encoding;
+        let label = |position| encoding.label(position).expect("a level's position");
+        Some((0..encoding.n_levels()).map(label))
+    }
+
+    /// Where [`Solution::x`](crate::Solution::x) holds `channel`, one coefficient for each of its
+    /// term's [`labels`](Self::labels), or `None` if its term or column is out of range.
+    pub fn slots(&self, channel: Channel) -> Option<Range<usize>> {
+        let term = self.terms.get(channel.term)?;
+        (channel.column < term.n_columns()).then(|| self.dofs(channel))
+    }
+
     /// Flat [`Solution::x`](crate::Solution::x) index of `at`, or `None` if its term,
     /// column, or caller-visible level label is out of range.
     pub fn index(&self, at: CoefficientAddress) -> Option<usize> {
-        let term = self.terms.get(at.channel.term)?;
-        if at.channel.column >= term.n_columns() {
-            return None;
-        }
-        let position = term.encoding.position(at.level)?;
-        Some(self.dofs(at.channel).start + position)
+        let slots = self.slots(at.channel)?;
+        let position = self.terms[at.channel.term].encoding.position(at.level)?;
+        Some(slots.start + position)
     }
 
     /// The address of flat index `i`, or `None` if `i >= n_dofs`.

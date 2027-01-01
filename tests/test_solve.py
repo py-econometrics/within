@@ -86,11 +86,39 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
     for i in range(layout.n_dofs):
         assert layout.index(*layout.address(i)) == i
 
+    # A column's slots hold the term's labels in order.
+    for term, column in [(0, 0), (1, 0), (1, 1)]:
+        slots = [layout.index(term, at, column) for at in layout.labels(term)]
+        assert slots == list(range(layout.n_dofs)[layout.slots(term, column)])
+
     # Out-of-range coordinates raise instead of reading the wrong coefficient.
     with pytest.raises(IndexError):
         layout.index(u.term, u.level, layout.n_columns(u.term))
     with pytest.raises(IndexError):
         layout.address(layout.n_dofs)
+    with pytest.raises(IndexError):
+        layout.slots(u.term, layout.n_columns(u.term))
+    with pytest.raises(IndexError):
+        layout.labels(layout.n_terms)
+
+
+def test_a_design_lays_out_a_start_from_another_sample():
+    rng = np.random.default_rng(0)
+    worker, firm = rng.integers(0, 300, 5_000), rng.integers(0, 40, 5_000)
+    y = rng.standard_normal(300)[worker] + rng.standard_normal(40)[firm]
+    categories = as_solver_categories([7 * worker, 5 + 3 * firm])
+    full = solve(categories, y)
+
+    some = worker % 3 == 0
+    design = Design(np.asfortranarray(categories[some]))
+    start = np.empty(design.n_dofs)
+    for term in range(design.layout.n_terms):
+        labels = design.layout.labels(term)
+        at = np.searchsorted(full.layout.labels(term), labels)
+        start[design.layout.slots(term, 0)] = full.x[full.layout.slots(term, 0)][at]
+    resumed = solve(design, y[some], start=start)
+    assert resumed.converged
+    assert resumed.iterations < solve(design, y[some]).iterations
 
 
 def test_free_solve_positional_order_is_weights_then_options():
