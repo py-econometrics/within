@@ -491,8 +491,8 @@ class Solver:
 class ApproxCholConfig:
     """Configuration for approximate Cholesky factorization.
 
-    Each edge is split into ``split_merge`` copies: more make a denser, more
-    accurate factor. ``None`` splits none.
+    Each edge is split into ``split_merge`` copies. More copies give a denser,
+    more accurate factor; ``None`` disables splitting.
     """
 
     @property

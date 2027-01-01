@@ -18,11 +18,12 @@ pub(crate) const DEFAULT_DENSE_SCHUR_THRESHOLD: usize = 24;
 
 /// Configuration for approximate Cholesky factorization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ApproxCholConfig {
     /// Random seed for the factorization sampler.
     pub seed: u64,
-    /// Copies each edge is split into, 2 by default: more make a denser, more accurate factor. `None`
-    /// splits none.
+    /// Copies each edge is split into (default 2). More copies give a denser, more accurate factor;
+    /// `None` disables splitting.
     pub split_merge: Option<u32>,
 }
 
@@ -234,13 +235,29 @@ impl Default for LsmrOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::ApproxSchurConfig;
+    use super::{ApproxCholConfig, ApproxSchurConfig};
     use rstest::rstest;
+    use serde::de::value::{Error, MapDeserializer};
+    use serde::Deserialize;
     use std::num::NonZeroU32;
 
     #[derive(serde::Serialize)]
     struct LegacyApproxSchurConfig {
         split: u32,
+    }
+
+    #[test]
+    fn a_config_read_with_only_a_seed_keeps_the_other_defaults() {
+        let only_seed = MapDeserializer::<_, Error>::new([("seed", 1u64)].into_iter());
+        let read = ApproxCholConfig::deserialize(only_seed).expect("a config");
+        let defaults = ApproxCholConfig::default();
+        assert_eq!(
+            read,
+            ApproxCholConfig {
+                seed: 1,
+                ..defaults
+            }
+        );
     }
 
     #[test]
