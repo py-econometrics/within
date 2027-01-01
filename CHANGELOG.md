@@ -30,7 +30,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
-- `Design.layout` gives the coefficient layout before a solve, as to build a `start` from another sample's coefficients. On the layout, `slots(term, column)` is a whole column's place in `x` and `labels(term)` its levels, ascending; `Design::layout`, `slots(channel)` and `labels(term)` in Rust (#822).
+- `Design.layout` gives the coefficient layout before a solve, as to build a `start` from another sample's coefficients. On the layout, `slots(term, column)` is a whole column's place in `x` and `labels(term)` its levels, ascending; `Design::layout`, `slots(channel)` and `labels(term)` in Rust. Python compares layouts by value (#822).
 - Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
 - Python: `Preconditioner.variant_name` is `"Diagonal"` or `"Additive"`, which tells whether an `Adaptive` one has escalated (#821).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).

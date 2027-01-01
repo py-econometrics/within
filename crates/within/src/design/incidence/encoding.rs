@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
 use std::sync::Arc;
 
 /// Mapping between caller-visible factor labels and compact numerical positions.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum FactorEncoding {
     /// Caller label `k` is internal position `k`.
     Identity { n_levels: usize },

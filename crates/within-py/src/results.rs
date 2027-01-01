@@ -50,10 +50,10 @@ impl PyUnidentifiedDirection {
     }
 }
 
-/// Translates a ``(term, level, column)`` address to its index along ``SolveResult.x``'s first axis.
-#[pyclass(frozen, module = "within._within")]
+/// Where each coefficient sits along the first axis of ``SolveResult.x``, and of a ``start``.
+#[pyclass(frozen, eq, hash, module = "within._within")]
 #[pyo3(name = "CoefficientLayout")]
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Hash)]
 pub struct PyCoefficientLayout {
     pub(crate) inner: CoefficientLayout,
 }
@@ -80,12 +80,13 @@ impl PyCoefficientLayout {
             .ok_or_else(|| self.term_oob(term))
     }
 
+    /// The labels of the term's levels, ascending.
     fn labels<'py>(&self, py: Python<'py>, term: usize) -> PyResult<Bound<'py, PyArray1<u32>>> {
-        let labels = self.inner.labels(term);
-        let labels = labels.ok_or_else(|| self.term_oob(term))?;
+        let labels = self.inner.labels(term).ok_or_else(|| self.term_oob(term))?;
         Ok(PyArray1::from_iter(py, labels))
     }
 
+    /// The column's slice of ``x``, one entry for each of ``labels(term)``.
     fn slots<'py>(
         &self,
         py: Python<'py>,

@@ -17,7 +17,7 @@ pub(crate) enum Column {
 /// Translates a [`CoefficientAddress`] to its flat index in [`Solution::x`](crate::Solution::x)
 /// and back, including the translation between caller-visible labels and
 /// internal compact level positions.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CoefficientLayout {
     /// Term blocks in ascending, contiguous order.
     pub(in crate::design) terms: Arc<[TermLayout]>,
@@ -25,7 +25,7 @@ pub struct CoefficientLayout {
 
 /// One term's block of coefficients: column `c` of `level` sits at `c · n_levels + level` in it.
 /// Where the block sits is the index set's: [`CoefficientLayout`] for `β`, [`Unknowns`] for `x`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TermLayout {
     pub(in crate::design) encoding: FactorEncoding,
     /// Column 0 is an intercept; the slopes follow it.
@@ -109,8 +109,7 @@ impl CoefficientLayout {
     /// Where [`Solution::x`](crate::Solution::x) holds `channel`, one coefficient for each of its
     /// term's [`labels`](Self::labels), or `None` if its term or column is out of range.
     pub fn slots(&self, channel: Channel) -> Option<Range<usize>> {
-        let term = self.terms.get(channel.term)?;
-        (channel.column < term.n_columns()).then(|| self.dofs(channel))
+        (channel.column < self.n_columns(channel.term)?).then(|| self.dofs(channel))
     }
 
     /// Flat [`Solution::x`](crate::Solution::x) index of `at`, or `None` if its term,

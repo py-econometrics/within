@@ -257,6 +257,7 @@ impl PyDesign {
         self.design.n_dofs()
     }
 
+    /// The layout of every solve's ``x`` on this design, and of its ``start``.
     #[getter]
     fn layout(&self) -> PyCoefficientLayout {
         PyCoefficientLayout {

@@ -127,11 +127,7 @@ class UnidentifiedDirection:
 
 class CoefficientLayout:
     """Where each coefficient sits along the first axis of ``SolveResult.x``, and of a
-    ``start``: one by one with ``index`` and ``address``, or a whole column of a term with
-    ``x[layout.slots(term, column)]``, which holds the levels ``layout.labels(term)``.
-
-    The methods raise ``IndexError`` on an out-of-range coordinate rather than returning
-    a wrong value.
+    ``start``. The methods raise ``IndexError`` on an out-of-range coordinate.
     """
 
     @property
@@ -144,10 +140,14 @@ class CoefficientLayout:
         """The labels of the term's levels, ascending."""
         ...
     def slots(self, term: int, column: int) -> slice:
-        """A column's coefficients, one for each of the term's ``labels``."""
+        """The column's slice of ``x``, one entry for each of ``labels(term)``."""
         ...
-    def index(self, term: int, level: int, column: int) -> int: ...
-    def address(self, index: int) -> tuple[int, int, int]: ...
+    def index(self, term: int, level: int, column: int) -> int:
+        """The index of one coefficient; ``level`` is the caller's label."""
+        ...
+    def address(self, index: int) -> tuple[int, int, int]:
+        """The ``(term, level, column)`` at an index, the inverse of ``index``."""
+        ...
 
 class SolveResult:
     """Result of a fixed-effects solve.
@@ -157,11 +157,10 @@ class SolveResult:
     column-major. ``np.all(result.converged)`` checks a result for either ``y``.
 
     Attributes:
-        x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
-            level position ``p`` (ascending by label): coefficient column ``c`` sits at
-            ``term_offset + c * n_levels + p``, with columns ordered
-            ``[intercept?, slopes...]``. Use ``layout`` to translate caller
-            labels to these slots. Slots for unidentified directions hold the
+        x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term by
+            term, each one's columns in turn, ``[intercept?, slopes...]``, and a
+            column's levels ascending by label; ``layout`` says where each
+            sits. Slots for unidentified directions hold the
             minimal-norm value ``0``, never NaN. Determined only up to shifts
             between terms that change no fitted value: which ``x`` is returned
             can depend on the preconditioner and the start, and change between
