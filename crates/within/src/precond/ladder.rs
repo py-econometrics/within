@@ -1,8 +1,11 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
+use std::sync::{Mutex, OnceLock, TryLockError};
+use std::thread;
+use std::time::Duration;
+
 use inflight::Scope;
-use once_cell::sync::OnceCell;
 use schwarz_precond::{
     mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, RightHandSide,
     SolveError,
@@ -26,7 +29,9 @@ pub(crate) struct Ladder {
     config: PreconditionerConfig,
     /// One cell per rung; a rung the system does not offer settles without a map at construction,
     /// a design's own build failure settles too, a failed isolation pool or a stopped build retries.
-    built: Vec<OnceCell<Built>>,
+    built: Vec<OnceLock<Built>>,
+    /// Held by the solve that builds a deferred rung.
+    building: Mutex<()>,
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
@@ -113,8 +118,12 @@ impl Ladder {
     }
 
     fn unbuilt(config: PreconditionerConfig) -> Self {
-        let built = config.rungs().map(|_| OnceCell::new()).collect();
-        Self { config, built }
+        let built = config.rungs().map(|_| OnceLock::new()).collect();
+        Self {
+            config,
+            built,
+            building: Mutex::new(()),
+        }
     }
 
     /// Settle each rung the system does not offer, without a map; run after the base rung, so each
@@ -208,22 +217,43 @@ impl Ladder {
         let Some((next, rung)) = self.next(stalled.top.map(|(at, _)| at)) else {
             return self.on(stalled.top);
         };
-        let built = self.built[next].get_or_try_init(|| {
-            // A worker stealing a solve that waits on this build is the #371 deadlock.
-            let built = inflight::parallel::isolated(|| self.build(design, next, rung, scope))
-                .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
-            match built {
-                // A stop settles nothing: a later solve builds it again.
-                Err(e @ BuildError::Interrupted(_)) => Err(e),
-                built => Ok(built),
-            }
-        })?;
-        let top = match built {
+        let top = match self.settle(design, next, rung, scope)? {
             Ok(RungBuild { map: Some(map), .. }) => Some((next, map)),
             Ok(RungBuild { map: None, .. }) => stalled.top,
             Err(e) => return Err(e.clone()),
         };
         self.on(top)
+    }
+
+    /// The rung `at`, built here unless another solve has built it or is at it. This one then waits, and
+    /// hears its own stop meanwhile.
+    fn settle(
+        &self,
+        design: &ReducedDesign<'_>,
+        at: usize,
+        rung: Rung<'_>,
+        scope: &Scope<'_, Step>,
+    ) -> Result<&Built, BuildError> {
+        let _building = loop {
+            match self.building.try_lock() {
+                Ok(building) => break building,
+                // A build that panicked left nothing behind.
+                Err(TryLockError::Poisoned(panicked)) => break panicked.into_inner(),
+                Err(TryLockError::WouldBlock) => scope.check()?,
+            }
+            thread::sleep(Duration::from_millis(1));
+        };
+        if let Some(built) = self.built[at].get() {
+            return Ok(built);
+        }
+        // A worker stealing a solve that waits on this build is the #371 deadlock.
+        let built = inflight::parallel::isolated(|| self.build(design, at, rung, scope))
+            .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
+        match built {
+            // A stop settles nothing: a later solve builds it again.
+            Err(e @ BuildError::Interrupted(_)) => Err(e),
+            built => Ok(self.built[at].get_or_init(|| built)),
+        }
     }
 
     /// The map a solve starts on: the highest rung built so far.

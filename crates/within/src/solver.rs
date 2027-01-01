@@ -587,8 +587,7 @@ impl<'a> Solver<'a> {
     /// Each starts at zero, or where [`ResponseInput::with_start`] says.
     ///
     /// `control` is as in [`Solver::new`], but a stop is no error: each response still running ends in
-    /// [`Stop::Interrupted`] at its last iterate. While another solve on this solver builds the
-    /// preconditioner both need, a stop waits for that build.
+    /// [`Stop::Interrupted`] at its last iterate.
     ///
     /// So a caller's own rule can hand a solve to another preconditioner:
     ///
