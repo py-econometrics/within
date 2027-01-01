@@ -418,7 +418,7 @@ impl PyPreconditioner {
         Ok(Self::from(inner))
     }
 
-    /// What was built: ``"Diagonal"`` or ``"Additive"``, as in ``PreconditionerConfig``.
+    /// The map that was built: ``"Diagonal"`` or ``"Additive"``.
     #[getter]
     fn variant_name(&self) -> &'static str {
         self.inner.variant_name()

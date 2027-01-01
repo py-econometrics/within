@@ -428,10 +428,9 @@ class Preconditioner:
     def ncols(self) -> int: ...
     @property
     def variant_name(self) -> str:
-        """What was built: ``"Diagonal"`` or ``"Additive"``, as in :class:`PreconditionerConfig`.
+        """The map that was built: ``"Diagonal"`` or ``"Additive"``.
 
-        Under ``Adaptive`` the solver hands out the first before it escalates and
-        the second after; ``config`` is the same for both.
+        Under ``Adaptive``, ``config`` is the same for both.
         """
         ...
     @property

@@ -173,8 +173,8 @@ impl TryFrom<PreconditionerWire> for Preconditioner {
 }
 
 impl Preconditioner {
-    /// Stable display name of the map: `"Diagonal"`, or `"Additive"` for
-    /// [`Schwarz`](PreconditionerConfig::Schwarz), as in Python.
+    /// Stable display name of the map: `"Diagonal"`, or `"Additive"`, Python's name for
+    /// [`Schwarz`](PreconditionerConfig::Schwarz).
     pub fn variant_name(&self) -> &'static str {
         match self.map {
             Map::Diagonal(_) => "Diagonal",
