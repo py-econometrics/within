@@ -526,6 +526,7 @@ class Schur:
 class ScalingConfig:
     """Certification policy for the diagonal scaling of signed components.
 
+    ``tolerance`` lies in ``[0, 1)``.
     ``on_failure`` is ``"warn"`` (clamp residual deficits — preconditioner
     quality only — and emit a ``UserWarning``) or ``"error"`` (fail the build).
     """

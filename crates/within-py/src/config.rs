@@ -17,7 +17,7 @@ use within::config::{
     ApproxCholConfig, ApproxSchurConfig, LocalSolverConfig, LsmrOptions, PreconditionerConfig,
     ScalingConfig, ScalingFailure, SchurMode, Staleness,
 };
-use within::{MemBuffer, MemStack, Preconditioner, PreconditionerInput, Schwarz};
+use within::{BuildError, MemBuffer, MemStack, Preconditioner, PreconditionerInput, Schwarz};
 
 use crate::budget::ThreadBudget;
 use crate::convert::{runtime_err, value_err, IntoPyErr};
@@ -113,6 +113,9 @@ impl PyScalingConfig {
         on_failure: Option<&str>,
     ) -> PyResult<Self> {
         let default = ScalingConfig::default();
+        if let Some(value) = tolerance.filter(|t| !(0.0..1.0).contains(t)) {
+            return Err(value_err(BuildError::InvalidScalingTolerance { value }));
+        }
         let on_failure = match on_failure {
             None => default.on_failure,
             Some("warn") => ScalingFailure::Warn,
