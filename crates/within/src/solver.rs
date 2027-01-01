@@ -3,10 +3,11 @@
 
 use std::borrow::Cow;
 
+use inflight::parallel::Threads;
 use inflight::{try_run, Control, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
-use schwarz_precond::{LsmrStopReason, RightHandSide};
+use schwarz_precond::{LsmrStopReason, RightHandSide, SolveError};
 
 use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
@@ -158,7 +159,6 @@ impl<'a> ResponseInput<'a> {
     /// Refuses lengths other than `design`'s and values that are not finite. `response` is the index
     /// in the call, for the error.
     fn check(&self, response: usize, design: &ReducedDesign<'_>) -> Result<(), WithinError> {
-        let not_finite = |v: &[f64]| v.iter().copied().enumerate().find(|(_, v)| !v.is_finite());
         let (expected, got) = (design.n_obs(), self.y.len());
         if got != expected {
             return Err(WithinError::ResponseLengthMismatch {
@@ -193,6 +193,11 @@ impl<'a> ResponseInput<'a> {
         }
         Ok(())
     }
+}
+
+/// The first value of `v` that is not finite, with its index.
+fn not_finite(v: &[f64]) -> Option<(usize, f64)> {
+    v.iter().copied().enumerate().find(|(_, v)| !v.is_finite())
 }
 
 impl<'a, T: AsRef<[f64]> + ?Sized> From<&'a T> for ResponseInput<'a> {
@@ -386,6 +391,18 @@ impl<'a> Solver<'a> {
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
+        // Not in `run`, where a column's position is no longer the response's.
+        Threads::All.try_for_each_item(&solutions[..], |response, solution| {
+            let Some((index, value)) = not_finite(&solution.x) else {
+                return Ok(());
+            };
+            Err(SolveError::NonFinite {
+                context: "back-transform",
+                message: format!(
+                    "right-hand side {response}: coefficient {index} in the caller's units ({value})"
+                ),
+            })
+        })?;
         let converged = solutions.iter().filter(|s| s.converged()).count();
         let responses = inputs.len();
         let all = converged == responses;
@@ -411,11 +428,11 @@ impl<'a> Solver<'a> {
         });
         let results = rung.run(&SystemMatrix::new(&self.design), rhs.collect(), lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
-        ran.try_for_each(|(column, mut result)| {
+        ran.for_each(|(column, mut result)| {
             let stop = match result.stop_reason {
                 LsmrStopReason::Escalated => {
                     column.stalled = result.resume();
-                    return Ok(());
+                    return;
                 }
                 LsmrStopReason::ZeroRhs | LsmrStopReason::WarmStartExact => Stop::Exact,
                 LsmrStopReason::ResidualTolerance => Stop::Converged(Certificate::Residual),
@@ -435,8 +452,7 @@ impl<'a> Solver<'a> {
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
             let check = column.norm.filter(|_| converged).map(|b| (b, lsmr.tol));
-            let Fit { x, demeaned, holds } =
-                self.design.fit(&column.input.y, &x, measured, check)?;
+            let Fit { x, demeaned, holds } = self.design.fit(&column.input.y, &x, measured, check);
             column.solution = Some(Solution {
                 x,
                 demeaned,
@@ -444,8 +460,8 @@ impl<'a> Solver<'a> {
                 iterations,
                 residual,
             });
-            Ok(())
-        })
+        });
+        Ok(())
     }
 
     /// The reduced system's right-hand side for `column`, with its start.
@@ -551,11 +567,7 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
             let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
-            // The first error, on any number of threads.
-            let indexed = inputs.par_iter().enumerate();
-            if let Some(error) = indexed.find_map_first(|(j, y)| y.check(j, &self.design).err()) {
-                return Err(error);
-            }
+            Threads::All.try_for_each_item(&inputs[..], |j, y| y.check(j, &self.design))?;
             let solutions = self.solve_all(&inputs, lsmr, scope)?;
             let unidentified = self.design.unidentified();
             let address = |position| self.design.layout().caller_address(position);

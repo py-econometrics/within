@@ -11,7 +11,6 @@ use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::linalg::Sum2;
-use crate::SolveError;
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
@@ -141,15 +140,15 @@ impl ReducedDesign<'_> {
     }
 
     /// `x_e`, `β = R [x; x_e]` and `y − D β`, read off the measured `b − A_r x` unless a zero
-    /// weight erased a row. An error where a coefficient is not finite in the caller's units. They
-    /// [`hold`](Self::holds) for a `check` of `(‖b‖, tol)`, or without one.
+    /// weight erased a row. They [`hold`](Self::holds) for a `check` of `(‖b‖, tol)`, or without one.
+    /// A coefficient can overflow in the caller's units.
     pub(crate) fn fit(
         &self,
         y: &[f64],
         x: &[f64],
         measured: Option<Vec<f64>>,
         check: Option<(f64, f64)>,
-    ) -> Result<Fit, SolveError> {
+    ) -> Fit {
         let design = &self.split;
         let y = design.incidence.order().permute_in(y);
         let x_e = recover(design, &y, x);
@@ -163,17 +162,11 @@ impl ReducedDesign<'_> {
         let mut beta = design.place(x, &x_e);
         let holds = check.is_none_or(|check| self.holds(&y, &beta, &demeaned, check));
         design.back_transform(&mut beta);
-        if let Some((index, value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
-            return Err(SolveError::NonFinite {
-                context: "back-transform",
-                message: format!("coefficient {index} in the caller's units ({value})"),
-            });
-        }
-        Ok(Fit {
+        Fit {
             holds,
             x: beta,
             demeaned: design.incidence.order().permute_out(demeaned),
-        })
+        }
     }
 }
 

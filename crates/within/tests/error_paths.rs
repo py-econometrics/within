@@ -237,19 +237,23 @@ fn a_slope_whose_squares_overflow_is_refused() {
     ));
 }
 
-/// Finite in the solver's units, not in the caller's.
+/// Finite in the solver's units, not in the caller's. The first response to overflow is named, on any
+/// number of threads.
 #[test]
 fn a_coefficient_past_the_float_range_is_an_error() {
     let z = SLOPE.map(|z| z * 1e-100);
     let effects = vec![Effect::new(&[0; 4], true, [&z[..]]).unwrap()];
     let error = solve(
         effects,
-        [&SLOPE.map(|y| y * 1e300)],
+        [1.0, 1e300, 1e290]
+            .map(|scale| SLOPE.map(|y| y * scale))
+            .iter(),
         None,
         None,
         None,
         quiet(),
     )
     .unwrap_err();
-    assert!(error.to_string().contains("back-transform"), "{error}");
+    let named = "non-finite value at back-transform: right-hand side 1: coefficient 1";
+    assert!(error.to_string().starts_with(named), "{error}");
 }

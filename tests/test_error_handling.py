@@ -10,7 +10,7 @@ from within import (
     Solver,
     solve,
 )
-from within._within import ApproxSchurConfig
+from within._within import ApproxSchurConfig, ScalingConfig
 
 from conftest import as_solver_categories
 
@@ -142,6 +142,11 @@ class TestErrorHandling:
         """At construction, not at solve."""
         with pytest.raises(ValueError, match="^tol must be finite and nonnegative"):
             LsmrOptions(tol=tol)
+
+    @pytest.mark.parametrize("tolerance", [-1.0, 1.0, np.nan])
+    def test_invalid_scaling_tolerance_raises(self, tolerance):
+        with pytest.raises(ValueError, match="scaling tolerance must lie in"):
+            ScalingConfig(tolerance=tolerance)
 
     def test_approx_schur_config_split_zero_raises(self):
         """ApproxSchurConfig(split=0) should raise ValueError."""
