@@ -328,7 +328,8 @@ class TestSolverBatch:
         batch = solver.solve(np.column_stack([np.zeros_like(y), y]), options)
         single = solver.solve(y, options)
         assert batch.stop.tolist() == ["exact", "iteration_limit"]
-        assert np.isnan(batch.backward_error).tolist() == [True, True]
+        errors = pytest.approx([np.nan, single.backward_error], nan_ok=True)
+        assert batch.backward_error == errors and single.backward_error > options.tol
         assert (~batch.converged).tolist() == [False, True]
         assert batch.iterations.tolist() == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])

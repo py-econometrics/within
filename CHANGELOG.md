@@ -11,7 +11,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Preconditioners saved by 0.5 no longer load; rebuild them (#752).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
-- Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
+- Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782). A stopped setup is an error, a stopped solve is not: it returns each response still running at its last iterate, as `Stop::Interrupted` (#575).
 - `ApproxCholConfig` defaults to `split_merge=2`, as `LocalSolverConfig` does, so setting only its seed no longer makes the factor sparser. Iterations and, within `tol`, `x` change for such callers; pass `split_merge=None` for the old factor (#827).
 - Rust: `WithinError::ResponseLengthMismatch` and `InvalidResponse` gain `response`, and a design without terms is the new `BuildError::EmptyDesign`, not `EmptyObservations` (#824).
 - Rust: `Solution::converged` is a method, computed from the new `Solution::stop`; write `converged()` (#575).
@@ -30,15 +30,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
+- Python: `control=Control(timeout=...)` stops a call and times its parts; a stopped solve returns its last iterates, with `stop` at `"interrupted"` (#575). Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
 - `Design.layout` gives the coefficient layout before a solve, as to build a `start` from another sample's coefficients. On the layout, `slots(term, column)` is a whole column's place in `x` and `labels(term)` its levels, ascending; `Design::layout`, `slots(channel)` and `labels(term)` in Rust (#822).
-- Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
+- Results say why each solve ended, in `stop`, and how far one stopped short is from `tol`, in `backward_error` (#575).
 - Python: `Preconditioner.variant_name` is `"Diagonal"` or `"Additive"`, which tells whether an `Adaptive` one has escalated (#821).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
 - Rust: `SolveResult::converged()` tells whether every response converged. `solve` and `Solver::new` also take `&Array2<u32>` and an array of `Effect`s (#825).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
-- Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it with `SolveError::Interrupted` and hears its convergence and finished columns (#761).
+- Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it, each column still running at its last iterate as `LsmrStopReason::Interrupted`, and hears its convergence and finished columns (#761).
 - Rust, `schwarz-precond`: `Operator::update_with` and `update_scratch` let an operator compute `Y ← f(Y) + A X` in place, which saves LSMR a vector per column (#762).
 
 ### Changed

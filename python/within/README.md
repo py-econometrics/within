@@ -59,11 +59,11 @@ print(np.round(beta_hat, 4))  # [ 0.9982 -2.006   0.5005]
 
 `design` is a 2-D `uint32` array of category codes with shape `(n_obs, n_factors)`, or a list of `Effect` terms for varying slopes. A `UserWarning` is emitted when a C-contiguous array is passed — if the data is already sorted by the largest factor, `np.asfortranarray(design)` gives faster solves; unsorted input is copied internally either way.
 
-`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
+`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. Without a `timeout`, the result is the same at any count.
 
-`start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where `converged` is false, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
+`start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where such a solve ends unconverged, other than at a `timeout`, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
 
-`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
+`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds a solve stops and returns what it has, each response still running with `stop` at `"interrupted"` and its last `x`, a valid `start`; a setup raises `TimeoutError`. `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
 
 Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
@@ -123,6 +123,6 @@ the configuration whose ladder it belongs to as `.config`, preserved across pick
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`, `unidentified`, `layout` (where each coefficient sits in `x`; `within.Design(fe).layout` is the same before a solve).
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (measured, to compare with `tol`; NaN where another test decided), `converged`, `iterations`, `residual`, `unidentified`, `layout` (where each coefficient sits in `x`; `within.Design(fe).layout` is the same before a solve).
 
 With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each. `np.all(result.converged)` checks a result for either `y`.

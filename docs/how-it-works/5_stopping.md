@@ -156,24 +156,26 @@ now, the solve can end in false convergence; rebuild the map from the new weight
 
 | Field | Meaning |
 |---|---|
-| `stop` | why the solve ended, with the backward error where an audit measured one (below) |
+| `stop` | why the solve ended (below) |
+| `backward_error` | measured at $x_k$ where it certified the solve (5.3) and, at the cost of about an iteration, where the solve did not converge; none where $\lVert r \rVert$ certified it, at `Exact` and `StartRefuted`, and where it overflowed |
 | `converged` | computed from `stop`: `Converged` or `Exact` |
 | `iterations` | summed over passes, restarts and ladder rungs |
 | `residual` | usually the recurrence's $\lVert \hat A^\top r_k \rVert / \lVert \hat A^\top b \rVert$: relative normal-equation residual **in the $M^{-1}$ metric**, an estimate, not the certified quantity; after a final refuted audit, that metric quantity measured at $x_k$ instead; at a start with $\alpha_1 = 0$, the unpreconditioned $\lVert A_r^\top r \rVert / \lVert A_r^\top b \rVert$, measured; NaN where no relative value exists |
 
-`residual` is the quantity LSMR tracks for free at every iteration; the certified quantities exist
-only where an audit measured them, so they belong to the reason:
+`residual` is the quantity LSMR tracks for free at every iteration. Only `backward_error` compares
+with `tol`; `residual` can be tens of times smaller or larger.
 
 | `stop` | The solve ended |
 |---|---|
 | `Converged(Residual)` | certified by $\lVert r \rVert$ (5.3) |
-| `Converged(BackwardError(e))` | certified by the backward error `e` |
+| `Converged(BackwardError)` | certified by the backward error |
 | `Exact` | with nothing to solve for: $b$ or the start's residual is exactly zero |
 | `IterationLimit` | at `maxiter`, also where a refuted stop had a restart left |
-| `Floor { backward_error }` | refuted after its restarts, or at a start with a zero metric gradient; without a backward error where $\lVert r \rVert$ was not finite |
+| `Floor` | refuted after its restarts, or at a start with a zero metric gradient |
 | `StartRefuted` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
+| `Interrupted(reason)` | by the call's `Control`, at the last iterate, not certified |
 
-In Python, `stop` is the name in snake case, and `backward_error` stands beside it, NaN where the reason has none.
+In Python, `stop` is the name in snake case, and a missing `backward_error` is NaN.
 
 ---
 
