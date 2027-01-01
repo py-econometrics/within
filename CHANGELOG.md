@@ -30,7 +30,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Python: `control=Control(timeout=...)` stops a call and times its parts, Ctrl-C stops a long call, and the `within` logger reports calls: a solve that does not converge now prints a line to stderr unless you configure logging (#787).
 - `solve` starts from given coefficients, laid out as `x`: `start=` in Python and `ResponseInput::with_start` in Rust. Those of a solve with other weights save iterations (#575).
-- `Design.layout` gives the coefficient layout before a solve, as to build a `start` from another sample's coefficients. On the layout, `slots(term, column)` is a whole column's place in `x` and `labels(term)` its levels, ascending; `Design::layout`, `slots(channel)` and `labels(term)` in Rust. Python compares layouts by value (#822).
+- `Design.layout` gives the coefficient layout before a solve, as to build a `start` from another sample's coefficients. On the layout, `slots(term, column)` is a whole column's place in `x` and `labels(term)` its levels, ascending; `Design::layout`, `slots(channel)` and `labels(term)` in Rust (#822).
 - Results say why each solve ended, with the backward error that decided it: `stop` and `backward_error` in Python, `Solution::stop` in Rust (#575).
 - Python: `Preconditioner.variant_name` is `"Diagonal"` or `"Additive"`, which tells whether an `Adaptive` one has escalated (#821).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
@@ -40,6 +40,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Python: a `CoefficientLayout` compares and hashes by value, not by identity (#822).
 - Several responses are solved together, up to 7× faster on hard panels and with up to 1.4× the peak memory, or 1.8× where the terms have nearly as many levels as rows. Easy panels can take longer than in 0.5.1, up to 1.9× on 12 threads. A column's result now depends on the others, within `tol`, and a shared iteration counts against each one's `maxiter` (#660, #797, #810).
 - Panels under about 500k rows are cut finer, so 4 threads solve one response up to 1.6× faster; `x` changes within `tol` (#797).
 - One response takes about a third less peak memory on 1M rows where the terms have nearly as many levels as rows (#810).
@@ -54,7 +55,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
-- Python: `CoefficientLayout`'s methods raise their documented `IndexError` for a negative argument too, not `OverflowError` (#822).
+- Python: `CoefficientLayout`'s methods raise their documented `IndexError` for a negative or too large argument too, not `OverflowError` (#822).
 - A solve that misses its tolerance by a little at three checks in a row no longer runs on to a much tighter one, which could double its iterations (#786).
 - Weights or slope values that span much of the float range within a level no longer panic under Schwarz (#776, #799).
 - A slope that depends on others of its term is dropped whatever their units; beside slopes hundreds of times larger it could be kept, for a wrong fit reported as converged (#807).

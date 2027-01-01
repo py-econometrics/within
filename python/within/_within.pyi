@@ -128,6 +128,9 @@ class UnidentifiedDirection:
 class CoefficientLayout:
     """Where each coefficient sits along the first axis of ``SolveResult.x``, and of a
     ``start``. The methods raise ``IndexError`` on an out-of-range coordinate.
+
+    Equal layouts have the same terms, each with the same levels, intercept and number of
+    slopes. Which covariates the slopes multiply is not compared.
     """
 
     @property

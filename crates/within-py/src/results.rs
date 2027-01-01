@@ -124,6 +124,7 @@ impl PyCoefficientLayout {
         ))
     }
 
+    /// The index of one coefficient; ``level`` is the caller's label.
     fn index(
         &self,
         #[pyo3(from_py_with = coordinate)] term: usize,
@@ -141,6 +142,7 @@ impl PyCoefficientLayout {
         })
     }
 
+    /// The ``(term, level, column)`` at an index, the inverse of ``index``.
     fn address(
         &self,
         #[pyo3(from_py_with = coordinate)] index: usize,

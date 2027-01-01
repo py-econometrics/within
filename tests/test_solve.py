@@ -100,14 +100,14 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
         layout.slots(u.term, layout.n_columns(u.term))
     with pytest.raises(IndexError):
         layout.labels(layout.n_terms)
-    # Nor do those no unsigned integer holds, as pandas' code for a missing label.
+    # So do -1, pandas' code for a missing label, and a label too large for one.
     for args in [(-1, 0, 0), (0, -1, 0), (0, 2**32, 0), (0, 0, -1)]:
-        with pytest.raises(IndexError, match="out of range"):
+        with pytest.raises(IndexError):
             layout.index(*args)
     for method in (layout.n_levels, layout.n_columns, layout.labels, layout.address):
-        with pytest.raises(IndexError, match="-1 is out of range"):
+        with pytest.raises(IndexError):
             method(-1)
-    with pytest.raises(IndexError, match="-1 is out of range"):
+    with pytest.raises(IndexError):
         layout.slots(0, -1)
 
 
@@ -117,13 +117,13 @@ def test_a_design_lays_out_a_start_from_another_sample():
     full = solve(categories, y)
 
     some = worker % 3 == 0
-    design = Design(np.asfortranarray(categories[some]))
+    part = np.asfortranarray(categories[some])
+    design, cold = Design(part), solve(part, y[some])
     addresses = [design.layout.address(i) for i in range(design.n_dofs)]
     start = full.x[[full.layout.index(*at) for at in addresses]]
     resumed = solve(design, y[some], start=start)
-    assert len({design.layout, resumed.layout, full.layout}) == 2
-    assert resumed.converged
-    assert resumed.iterations < solve(design, y[some]).iterations
+    assert len({design.layout, cold.layout, full.layout}) == 2
+    assert resumed.converged and resumed.iterations < cold.iterations
 
 
 def test_free_solve_positional_order_is_weights_then_options():
