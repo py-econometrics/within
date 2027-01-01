@@ -58,6 +58,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A response that the terms explain down to its last few digits, as one computed in `float32`, no longer ends with `converged=False` where only rounding keeps the backward error above `tol`; `backward_error` then reads above it (#676). Where terms several times its size cancel, it still can: the README's lowest attainable `tol` now covers that case.
 - Python: copying the slopes of an existing `Design` releases the GIL (#751).
 - Python: `CoefficientLayout`'s methods raise their documented `IndexError` for a negative or too large argument too, not `OverflowError` (#822).
 - A solve that misses its tolerance by a little at three checks in a row no longer runs on to a much tighter one, which could double its iterations (#786).

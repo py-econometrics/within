@@ -246,6 +246,20 @@ impl Tolerances {
             LsmrStopReason::FalseConvergence { backward_error }
         })
     }
+
+    /// What a run that ends with `stop` at a measured `‖r‖` reports: a floor above `tol` by
+    /// `ε‖b‖ / ‖r‖` at most is converged, as `f64` holds `A x` only to about `ε‖b‖`. Asked once a run
+    /// is over, it ends none that could still meet `tol`.
+    pub(super) fn verdict(&self, stop: LsmrStopReason, residual: f64) -> LsmrStopReason {
+        match stop {
+            LsmrStopReason::FalseConvergence {
+                backward_error: Some(backward_error),
+            } if backward_error <= self.rel_tol + f64::EPSILON / self.relative(residual) => {
+                LsmrStopReason::NormalEquationTolerance { backward_error }
+            }
+            stop => stop,
+        }
+    }
 }
 
 /// `‖Aᵀr‖ / (‖A‖‖r‖)` with `‖A‖` replaced by `norm_bound`, a lower bound on it: the norm floor `ν`

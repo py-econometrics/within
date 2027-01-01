@@ -596,3 +596,20 @@ fn a_response_the_largest_term_explains_needs_no_iterations(
     let left = result.demeaned.iter().fold(0.0f64, |m, r| m.max(r.abs()));
     assert!(left < 0.25 * unit, "{left}");
 }
+
+/// The terms leave only the rounding of `f32` in the response: no `x` in `f64` meets `tol`.
+#[test]
+fn a_response_explained_to_f32_rounding_converges() {
+    let levels = |i: u32| [i % 1999, i / 7 % 50];
+    let categories = ndarray::Array2::from_shape_fn((20_000, 2), |(i, t)| levels(i as u32)[t]);
+    let value = |level: u32, period: f32| (level as f32 * period).sin();
+    let y: Vec<f64> = (0..20_000)
+        .map(levels)
+        .map(|[a, b]| f64::from(value(a, 0.7) + value(b, 1.3)))
+        .collect();
+    let out = solve(categories.view(), [&y], None, None, None, quiet()).expect("solve");
+    let solution = &out.solutions[0];
+    assert_eq!(solution.stop, Stop::Converged(Certificate::BackwardError));
+    let error = solution.backward_error.expect("it certified the solve");
+    assert!(error > LsmrOptions::default().tol, "{error:e}");
+}
