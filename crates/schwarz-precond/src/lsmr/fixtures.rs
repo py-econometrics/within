@@ -26,7 +26,7 @@ pub(crate) fn single(
     Ok(results.remove(0))
 }
 
-/// [`super::mlsmr`] in blocks as wide as on many rows, which on a test's few it would not take.
+/// [`super::mlsmr`] in the widest blocks, which on a test's few rows it would not take.
 pub(crate) fn mlsmr<'a>(
     op: &dyn Operator,
     rhs: Vec<RightHandSide<'a>>,
@@ -34,7 +34,11 @@ pub(crate) fn mlsmr<'a>(
     options: MlsmrOptions<'_>,
 ) -> Result<Vec<LsmrResult<'a>>, SolveError> {
     validate(op, preconditioner, options.tol)?;
-    in_scope(|scope| solve(op, rhs, preconditioner, options, Packing::even(), scope))
+    let plan = Plan {
+        packing: inflight::pack::Packing::even(),
+        at_once: Threads::All,
+    };
+    in_scope(|scope| solve(op, rhs, preconditioner, options, plan, scope))
 }
 
 /// `body` in a call's scope.
