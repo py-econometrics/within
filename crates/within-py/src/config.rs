@@ -418,6 +418,12 @@ impl PyPreconditioner {
         Ok(Self::from(inner))
     }
 
+    /// The map that was built: ``"Diagonal"`` or ``"Additive"``.
+    #[getter]
+    fn variant_name(&self) -> &'static str {
+        self.inner.variant_name()
+    }
+
     /// The configuration whose ladder this map belongs to.
     #[getter]
     fn config(&self) -> PyResult<PyPreconditionerConfig> {
