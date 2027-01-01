@@ -237,17 +237,14 @@ fn a_slope_whose_squares_overflow_is_refused() {
     ));
 }
 
-/// Finite in the solver's units, not in the caller's. The first response to overflow is named, on any
-/// number of threads.
+/// Finite in the solver's units, not in the caller's. The first response to overflow is named.
 #[test]
 fn a_coefficient_past_the_float_range_is_an_error() {
     let z = SLOPE.map(|z| z * 1e-100);
     let effects = vec![Effect::new(&[0; 4], true, [&z[..]]).unwrap()];
     let error = solve(
         effects,
-        [1.0, 1e300, 1e290]
-            .map(|scale| SLOPE.map(|y| y * scale))
-            .iter(),
+        &[1.0, 1e300, 1e300].map(|s| SLOPE.map(|y| y * s)),
         None,
         None,
         None,

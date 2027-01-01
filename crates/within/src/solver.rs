@@ -393,15 +393,15 @@ impl<'a> Solver<'a> {
         let solutions: Vec<_> = columns.into_iter().map(solution).collect();
         // Not in `run`, where a column's position is no longer the response's.
         Threads::All.try_for_each_item(&solutions[..], |response, solution| {
-            let Some((index, value)) = not_finite(&solution.x) else {
-                return Ok(());
-            };
-            Err(SolveError::NonFinite {
-                context: "back-transform",
-                message: format!(
-                    "right-hand side {response}: coefficient {index} in the caller's units ({value})"
-                ),
-            })
+            match not_finite(&solution.x) {
+                Some((index, value)) => Err(SolveError::NonFinite {
+                    context: "back-transform",
+                    message: format!(
+                        "right-hand side {response}: coefficient {index} in the caller's units ({value})"
+                    ),
+                }),
+                None => Ok(()),
+            }
         })?;
         let converged = solutions.iter().filter(|s| s.converged()).count();
         let responses = inputs.len();

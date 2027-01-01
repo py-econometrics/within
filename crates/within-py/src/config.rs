@@ -113,11 +113,8 @@ impl PyScalingConfig {
         on_failure: Option<&str>,
     ) -> PyResult<Self> {
         let default = ScalingConfig::default();
-        let tolerance = tolerance.unwrap_or(default.tolerance);
-        if !(0.0..1.0).contains(&tolerance) {
-            return Err(value_err(BuildError::InvalidScalingTolerance {
-                value: tolerance,
-            }));
+        if let Some(value) = tolerance.filter(|t| !(0.0..1.0).contains(t)) {
+            return Err(value_err(BuildError::InvalidScalingTolerance { value }));
         }
         let on_failure = match on_failure {
             None => default.on_failure,
@@ -130,7 +127,7 @@ impl PyScalingConfig {
             }
         };
         Ok(Self(ScalingConfig {
-            tolerance,
+            tolerance: tolerance.unwrap_or(default.tolerance),
             max_iterations: max_iterations.unwrap_or(default.max_iterations),
             on_failure,
         }))
