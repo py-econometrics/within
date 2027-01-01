@@ -59,10 +59,12 @@ pub struct PyCoefficientLayout {
 
 #[pymethods]
 impl PyCoefficientLayout {
+    #[getter]
     fn n_dofs(&self) -> usize {
         self.inner.n_dofs()
     }
 
+    #[getter]
     fn n_terms(&self) -> usize {
         self.inner.n_terms()
     }

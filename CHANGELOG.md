@@ -14,6 +14,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
 - Rust: `Solution::converged` is a method, computed from the new `Solution::stop`; write `converged()` (#575).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784). `converged`, `iterations` and `residual` are then arrays, not lists: `if not result.converged` never fired on a list, and raises on an array of several; check `np.all(result.converged)`. `+` and `+=` add up where they joined lists; use `np.concatenate` (#820).
+- Python: `CoefficientLayout.n_dofs` and `n_terms` are properties, as on `Design`; drop the parentheses (#822).
 - `SolveResult` and Rust's `Solution` lose their `time_*` fields and `Preconditioner` its build duration; read `control.timings` in Python, or pass `Control::listening(&timings)` in Rust (#788).
 - Rust, `schwarz-precond`: `Operator::apply_with`, `Operator::apply_adjoint_with` and `LocalSolver::solve_local` take any number of columns, as inflight's `Pack` and `PackMut`, and `scratch` takes that number; run code for one column on each through `Pack::by_column` (#660).
 - Rust, `schwarz-precond`: `mlsmr` takes a `Vec<RightHandSide>` and returns one `LsmrResult` for each; pass `tol` and `maxiter` in `MlsmrOptions::new`, a start in `RightHandSide::with_start`, and `Control::default()` last (#771, #761).

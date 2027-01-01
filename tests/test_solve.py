@@ -60,9 +60,9 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
     res = solve([Effect(worker, True), Effect(firm, True, [x])], y)
     layout = res.layout
     assert isinstance(layout, CoefficientLayout)
-    assert layout.n_dofs() == len(res.x)
+    assert layout.n_dofs == len(res.x)
     assert [
-        (layout.n_levels(t), layout.n_columns(t)) for t in range(layout.n_terms())
+        (layout.n_levels(t), layout.n_columns(t)) for t in range(layout.n_terms)
     ] == [
         (3, 1),
         (3, 2),
@@ -83,14 +83,14 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
     assert u != (u.term, u.level, u.column)
 
     # index and address are mutual inverses over the whole vector.
-    for i in range(layout.n_dofs()):
+    for i in range(layout.n_dofs):
         assert layout.index(*layout.address(i)) == i
 
     # Out-of-range coordinates raise instead of reading the wrong coefficient.
     with pytest.raises(IndexError):
         layout.index(u.term, u.level, layout.n_columns(u.term))
     with pytest.raises(IndexError):
-        layout.address(layout.n_dofs())
+        layout.address(layout.n_dofs)
 
 
 def test_free_solve_positional_order_is_weights_then_options():
