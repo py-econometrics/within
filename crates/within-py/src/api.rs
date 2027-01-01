@@ -116,8 +116,7 @@ impl PyEffect {
     ) -> PyResult<Self> {
         let levels = readonly_u32_1d("levels", levels)?;
         let level_view = levels.as_array();
-        let slopes = slopes.unwrap_or_default();
-        let slopes = (slopes.iter().enumerate())
+        let slopes = (slopes.iter().flatten().enumerate())
             .map(|(j, z)| readonly_f64_1d(&format!("slopes[{j}]"), z))
             .collect::<PyResult<Vec<_>>>()?;
         let slope_views: Vec<_> = slopes.iter().map(|s| s.as_array()).collect();
@@ -180,7 +179,7 @@ impl DesignInput<'_> {
     fn n_obs(&self) -> Option<usize> {
         match self {
             Self::Persistent(design) => Some(design.n_obs()),
-            Self::Categories(categories) => Some(categories.nrows()),
+            Self::Categories(categories) => (categories.ncols() > 0).then(|| categories.nrows()),
             Self::Effects(terms) => {
                 let mut lens = terms.iter().map(|term| term.get().levels.len());
                 let n_obs = lens.next()?;

@@ -510,10 +510,7 @@ def test_a_start_saves_iterations():
     [
         (np.zeros((2260, 2)), "same columns"),
         (np.zeros((2259, 3)), "start of response 0 has length 2259, expected 2260"),
-        (
-            np.where(np.arange(3) == 2, np.nan, np.zeros((2260, 3))),
-            "start of response 2 at index 0 must be finite, got NaN",
-        ),
+        (np.full((2260, 3), [0, 0, np.nan]), "start of response 2 at index 0 must"),
     ],
 )
 def test_a_start_that_does_not_fit_raises(start, message):

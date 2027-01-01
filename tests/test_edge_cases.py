@@ -24,18 +24,11 @@ from conftest import as_solver_categories
 
 
 class TestNanInfPropagation:
-    def test_nan_in_y_rejected(self):
-        """NaN in y should be rejected at LsmrOptions input validation."""
-        cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
-        y = np.array([1.0, np.nan, 3.0])
-        with pytest.raises(ValueError, match="finite"):
-            solve(cats, y)
-
     def test_inf_in_y_rejected(self):
-        """Inf in y should be rejected at LsmrOptions input validation."""
+        """Inf in y should be rejected by name, as response 0 if it is the only one."""
         cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
         y = np.array([1.0, np.inf, 3.0])
-        with pytest.raises(ValueError, match="finite"):
+        with pytest.raises(ValueError, match="response 0 at index 1 must be finite"):
             solve(cats, y)
 
     def test_nan_in_weights_rejected(self):

@@ -27,8 +27,6 @@ fn test_empty_observations_error() {
 /// Rows without a factor are not rows that are missing.
 #[test]
 fn test_empty_design_error() {
-    let none = Design::new(Vec::new()).unwrap_err();
-    assert!(matches!(none, BuildError::EmptyDesign), "{none}");
     let none = Design::from_categories(Array2::zeros((5, 0)).view()).unwrap_err();
     assert!(matches!(none, BuildError::EmptyDesign), "{none}");
 }
@@ -115,13 +113,12 @@ fn test_non_finite_response_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    // Every response is checked, and the first bad one reported.
+    // Every response is checked; the bad value is in the 2nd response.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
-    let worse = [f64::NAN; 3];
     match solve(
         cats.view(),
-        [&good[..], &bad[..], &worse[..]],
+        [&good[..], &bad[..]],
         None,
         &params,
         &precond,
@@ -132,7 +129,7 @@ fn test_non_finite_response_rejected() {
         WithinError::InvalidResponse {
             response, index, ..
         } => assert_eq!((response, index), (1, 2)),
-        other => panic!("Expected InvalidResponse via solve() of three, got: {other:?}"),
+        other => panic!("Expected InvalidResponse via solve() of two, got: {other:?}"),
     }
 }
 

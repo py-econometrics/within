@@ -93,6 +93,7 @@ impl ReducedDesign<'_> {
     /// column to show it, as LSMR would never move that entry.
     pub(crate) fn start(&self, beta: &[f64]) -> Vec<f64> {
         let (design, layout) = (&self.split, self.layout());
+        debug_assert_eq!(beta.len(), layout.n_dofs());
         let mut x = vec![0.0; design.unknowns().len()];
         for (term, at) in design.unknowns().blocks() {
             let block = &mut x[at];

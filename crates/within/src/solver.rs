@@ -155,7 +155,8 @@ impl<'a> ResponseInput<'a> {
         }
     }
 
-    /// Whether `design` can take it, as the call's `response`-th.
+    /// Refuses lengths other than `design`'s and values that are not finite. `response` is the index
+    /// in the call, for the error.
     fn check(&self, response: usize, design: &ReducedDesign<'_>) -> Result<(), WithinError> {
         let not_finite = |v: &[f64]| v.iter().copied().enumerate().find(|(_, v)| !v.is_finite());
         let (expected, got) = (design.n_obs(), self.y.len());
@@ -173,25 +174,24 @@ impl<'a> ResponseInput<'a> {
                 value,
             });
         }
-        let Some(start) = &self.start else {
-            return Ok(());
-        };
-        let (expected, got) = (design.layout().n_dofs(), start.len());
-        if got != expected {
-            return Err(WithinError::StartLengthMismatch {
-                response,
-                expected,
-                got,
-            });
+        if let Some(start) = &self.start {
+            let (expected, got) = (design.layout().n_dofs(), start.len());
+            if got != expected {
+                return Err(WithinError::StartLengthMismatch {
+                    response,
+                    expected,
+                    got,
+                });
+            }
+            if let Some((index, value)) = not_finite(start) {
+                return Err(WithinError::InvalidStart {
+                    response,
+                    index,
+                    value,
+                });
+            }
         }
-        match not_finite(start) {
-            None => Ok(()),
-            Some((index, value)) => Err(WithinError::InvalidStart {
-                response,
-                index,
-                value,
-            }),
-        }
+        Ok(())
     }
 }
 
@@ -405,14 +405,11 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
-        let rhs = columns
-            .par_iter_mut()
-            .map(|column| match column.stalled.take() {
-                Some(stalled) => stalled,
-                None => self.right_hand_side(column),
-            });
-        let rhs = rhs.collect();
-        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
+        let rhs = columns.par_iter_mut().map(|column| {
+            let stalled = column.stalled.take();
+            stalled.unwrap_or_else(|| self.right_hand_side(column))
+        });
+        let results = rung.run(&SystemMatrix::new(&self.design), rhs.collect(), lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
             let stop = match result.stop_reason {
@@ -554,10 +551,9 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
             let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
-            let refused =
-                |(j, input): (usize, &ResponseInput<'_>)| input.check(j, &self.design).err();
-            // The first one, on any number of threads.
-            if let Some(error) = inputs.par_iter().enumerate().find_map_first(refused) {
+            // The first error, on any number of threads.
+            let indexed = inputs.par_iter().enumerate();
+            if let Some(error) = indexed.find_map_first(|(j, y)| y.check(j, &self.design).err()) {
                 return Err(error);
             }
             let solutions = self.solve_all(&inputs, lsmr, scope)?;

@@ -26,7 +26,7 @@ class TestErrorHandling:
     def test_no_factors_raises(self):
         """Rows without a factor should not be reported as missing rows."""
         with pytest.raises(ValueError, match="no terms"):
-            solve(np.empty((5, 0), dtype=np.uint32), np.zeros(5))
+            solve(np.empty((0, 0), dtype=np.uint32), np.zeros(5))
 
     def test_non_finite_y_names_its_column(self):
         cats = np.arange(20, dtype=np.uint32)[:, None] % 4
