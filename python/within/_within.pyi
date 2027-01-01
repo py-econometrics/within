@@ -188,6 +188,11 @@ class SolveResult:
             - ``"start_refuted"``: the solution met ``tol``, but fits worse
               than zero does or does not give its ``demeaned``. Solve again
               without the start.
+            - ``"interrupted"``: the ``timeout`` of ``control`` came first. Go on
+              with ``x`` as ``start``, best under a stronger preconditioner
+              or a longer ``timeout``: each solve builds its search space
+              anew, so many short ones can take far more iterations than a
+              long one.
         backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
             with ``nu`` at most the norm of ``A``, that met ``tol``
             (``"converged"``) or missed it (``"floor"``); else NaN.
@@ -198,11 +203,12 @@ class SolveResult:
             recurrence's estimate, free at every iteration; after a final
             refuted audit, or at a start with no gradient in the
             preconditioner's metric (then unpreconditioned), a measured value;
-            NaN where the measured residual is not finite. It is not the
-            certified quantity and bounds it in neither direction; in the
-            preconditioner's metric it can differ from
-            the unpreconditioned value by large factors. ``stop`` says
-            whether the tolerance was met. An ``Adaptive`` hand-off is rebased
+            NaN where the measured residual is not finite, or where a timeout
+            came before there was one under the preconditioner in use. It is
+            not the certified quantity and bounds it in neither direction; in the
+            preconditioner's metric it can differ from the unpreconditioned
+            value by large factors. ``stop`` says whether the tolerance was met.
+            An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
     """
@@ -314,8 +320,10 @@ class Control:
     """Stops the calls it is passed to, times them and keeps how they converged.
 
     Args:
-        timeout: Seconds after which a call raises ``TimeoutError``; each call
-            has its own. No stop ends a call's wait for another on the same
+        timeout: Seconds after which a call stops; each call has its own. A
+            solve returns what it has, each response still running with its last
+            ``x`` and ``stop`` at ``"interrupted"``, and a setup raises
+            ``TimeoutError``. No stop ends a call's wait for another on the same
             thread pool.
         history: Whether to keep a :class:`History`, about 32 bytes for each
             iteration of each response.
@@ -379,15 +387,15 @@ def solve(
             kept for later calls with the same count; a count above the
             available parallelism runs on that many. Default: the global Rayon
             pool, or one like it kept for later calls, in a forked child or
-            where the OS once refused the global one its threads. The result is
-            the same at any count.
+            where the OS once refused the global one its threads. Without a
+            ``timeout``, the result is the same at any count.
         start: Coefficients to start from in place of zero, laid out as ``SolveResult.x``
             (see ``Design.layout``), with a column for each of ``y``'s: those of any solve
             on the same design, whatever its weights and preconditioner. ``tol``
             stays relative to ``y``, but an early stop can end further from the
             exact fit than a solve from zero; tighten ``tol`` where that matters.
-            From a poor start the solve can fail to converge: where ``converged``
-            is false, solve again without it.
+            From a poor start the solve can fail to converge: where it ends
+            unconverged, other than at a ``timeout``, solve again without it.
         control: Stops the call, times it and keeps how it converged.
 
     Returns:
@@ -398,7 +406,7 @@ def solve(
         TypeError: If an argument has the wrong type or dtype.
         RuntimeError: If the solve fails at runtime (a subdomain solve
             diverges, the iteration overflows, or a thread pool cannot be created).
-        TimeoutError: Past the ``timeout`` of ``control``.
+        TimeoutError: Past the ``timeout`` of ``control`` before the solve itself starts.
 
     Example::
 

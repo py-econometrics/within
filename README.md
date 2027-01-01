@@ -109,11 +109,11 @@ with the largest float.
 
 `design` is a persistent `Design`, a 2-D `uint32` array of shape `(n_obs, n_factors)`, or a list of `Effect` terms (see [Varying slopes](#varying-slopes)). A `UserWarning` is emitted when a C-contiguous categories array is passed — use `np.asfortranarray(design)` for best performance.
 
-`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. The result is the same at any count.
+`threads` runs the call on a pool of that many threads, at most the available parallelism; the default is the global Rayon pool. Without a `timeout`, the result is the same at any count.
 
-`start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where `converged` is false, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
+`start` takes coefficients to start from, laid out as `SolveResult.x`, with a column for each of `y`'s. Those of a solve on the same design with other weights save iterations, as between the steps of a reweighted fit; a poor one can cost time or convergence, so where such a solve ends unconverged, other than at a `timeout`, solve again without it. The tolerance stays relative to `y`, but within it an early stop can leave more error than a solve from zero on ill-conditioned designs; tighten `tol` where that matters.
 
-`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds the call raises `TimeoutError`, and `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
+`control` takes a `Control(timeout=None, history=False)`: past `timeout` seconds a solve stops and returns what it has, each response still running with `stop` at `"interrupted"` and its last `x`, a valid `start`; a setup raises `TimeoutError`. `control.timings` sums the seconds its calls spent in `setup`, `preconditioner`, `solve` and `lsmr`. With `history=True`, `control.history` holds arrays with the `response`, `iteration`, `relative_residual` and `backward_error` of each iteration.
 
 Ctrl-C stops a call from 32768 response values on. The `within` logger warns of responses that do not converge; at `INFO` it shows such a call's parts as they run, with bars on a terminal where `tqdm` is installed, and a smaller call's once it ends.
 
@@ -190,7 +190,7 @@ The data also leave shifts between terms open: adding a constant to every worker
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
-If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result. In the first two cases, check first whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value, as more iterations do not help there. With an attainable `tol`, raise `maxiter` at an `"iteration_limit"`. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
+If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result, `"interrupted"` where the `timeout` came first. In the first two cases, check first whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value, as more iterations do not help there. With an attainable `tol`, raise `maxiter` at an `"iteration_limit"`. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
 
 ## Rust API
 
@@ -264,7 +264,8 @@ assert_eq!(result.solutions[0].x.len(), 4); // two observed levels in each of tw
 earlier solve on the same design.
 
 The `Control` comes last: it can stop the call, say at a `Deadline`, and a listener such as
-`Timings` or `History` hears its `Step`s. `Control::default()` does neither.
+`Timings` or `History` hears its `Step`s. `Control::default()` does neither. A stopped solve returns
+each response still running at its last `x`, with `Stop::Interrupted`.
 
 | Type | Variants / Fields |
 |---|---|

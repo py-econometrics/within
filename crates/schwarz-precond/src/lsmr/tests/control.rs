@@ -1,5 +1,6 @@
 //! What stops a call, and what a call tells.
 
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -9,10 +10,14 @@ use inflight::{Collect, Convergence, Listen, Tally};
 use rstest::rstest;
 
 use super::block::{columns, dense, OPTIONS};
-use crate::lsmr::fixtures::{jacobi, noise, DiagOp};
+use crate::lsmr::fixtures::{jacobi, noise, DenseOp, DiagOp};
 use crate::lsmr::plan::MANY_ROWS;
-use crate::lsmr::{mlsmr, vec_norm, IdentityOp, Iteration, MlsmrOptions, RightHandSide};
-use crate::{Control, Interrupt, Interruption, LsmrScope, SolveError};
+use crate::lsmr::{
+    mlsmr, vec_norm, IdentityOp, Iteration, LsmrResult, LsmrStopReason, MlsmrOptions, RightHandSide,
+};
+use crate::{
+    Control, Interrupt, Interruption, LsmrScope, MemStack, Operator, Pack, PackMut, SolveError,
+};
 
 /// Stops the run at the ask this many others came before.
 struct StopAfter(AtomicUsize);
@@ -26,18 +31,86 @@ impl Interrupt for StopAfter {
     }
 }
 
-/// Whichever iteration it comes at, also before the first, and where a block's error would send its
-/// columns on alone.
+/// Asks before each product.
+struct Asks<'a>(&'a DenseOp, StopAfter);
+
+impl Asks<'_> {
+    fn ask(&self) -> Result<(), SolveError> {
+        match self.1.check() {
+            ControlFlow::Break(reason) => Err(reason.into()),
+            ControlFlow::Continue(()) => Ok(()),
+        }
+    }
+}
+
+impl Operator for Asks<'_> {
+    fn nrows(&self) -> usize {
+        self.0.nrows()
+    }
+    fn ncols(&self) -> usize {
+        self.0.ncols()
+    }
+    fn apply_with(&self, x: Pack, y: PackMut, stack: &mut MemStack) -> Result<(), SolveError> {
+        self.ask()?;
+        self.0.apply_with(x, y, stack)
+    }
+    fn apply_adjoint_with(
+        &self,
+        x: Pack,
+        y: PackMut,
+        stack: &mut MemStack,
+    ) -> Result<(), SolveError> {
+        self.ask()?;
+        self.0.apply_adjoint_with(x, y, stack)
+    }
+}
+
+/// Whichever iteration it comes at, also before the first, or in a product, where no later ask repeats
+/// it: each column left has the `x` a budget of its iterations gives, and goes on from there.
 #[rstest]
-fn a_stop_ends_the_call_with_its_reason(#[values(1, 3, 9)] count: usize) {
+#[case::each_audit_refuted(1, 1e-17)]
+#[case::alone(1, OPTIONS.tol)]
+#[case::block(3, OPTIONS.tol)]
+#[case::blocks(9, OPTIONS.tol)]
+fn a_stop_leaves_each_column_its_last_iterate(
+    #[case] count: usize,
+    #[case] tol: f64,
+    #[values(false, true)] in_product: bool,
+) {
     let (op, bs) = (dense(), columns(count));
     let m = jacobi(&op);
+    let options = |maxiter| MlsmrOptions::new(tol, maxiter);
+    let rhs = || bs.iter().map(RightHandSide::new).collect();
+    let mut budgeted = BTreeMap::new();
     for asked in 0.. {
-        let (rhs, stop) = (bs.iter().map(RightHandSide::new), StopAfter(asked.into()));
+        let [control, product] = match in_product {
+            false => [asked, usize::MAX],
+            true => [usize::MAX, asked],
+        };
+        let (stop, op) = (
+            StopAfter(control.into()),
+            Asks(&op, StopAfter(product.into())),
+        );
         let control = Control::new(&stop, &());
-        match in_pool(1, || mlsmr(&op, rhs.collect(), &m, OPTIONS, control)) {
-            Ok(results) => return assert!(asked > results[0].iterations, "{asked}"),
-            Err(error) => assert_eq!(error, SolveError::Interrupted(Interruption::Deadline)),
+        let results = in_pool(1, || mlsmr(&op, rhs(), &m, options(200), control)).unwrap();
+        let reason = LsmrStopReason::Interrupted(Interruption::Deadline);
+        let stopped = results.iter().any(|result| result.stop_reason == reason);
+        let asks = if in_product { &op.1 } else { &stop };
+        assert_eq!(stopped, asks.0.load(Relaxed) > asked, "{asked}");
+        if !stopped {
+            return assert!(asked > 3);
+        }
+        for (j, result) in results.into_iter().enumerate() {
+            if result.stop_reason != reason {
+                continue;
+            }
+            let same = budgeted.entry(result.iterations).or_insert_with(|| {
+                let options = options(result.iterations);
+                mlsmr(op.0, rhs(), &m, options, Control::default()).unwrap()
+            });
+            assert_eq!(result.x, same[j].x, "{asked}, {j}");
+            let (x, rest) = (result.x.clone(), result.resume().unwrap());
+            assert_eq!(rest.start.as_deref(), Some(&x[..]), "{asked}, {j}");
         }
     }
 }
@@ -123,4 +196,16 @@ fn a_zero_right_hand_side_has_finite_errors() {
     let heard = heard.into_inner();
     assert!(heard.iter().all(|at| (0.0..=1.0).contains(at)), "{heard:?}");
     assert!(heard.last() < heard.first(), "{heard:?}");
+}
+
+/// Nothing is left to iterate on it, unlike beside it in its block.
+#[test]
+fn a_stop_leaves_a_zero_column_exact() {
+    let (op, mut bs) = (dense(), columns(3));
+    bs[1].fill(0.0);
+    let (rhs, stop) = (bs.iter().map(RightHandSide::new), StopAfter(1.into()));
+    let control = Control::new(&stop, &());
+    let results = mlsmr(&op, rhs.collect(), &jacobi(&op), OPTIONS, control).unwrap();
+    let converged = results.iter().map(LsmrResult::converged);
+    assert!(converged.eq([false, true, false]));
 }

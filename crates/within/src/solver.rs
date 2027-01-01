@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use inflight::parallel::Threads;
-use inflight::{try_run, Control, Level, Scope};
+use inflight::{try_run, Control, Interruption, Level, Scope};
 use ndarray::ArrayView2;
 use rayon::prelude::*;
 use schwarz_precond::{LsmrStopReason, RightHandSide, SolveError};
@@ -265,10 +265,10 @@ pub struct Solution {
     /// under a preconditioner: usually the LSMR recurrence's estimate (Fong & Saunders), free at
     /// every iteration; after a final refuted audit, that quantity measured; at a start with no
     /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
-    /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there). It is not the certified quantity and bounds it in neither
-    /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large
-    /// factors (how-it-works 5.1, 5.6). [`stop`](Self::stop) says
-    /// whether the tolerance was met.
+    /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there), or where a stop
+    /// came before the rung had an estimate. It is not the certified quantity and bounds it in neither
+    /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large factors
+    /// (how-it-works 5.1, 5.6). [`stop`](Self::stop) says whether the tolerance was met.
     pub residual: f64,
 }
 
@@ -300,6 +300,10 @@ pub enum Stop {
     /// The solution met `tol` but failed the check of a solve [from a start](ResponseInput::with_start):
     /// solve again without the start.
     StartRefuted,
+    /// The call's [`Control`] stopped it here, at the last `x`: go on by a solve
+    /// [from it](ResponseInput::with_start), under any preconditioner. Each solve builds its search
+    /// space anew, so many short ones can take far more iterations than a long one.
+    Interrupted(Interruption),
 }
 
 impl Stop {
@@ -311,6 +315,7 @@ impl Stop {
             Self::IterationLimit => "iteration_limit",
             Self::Floor { .. } => "floor",
             Self::StartRefuted => "start_refuted",
+            Self::Interrupted(_) => "interrupted",
         }
     }
 }
@@ -384,7 +389,11 @@ impl<'a> Solver<'a> {
             self.run(&rung, &mut open, lsmr, scope)?;
             open.retain(|column| column.solution.is_none());
             if !open.is_empty() {
-                rung = self.ladder.above(&self.design, &rung, scope)?;
+                rung = match self.ladder.above(&self.design, &rung, scope) {
+                    // The run to come stops before its first iteration.
+                    Err(BuildError::Interrupted(_)) => rung,
+                    above => above?,
+                };
             }
         }
         let solution = |column: Column<'_>| column.solution.expect("no column is open");
@@ -441,6 +450,7 @@ impl<'a> Solver<'a> {
                 LsmrStopReason::FalseConvergence { backward_error } => {
                     Stop::Floor { backward_error }
                 }
+                LsmrStopReason::Interrupted(reason) => Stop::Interrupted(reason),
             };
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
@@ -553,8 +563,28 @@ impl<'a> Solver<'a> {
     ///
     /// Each starts at zero, or where [`ResponseInput::with_start`] says.
     ///
-    /// `control` is as in [`Solver::new`]. While another solve on this solver builds the
+    /// `control` is as in [`Solver::new`], but a stop is no error: each response still running ends in
+    /// [`Stop::Interrupted`] at its last iterate. While another solve on this solver builds the
     /// preconditioner both need, a stop waits for that build.
+    ///
+    /// So a caller's own rule can hand a solve to another preconditioner:
+    ///
+    /// ```
+    /// use within::{inflight::Rule, Control, PreconditionerConfig, ResponseInput, Solver, StepEvent};
+    ///
+    /// // A chain, on which the diagonal is slow.
+    /// let design = ndarray::Array2::from_shape_fn((400, 2), |(i, j)| ((i + j) / 2) as u32);
+    /// let y: Vec<f64> = (0..400).map(|i| f64::from(i * i % 31)).collect();
+    /// let solver = |config| Solver::new(design.view(), None, &config, Control::default());
+    /// let slow = Rule::new("slow", |event: &StepEvent| {
+    ///     matches!(event, StepEvent::Iterated(at) if at.iteration == 20)
+    /// });
+    /// let first = solver(PreconditionerConfig::Diagonal)?.solve([&y], None, Control::new(&slow, &slow))?;
+    /// let y = ResponseInput::new(&y).with_start(&first.solutions[0].x);
+    /// let schwarz = solver(PreconditionerConfig::Schwarz(Default::default()))?;
+    /// assert!(schwarz.solve([y], None, Control::default())?.solutions[0].converged());
+    /// # Ok::<(), within::WithinError>(())
+    /// ```
     pub fn solve<'y, 'o>(
         &self,
         ys: impl IntoIterator<Item = impl Into<ResponseInput<'y>>>,
@@ -563,19 +593,27 @@ impl<'a> Solver<'a> {
     ) -> Result<SolveResult, WithinError> {
         let default = LsmrOptions::default();
         let lsmr = lsmr.into().unwrap_or(&default);
-        try_run(control, Step::Solve, |scope| {
+        let mut solved = None;
+        let ran = try_run(control, Step::Solve, |scope| {
             let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
             Threads::All.try_for_each_item(&inputs[..], |j, y| y.check(j, &self.design))?;
-            let solutions = self.solve_all(&inputs, lsmr, scope)?;
-            let unidentified = self.design.unidentified();
-            let address = |position| self.design.layout().caller_address(position);
-            Ok(SolveResult {
-                solutions,
-                unidentified: unidentified.map(address).collect(),
-                // Read after solving so a deferred Adaptive build's warnings are included.
-                warnings: self.warnings().to_vec(),
-                layout: self.design.layout().clone(),
-            })
+            let solutions = solved.insert(self.solve_all(&inputs, lsmr, scope)?);
+            // For the scope, which ends interrupted.
+            let interrupted = solutions.iter().find_map(|solution| match solution.stop {
+                Stop::Interrupted(reason) => Some(reason),
+                _ => None,
+            });
+            interrupted.map_or(Ok(()), |reason| Err(WithinError::from(reason)))
+        });
+        let solutions = solved.ok_or_else(|| ran.expect_err("no solutions"))?;
+        let unidentified = self.design.unidentified();
+        let address = |position| self.design.layout().caller_address(position);
+        Ok(SolveResult {
+            solutions,
+            unidentified: unidentified.map(address).collect(),
+            // Read after solving so a deferred Adaptive build's warnings are included.
+            warnings: self.warnings().to_vec(),
+            layout: self.design.layout().clone(),
         })
     }
 

@@ -22,13 +22,15 @@ def test_a_timeout_stops_any_call(rows):
     categories, y = _panel(rows)
     solver = Solver(categories)
     spent = Control(timeout=0)
-    for call in (
+    for setup in (
         lambda: solve(categories, y, control=spent),
         lambda: Solver(categories, control=spent),
-        lambda: solver.solve(y, control=spent),
     ):
         with pytest.raises(TimeoutError):
-            call()
+            setup()
+    stopped = solver.solve(y, control=spent)
+    assert (stopped.stop, stopped.converged) == ("interrupted", False)
+    assert stopped.iterations == 0
     assert solver.solve(y).converged
 
 

@@ -391,9 +391,10 @@ fn a_stop_ends_a_setup_with_its_reason(#[values(false, true)] fails: bool) {
     stop_everywhere(|control| Solver::new(terms(), None, &config, control));
 }
 
-/// And a later solve builds what the stopped one left unbuilt.
+/// Each at the iterate a budget of its iterations gives, also within the deferred build; and a later
+/// solve builds what the stopped one left unbuilt.
 #[test]
-fn a_stop_ends_a_solve_with_its_reason() {
+fn a_stop_leaves_a_solve_its_last_iterate() {
     let mut levels = crossed_categories();
     levels.iter_mut().for_each(|l| l.truncate(2000));
     let design = common::make_design(levels).expect("design");
@@ -401,11 +402,25 @@ fn a_stop_ends_a_solve_with_its_reason() {
     // Each deferred build starts a pool of the current one's size.
     in_pool(2, || {
         stop_everywhere(|control| {
-            let config = adaptive(eager_stall());
-            let solver = Solver::new(&design, None, config, quiet()).expect("solver");
-            let stopped = solver.solve([&y], &tight(), control);
-            assert!(common::solve_one(&solver, &y, &tight()).converged() && solver.has_escalated());
-            stopped
+            let solver = || {
+                let config = adaptive(eager_stall());
+                Solver::new(&design, None, config, quiet()).expect("solver")
+            };
+            let stopping = solver();
+            let stopped = common::one(stopping.solve([&y], &tight(), control));
+            let Stop::Interrupted(reason) = stopped.stop else {
+                return Ok(());
+            };
+            let few = LsmrOptions {
+                maxiter: stopped.iterations,
+                ..tight()
+            };
+            let same = common::solve_one(&solver(), &y, &few);
+            assert_eq!((&stopped.x, &stopped.demeaned), (&same.x, &same.demeaned));
+            assert!(
+                common::solve_one(&stopping, &y, &tight()).converged() && stopping.has_escalated()
+            );
+            Err(reason)
         });
     });
 }
