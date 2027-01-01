@@ -89,6 +89,9 @@ result = solve(
 # Read firm level 3's x-slope via the layout map (column 0 = intercept, 1 = first slope):
 i = result.layout.index(0, 3, 1)
 print(result.x[i])
+
+# Or every firm's x-slope, with the firms they belong to:
+firms, x_slopes = result.layout.labels(0), result.x[result.layout.slots(0, 1)]
 ```
 
 Rescale extreme slopes: the solver squares their deviations from the level mean (without an
@@ -136,7 +139,7 @@ weighted = solve(design, y, weights=np.ones(n))
 
 | Property / Method | Description |
 |---|---|
-| `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. |
+| `Design(design, threads?)` | Build an owned native design for reuse across solves and solvers. Its `layout` says where each coefficient goes in `x` and `start`, before any solve. |
 | `Solver(design, weights?, preconditioner?, threads?, *, control?)` | Build solver and its preconditioner. The default builds the Schwarz factorization only when a solve escalates. |
 | `.solve(y, options?, threads?, *, start?, control?)` | Solve for one response or several, as `solve` does. Returns `SolveResult`. |
 | `.preconditioner` | Return the built `Preconditioner` (picklable), or `None`. Reuse via `Solver(design, preconditioner=p)`. |
@@ -177,7 +180,7 @@ the configuration used to construct it as `.config`, preserved across pickling a
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back; `slots(term, column)` is a whole column's slice, one entry for each of `labels(term)`, ascending), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`.
 
 With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each. `np.all(result.converged)` checks a result for either `y`.
 
@@ -241,7 +244,7 @@ let weighted_result = weighted.solve([&y], None, Control::default())?;
 let one_shot_result = solve(&design, [&y], None, None, None, Control::default())?;
 assert!(weighted_result.solutions[0].converged() && one_shot_result.solutions[0].converged());
 
-// Internal factor positions stay private; result lookup uses caller labels.
+// Coefficients are addressed by the caller's labels.
 let address = CoefficientAddress {
     channel: Channel { term: 1, column: 0 },
     level: 900,
@@ -275,7 +278,7 @@ The `Control` comes last: it can stop the call, say at a `Deadline`, and a liste
 | `Preconditioner` | Opaque built handle — reuse via `Solver::new(.., precond, control)` (owned or `&`) |
 | `Effect` | `Effect::new(levels: &[u32], intercept: bool, slopes: impl IntoIterator<Item = &[f64]>) -> Result<Self, BuildError>` |
 | `CoefficientAddress` | `{ channel: Channel { term, column }, level: u32 }` |
-| `CoefficientLayout` | `index(CoefficientAddress) -> Option<usize>`, `address(usize) -> Option<CoefficientAddress>`, `n_dofs()`, `n_terms()`, `n_levels(term)`, `n_columns(term)` |
+| `CoefficientLayout` | From `Design::layout` or `SolveResult::layout`: `index(CoefficientAddress) -> Option<usize>`, `address(usize) -> Option<CoefficientAddress>`, `slots(Channel) -> Option<Range<usize>>`, `labels(term)` (ascending), `n_dofs()`, `n_terms()`, `n_levels(term)`, `n_columns(term)` |
 
 ### Varying slopes
 

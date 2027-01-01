@@ -60,9 +60,9 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
     res = solve([Effect(worker, True), Effect(firm, True, [x])], y)
     layout = res.layout
     assert isinstance(layout, CoefficientLayout)
-    assert layout.n_dofs() == len(res.x)
+    assert layout.n_dofs == len(res.x)
     assert [
-        (layout.n_levels(t), layout.n_columns(t)) for t in range(layout.n_terms())
+        (layout.n_levels(t), layout.n_columns(t)) for t in range(layout.n_terms)
     ] == [
         (3, 1),
         (3, 2),
@@ -83,14 +83,47 @@ def test_coefficient_layout_locates_unidentified_and_round_trips():
     assert u != (u.term, u.level, u.column)
 
     # index and address are mutual inverses over the whole vector.
-    for i in range(layout.n_dofs()):
+    for i in range(layout.n_dofs):
         assert layout.index(*layout.address(i)) == i
+
+    # A column's slots hold the term's labels in order.
+    for term, column in [(0, 0), (1, 0), (1, 1)]:
+        slots = [layout.index(term, at, column) for at in layout.labels(term)]
+        assert slots == list(range(layout.n_dofs)[layout.slots(term, column)])
 
     # Out-of-range coordinates raise instead of reading the wrong coefficient.
     with pytest.raises(IndexError):
         layout.index(u.term, u.level, layout.n_columns(u.term))
     with pytest.raises(IndexError):
-        layout.address(layout.n_dofs())
+        layout.address(layout.n_dofs)
+    with pytest.raises(IndexError):
+        layout.slots(u.term, layout.n_columns(u.term))
+    with pytest.raises(IndexError):
+        layout.labels(layout.n_terms)
+    # So do -1, pandas' code for a missing label, and a label too large for one.
+    for args in [(-1, 0, 0), (0, -1, 0), (0, 2**32, 0), (0, 0, -1)]:
+        with pytest.raises(IndexError):
+            layout.index(*args)
+    for method in (layout.n_levels, layout.n_columns, layout.labels, layout.address):
+        with pytest.raises(IndexError):
+            method(-1)
+    with pytest.raises(IndexError):
+        layout.slots(0, -1)
+
+
+def test_a_design_lays_out_a_start_from_another_sample():
+    (worker, firm), _, y = generate_synthetic_data([300, 40], 5_000)
+    categories = as_solver_categories([7 * worker, 5 + 3 * firm])
+    full = solve(categories, y)
+
+    some = worker % 3 == 0
+    part = np.asfortranarray(categories[some])
+    design, cold = Design(part), solve(part, y[some])
+    addresses = [design.layout.address(i) for i in range(design.n_dofs)]
+    start = full.x[[full.layout.index(*at) for at in addresses]]
+    resumed = solve(design, y[some], start=start)
+    assert len({design.layout, cold.layout, full.layout}) == 2
+    assert resumed.converged and resumed.iterations < cold.iterations
 
 
 def test_free_solve_positional_order_is_weights_then_options():

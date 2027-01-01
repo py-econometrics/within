@@ -247,11 +247,9 @@ pub struct SolveResult {
 pub struct Solution {
     /// Fixed-effect coefficients (length = total DOFs across all factors).
     ///
-    /// Term-major by compact level position `p`: coefficient column `c` sits at
-    /// `term_offset + c * n_levels + p`, with columns ordered
-    /// `[intercept?, slopes…]`. Use [`SolveResult::layout`] to translate caller
-    /// labels to these slots. Slots for unidentified directions hold the
-    /// minimal-norm value `0`, never NaN; see [`SolveResult::unidentified`].
+    /// Term by term, each one's columns in turn, `[intercept?, slopes…]`, and a column's levels
+    /// ascending by label; [`SolveResult::layout`] says where each sits. Slots for unidentified
+    /// directions hold the minimal-norm value `0`, never NaN; see [`SolveResult::unidentified`].
     ///
     /// Determined only up to shifts between terms that change no fitted value: which `x` is
     /// returned can depend on the preconditioner and the start, and change between versions.

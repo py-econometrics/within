@@ -126,20 +126,31 @@ class UnidentifiedDirection:
     def column(self) -> int: ...
 
 class CoefficientLayout:
-    """Translate a ``(term, level, column)`` coefficient address to its index
-    along the first axis of ``SolveResult.x`` and back, so callers need not
-    reconstruct the term-major offset formula.
+    """Where each coefficient sits along the first axis of ``SolveResult.x``, and of a
+    ``start``. The methods raise ``IndexError`` on an out-of-range coordinate.
 
-    ``n_levels``, ``n_columns``, ``index``, and ``address`` raise ``IndexError``
-    on an out-of-range coordinate rather than returning a wrong value.
+    Equal layouts have the same terms, each with the same levels, intercept and number of
+    slopes. Which covariates the slopes multiply is not compared.
     """
 
+    @property
     def n_dofs(self) -> int: ...
+    @property
     def n_terms(self) -> int: ...
     def n_levels(self, term: int) -> int: ...
     def n_columns(self, term: int) -> int: ...
-    def index(self, term: int, level: int, column: int) -> int: ...
-    def address(self, index: int) -> tuple[int, int, int]: ...
+    def labels(self, term: int) -> NDArray[np.uint32]:
+        """The labels of the term's levels, ascending."""
+        ...
+    def slots(self, term: int, column: int) -> slice:
+        """The column's slice of ``x``, one entry for each of ``labels(term)``."""
+        ...
+    def index(self, term: int, level: int, column: int) -> int:
+        """The index of one coefficient; ``level`` is the caller's label."""
+        ...
+    def address(self, index: int) -> tuple[int, int, int]:
+        """The ``(term, level, column)`` at an index, the inverse of ``index``."""
+        ...
 
 class SolveResult:
     """Result of a fixed-effects solve.
@@ -149,11 +160,10 @@ class SolveResult:
     column-major. ``np.all(result.converged)`` checks a result for either ``y``.
 
     Attributes:
-        x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term-major by
-            compact level position ``p``: coefficient column ``c`` sits at
-            ``term_offset + c * n_levels + p``, with columns ordered
-            ``[intercept?, slopes...]``. Use ``layout`` to translate caller
-            labels to these slots. Slots for unidentified directions hold the
+        x: Fixed-effect coefficients, shape ``(n_dofs,)`` or ``(n_dofs, k)``. Term by
+            term, each one's columns in turn, ``[intercept?, slopes...]``, and a
+            column's levels ascending by label; ``layout`` says where each
+            sits. Slots for unidentified directions hold the
             minimal-norm value ``0``, never NaN. Determined only up to shifts
             between terms that change no fitted value: which ``x`` is returned
             can depend on the preconditioner and the start, and change between
@@ -246,6 +256,10 @@ class Design:
     def n_obs(self) -> int: ...
     @property
     def n_dofs(self) -> int: ...
+    @property
+    def layout(self) -> CoefficientLayout:
+        """The layout of every solve's ``x`` on this design, and of its ``start``."""
+        ...
 
 class Timings:
     """Seconds each part took, summed over the calls a :class:`Control` was passed to.
@@ -367,8 +381,8 @@ def solve(
             pool, or one like it kept for later calls, in a forked child or
             where the OS once refused the global one its threads. The result is
             the same at any count.
-        start: Coefficients to start from in place of zero, laid out as
-            ``SolveResult.x``, with a column for each of ``y``'s: those of any solve
+        start: Coefficients to start from in place of zero, laid out as ``SolveResult.x``
+            (see ``Design.layout``), with a column for each of ``y``'s: those of any solve
             on the same design, whatever its weights and preconditioner. ``tol``
             stays relative to ``y``, but an early stop can end further from the
             exact fit than a solve from zero; tighten ``tol`` where that matters.
