@@ -310,7 +310,7 @@ class TestSolverBatch:
         start = np.concatenate([np.zeros(n + 1), smooth])
         solver = Solver(cats, preconditioner=PreconditionerConfig.Diagonal())
         refuted = solver.solve(y, LsmrOptions(tol=1e-2), start=start)
-        assert refuted.stop == "start_refuted" and refuted.backward_error is None
+        assert refuted.stop == "start_refuted" and np.isnan(refuted.backward_error)
 
         solver = Solver(cats, preconditioner=PreconditionerConfig.Additive())
         floor = solver.solve(y, LsmrOptions(tol=1e-17))

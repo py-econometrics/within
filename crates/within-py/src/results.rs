@@ -128,12 +128,12 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-/// The one that decided the stop.
-fn backward_error(stop: Stop) -> Option<f64> {
+/// The one that decided the stop, NaN where none did.
+fn backward_error(stop: Stop) -> f64 {
     match stop {
-        Stop::Converged(Certificate::BackwardError(error)) => Some(error),
-        Stop::Floor { backward_error } => backward_error,
-        _ => None,
+        Stop::Converged(Certificate::BackwardError(error)) => error,
+        Stop::Floor { backward_error } => backward_error.unwrap_or(f64::NAN),
+        _ => f64::NAN,
     }
 }
 
@@ -164,7 +164,6 @@ pub(crate) fn into_py_result(
 ) -> PyResult<PySolveResult> {
     let (of, one) = (&result.solutions[..], shape.len() == 1);
     let stop = each(py, of, one, "U", |s| s.stop.name())?;
-    // As a float, `None` is NaN.
     let backward_error = each(py, of, one, "f8", |s| backward_error(s.stop))?;
     let converged = each(py, of, one, "?", Solution::converged)?;
     let iterations = each(py, of, one, "i8", |s| s.iterations)?;

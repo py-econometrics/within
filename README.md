@@ -177,9 +177,9 @@ the configuration used to construct it as `.config`, preserved across pickling a
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else `None`), `converged`, `iterations`, `residual`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each, NaN where there is no `backward_error`. `np.all(result.converged)` checks a result for either `y`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each. `np.all(result.converged)` checks a result for either `y`.
 
 Coefficients for unidentified directions are pinned to the **minimal-norm** value `0` (never NaN). `unidentified` lists only directions within one level.
 

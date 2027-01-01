@@ -123,6 +123,6 @@ the configuration whose ladder it belongs to as `.config`, preserved across pick
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else `None`), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
+**`SolveResult`**: `x` (coefficients), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`, `unidentified`, `layout`.
 
-With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each, NaN where there is no `backward_error`. `np.all(result.converged)` checks a result for either `y`.
+With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each. `np.all(result.converged)` checks a result for either `y`.
