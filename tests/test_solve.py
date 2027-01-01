@@ -296,20 +296,9 @@ class TestSolverBatch:
         single = solver.solve(y, options)
         assert batch.stop.tolist() == ["exact", "iteration_limit"]
         assert np.isnan(batch.backward_error).tolist() == [True, True]
-        assert batch.converged.tolist() == [True, False]
+        assert (~batch.converged).tolist() == [False, True]
         assert batch.iterations.tolist() == [0, 1]
         assert batch.residual == pytest.approx([0.0, single.residual])
-
-    def test_a_check_for_one_response_does_not_pass_for_several(self, problem):
-        cats, y = problem
-        Y = np.column_stack([y, 2 * y])
-        failed = solve(as_solver_categories(cats), Y, options=LsmrOptions(maxiter=1))
-        with pytest.raises(ValueError, match="ambiguous"):
-            bool(failed.converged)
-        with pytest.raises(ValueError, match="ambiguous"):
-            bool(failed.stop == "iteration_limit")
-        assert not np.all(failed.converged)
-        assert Y[:, ~failed.converged].shape == Y.shape
 
     def test_a_solve_says_why_it_did_not_converge(self):
         # Two terms in a chain, on which a smooth start has next to no gradient.

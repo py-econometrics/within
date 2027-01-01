@@ -5,7 +5,7 @@ Most users should import from ``within`` directly rather than from
 ``within._within``.
 """
 
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -207,11 +207,7 @@ class SolveResult:
     @property
     def demeaned(self) -> NDArray[np.float64]: ...
     @property
-    def stop(
-        self,
-    ) -> (
-        Literal["converged", "exact", "iteration_limit", "floor", "start_refuted"] | Any
-    ): ...
+    def stop(self) -> str | Any: ...
     @property
     def backward_error(self) -> float | None | Any: ...
     @property

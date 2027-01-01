@@ -3,9 +3,10 @@
 use std::ffi::CString;
 
 use numpy::ndarray::{ArrayD, ShapeBuilder};
-use numpy::{Element, IntoPyArray, PyArray1, PyFixedUnicode};
+use numpy::{get_array_module, IntoPyArray};
 use pyo3::exceptions::{PyIndexError, PyUserWarning};
 use pyo3::prelude::*;
+use pyo3::IntoPyObjectExt;
 
 use within::{
     BuildWarning, Certificate, Channel, CoefficientAddress, CoefficientLayout, Solution,
@@ -14,14 +15,6 @@ use within::{
 
 use crate::convert::value_err;
 
-/// A value for the one response of a 1-D `y`, an array with an entry for each column of a 2-D one: a
-/// list would be true whatever it holds.
-#[derive(IntoPyObjectRef)]
-pub enum PerResponse<T> {
-    One(T),
-    Each(Py<PyAny>),
-}
-
 #[pyclass(get_all, module = "within._within")]
 #[pyo3(name = "SolveResult")]
 pub struct PySolveResult {
@@ -29,11 +22,11 @@ pub struct PySolveResult {
     pub unidentified: Vec<PyUnidentifiedDirection>,
     pub layout: PyCoefficientLayout,
     pub demeaned: Py<numpy::PyArrayDyn<f64>>,
-    pub stop: PerResponse<&'static str>,
-    pub backward_error: PerResponse<Option<f64>>,
-    pub converged: PerResponse<bool>,
-    pub iterations: PerResponse<usize>,
-    pub residual: PerResponse<f64>,
+    pub stop: Py<PyAny>,
+    pub backward_error: Py<PyAny>,
+    pub converged: Py<PyAny>,
+    pub iterations: Py<PyAny>,
+    pub residual: Py<PyAny>,
 }
 
 /// A per-level design direction the data cannot identify.
@@ -144,13 +137,23 @@ fn backward_error(stop: Stop) -> Option<f64> {
     }
 }
 
-/// A stop's name as an array holds it, at the length of the longest.
-fn fixed(name: &str) -> PyFixedUnicode<15> {
-    let mut text = [0; 15];
-    for (at, letter) in name.chars().enumerate() {
-        text[at] = letter.into();
+/// A value for the one response of a 1-D `y`, an array of `dtype` with an entry for each column of a 2-D
+/// one: a list would be true whatever it holds.
+fn each<'py, T: IntoPyObject<'py>>(
+    py: Python<'py>,
+    of: &[Solution],
+    one: bool,
+    dtype: &str,
+    value: fn(&Solution) -> T,
+) -> PyResult<Py<PyAny>> {
+    match of {
+        [solution] if one => value(solution).into_py_any(py),
+        _ => {
+            let values: Vec<T> = of.iter().map(value).collect();
+            let array = get_array_module(py)?.call_method1("array", (values, dtype))?;
+            Ok(array.unbind())
+        }
     }
-    text.into()
 }
 
 /// `shape` is that of `y`: `x` and `demeaned` have its columns, a value for each response its rank.
@@ -159,29 +162,13 @@ pub(crate) fn into_py_result(
     result: SolveResult,
     shape: &[usize],
 ) -> PyResult<PySolveResult> {
-    /// `entry` is a value as an array holds it.
-    fn each<T, E: Element>(
-        py: Python<'_>,
-        of: &[Solution],
-        one: bool,
-        value: fn(&Solution) -> T,
-        entry: fn(T) -> E,
-    ) -> PerResponse<T> {
-        match of {
-            [solution] if one => PerResponse::One(value(solution)),
-            _ => {
-                let entries = of.iter().map(|solution| entry(value(solution)));
-                PerResponse::Each(PyArray1::from_iter(py, entries).into_any().unbind())
-            }
-        }
-    }
     let (of, one) = (&result.solutions[..], shape.len() == 1);
-    let stop = each(py, of, one, |s| s.stop.name(), fixed);
-    let error = |error: Option<f64>| error.unwrap_or(f64::NAN);
-    let backward_error = each(py, of, one, |s| backward_error(s.stop), error);
-    let converged = each(py, of, one, Solution::converged, |c| c);
-    let iterations = each(py, of, one, |s| s.iterations, |n| n as i64);
-    let residual = each(py, of, one, |s| s.residual, |r| r);
+    let stop = each(py, of, one, "U", |s| s.stop.name())?;
+    // As a float, `None` is NaN.
+    let backward_error = each(py, of, one, "f8", |s| backward_error(s.stop))?;
+    let converged = each(py, of, one, "?", Solution::converged)?;
+    let iterations = each(py, of, one, "i8", |s| s.iterations)?;
+    let residual = each(py, of, one, "f8", |s| s.residual)?;
     let n_rhs = result.solutions.len();
     let (n_dofs, n_obs) = (result.layout.n_dofs(), shape[0]);
     let (x, demeaned) = match <[Solution; 1]>::try_from(result.solutions) {
