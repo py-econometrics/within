@@ -24,6 +24,15 @@ fn test_empty_observations_error() {
     }
 }
 
+/// Rows without a factor are not rows that are missing.
+#[test]
+fn test_empty_design_error() {
+    let none = Design::new(Vec::new()).unwrap_err();
+    assert!(matches!(none, BuildError::EmptyDesign), "{none}");
+    let none = Design::from_categories(Array2::zeros((5, 0)).view()).unwrap_err();
+    assert!(matches!(none, BuildError::EmptyDesign), "{none}");
+}
+
 #[test]
 fn test_observation_count_mismatch_error() {
     let result = Design::new(vec![
@@ -106,12 +115,13 @@ fn test_non_finite_response_rejected() {
     let params = LsmrOptions::default();
     let precond = PreconditionerConfig::default();
 
-    // Every response is checked; the bad value is in the 2nd response.
+    // Every response is checked, and the first bad one reported.
     let good = [1.0, 2.0, 3.0];
     let bad = [1.0, 2.0, f64::INFINITY];
+    let worse = [f64::NAN; 3];
     match solve(
         cats.view(),
-        [&good[..], &bad[..]],
+        [&good[..], &bad[..], &worse[..]],
         None,
         &params,
         &precond,
@@ -119,8 +129,10 @@ fn test_non_finite_response_rejected() {
     )
     .unwrap_err()
     {
-        WithinError::InvalidResponse { index, .. } => assert_eq!(index, 2),
-        other => panic!("Expected InvalidResponse via solve() of two, got: {other:?}"),
+        WithinError::InvalidResponse {
+            response, index, ..
+        } => assert_eq!((response, index), (1, 2)),
+        other => panic!("Expected InvalidResponse via solve() of three, got: {other:?}"),
     }
 }
 
@@ -159,10 +171,13 @@ fn test_solver_accepts_slope_bearing_design_alongside_other_terms() {
 fn test_response_length_mismatch_rejected() {
     let cats = Array2::from_shape_vec((3, 1), vec![0u32, 1, 2]).expect("cats");
     let solver = Solver::new(cats.view(), None, None, quiet()).expect("solver");
-    match solver.solve([&[1.0, 2.0]], None, quiet()).unwrap_err() {
-        WithinError::ResponseLengthMismatch { expected, got } => {
-            assert_eq!((expected, got), (3, 2))
-        }
+    let ys = [&[1.0, 2.0, 3.0][..], &[1.0, 2.0]];
+    match solver.solve(ys, None, quiet()).unwrap_err() {
+        WithinError::ResponseLengthMismatch {
+            response,
+            expected,
+            got,
+        } => assert_eq!((response, expected, got), (1, 3, 2)),
         other => panic!("Expected ResponseLengthMismatch, got: {other:?}"),
     }
 }

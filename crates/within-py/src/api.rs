@@ -3,9 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use numpy::ndarray::{ArrayView2, ArrayViewD};
-use numpy::{
-    PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods,
-};
+use numpy::{PyReadonlyArray2, PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods};
 use pyo3::prelude::*;
 
 use within::{BuildError, Design, Effect, IntoDesign, ResponseInput, Solver};
@@ -14,8 +12,8 @@ use crate::budget::ThreadBudget;
 use crate::config::{resolve_lsmr_config, resolve_precond_input, PyPreconditioner};
 use crate::control::{run, PyControl};
 use crate::convert::{
-    coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d, readonly_u32_2d,
-    value_err, warn_c_contiguous,
+    coerce_to_slice, extract_columns, readonly_f64_1d, readonly_f64_1d_or_2d, readonly_u32_1d,
+    readonly_u32_2d, value_err, warn_c_contiguous,
 };
 use crate::results::{emit_build_warnings, into_py_result, PySolveResult};
 
@@ -112,12 +110,16 @@ impl PyEffect {
     #[pyo3(signature = (levels, intercept, slopes=None))]
     fn new<'py>(
         py: Python<'py>,
-        levels: PyReadonlyArray1<'py, u32>,
+        levels: &Bound<'py, PyAny>,
         intercept: bool,
-        slopes: Option<Vec<PyReadonlyArray1<'py, f64>>>,
+        slopes: Option<Vec<Bound<'py, PyAny>>>,
     ) -> PyResult<Self> {
+        let levels = readonly_u32_1d("levels", levels)?;
         let level_view = levels.as_array();
         let slopes = slopes.unwrap_or_default();
+        let slopes = (slopes.iter().enumerate())
+            .map(|(j, z)| readonly_f64_1d(&format!("slopes[{j}]"), z))
+            .collect::<PyResult<Vec<_>>>()?;
         let slope_views: Vec<_> = slopes.iter().map(|s| s.as_array()).collect();
         py.detach(|| -> Result<Self, BuildError> {
             let levels = level_view.to_vec();

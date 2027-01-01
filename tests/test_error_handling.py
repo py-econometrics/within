@@ -23,6 +23,18 @@ class TestErrorHandling:
         with pytest.raises(ValueError):
             solve(cats, y)
 
+    def test_no_factors_raises(self):
+        """Rows without a factor should not be reported as missing rows."""
+        with pytest.raises(ValueError, match="no terms"):
+            solve(np.empty((5, 0), dtype=np.uint32), np.zeros(5))
+
+    def test_non_finite_y_names_its_column(self):
+        cats = np.arange(20, dtype=np.uint32)[:, None] % 4
+        y = np.zeros((20, 4))
+        y[17, 2] = y[0, 3] = np.nan
+        with pytest.raises(ValueError, match="response 2 at index 17 must be finite"):
+            solve(cats, y)
+
     def test_mismatched_weights_length_raises(self):
         """len(weights) != n_obs should raise."""
         cats = as_solver_categories([np.array([0, 1, 0]), np.array([0, 0, 1])])
@@ -44,6 +56,15 @@ class TestErrorHandling:
         y = np.array([1.0, 2.0])
         with pytest.raises(TypeError, match="uint32"):
             solve(cats, y)
+
+    def test_wrong_dtype_effect(self):
+        """An Effect should name the argument and the dtype it got."""
+        levels = np.array([0, 1, 0], dtype=np.uint32)
+        z = np.ones(3)
+        with pytest.raises(TypeError, match="levels must be .* uint32 .* dtype int64"):
+            Effect(levels.astype(np.int64), True)
+        with pytest.raises(TypeError, match=r"slopes\[1\] must be .* dtype float32"):
+            Effect(levels, True, [z, z.astype(np.float32)])
 
     def test_wrong_dtype_y(self):
         """int32 y should raise a TypeError naming float64."""
@@ -115,6 +136,12 @@ class TestErrorHandling:
         """A wrong-type local_solver should raise at construction, not at solve."""
         with pytest.raises(TypeError):
             PreconditionerConfig.Additive(local_solver="invalid")
+
+    @pytest.mark.parametrize("tol", [-1.0, np.nan, np.inf])
+    def test_invalid_tol_raises(self, tol):
+        """At construction, not at solve."""
+        with pytest.raises(ValueError, match="^tol must be finite and nonnegative"):
+            LsmrOptions(tol=tol)
 
     def test_approx_schur_config_split_zero_raises(self):
         """ApproxSchurConfig(split=0) should raise ValueError."""

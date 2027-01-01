@@ -13,6 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
 - Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
 - `ApproxCholConfig` defaults to `split_merge=2`, as `LocalSolverConfig` does, so setting only its seed no longer makes the factor sparser. Iterations and, within `tol`, `x` change for such callers; pass `split_merge=None` for the old factor (#827).
+- Rust: `WithinError::ResponseLengthMismatch`, `InvalidResponse`, `StartLengthMismatch` and `InvalidStart` gain `response`, and a design without terms is the new `BuildError::EmptyDesign`, not `EmptyObservations` (#824).
 - Rust: `Solution::converged` is a method, computed from the new `Solution::stop`; write `converged()` (#575).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784). `converged`, `iterations` and `residual` are then arrays, not lists: `if not result.converged` never fired on a list, and raises on an array of several; check `np.all(result.converged)`. `+` and `+=` add up where they joined lists; use `np.concatenate` (#820).
 - `SolveResult` and Rust's `Solution` lose their `time_*` fields and `Preconditioner` its build duration; read `control.timings` in Python, or pass `Control::listening(&timings)` in Rust (#788).
@@ -46,6 +47,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Which of several dependent slopes drops can differ between levels where it did not before; of two proportional ones it is still the smaller. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Rust, `schwarz-precond`: a stop refuted at `maxiter` with restarts left is `LsmrStopReason::MaxIterations`, not `FalseConvergence` (#575).
+- Input errors name what is wrong: the response with a value that is not finite, as in `response 2 at index 17 must be finite`, and the argument of an `Effect` with its dtype. Python's `LsmrOptions` refuses an invalid `tol` at once, not at the solve (#824).
 - An overflow or an indefinite preconditioner in a solve names the response, as in `right-hand side 2: ...` (#814).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).

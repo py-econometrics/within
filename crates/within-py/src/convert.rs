@@ -68,6 +68,15 @@ fn dtype_err(name: &str, expected: &str, obj: &Bound<'_, PyAny>) -> PyErr {
     ))
 }
 
+/// Extract a `uint32` 1-D array, or raise a `TypeError` naming what came instead.
+pub(crate) fn readonly_u32_1d<'py>(
+    name: &str,
+    obj: &Bound<'py, PyAny>,
+) -> PyResult<PyReadonlyArray1<'py, u32>> {
+    obj.extract()
+        .map_err(|_| dtype_err(name, "1-D uint32", obj))
+}
+
 /// Extract a `float64` 1-D array, or raise a `TypeError` naming what came instead.
 pub(crate) fn readonly_f64_1d<'py>(
     name: &str,

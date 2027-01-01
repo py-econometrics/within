@@ -154,6 +154,45 @@ impl<'a> ResponseInput<'a> {
             ..self
         }
     }
+
+    /// Whether `design` can take it, as the call's `response`-th.
+    fn check(&self, response: usize, design: &ReducedDesign<'_>) -> Result<(), WithinError> {
+        let not_finite = |v: &[f64]| v.iter().copied().enumerate().find(|(_, v)| !v.is_finite());
+        let (expected, got) = (design.n_obs(), self.y.len());
+        if got != expected {
+            return Err(WithinError::ResponseLengthMismatch {
+                response,
+                expected,
+                got,
+            });
+        }
+        if let Some((index, value)) = not_finite(&self.y) {
+            return Err(WithinError::InvalidResponse {
+                response,
+                index,
+                value,
+            });
+        }
+        let Some(start) = &self.start else {
+            return Ok(());
+        };
+        let (expected, got) = (design.layout().n_dofs(), start.len());
+        if got != expected {
+            return Err(WithinError::StartLengthMismatch {
+                response,
+                expected,
+                got,
+            });
+        }
+        match not_finite(start) {
+            None => Ok(()),
+            Some((index, value)) => Err(WithinError::InvalidStart {
+                response,
+                index,
+                value,
+            }),
+        }
+    }
 }
 
 impl<'a, T: AsRef<[f64]> + ?Sized> From<&'a T> for ResponseInput<'a> {
@@ -369,10 +408,10 @@ impl<'a> Solver<'a> {
         let rhs = columns
             .par_iter_mut()
             .map(|column| match column.stalled.take() {
-                Some(stalled) => Ok(stalled),
+                Some(stalled) => stalled,
                 None => self.right_hand_side(column),
             });
-        let rhs = rhs.collect::<Result<_, WithinError>>()?;
+        let rhs = rhs.collect();
         let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
@@ -413,21 +452,18 @@ impl<'a> Solver<'a> {
     }
 
     /// The reduced system's right-hand side for `column`, with its start.
-    fn right_hand_side(
-        &self,
-        column: &mut Column<'_>,
-    ) -> Result<RightHandSide<'static>, WithinError> {
-        let b = self.design.reduce(&column.input.y)?;
+    fn right_hand_side(&self, column: &mut Column<'_>) -> RightHandSide<'static> {
+        let b = self.design.reduce(&column.input.y);
         let Some(start) = &column.input.start else {
-            return Ok(RightHandSide::new(b));
+            return RightHandSide::new(b);
         };
-        let (start, norm) = (self.design.start(start)?, norm(&b));
+        let (start, norm) = (self.design.start(start), norm(&b));
         // Zero is exact for a `b` of 0, and no check resolves one whose square under- or overflows.
         if !norm.powi(2).is_normal() {
-            return Ok(RightHandSide::new(b));
+            return RightHandSide::new(b);
         }
         column.norm = Some(norm);
-        Ok(RightHandSide::new(b).with_start(start))
+        RightHandSide::new(b).with_start(start)
     }
 
     /// Construct a solver.
@@ -518,6 +554,12 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
             let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
+            let refused =
+                |(j, input): (usize, &ResponseInput<'_>)| input.check(j, &self.design).err();
+            // The first one, on any number of threads.
+            if let Some(error) = inputs.par_iter().enumerate().find_map_first(refused) {
+                return Err(error);
+            }
             let solutions = self.solve_all(&inputs, lsmr, scope)?;
             let unidentified = self.design.unidentified();
             let address = |position| self.design.layout().caller_address(position);

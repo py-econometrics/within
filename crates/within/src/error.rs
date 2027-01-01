@@ -14,6 +14,9 @@ pub enum BuildError {
     /// No observations provided.
     #[error("no observations provided")]
     EmptyObservations,
+    /// A design without a term.
+    #[error("no terms provided: a design needs at least one factor or effect")]
+    EmptyDesign,
     /// One effect does not match the first effect's observation count.
     #[error("column {column} has {got} observations, expected {expected}")]
     ObservationCountMismatch {
@@ -170,32 +173,40 @@ pub enum WithinError {
     #[error(transparent)]
     Solve(#[from] SolveError),
     /// Response vector does not match the number of observations.
-    #[error("response has length {got}, expected {expected}")]
+    #[error("response {response} has length {got}, expected {expected}")]
     ResponseLengthMismatch {
+        /// Index of the response in its call.
+        response: usize,
         /// Expected number of observations.
         expected: usize,
         /// Actual response length.
         got: usize,
     },
     /// A non-finite response value.
-    #[error("response at index {index} must be finite, got {value}")]
+    #[error("response {response} at index {index} must be finite, got {value}")]
     InvalidResponse {
+        /// Index of the response in its call.
+        response: usize,
         /// Index of the offending value.
         index: usize,
         /// The offending value.
         value: f64,
     },
     /// A start does not have one value for each coefficient.
-    #[error("start has length {got}, expected {expected}")]
+    #[error("start of response {response} has length {got}, expected {expected}")]
     StartLengthMismatch {
+        /// Index of the response in its call.
+        response: usize,
         /// The design's `n_dofs`.
         expected: usize,
         /// Actual length of the start.
         got: usize,
     },
     /// A non-finite value in a start.
-    #[error("start at index {index} must be finite, got {value}")]
+    #[error("start of response {response} at index {index} must be finite, got {value}")]
     InvalidStart {
+        /// Index of the response in its call.
+        response: usize,
         /// Index of the offending value.
         index: usize,
         /// The offending value.
