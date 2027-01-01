@@ -82,7 +82,7 @@ class LsmrOptions:
     factorization needed.
 
     Attributes:
-        tol: Convergence tolerance. Default ``1e-9``.
+        tol: Convergence tolerance, finite and nonnegative. Default ``1e-9``.
         maxiter: Maximum number of iterations. Default ``1000``.
         local_size: Number of past ``v`` vectors to reorthogonalize against
             via windowed modified Gram-Schmidt. ``None`` (default) disables —

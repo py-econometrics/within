@@ -308,12 +308,17 @@ pub struct PyLsmrOptions {
 impl PyLsmrOptions {
     #[new]
     #[pyo3(signature = (tol=1e-9, maxiter=1000, local_size=None))]
-    fn new(tol: f64, maxiter: usize, local_size: Option<usize>) -> Self {
-        Self {
+    fn new(tol: f64, maxiter: usize, local_size: Option<usize>) -> PyResult<Self> {
+        if !(tol.is_finite() && tol >= 0.0) {
+            return Err(value_err(format!(
+                "tol must be finite and nonnegative, got {tol}"
+            )));
+        }
+        Ok(Self {
             tol,
             maxiter,
             local_size,
-        }
+        })
     }
 }
 

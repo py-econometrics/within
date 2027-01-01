@@ -11,7 +11,7 @@ use super::term::TermRow;
 use super::{ReducedDesign, SplitDesign};
 use crate::design::{Channel, Whole};
 use crate::linalg::Sum2;
-use crate::{SolveError, WithinError};
+use crate::SolveError;
 
 /// Coefficients in the caller's parametrization; `y − D x` in the caller's observation order.
 pub(crate) struct Fit {
@@ -38,18 +38,10 @@ impl ReducedDesign<'_> {
     /// `b = (I − P_e) W^{1/2} P y`: `y` in the internal observation order, weighted, and with `e`
     /// partialled out twice, the second pass removing what the first left in rounding. 0 where
     /// `A_kᵀ b` is only rounding, along which LSMR's first step would have no bound.
-    pub(crate) fn reduce(&self, y: &[f64]) -> Result<Vec<f64>, WithinError> {
+    pub(crate) fn reduce(&self, y: &[f64]) -> Vec<f64> {
         let design = &self.split;
-        // `W^{1/2} y` zips y with sqrt-weights, silently truncating when `y.len() > n_rows`.
-        if y.len() != design.n_obs() {
-            return Err(WithinError::ResponseLengthMismatch {
-                expected: design.n_obs(),
-                got: y.len(),
-            });
-        }
-        if let Some((index, &value)) = y.iter().enumerate().find(|&(_, &v)| !v.is_finite()) {
-            return Err(WithinError::InvalidResponse { index, value });
-        }
+        // A longer `y` would be cut short by the zip with the weights.
+        debug_assert_eq!(y.len(), design.n_obs());
         let y = design.incidence.order().permute_in(y);
         let mut rhs = (design.weights.scaled(&y)).unwrap_or_else(|| y.into_owned());
         let x_e = design.partial_out(&mut rhs);
@@ -58,7 +50,7 @@ impl ReducedDesign<'_> {
         {
             rhs.fill(0.0);
         }
-        Ok(rhs)
+        rhs
     }
 
     /// Whether one sweep of the rows shows, as for nearly every `y`, that `A_kᵀ b` is not rounding: a
@@ -99,15 +91,9 @@ impl ReducedDesign<'_> {
 
     /// The unknowns `x` at the caller's `β`, whose part for `e` follows from them. 0 where `A` has no
     /// column to show it, as LSMR would never move that entry.
-    pub(crate) fn start(&self, beta: &[f64]) -> Result<Vec<f64>, WithinError> {
+    pub(crate) fn start(&self, beta: &[f64]) -> Vec<f64> {
         let (design, layout) = (&self.split, self.layout());
-        let (expected, got) = (layout.n_dofs(), beta.len());
-        if got != expected {
-            return Err(WithinError::StartLengthMismatch { expected, got });
-        }
-        if let Some((index, &value)) = beta.iter().enumerate().find(|(_, b)| !b.is_finite()) {
-            return Err(WithinError::InvalidStart { index, value });
-        }
+        debug_assert_eq!(beta.len(), layout.n_dofs());
         let mut x = vec![0.0; design.unknowns().len()];
         for (term, at) in design.unknowns().blocks() {
             let block = &mut x[at];
@@ -115,7 +101,7 @@ impl ReducedDesign<'_> {
             design.slopes[term].transform(layout.term(term), block);
         }
         self.absorbed.iter().for_each(|&j| x[j] = 0.0);
-        Ok(x)
+        x
     }
 
     /// Whether `x`, `x_e` included, and the residual `r`, of a `y` in the internal order, are a solution

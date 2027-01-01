@@ -154,6 +154,45 @@ impl<'a> ResponseInput<'a> {
             ..self
         }
     }
+
+    /// Refuses lengths other than `design`'s and values that are not finite. `response` is the index
+    /// in the call, for the error.
+    fn check(&self, response: usize, design: &ReducedDesign<'_>) -> Result<(), WithinError> {
+        let not_finite = |v: &[f64]| v.iter().copied().enumerate().find(|(_, v)| !v.is_finite());
+        let (expected, got) = (design.n_obs(), self.y.len());
+        if got != expected {
+            return Err(WithinError::ResponseLengthMismatch {
+                response,
+                expected,
+                got,
+            });
+        }
+        if let Some((index, value)) = not_finite(&self.y) {
+            return Err(WithinError::InvalidResponse {
+                response,
+                index,
+                value,
+            });
+        }
+        if let Some(start) = &self.start {
+            let (expected, got) = (design.layout().n_dofs(), start.len());
+            if got != expected {
+                return Err(WithinError::StartLengthMismatch {
+                    response,
+                    expected,
+                    got,
+                });
+            }
+            if let Some((index, value)) = not_finite(start) {
+                return Err(WithinError::InvalidStart {
+                    response,
+                    index,
+                    value,
+                });
+            }
+        }
+        Ok(())
+    }
 }
 
 impl<'a, T: AsRef<[f64]> + ?Sized> From<&'a T> for ResponseInput<'a> {
@@ -366,14 +405,11 @@ impl<'a> Solver<'a> {
         lsmr: &LsmrOptions,
         scope: &Scope<'_, Step>,
     ) -> Result<(), WithinError> {
-        let rhs = columns
-            .par_iter_mut()
-            .map(|column| match column.stalled.take() {
-                Some(stalled) => Ok(stalled),
-                None => self.right_hand_side(column),
-            });
-        let rhs = rhs.collect::<Result<_, WithinError>>()?;
-        let results = rung.run(&SystemMatrix::new(&self.design), rhs, lsmr, scope)?;
+        let rhs = columns.par_iter_mut().map(|column| {
+            let stalled = column.stalled.take();
+            stalled.unwrap_or_else(|| self.right_hand_side(column))
+        });
+        let results = rung.run(&SystemMatrix::new(&self.design), rhs.collect(), lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.try_for_each(|(column, mut result)| {
             let stop = match result.stop_reason {
@@ -413,21 +449,18 @@ impl<'a> Solver<'a> {
     }
 
     /// The reduced system's right-hand side for `column`, with its start.
-    fn right_hand_side(
-        &self,
-        column: &mut Column<'_>,
-    ) -> Result<RightHandSide<'static>, WithinError> {
-        let b = self.design.reduce(&column.input.y)?;
+    fn right_hand_side(&self, column: &mut Column<'_>) -> RightHandSide<'static> {
+        let b = self.design.reduce(&column.input.y);
         let Some(start) = &column.input.start else {
-            return Ok(RightHandSide::new(b));
+            return RightHandSide::new(b);
         };
-        let (start, norm) = (self.design.start(start)?, norm(&b));
+        let (start, norm) = (self.design.start(start), norm(&b));
         // Zero is exact for a `b` of 0, and no check resolves one whose square under- or overflows.
         if !norm.powi(2).is_normal() {
-            return Ok(RightHandSide::new(b));
+            return RightHandSide::new(b);
         }
         column.norm = Some(norm);
-        Ok(RightHandSide::new(b).with_start(start))
+        RightHandSide::new(b).with_start(start)
     }
 
     /// Construct a solver.
@@ -518,6 +551,11 @@ impl<'a> Solver<'a> {
         let lsmr = lsmr.into().unwrap_or(&default);
         try_run(control, Step::Solve, |scope| {
             let inputs: Vec<ResponseInput<'_>> = ys.into_iter().map(Into::into).collect();
+            // The first error, on any number of threads.
+            let indexed = inputs.par_iter().enumerate();
+            if let Some(error) = indexed.find_map_first(|(j, y)| y.check(j, &self.design).err()) {
+                return Err(error);
+            }
             let solutions = self.solve_all(&inputs, lsmr, scope)?;
             let unidentified = self.design.unidentified();
             let address = |position| self.design.layout().caller_address(position);

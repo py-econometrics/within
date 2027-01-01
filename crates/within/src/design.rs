@@ -64,7 +64,7 @@ impl<'a> Design<'a> {
     }
 
     fn build(effects: Vec<Effect<'a>>) -> Result<Self, BuildError> {
-        let n_obs = effects.first().map_or(0, |e| e.levels.len());
+        let n_obs = effects.first().ok_or(BuildError::EmptyDesign)?.levels.len();
         for (column, e) in effects.iter().enumerate() {
             if e.levels.len() != n_obs {
                 return Err(BuildError::ObservationCountMismatch {
