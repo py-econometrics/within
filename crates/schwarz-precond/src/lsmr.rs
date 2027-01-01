@@ -501,9 +501,7 @@ fn together<const K: usize>(
     scope: &Scope<'_, LsmrScope>,
 ) -> Result<(), SolveError> {
     scope.check()?;
-    // Zero start vectors need no stream.
-    let zero = |column: &Column<'_>| column.x().is_none() && column.b_norm == 0.0;
-    if columns.iter().all(zero) {
+    if columns.iter().all(|column| column.done.is_some()) {
         return Ok(());
     }
     let local_size = options.local_size.unwrap_or(0);
@@ -740,7 +738,7 @@ fn pass<B: Bidiagonalization<K>, const K: usize>(
 }
 
 impl<'a> Column<'a> {
-    /// A column not started yet, or what is wrong with its right-hand side.
+    /// A column not started yet, done if zero, or what is wrong with its right-hand side.
     fn new(
         operator: &dyn Operator,
         response: usize,
@@ -777,7 +775,7 @@ impl<'a> Column<'a> {
         if !b_norm.is_finite() {
             return Err(format!("norm must be finite, got {b_norm}"));
         }
-        Ok(Self {
+        let mut column = Self {
             b,
             b_norm,
             reference: None,
@@ -787,7 +785,11 @@ impl<'a> Column<'a> {
             iterations: before,
             response,
             done: None,
-        })
+        };
+        if b_norm == 0.0 && column.start.is_none() {
+            column.done = Some(column.result(vec![0.0; n], 0.0, 0.0, LsmrStopReason::ZeroRhs));
+        }
+        Ok(column)
     }
 
     /// What a pass starts from; a warm stream measures `b − A x`, not `b`.
@@ -895,23 +897,19 @@ impl<'a> Column<'a> {
         // Before the stream's vectors: every column left comes here after a stop.
         scope.check()?;
         let local_size = options.local_size.unwrap_or(0);
-        // A zero start vector needs no stream; a warm one must be formed in the stream to be measured.
-        let staged = match self.x() {
-            None => (self.b_norm > 0.0)
-                .then(|| Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size)),
+        // A warm start vector must be formed in the stream to be measured.
+        let mut staged = match self.x() {
+            None => Staged::cold(operator, preconditioner, &self.b, self.b_norm, local_size),
             Some(x0) => {
                 let staged = Staged::warm(operator, preconditioner, x0, &self.b, local_size)?;
                 // Unlike `b`, the residual is computed: an ∞ entry norms to NaN, read as β₁ = 0 downstream.
                 let norm = finite(staged.norm(), "warm-start residual norm")?;
-                (norm > 0.0).then_some(staged)
+                if norm == 0.0 {
+                    let x = self.take_x().expect("measured above");
+                    return Ok(self.result(x, 0.0, 0.0, LsmrStopReason::WarmStartExact));
+                }
+                staged
             }
-        };
-        let Some(mut staged) = staged else {
-            let (x, stop_reason) = match self.take_x() {
-                Some(x0) => (x0, LsmrStopReason::WarmStartExact),
-                None => (vec![0.0; operator.ncols()], LsmrStopReason::ZeroRhs),
-            };
-            return Ok(self.result(x, 0.0, 0.0, stop_reason));
         };
         if self.x().is_some() && self.b_norm > 0.0 && self.reference.is_none() {
             self.reference = Some(staged.metric_reference(&self.b, self.b_norm)?);
@@ -952,30 +950,29 @@ impl<'a> Column<'a> {
                 mut stop,
             } = audited;
             let residual_norm = staged.norm();
-            // A non-finite `‖b − A x‖` leaves no relative value to report.
-            let mut normal_eq_residual = f64::NAN;
-            if let LsmrStopReason::FalseConvergence {
+            let LsmrStopReason::FalseConvergence {
                 backward_error: Some(backward_error),
             } = stop
-            {
-                (bidiag, step1) = staged.start()?;
-                if restarts < MAX_RESTARTS {
-                    if self.iterations < options.maxiter {
-                        restarts += 1;
-                        self.measured = Some(x);
-                        // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
-                        // (against the refuted pass's `‖Â‖` estimate):
-                        // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
-                        // recurrence drift cannot fake.
-                        ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
-                        continue;
-                    }
-                    stop = LsmrStopReason::MaxIterations;
+            else {
+                // A non-finite `‖b − A x‖` leaves no relative value to report.
+                return Ok(self.result(x, residual_norm, f64::NAN, stop));
+            };
+            (bidiag, step1) = staged.start()?;
+            if restarts < MAX_RESTARTS {
+                if self.iterations < options.maxiter {
+                    restarts += 1;
+                    self.measured = Some(x);
+                    // The first step measures the metric backward error `α₁ / ‖Â‖` of the same `r`
+                    // (against the refuted pass's `‖Â‖` estimate):
+                    // its ratio to the unpreconditioned one is a preconditioner's steady bias, which
+                    // recurrence drift cannot fake.
+                    ratio = Some(step1.alpha.a[0][0] / metric_norm / backward_error);
+                    continue;
                 }
-                // The estimate is the refuted claim; the first step from the staged residual
-                // measures `x`.
-                normal_eq_residual = self.relative(step1.gradient());
+                stop = LsmrStopReason::MaxIterations;
             }
+            // The estimate is the refuted claim; the first step from the staged residual measures `x`.
+            let normal_eq_residual = self.relative(step1.gradient());
             return Ok(self.result(x, residual_norm, normal_eq_residual, stop));
         }
         self.without_gradient(bidiag, step1.beta.a[0][0])
