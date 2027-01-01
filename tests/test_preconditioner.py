@@ -149,6 +149,26 @@ class TestFePreconditioner:
         with pytest.raises(ValueError):
             precond.apply(x)
 
+    def test_preconditioner_apply_wrong_dtype_raises(self, solver_and_precond):
+        solver, precond, categories, y = solver_and_precond
+        with pytest.raises(TypeError, match="x must be .* float64 .* dtype float32"):
+            precond.apply(np.ones(precond.nrows, dtype=np.float32))
+
+    def test_preconditioner_entries_follow_the_layout(self):
+        """Term by term without the largest, levels ascending by label."""
+        f = np.array([7, 3, 11, 3, 7, 7, 3, 11])
+        largest = np.array([0, 1, 2, 2, 0, 1, 3, 3])
+        h = np.array([5, 5, 2, 2, 2, 2, 2, 2])
+        solver = Solver(
+            as_solver_categories([f, largest, h]),
+            preconditioner=PreconditionerConfig.Diagonal(),
+        )
+        # diag(S): a level's rows, less half the square of those it shares with each level of
+        # `largest`, which all have two.
+        schur = [3 - 1.5, 3 - 2.5, 2 - 1] + [6 - 5, 2 - 1]
+        diagonal = solver.preconditioner.apply(np.ones(5))
+        np.testing.assert_allclose(diagonal, 1 / np.array(schur))
+
     def test_preconditioner_repr_additive(self, solver_and_precond):
         solver, precond, categories, y = solver_and_precond
         assert "Additive" in repr(precond)

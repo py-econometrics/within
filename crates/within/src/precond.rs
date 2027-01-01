@@ -76,8 +76,11 @@ impl Operator for DiagonalPreconditioner {
 
 /// A built map `M⁻¹` and the configuration whose ladder it is a rung of; cloning is O(1).
 ///
-/// It acts on the kept unknowns, those left after the largest term is eliminated: `nrows` and
-/// `ncols` count them, and there are fewer than the design's `n_dofs`.
+/// It acts on the kept unknowns, those left after the largest term is eliminated: the one with the
+/// most coefficients, on a tie the last. `nrows` and `ncols` count them, and there are fewer than the
+/// design's `n_dofs`. They come in the order of [`Solution::x`](crate::Solution::x), but in a term
+/// with slopes a level's entries are combinations of its coefficients, not one each. Which term is
+/// eliminated and how slopes combine can change between versions.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(try_from = "PreconditionerWire")]
 pub struct Preconditioner {

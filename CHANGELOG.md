@@ -50,7 +50,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Which of several dependent slopes drops can differ between levels where it did not before; of two proportional ones it is still the smaller. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
 - Rust, `schwarz-precond`: a stop refuted at `maxiter` with restarts left is `LsmrStopReason::MaxIterations`, not `FalseConvergence` (#575).
-- Input errors name the response, as in `response 2 at index 17 must be finite`, and the argument of an `Effect` with the wrong dtype. Python's `LsmrOptions` and `ScalingConfig` refuse an invalid tolerance themselves (#824, #835).
+- Input errors name the response, as in `response 2 at index 17 must be finite`, and the argument of an `Effect` or `Preconditioner.apply` with the wrong dtype. Python's `LsmrOptions` and `ScalingConfig` refuse an invalid tolerance themselves (#824, #826, #835).
 - An overflow or an indefinite preconditioner in a solve names the response, as in `right-hand side 2: ...` (#814, #835).
 - Schwarz builds up to 4× faster on panels whose factors have few levels (#679).
 - `ScalingConfig` defaults to approx-chol 0.11's `tolerance` 3e-5 and `max_iterations` 256; pass 1e-9 and 2048 for the old ones (#736).
