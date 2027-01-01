@@ -274,9 +274,13 @@ class TestAdaptive:
                 stall=Staleness(window=1, threshold=0.0)
             ),
         )
+        before = solver.preconditioner
         assert not solver.has_escalated
         assert solver.solve(y, LsmrOptions(tol=1e-10, maxiter=2000)).converged
         assert solver.has_escalated
+        after = pickle.loads(pickle.dumps(solver.preconditioner))
+        assert before.config == after.config
+        assert (before.variant_name, after.variant_name) == ("Diagonal", "Additive")
 
     def test_deferred_build_warnings_surface_on_the_escalating_solve(self, recwarn):
         """The constructor cannot see them: the Schwarz build happens mid-solve."""
