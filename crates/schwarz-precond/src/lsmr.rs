@@ -399,9 +399,9 @@ impl Reports for LsmrScope {
 /// Preconditioned LSMR with `M ≈ AᵀA`, one `M⁻¹` apply per iteration: solves `min ‖b − A x‖₂` for each
 /// `b` of `rhs`, one result each, in their order.
 ///
-/// Several share Krylov spaces, at most eight in one; how many depends on the size of the problem.
-/// On a hard one that takes fewer iterations than one space each. So an `x` depends on the other
-/// right-hand sides, within `tol`, but not on the number of threads.
+/// Several share Krylov spaces, at most eight in one; how many depends on the size of the problem and
+/// on [`local_size`](MlsmrOptions::local_size). On a hard one that takes fewer iterations than one space
+/// each. So an `x` depends on the other right-hand sides, within `tol`, but not on the number of threads.
 ///
 /// `M⁻¹` must be symmetric positive semidefinite; it may be singular. The correction to the start
 /// stays in `range M⁻¹`, so the run can reach a least-squares solution for every `b` iff
@@ -462,7 +462,7 @@ fn solve<'a>(
             Err(error) if !of_the_run(&error) => return Err(error),
             _ => {}
         }
-        // Side by side under any plan: that takes less memory than the block did.
+        // Side by side under any plan: these are the columns of one block.
         Threads::All.try_for_each_item(&mut block[..], |_, column| {
             if column.done.is_none() {
                 let result = column.rest(operator, preconditioner, options, scope);

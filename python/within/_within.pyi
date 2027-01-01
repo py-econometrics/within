@@ -335,8 +335,8 @@ def solve(
     ``D^T W D x = D^T W y`` where ``D`` is the dummy-variable design matrix
     implied by ``categories`` and ``W`` is the diagonal weight matrix.
 
-    The columns of a 2-D ``y`` are solved together, in groups of up to eight. Columns
-    of a group take fewer iterations on hard problems, and a column's result depends on
+    The columns of a 2-D ``y`` are solved in groups of one to eight. Columns of a
+    group take fewer iterations on hard problems, and a column's result depends on
     the others, within ``tol``.
 
     Args:
