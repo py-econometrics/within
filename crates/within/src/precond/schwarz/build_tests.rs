@@ -127,7 +127,6 @@ fn test_build_additive() {
 /// deterministic-exact and the two routes are separable.
 fn small_subdomain_solve(schur: SchurMode, dense_threshold: usize) -> Vec<f64> {
     let config = LocalSolverConfig {
-        approx_chol: ApproxCholConfig::default(),
         schur,
         dense_threshold,
         ..Default::default()

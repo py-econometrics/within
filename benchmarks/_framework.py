@@ -208,7 +208,7 @@ def standard_solver_configs(
     iteration cap.
     """
     schur = LocalSolverConfig(
-        approx_chol=ApproxCholConfig(seed=opts.seed),
+        approx_chol=ApproxCholConfig(seed=opts.seed, split_merge=None),
         schur=Schur.approximate(ApproxSchurConfig()),
     )
     # "2-2": both densification knobs on — split_merge=2 (AC2 reduced-system

@@ -17,12 +17,23 @@ pub use schwarz_precond::{Staleness, StalenessError};
 pub(crate) const DEFAULT_DENSE_SCHUR_THRESHOLD: usize = 24;
 
 /// Configuration for approximate Cholesky factorization.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ApproxCholConfig {
     /// Random seed for the factorization sampler.
     pub seed: u64,
-    /// Optional split/merge count for denser AC2-style factorizations.
+    /// Copies each edge is split into (default 2). More copies give a denser, more accurate factor;
+    /// `None` disables splitting.
     pub split_merge: Option<u32>,
+}
+
+impl Default for ApproxCholConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            split_merge: Some(2),
+        }
+    }
 }
 
 /// Schur reduction mode: sampled bounds per-subdomain cost, exact trades speed for fidelity.
@@ -57,10 +68,7 @@ pub struct LocalSolverConfig {
 impl Default for LocalSolverConfig {
     fn default() -> Self {
         Self {
-            approx_chol: ApproxCholConfig {
-                seed: 0,
-                split_merge: Some(2),
-            },
+            approx_chol: ApproxCholConfig::default(),
             schur: SchurMode::default(),
             dense_threshold: DEFAULT_DENSE_SCHUR_THRESHOLD,
             scaling: ScalingConfig::default(),
@@ -227,13 +235,29 @@ impl Default for LsmrOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::ApproxSchurConfig;
+    use super::{ApproxCholConfig, ApproxSchurConfig};
     use rstest::rstest;
+    use serde::de::value::{Error, MapDeserializer};
+    use serde::Deserialize;
     use std::num::NonZeroU32;
 
     #[derive(serde::Serialize)]
     struct LegacyApproxSchurConfig {
         split: u32,
+    }
+
+    #[test]
+    fn a_config_read_with_only_a_seed_keeps_the_other_defaults() {
+        let only_seed = MapDeserializer::<_, Error>::new([("seed", 1u64)].into_iter());
+        let read = ApproxCholConfig::deserialize(only_seed).expect("a config");
+        let defaults = ApproxCholConfig::default();
+        assert_eq!(
+            read,
+            ApproxCholConfig {
+                seed: 1,
+                ..defaults
+            }
+        );
     }
 
     #[test]

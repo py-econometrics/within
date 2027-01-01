@@ -12,6 +12,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Preconditioners saved by 0.5 no longer load; rebuild them (#752).
 - Rust: `solve` and `Solver::solve` take one response, `[&y]`, or several, and return a `Solution` for each in `SolveResult::solutions`; `solve_batch` and `BatchSolveResult` are removed (#783).
 - Rust: `Solver::new`, `Solver::solve` and `solve` take an inflight `Control` last, which can stop them and hears their `Step`s; pass `Control::default()` for neither (#782).
+- `ApproxCholConfig` defaults to `split_merge=2`, as `LocalSolverConfig` does, so setting only its seed no longer makes the factor sparser. Iterations and, within `tol`, `x` change for such callers; pass `split_merge=None` for the old factor (#827).
 - Rust: `Solution::converged` is a method, computed from the new `Solution::stop`; write `converged()` (#575).
 - Python: `solve_batch` and `BatchSolveResult` are removed; pass the 2-D `Y` to `solve` (#784). `converged`, `iterations` and `residual` are then arrays, not lists: `if not result.converged` never fired on a list, and raises on an array of several; check `np.all(result.converged)`. `+` and `+=` add up where they joined lists; use `np.concatenate` (#820).
 - `SolveResult` and Rust's `Solution` lose their `time_*` fields and `Preconditioner` its build duration; read `control.timings` in Python, or pass `Control::listening(&timings)` in Rust (#788).

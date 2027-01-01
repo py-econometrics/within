@@ -489,13 +489,17 @@ class Solver:
 # ---------------------------------------------------------------------------
 
 class ApproxCholConfig:
-    """Configuration for approximate Cholesky factorization."""
+    """Configuration for approximate Cholesky factorization.
+
+    Each edge is split into ``split_merge`` copies. More copies give a denser,
+    more accurate factor; ``None`` disables splitting.
+    """
 
     @property
     def seed(self) -> int: ...
     @property
     def split_merge(self) -> int | None: ...
-    def __init__(self, seed: int = 0, split_merge: int | None = None) -> None: ...
+    def __init__(self, seed: int = 0, split_merge: int | None = 2) -> None: ...
 
 class ApproxSchurConfig:
     """Configuration for approximate Schur complement via clique-tree sampling.

@@ -4,7 +4,7 @@ use criterion::measurement::WallTime;
 use criterion::{
     criterion_group, criterion_main, BenchmarkGroup, BenchmarkId, Criterion, SamplingMode,
 };
-use within::config::{ApproxCholConfig, LocalSolverConfig, LsmrOptions, PreconditionerConfig};
+use within::config::{LocalSolverConfig, LsmrOptions, PreconditionerConfig};
 use within::{Control, Design, Solver};
 
 #[path = "shared/fixest_dgp.rs"]
@@ -48,14 +48,7 @@ impl Case {
 
 fn one_level_local_solver(ac2: bool) -> LocalSolverConfig {
     let mut cfg = LocalSolverConfig::default();
-    if ac2 {
-        cfg.approx_chol = ApproxCholConfig {
-            split_merge: Some(2),
-            ..Default::default()
-        };
-    } else {
-        cfg.approx_chol = ApproxCholConfig::default();
-    }
+    cfg.approx_chol.split_merge = ac2.then_some(2);
     cfg
 }
 

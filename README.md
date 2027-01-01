@@ -172,7 +172,7 @@ the configuration used to construct it as `.config`, preserved across pickling a
 |---|---|
 | `LocalSolverConfig(approx_chol?, schur?, dense_threshold=24, scaling?)` | Schur reduction + approximate Cholesky. Omit `schur` for the library-default approximate variant; pass `schur=Schur.exact()` to request an exact Schur (slower, used for validation). |
 | `Schur.approximate(config?)` / `Schur.exact()` | Schur-reduction mode passed as `LocalSolverConfig(schur=...)`. |
-| `ApproxCholConfig(seed=0, split_merge=None)` | Approximate Cholesky parameters. |
+| `ApproxCholConfig(seed=0, split_merge=2)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
 
 ### Result types

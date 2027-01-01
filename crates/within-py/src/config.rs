@@ -29,7 +29,7 @@ pub struct PyApproxCholConfig(ApproxCholConfig);
 #[pymethods]
 impl PyApproxCholConfig {
     #[new]
-    #[pyo3(signature = (seed=0, split_merge=None))]
+    #[pyo3(signature = (seed=0, split_merge=2))]
     fn new(seed: u64, split_merge: Option<u32>) -> Self {
         Self(ApproxCholConfig { seed, split_merge })
     }

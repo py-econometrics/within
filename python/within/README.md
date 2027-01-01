@@ -118,7 +118,7 @@ the configuration whose ladder it belongs to as `.config`, preserved across pick
 |---|---|
 | `LocalSolverConfig(approx_chol?, schur?, dense_threshold?, scaling?)` | Schur complement reduction with approximate Cholesky on the reduced system. Default local solver. Import from `within.config`. Omit `schur` for the library default (approximate); pass `Schur.exact()` for the exact complement. |
 | `Schur.approximate(config?)` / `Schur.exact()` | Schur-reduction mode for `LocalSolverConfig`. |
-| `ApproxCholConfig(seed=0, split_merge=None)` | Approximate Cholesky parameters. |
+| `ApproxCholConfig(seed=0, split_merge=2)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
 
 ### Result types
