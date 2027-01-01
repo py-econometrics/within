@@ -180,7 +180,7 @@ the configuration used to construct it as `.config`, preserved across pickling a
 
 ### Result types
 
-**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back; `slots(term, column)` is a whole column's slice, one entry for each of `labels(term)`, ascending), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (as measured where that decided, else NaN), `converged`, `iterations`, `residual`.
+**`SolveResult`**: `x` (coefficients), `unidentified` (directions the data cannot identify, as `UnidentifiedDirection(term, level, column)` records), `layout` (a `CoefficientLayout` mapping a `(term, level, column)` address to its index along `x`'s first axis and back; `slots(term, column)` is a whole column's slice, one entry for each of `labels(term)`, ascending), `demeaned` (residuals), `stop` (why the solve ended), `backward_error` (measured, to compare with `tol`; NaN where another test decided), `converged`, `iterations`, `residual`.
 
 With a 2-D `y`, `x` and `demeaned` have a column for each response, and `stop`, `backward_error`, `converged`, `iterations` and `residual` are arrays with an entry for each. `np.all(result.converged)` checks a result for either `y`.
 
@@ -190,7 +190,7 @@ The data also leave shifts between terms open: adding a constant to every worker
 
 Accuracy is relative to the largest response: in a weighted solve, a placeholder such as `1e15` left in `y` can shift other levels' `demeaned` by about `1e-3`, still with `converged=True`. Remove such values first.
 
-If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result, `"interrupted"` where the `timeout` came first. In the first two cases, check first whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value, as more iterations do not help there. With an attainable `tol`, raise `maxiter` at an `"iteration_limit"`. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
+If `converged` is `False`, `stop` says why: `"iteration_limit"` where `maxiter` came first, `"floor"` where LSMR's estimate met `tol` but the measured error did not, `"start_refuted"` where a solve from `start` met `tol` with a wrong result, `"interrupted"` where the `timeout` came first. Except at a `"start_refuted"`, `backward_error` says how far the solve is from `tol`. At an `"iteration_limit"` or a `"floor"`, check first whether `tol` was attainable: below about `1e-16 * norm(y) / norm(demeaned)` (with weights, scale both by `sqrt(weights)`), rounding hides any further progress. A `y` that the fixed effects explain almost fully gets there first. Raise `tol` above that value, as more iterations do not help there. With an attainable `tol`, raise `maxiter` at an `"iteration_limit"`. Effects below about `1e-15` of `y` count as its rounding: they are not solved for and stay in `demeaned`.
 
 ## Rust API
 

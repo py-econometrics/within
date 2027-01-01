@@ -194,8 +194,11 @@ class SolveResult:
               anew, so many short ones can take far more iterations than a
               long one.
         backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
-            with ``nu`` at most the norm of ``A``, that met ``tol``
-            (``"converged"``) or missed it (``"floor"``); else NaN.
+            with ``nu`` at most the norm of ``A``: how far a solve that did
+            not converge is from ``tol``; one cut off before LSMR asked for an
+            audit can lie within it. NaN where the residual alone met
+            ``tol``, at ``"exact"`` and ``"start_refuted"``, or where it
+            overflowed.
         converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.
         iterations: Total number of LSMR iterations performed.
         residual: Relative normal-equation residual of the system LSMR
@@ -204,11 +207,9 @@ class SolveResult:
             refuted audit, or at a start with no gradient in the
             preconditioner's metric (then unpreconditioned), a measured value;
             NaN where the measured residual is not finite, or where a timeout
-            came before there was one under the preconditioner in use. It is
-            not the certified quantity and bounds it in neither direction; in the
-            preconditioner's metric it can differ from the unpreconditioned
-            value by large factors. ``stop`` says whether the tolerance was met.
-            An ``Adaptive`` hand-off is rebased
+            came before there was one under the preconditioner in use. It bounds
+            ``backward_error`` in neither direction and can differ from it by
+            large factors. An ``Adaptive`` hand-off is rebased
             onto the original response, so the escalating solve reports on the
             same footing as a cold one.
     """

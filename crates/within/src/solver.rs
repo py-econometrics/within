@@ -13,7 +13,7 @@ use crate::config::{LsmrOptions, PreconditionerConfig};
 use crate::design::{CoefficientAddress, CoefficientLayout};
 use crate::design::{Design, Effect};
 use crate::precond::Preconditioner;
-use crate::system::{norm, Fit, ReducedDesign, SystemMatrix};
+use crate::system::{norm, ReducedDesign, SystemMatrix};
 use crate::{BuildError, BuildWarning, Step, StepEvent, WithinError};
 
 #[cfg(test)]
@@ -258,6 +258,11 @@ pub struct Solution {
     pub demeaned: Vec<f64>,
     /// Why the solve ended.
     pub stop: Stop,
+    /// The measured backward error `‖A_rᵀr‖ / (ν‖r‖)` at [`x`](Self::x), with `ν ≤ ‖A_r‖₂`: how far an
+    /// unconverged solve is from [`tol`](LsmrOptions::tol), at the cost of about an iteration. One cut
+    /// off before LSMR asked for an audit can lie within it. `None` where it did not decide, at
+    /// [`Certificate::Residual`], [`Stop::Exact`] and [`Stop::StartRefuted`], or overflowed.
+    pub backward_error: Option<f64>,
     /// Number of LSMR iterations used (summed across both rungs when escalated).
     pub iterations: usize,
     /// Relative normal-equation residual `‖Âᵀr‖ / ‖Âᵀb‖` of the system LSMR iterates on, the
@@ -266,9 +271,8 @@ pub struct Solution {
     /// every iteration; after a final refuted audit, that quantity measured; at a start with no
     /// gradient in the metric, the unpreconditioned `‖A_rᵀr‖ / ‖A_rᵀb‖`, measured. NaN where no
     /// relative value exists (a measured `‖r‖` not finite, or a zero `A_rᵀb` there), or where a stop
-    /// came before the rung had an estimate. It is not the certified quantity and bounds it in neither
-    /// direction; in the `M⁻¹` metric it can differ from the unpreconditioned value by large factors
-    /// (how-it-works 5.1, 5.6). [`stop`](Self::stop) says whether the tolerance was met.
+    /// came before the rung had an estimate. It bounds [`backward_error`](Self::backward_error) in
+    /// neither direction, and can differ from it by large factors (how-it-works 5.1, 5.6).
     pub residual: f64,
 }
 
@@ -281,7 +285,7 @@ impl Solution {
 
 /// Why the solve for one response ended, in terms of the reduced system `A_r x ≈ b` it iterates on
 /// and the residual `r = b − A_r x` measured there.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Stop {
     /// `x` was measured to meet [`tol`](LsmrOptions::tol).
@@ -292,11 +296,7 @@ pub enum Stop {
     IterationLimit,
     /// LSMR's estimate met `tol` and the measurement did not: after the last restart too, or where the
     /// preconditioner hides all that is left. Or `‖r‖` was not finite.
-    Floor {
-        /// The [backward error](Certificate::BackwardError) that misses `tol`; `None` where `‖r‖` was
-        /// not finite.
-        backward_error: Option<f64>,
-    },
+    Floor,
     /// The solution met `tol` but failed the check of a solve [from a start](ResponseInput::with_start):
     /// solve again without the start.
     StartRefuted,
@@ -313,7 +313,7 @@ impl Stop {
             Self::Converged(_) => "converged",
             Self::Exact => "exact",
             Self::IterationLimit => "iteration_limit",
-            Self::Floor { .. } => "floor",
+            Self::Floor => "floor",
             Self::StartRefuted => "start_refuted",
             Self::Interrupted(_) => "interrupted",
         }
@@ -321,12 +321,12 @@ impl Stop {
 }
 
 /// The measurement that met [`tol`](LsmrOptions::tol) (how-it-works 5.3).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Certificate {
     /// `‖r‖ ≤ tol·‖b‖`.
     Residual,
-    /// The backward error `‖A_rᵀr‖ / (ν‖r‖) ≤ tol`, with `ν ≤ ‖A_r‖₂`.
-    BackwardError(f64),
+    /// [`Solution::backward_error`]` ≤ tol`.
+    BackwardError,
 }
 
 /// Persistent solver that owns its preconditioner for reuse across multiple solves.
@@ -436,22 +436,24 @@ impl<'a> Solver<'a> {
         let results = rung.run(&SystemMatrix::new(&self.design), rhs.collect(), lsmr, scope)?;
         let ran = columns.par_iter_mut().zip(results);
         ran.for_each(|(column, mut result)| {
-            let stop = match result.stop_reason {
+            let (stop, audited) = match result.stop_reason {
                 LsmrStopReason::Escalated => {
                     column.stalled = result.resume();
                     return;
                 }
-                LsmrStopReason::ZeroRhs | LsmrStopReason::WarmStartExact => Stop::Exact,
-                LsmrStopReason::ResidualTolerance => Stop::Converged(Certificate::Residual),
+                LsmrStopReason::ZeroRhs | LsmrStopReason::WarmStartExact => (Stop::Exact, None),
+                LsmrStopReason::ResidualTolerance => (Stop::Converged(Certificate::Residual), None),
                 LsmrStopReason::NormalEquationTolerance { backward_error } => {
-                    Stop::Converged(Certificate::BackwardError(backward_error))
+                    let stop = Stop::Converged(Certificate::BackwardError);
+                    (stop, Some(backward_error))
                 }
-                LsmrStopReason::MaxIterations => Stop::IterationLimit,
+                LsmrStopReason::MaxIterations => (Stop::IterationLimit, None),
                 LsmrStopReason::FalseConvergence { backward_error } => {
-                    Stop::Floor { backward_error }
+                    (Stop::Floor, backward_error)
                 }
-                LsmrStopReason::Interrupted(reason) => Stop::Interrupted(reason),
+                LsmrStopReason::Interrupted(reason) => (Stop::Interrupted(reason), None),
             };
+            let audit = matches!(stop, Stop::IterationLimit | Stop::Interrupted(_));
             let (x, measured) = (std::mem::take(&mut result.x), result.true_residual.take());
             let (converged, iterations) = (result.converged(), result.iterations);
             // Usually the recurrence's estimate, at no extra cost; a measured value on the `α₁ = 0` and
@@ -460,11 +462,16 @@ impl<'a> Solver<'a> {
             // Unconverged, it holds its `b` still, which would add to the peak in `fit`.
             drop(result);
             let check = column.norm.filter(|_| converged).map(|b| (b, lsmr.tol));
-            let Fit { x, demeaned, holds } = self.design.fit(&column.input.y, &x, measured, check);
+            let fit = (self.design).fit(&column.input.y, &x, measured, check, audit);
+            let (stop, backward_error) = match fit.holds {
+                true => (stop, audited.or(fit.backward_error)),
+                false => (Stop::StartRefuted, None),
+            };
             column.solution = Some(Solution {
-                x,
-                demeaned,
-                stop: if holds { stop } else { Stop::StartRefuted },
+                x: fit.x,
+                demeaned: fit.demeaned,
+                stop,
+                backward_error,
                 iterations,
                 residual,
             });

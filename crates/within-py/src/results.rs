@@ -10,10 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::PySlice;
 use pyo3::IntoPyObjectExt;
 
-use within::{
-    BuildWarning, Certificate, Channel, CoefficientAddress, CoefficientLayout, Solution,
-    SolveResult, Stop,
-};
+use within::{BuildWarning, Channel, CoefficientAddress, CoefficientLayout, Solution, SolveResult};
 
 use crate::convert::value_err;
 
@@ -185,15 +182,6 @@ fn directions(unidentified: &[CoefficientAddress]) -> Vec<PyUnidentifiedDirectio
     unidentified.iter().map(direction).collect()
 }
 
-/// The one that decided the stop, NaN where none did.
-fn backward_error(stop: Stop) -> f64 {
-    match stop {
-        Stop::Converged(Certificate::BackwardError(error)) => error,
-        Stop::Floor { backward_error } => backward_error.unwrap_or(f64::NAN),
-        _ => f64::NAN,
-    }
-}
-
 /// A value for the one response of a 1-D `y`, an array of `dtype` with an entry for each column of a 2-D
 /// one: a list would be true whatever it holds.
 fn each<'py, T: IntoPyObject<'py>>(
@@ -221,7 +209,7 @@ pub(crate) fn into_py_result(
 ) -> PyResult<PySolveResult> {
     let (of, one) = (&result.solutions[..], shape.len() == 1);
     let stop = each(py, of, one, "U", |s| s.stop.name())?;
-    let backward_error = each(py, of, one, "f8", |s| backward_error(s.stop))?;
+    let backward_error = each(py, of, one, "f8", |s| s.backward_error.unwrap_or(f64::NAN))?;
     let converged = each(py, of, one, "?", Solution::converged)?;
     let iterations = each(py, of, one, "i8", |s| s.iterations)?;
     let residual = each(py, of, one, "f8", |s| s.residual)?;

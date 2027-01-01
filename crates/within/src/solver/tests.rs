@@ -318,9 +318,7 @@ fn an_aliased_slope_converges(#[case] spec: SlopeSpec) {
     assert!(group_mean < 1e-9, "gm={group_mean:.3e}");
     match out.stop {
         Stop::Converged(_) => assert!(attainable),
-        Stop::Floor {
-            backward_error: Some(error),
-        } => assert!(!attainable && error > 1e-12, "{error:e}"),
+        Stop::Floor => assert!(!attainable && out.backward_error > Some(1e-12)),
         stop => panic!("{stop:?}"),
     }
 }
