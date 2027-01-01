@@ -286,6 +286,22 @@ fn each_certificate_leg_is_explicit(
     assert_eq!(stop.converged(), expected);
 }
 
+/// `tol = 1e-10` against `‖b‖ = 1`: beside `‖r‖ = 1e-8` rounding allows 2.2e-8 more, beside 1 none.
+#[rstest]
+#[case::within_rounding(1e-8, 2e-8, true)]
+#[case::above_rounding(1e-8, 3e-8, false)]
+#[case::beside_a_large_residual(1.0, 2e-10, false)]
+fn a_floor_at_the_rounding_of_b_is_converged(
+    #[case] residual: f64,
+    #[case] backward_error: f64,
+    #[case] expected: bool,
+) {
+    let backward_error = Some(backward_error);
+    let stop = LsmrStopReason::FalseConvergence { backward_error };
+    let verdict = Tolerances::new(1.0, 1e-10).verdict(stop, residual);
+    assert_eq!(verdict.converged(), expected);
+}
+
 /// `M⁻¹ = diag(1, 1e-20)` cannot certify the solution direction it hides.
 #[test]
 fn a_deflating_preconditioner_cannot_certify_the_direction_it_hides() {

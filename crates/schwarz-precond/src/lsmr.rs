@@ -109,7 +109,8 @@ pub enum LsmrStopReason {
     /// `1/κ(A)` exists there.
     ResidualTolerance,
     /// `‖Aᵀrₖ‖ / (ν ‖rₖ‖)` met the relative tolerance, certified by measured `rₖ` and `Aᵀrₖ`, with
-    /// `ν ≤ ‖A‖₂` the [`norm_floor`](crate::Operator::norm_floor).
+    /// `ν ≤ ‖A‖₂` the [`norm_floor`](crate::Operator::norm_floor); or missed it after every restart,
+    /// by no more than the rounding `ε‖b‖ / ‖rₖ‖`.
     NormalEquationTolerance {
         /// As measured; 0 for a zero `Aᵀrₖ`, whatever `ν`.
         backward_error: f64,
@@ -874,7 +875,8 @@ impl<'a> Column<'a> {
 
     /// The column's result, with what its caller needs to go on.
     fn finish(mut self) -> LsmrResult<'a> {
-        let result = self.done.take().expect("every column ran");
+        let mut result = self.done.take().expect("every column ran");
+        result.stop_reason = (self.tolerances).verdict(result.stop_reason, result.residual_norm);
         LsmrResult {
             b: (!result.converged()).then_some(self.b),
             ..result

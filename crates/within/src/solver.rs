@@ -344,7 +344,7 @@ impl Stop {
 pub enum Certificate {
     /// `‖r‖ ≤ tol·‖b‖`.
     Residual,
-    /// [`Solution::backward_error`]` ≤ tol`.
+    /// [`Solution::backward_error`]` ≤ tol`; above `tol` only by rounding, at most `ε‖b‖ / ‖r‖`.
     BackwardError,
 }
 

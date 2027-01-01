@@ -196,7 +196,8 @@ class SolveResult:
         backward_error: The measured backward error ``||A'r|| / (nu ||r||)``,
             with ``nu`` at most the norm of ``A``: how far a solve that did
             not converge is from ``tol``; one cut off before LSMR asked for an
-            audit can lie within it. NaN where the residual alone met
+            audit can lie within it, and a converged one above it only by
+            rounding. NaN where the residual alone met
             ``tol``, at ``"exact"`` and ``"start_refuted"``, or where it
             overflowed.
         converged: Whether ``stop`` is ``"converged"`` or ``"exact"``.

@@ -81,7 +81,7 @@ $\sqrt{\max_j S_{jj}}$ less its summed slack (the column's rounding slacks over 
 its part survives), already known from building $\mathrm{diag}(S)$: never above
 $\lVert A_r \rVert_2$ while the rounding stays inside the slack, and within 1.07× of it on the
 benchmark designs. The tolerance asked is the
-tolerance certified.
+tolerance certified, but for rounding (5.5).
 
 ## 5.4 Calibration: learning the metric's bias
 
@@ -111,6 +111,13 @@ $x_k$: a fresh bidiagonalization on the measured residual, with the trigger tigh
 measured ratio of the metric backward error to the unpreconditioned one (never looser than
 `tol`). A run restarts at most twice. If its last audit still refutes, it ends in **false
 convergence**, reported as `Floor` (5.6).
+
+Rounding alone can cause that: `f64` holds $A_r x_k$ only to about $\varepsilon \lVert b \rVert$,
+$\varepsilon \approx 2.2 \times 10^{-16}$, so where the terms explain the response almost fully, as
+one computed in `float32`, no $x$ may meet `tol`. A last audit that misses `tol` by at most
+$\varepsilon\, \lVert b \rVert / \lVert r \rVert$ therefore certifies. Only the last one allows for it,
+so no solve ends early on it. Terms several times the size of the response that cancel round by
+more, and such a solve can still end at a floor.
 
 False convergence ends the solve under `Adaptive` too: only a stall moves it from the diagonal to
 Schwarz (chapter 3, 3.2), even where Schwarz would certify. In a test on small panels with weights
@@ -171,7 +178,7 @@ with `tol`; `residual` can be tens of times smaller or larger.
 | `Converged(BackwardError)` | certified by the backward error |
 | `Exact` | with nothing to solve for: $b$ or the start's residual is exactly zero |
 | `IterationLimit` | at `maxiter`, also where a refuted stop had a restart left |
-| `Floor` | refuted after its restarts, or at a start with a zero metric gradient |
+| `Floor` | refuted after its restarts by more than rounding (5.5), or at a start with a zero metric gradient |
 | `StartRefuted` | certified, but the solution of a solve from a start fits worse than zero does, or its `x` does not give its `demeaned`: LSMR cannot see either |
 | `Interrupted(reason)` | by the call's `Control`, at the last iterate, not certified |
 
