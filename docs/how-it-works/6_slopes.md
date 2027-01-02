@@ -182,7 +182,7 @@ signed pair block is neither, but it is close: a symmetric matrix has factor wid
 and only if some positive diagonal $\Lambda$ makes $\Lambda G_{qr} \Lambda$ weakly **diagonally
 dominant**, every diagonal entry at least the sum of its row's off-diagonal magnitudes (Boman,
 Chen, Parekh and Toledo, 2005). Every pair block and every complement has factor width at most 2
-([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)), so a
+([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-eliminate-signed)), so a
 **dominance scaling** always exists. Solving with the scaled block is as good as solving with the
 original: $G_{qr}x = v$ exactly when $(\Lambda G_{qr} \Lambda)\,\tilde x = \Lambda v$ and
 $x = \Lambda \tilde x$.
@@ -197,7 +197,7 @@ or fails (`Error`). Unscalable means the iteration did not get there, not that n
 In the example both slope complements are dominant as they stand: their surplus rows need no
 scaling.
 
-## 6.6 Signs: switching, or the Gremban cover
+## 6.6 Signs: switching, or signed elimination
 
 A dominant component with mixed signs can still be turned into chapter 4's form if it is
 **balanced**: some signature $\sigma$ (a sign per DOF) makes every off-diagonal entry of
@@ -209,17 +209,15 @@ $\sigma = (+1, -1)$); slope pairs generically are not.
   diagonal): chapter 4 applies unchanged.
 - **Frustrated** (not balanced): no switching works. A component with at most `dense_threshold`
   levels on its kept side (24) is factored as it is, signed, by dense elimination. A larger one
-  goes through its **Gremban cover**, a Laplacian-type system on two copies of each level whose
-  solution gives the component's exactly
-  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly)). One
-  side of the cover is then eliminated as chapter 4 eliminates a plain pair's, leaving two copies
-  of the kept side to factor. With the complement formed exactly this is the same as covering the
-  exact complement, and the cover adds no error. Sampled (the default), each eliminated level's
-  star is drawn once on each sheet, its neighbours placed on the sheet their sign says, so the
-  two sheets no longer mirror each other and the sampled system is unbiased rather than exact. The
-  eliminated side's own factor, $D_e^{-1}C$, is kept once, signed: the cover never doubles it. The
-  cover is the route `within` names in approx-chol's config (`FrustratedRoute::Cover(Auto)`);
-  approx-chol also offers signed elimination on one sheet.
+  is also eliminated as it is, by chapter 4's steps with signs kept (**signed elimination**):
+  one side first, then approximate Cholesky on the other. A clique tree is drawn on the entries'
+  magnitudes, and each sampled edge takes the sign of the fill entry it replaces. Where two entries of
+  opposite sign meet they cancel, and what they cancel becomes surplus at both ends. The sample is
+  unbiased, stays dominant and never floats
+  ([A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-eliminate-signed), part 4).
+
+`within` names this route in approx-chol's config (`FrustratedRoute::Signed`), whose default, the
+**Gremban cover**, solves a system on two copies of each level instead.
 
 ### In the example
 
@@ -233,7 +231,7 @@ $$
 
 is a triangle with entries $-0.035$, $+1.082$ and $+0.186$: two positive, an even number, so it is
 balanced too. Had the tenures made one or three of them positive, it would be
-frustrated and go through the cover.
+frustrated and, above 24 levels, eliminated signed.
 
 ## 6.7 Floating or grounded
 
@@ -243,7 +241,7 @@ somewhere) is **grounded**: nonsingular, with no kernel. Slope pairs are usually
 example, $(F[z], W)$ and $(F[z], Y)$ are, while $(F, W)$, $(F, Y)$ and $(W, Y)$ float. A
 frustrated component is always nonsingular, even with no surplus: a connected signed graph has a
 singular Laplacian only when it is balanced (Zaslavsky, 1982;
-[A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-cover-exactly), remark).
+[A.11](../appendix_proofs.md#a11-signed-pair-blocks-scale-switch-or-eliminate-signed), remark).
 
 This matters for chapter 5's kernel rule: grounded local solves add nothing to $\ker M^{-1}$, and
 with slopes, as without, the kernel the floating ones add stays inside $\ker A_r$
@@ -311,7 +309,7 @@ DOF lies in $c$ subdomains, all weights are $1/c$
 | The route a frustrated component takes | `crates/within/src/precond/schwarz/pairs.rs` (`factor_config`) |
 | The weights | `crates/schwarz-precond/src/overlap.rs` (`fair_weights`) |
 | A shared covariate's subdomain: finding it, solving it | `crates/within/src/system/shared.rs`, `precond/schwarz/shared.rs` |
-| Gremban cover, signed elimination | approx-chol `src/factor/sdd.rs`, `factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
+| Signed elimination | approx-chol `src/factor/sign.rs`, `factor/config.rs` (`FrustratedRoute`) |
 
 ## References
 

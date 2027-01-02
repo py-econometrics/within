@@ -408,7 +408,7 @@ with $\nu$ from `norm_floor` (for `within`, `crates/within/src/system/operator.r
 
 ---
 
-## A.11 Signed pair blocks: scale, switch, or cover, exactly
+## A.11 Signed pair blocks: scale, switch, or eliminate signed
 
 **Setting.** A **dominance scaling** of a symmetric $A$ is a positive diagonal $\Lambda$ with
 $\Lambda A \Lambda$ weakly diagonally dominant (WDD): each diagonal entry at least the sum of its
@@ -422,11 +422,11 @@ row's off-diagonal magnitudes. For symmetric $A$, having one is equivalent to fa
 3. If $\Lambda A \Lambda$ is balanced, with $\sigma$ switching it to a Z-matrix, then
    $\tilde A = \sigma \Lambda A \Lambda \sigma$ is SDDM, and $Ax = b$ iff
    $\tilde A \tilde x = \sigma \Lambda b$ with $x = \Lambda \sigma \tilde x$.
-4. Write a WDD $A = \Delta + N + P$ (diagonal, negative and positive off-diagonal parts) and
-   $\hat A = \begin{pmatrix} \Delta + N & -P \\ -P & \Delta + N \end{pmatrix}$, its **Gremban
-   cover**. $\hat A$ is a WDD Z-matrix, i.e. SDDM, and if
-   $\hat A \begin{pmatrix} p \\ q \end{pmatrix} = \begin{pmatrix} b \\ -b \end{pmatrix}$, then
-   $x = (p - q)/2$ solves $Ax = b$.
+4. **Signed step.** Eliminate $v$, $a_{vv} > 0$, from a WDD $A$ with surpluses $s_i \ge 0$. Draw A.8's
+   clique tree on $v$'s star with weights $|a_{vi}|$, and $s_v$ to a ground vertex if $s_v > 0$, and
+   give each sampled edge $\{i, j\}$ the sign of $-a_{vi} a_{vj}$, the clique entry it replaces. The
+   sampled matrix is WDD and its expectation is the Schur complement. If $A$ is connected and not
+   floating (remark below), no component of the sampled matrix floats.
 
 **Lemma.** Eliminating a vertex of a WDD matrix (taking the Schur complement onto the others)
 leaves a WDD matrix.
@@ -446,15 +446,26 @@ The new surplus is therefore at least $a_{ii} - \sum_{j \ne i} |a_{ij}| \ge 0$. 
    time, it is WDD, so $\Lambda_q$ is a dominance scaling of $H$.
 3. Switching and positive scaling are congruences by invertible diagonals; switching preserves the
    magnitudes, hence dominance, and makes the off-diagonal entries nonpositive.
-4. The off-diagonal entries of $\hat A$ are those of $N$ and $-P$, all $\le 0$, and row $i$ of each
-   half has $A$'s surplus. The two block rows read $(\Delta + N)p - Pq = b$ and
-   $-Pp + (\Delta + N)q = -b$; subtracting, $(\Delta + N + P)(p - q) = 2b$. ∎
+4. Write $A = R + Z$, where $Z$ holds $v$'s star: its entries $a_{vi}$, $|a_{vi}|$ on each neighbor's
+   diagonal, and $a_{vv} = \sum_i |a_{vi}| + s_v$. $R$ is WDD with $A$'s other surpluses and a zero row
+   $v$, so the complement of $A$ is $R$ plus that of $Z$. Switched by $\sigma_v = 1$,
+   $\sigma_i = -\mathrm{sign}(a_{vi})$, $Z$ is a Laplacian star with its ground row removed. A.8 gives its
+   clique, and the clique tree's expectation is that clique. Switching back is linear, keeps
+   magnitudes, and gives edge $\{i, j\}$ the sign of $-\sigma_i \sigma_j$, that of $-a_{vi} a_{vj}$. Adding
+   $R$ keeps both properties: where entries $a, b$ of opposite sign meet, the diagonals add up and the
+   row's magnitude drops by $|a| + |b| - |a + b| = 2\min(|a|, |b|)$, which becomes surplus at both ends.
+
+   Suppose a component $K$ of the sampled matrix floats. It has no surplus, so nothing cancelled at its
+   vertices and none has an edge to the ground. It contains a neighbor of $v$, since $A$ is connected,
+   and so the whole tree, and $s_v = 0$; so $K$ is all of $A$ but $v$. The signature that switches $K$
+   agrees with $\sigma$ on the tree up to a global sign, so it extends to $v$ and switches $A$, which has
+   no surplus either: $A$ floats. ∎
 
 **Remark.** A WDD component that is balanced and has zero surplus everywhere after scaling is
 **floating**: switched, it is a Laplacian with null vector 1. Any positive surplus, or any
 frustration, makes it nonsingular (approx-chol's glossary, *Singularity and gauges*).
 
 **Relied on by.** approx-chol 0.11.7: `src/sgdd/scaling.rs` (the scaling and its certificate),
-`src/sgdd/reduction.rs` (switching), `src/factor/sdd.rs` (the cover); `within`'s
+`src/sgdd/reduction.rs` (switching), `src/factor/sign.rs` (signed elimination, part 4); `within`'s
 `crates/within/src/config.rs` (`ScalingConfig`), `precond/schwarz/pairs.rs` (`factor_config`, which
-names the cover route) and `precond/schwarz.rs` (the warning on a clamp).
+names signed elimination) and `precond/schwarz.rs` (the warning on a clamp).

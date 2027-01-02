@@ -59,7 +59,7 @@ pub struct LocalSolverConfig {
     /// Schur-complement reduction mode (default: approximate).
     pub schur: SchurMode,
     /// Largest component of a pair block factored by exact dense Cholesky, counted by the levels on its kept side;
-    /// `0` disables. A frustrated component above it goes through its Gremban cover, of twice its kept side.
+    /// `0` disables. A frustrated component above it is eliminated signed, as it is.
     pub dense_threshold: usize,
     /// Certification policy for the diagonal scaling of signed components.
     pub scaling: ScalingConfig,

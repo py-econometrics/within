@@ -12,8 +12,8 @@ digraph state_model {
   h    [label="H: complement onto a kept channel"];
   c    [label="C: component"];
   gdd  [label="GDD: Λ certified"];
-  sddm [label="SDDM: floating or grounded"];
-  kept [label="SDDM on the kept side"];
+  sddm [label="SDDM: floating or grounded,\nor signed: nonsingular"];
+  kept [label="the same on the kept side"];
   fact [label="LDLᵀ"];
   b    [label="B: local solve"];
   m    [label="M⁻¹ = Σ ω RᵀBR", fillcolor="#e8e8fb"];
@@ -30,7 +30,7 @@ digraph state_model {
   c -> gdd [label=" scale"];
   c -> gdd [label=" clamp [quality]", style=dashed];
   gdd -> sddm [label=" switch (balanced)"];
-  gdd -> sddm [label=" cover (frustrated), ×2"];
+  gdd -> sddm [label=" keep signs (frustrated)"];
   sddm -> kept [label=" eliminate one side"];
   kept -> fact [label=" factor: dense or AC(k)"];
   fact -> b [label=" pseudo-solve"];
