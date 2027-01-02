@@ -179,7 +179,7 @@ pub(super) struct SplitRows<'s, T, R, W = Option<&'s [f64]>> {
 impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
     /// `W^{1/2}`'s entry for row `i`.
     #[inline(always)]
-    fn scale(&self, i: usize) -> f64 {
+    pub(super) fn scale(&self, i: usize) -> f64 {
         self.sqrt.at(i)
     }
 
@@ -215,14 +215,14 @@ impl<T: KeptTerms, R: TermRow, W: RowScale> SplitRows<'_, T, R, W> {
 
     /// `G_l⁻¹`, level `level`'s diagonal: 0 where `G_l`'s is.
     #[inline(always)]
-    fn inverse(&self, level: usize) -> &[f64] {
+    pub(super) fn inverse(&self, level: usize) -> &[f64] {
         let width = self.width();
         &self.inverse[level * width..(level + 1) * width]
     }
 
     /// `f(c, a)` for each `a = A_e[i, c]` of row `i`.
     #[inline(always)]
-    fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
+    pub(super) fn row(&self, i: usize, mut f: impl FnMut(usize, f64)) {
         let s = self.scale(i);
         self.eliminated.row(i, |c, r| f(c, s * r));
     }

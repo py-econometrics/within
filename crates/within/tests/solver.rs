@@ -126,6 +126,7 @@ fn fully_specified_additive() -> PreconditionerConfig {
                 max_iterations: 123,
                 on_failure: ScalingFailure::Error,
             },
+            max_linked: 32,
         },
     })
 }

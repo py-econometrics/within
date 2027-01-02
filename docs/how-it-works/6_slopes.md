@@ -274,16 +274,18 @@ left out where its scaling fails (6.5).
 ## 6.9 Weights where the overlap is uneven
 
 No pair holds two channels of one level, so where kept terms have several, one more subdomain holds these
-terms' level blocks of $S$, each inverted on its own.
+terms' level blocks of $S$, each inverted on its own but where levels are linked (6.10). Levels of a term of one
+channel are in it only where they are linked, be it that $e$ alone has several.
 
 A kept DOF then lies in one subdomain for each channel of the other terms, in the level blocks if its own term
 has several channels, and in one for each covariate its term shares with each other term. In `worker + firm[a, b] + year`, workers
 eliminated, a firm's unknowns lie in 3 subdomains each and a year's in 4. The weights (3.6) have two rules to
 meet:
 
-- **On every kept DOF they add up to 1**, absorbed ones aside, which stay 0. Else the corrections of some terms
-  are too large next to those of others. With exact local solves and no shared covariate, the least nonzero
-  eigenvalue of $M^{-1}S$ is then at least half that of $\Delta^{+}S$, $\Delta$ the diagonal of $G$.
+- **On every kept DOF they add up to 1**, absorbed ones aside, which stay 0, and terms of one channel with levels
+  in a set (6.10), where the sum can be less. Else the corrections of some terms are too large next to those of
+  others. With exact local solves and no shared covariate, the least nonzero eigenvalue of $M^{-1}S$ is then at
+  least half that of $\Delta^{+}S$, $\Delta$ the diagonal of $G$, less the factor A.6's part 4 gives with groups.
 - **Each subdomain has one.** Weights that differ inside a pair, as $1/\sqrt{c}$ on DOFs in $c$ subdomains,
   distort its correction. Where few rows tell the pair's two terms apart, raising one and lowering the other
   hardly changes the fit, so the local solve returns large multiples of that shift. Unevenly weighted, it is no
@@ -298,6 +300,87 @@ level blocks and the pairs of a firm channel with the workers share what is left
 DOF lies in $c$ subdomains, all weights are $1/c$
 ([A.6](../appendix_proofs.md#a6-the-partition-of-unity-and-the-additive-schwarz-operator)).
 
+## 6.10 Levels solved together
+
+The pairs see each channel apart, and a level block sees each level apart. Neither sees a direction in which
+channels of several levels cancel: intercepts and slopes of a few linked levels that hardly change the fit
+together. $M^{-1}$ corrects it by a small part each time, and such directions grow in number with the panel. So
+`within` joins the levels concerned and inverts $S$ on what it joins.
+
+Take disjoint blocks $g, h$ of levels and $W_g$ with $W_g S_{gg} W_g^\top = I$. The blocks' inverses leave $S$ on
+the two the eigenvalues $1 \pm \rho$, $\rho$ the canonical correlations of the two given $e$: the singular values
+of $K_{gh} = W_g S_{gh} W_h^\top$. So they are far from solving the two where $\rho$ is large, and
+
+$$\kappa_{gh} = \|K_{gh}\|_F \ge \rho_{\max}$$
+
+is how strongly the blocks are linked, the block form of the strength of connection of algebraic multigrid.
+Every level starts as a block. Two rounds of one step follow: join the blocks with $\kappa \ge 0.3$, the strongest
+first, up to a size (single-linkage clustering), and solve $S$ on what is joined.
+
+1. **Levels**, up to `max_linked` / 8 of them (8 by default). They are joined whole and are one block from then on,
+   with a $W_g$ of its own.
+2. **What is left between the blocks.** The size cuts strong links, and a block's own slow directions can be linked
+   where none of its levels is. Now only the directions in which blocks are linked are joined. $W_g$ is free up to a
+   rotation, so each block's is turned until its first rows span these directions: Gram–Schmidt on the columns of all
+   its $K_{gh}$, the longest first, until less than 0.3 of them together is left. A set joins these first rows of
+   several blocks, at most `max_linked` (64 by default, configurable).
+
+So with $W$ the blocks' $W_g$, and $T$ the inverse of $W S W^\top$ on each set and $I$ on the rows in none, the level
+subdomain applies
+
+$$W^\top T\, W.$$
+
+Without sets that is $S$'s inverse on each block; with them it is $S^{-1}$ but for the weak correlations and what the
+size still cuts. It is positive semidefinite whatever is joined. Where $S$ is singular on a block or a set, or
+rounding, $W$ or $T$ leaves a part out, as for a level alone. It stays one subdomain with one weight: the sets as a
+subdomain of their own, added on top, would raise the largest eigenvalue of $M^{-1}S$.
+
+**Why exact blocks.** $S$ is a graph, its nodes the levels and its edges small matrices, so one would leave out the
+weak edges and factor the rest (a sparse Cholesky). That took fewer iterations on many panels, about half on some, but
+it is not safe: a slow direction is one in which the entries of $S$ all but cancel, and without the small ones the
+matrix can be indefinite there. Four panels took 1.2 to 2.6 times the iterations. Adding what is left out to the
+diagonal, or leaving it out at random without bias, was worse on most. A set has all of $S$'s entries on its rows.
+
+**Why two rounds, and the first whole.** A third round helped few panels and cost much setup, as it reads the rows of
+ever larger blocks again. With only the linked directions in the first round too, several panels no longer converged.
+
+**How large a set may be.** `max_linked` weighs iterations against setup and memory. It matters most with several
+slopes per term: at 1M rows and three slopes `t3_akm` took 491 iterations with 32, 236 with 64, 92 with 128, the
+fastest, and 103 with 256, the slowest. With one slope 64 was faster than 128. `max_linked = 0` leaves each level to
+itself.
+
+**How much memory.** What is stored is bounded whatever the links: with $w$ channels per term, a
+joined block has at most $w$ `max_linked` / 8 coordinates, and each of its unknowns is in one row of $W$, of that
+length, and in one of $T$, of that length or up to `max_linked`. By default and with one slope that is up to 640 bytes
+per unknown. A block can have hundreds of links, so the search keeps only their
+strengths: each block looks at all of its own once, picks its directions from them and drops them. Beside
+that, each thread holds the coupling of the block it is at to every level it meets.
+
+**What the search costs at most.** With a given `max_linked` its time is $O(n \log n)$ in the rows $n$, and its memory
+linear in them and in the unknowns, whatever the design. Three bounds give this.
+
+- *Rows read.* A level $l$ of $e$ is read only from blocks with one of at most 16 levels on it. So a round reads at
+  most $16 n$ rows, for a fixed cost each. So does building the sets, as they share no unknown. Sorting adds the
+  $\log n$.
+- *Links.* Let $S = \sum_l G_l^\top G_l$ over the levels of $e$, $V_h$ the $G_l W_h^\top$ of a block $h$ one below the other, and
+  $U_b$ the same for a block $b$ that looks, with 0 for each $l$ it does not read. Then $K_{bh} = U_b^\top V_h$ and
+  $U_b^\top U_b \preceq W_b S_{bb} W_b^\top = I$. For each $l$ at most 16 of the $U_b$ are not 0, so
+  $\|\sum_b U_b x_b\|^2 \le 16 \sum_b \|x_b\|^2$ for any $x$, and $\sum_b \kappa_{bh}^2 \le 16 \|V_h\|_F^2$, which is at most 16 for each
+  coordinate of $h$. With $\kappa \ge 0.3$ that is at most 178 links per unknown.
+- *One block.* A block that would read more than 65,536 rows does not look. So a thread meets at most that many
+  levels per term at once: with two kept terms and one slope, 34 MB. By the first bound at most one block per 4,096
+  rows is left out so, and only for links to these is $K$ kept.
+
+The iterations have no such bound.
+
+**What the constants are for.** The threshold and the sizes are the method. They are measured, not derived, and
+many weak links that add up are not seen. Two more bound the search's work. A level of $e$ with more than 16 levels
+on it is left out: it couples each two of them by about one over their number. Levels of one channel do not count
+where the search starts from one of several channels, so a worker with 20 years still links its firms. And a block that
+would read more than 65,536 rows does not look for links itself: the others find it, but a link of two such is not
+seen, nor one with a level of one channel over levels of $e$ that are left out for that level. The search runs beside
+the factorization of the pairs.
+
 ---
 
 ## In the code
@@ -308,6 +391,7 @@ DOF lies in $c$ subdomains, all weights are $1/c$
 | Orthogonalization: level moments, CholeskyQR2, dropped slopes, back-transform | `crates/within/src/system/basis.rs`, `system/basis/level_moments.rs` |
 | Scaling settings (`tolerance`, `max_iterations`, `on_failure`) | `crates/within/src/config.rs` (`ScalingConfig`) |
 | Dominance scaling, balance, clamp | approx-chol `src/sgdd/scaling.rs`, `sgdd/reduction.rs` |
+| Levels solved together: the two rounds, the blocks, the search and its limits; solving them | `crates/within/src/system/level_groups.rs`, `level_groups/blocks.rs`, `level_groups/links.rs`; `precond/schwarz.rs` |
 | The route a frustrated component takes | `crates/within/src/precond/schwarz/pairs.rs` (`factor_config`) |
 | The weights | `crates/schwarz-precond/src/overlap.rs` (`fair_weights`) |
 | A shared covariate's subdomain: finding it, solving it | `crates/within/src/system/shared.rs`, `precond/schwarz/shared.rs` |

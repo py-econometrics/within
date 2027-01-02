@@ -11,8 +11,8 @@ pub use incidence::CoefficientLayout;
 #[cfg(test)]
 pub(crate) use incidence::{by_row_leaf_len, LEVEL_LEAF};
 pub(crate) use incidence::{
-    Column, Columns, FittedMap, FittedSum, Group, Incidence, LevelSegments, RowMap, TermIncidence,
-    TermLayout, Unknowns, Whole,
+    Column, Columns, FittedMap, FittedSum, Group, Incidence, LevelSegments, RowIndex, RowMap,
+    TermIncidence, TermLayout, Unknowns, Whole,
 };
 
 use crate::BuildError;

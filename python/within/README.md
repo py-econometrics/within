@@ -116,7 +116,7 @@ the configuration whose ladder it belongs to as `.config`, preserved across pick
 
 | Class | Description |
 |---|---|
-| `LocalSolverConfig(approx_chol?, schur?, dense_threshold?, scaling?)` | Schur complement reduction with approximate Cholesky on the reduced system. Default local solver. Import from `within.config`. Omit `schur` for the library default (approximate); pass `Schur.exact()` for the exact complement. |
+| `LocalSolverConfig(approx_chol?, schur?, dense_threshold?, scaling?, max_linked?)` | Schur complement reduction with approximate Cholesky on the reduced system. Default local solver. Import from `within.config`. Omit `schur` for the library default (approximate); pass `Schur.exact()` for the exact complement. `max_linked` (64) is how many unknowns of linked levels are solved together, after whole levels, an eighth as many; `0` turns it off. |
 | `Schur.approximate(config?)` / `Schur.exact()` | Schur-reduction mode for `LocalSolverConfig`. |
 | `ApproxCholConfig(seed=0, split_merge=2)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |

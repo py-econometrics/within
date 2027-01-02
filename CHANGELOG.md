@@ -27,6 +27,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Rust, `schwarz-precond`: `BuildError::PartitionWeightLengthMismatch` is removed; drop its match arms (#752).
 - Rust, `schwarz-precond`: an indefinite preconditioner is the new `SolveError::IndefinitePreconditioner`, not `InvalidInput` (#814).
 - Rust, `schwarz-precond`: `Threads` is inflight 0.9's; update inflight with it (#736).
+- Rust: `LocalSolverConfig` has a new field `max_linked`; set it, or end the literal with `..Default::default()` (#668).
 - Rust, `schwarz-precond`: `LsmrStopReason::NormalEquationTolerance` and `FalseConvergence` carry the measured backward error, so the enum is no longer `Eq`. `InitialNormalEquationResidualZero` is removed: such a start ends in the tolerance it meets (#575).
 
 ### Added
@@ -37,6 +38,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Results say why each solve ended, in `stop`, and how far one stopped short is from `tol`, in `backward_error` (#575).
 - Python: `Preconditioner.variant_name` is `"Diagonal"` or `"Additive"`, which tells whether an `Adaptive` one has escalated (#821).
 - `Control(history=True)` in Python and the `History` listener in Rust keep each response's errors by iteration (#794).
+- `LocalSolverConfig(max_linked=...)` sets how many unknowns of linked levels Schwarz solves together, 64 by default; `0` turns it off (#668).
 - Rust: `SolveResult::converged()` tells whether every response converged. `solve` and `Solver::new` also take `&Array2<u32>` and an array of `Effect`s (#825).
 - Rust, `schwarz-precond`: `mlsmr` solves several right-hand sides in shared Krylov spaces, and `LsmrResult::resume` goes on from one that did not converge (#660, #771).
 - Rust, `schwarz-precond`: `mlsmr` takes an inflight `Control`, which can stop it, each column still running at its last iterate as `LsmrStopReason::Interrupted`, and hears its convergence and finished columns (#761).
@@ -54,6 +56,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Two terms whose slopes share a covariate, as `worker[year] + firm[year]`, solve about 4 to 5× faster under Schwarz on a sorted panel of 1M rows, for 8 to 20 MB more memory (#760, #798).
 - Which of several dependent slopes drops can differ between levels where it did not before; of two proportional ones it is still the smaller. A slope within about 1e-5 of a combination of others drops more often (#809).
 - Schwarz no longer takes hundreds of iterations where a term has several slopes and few rows tell it from another term (#775).
+- Schwarz solves levels together where their intercepts and slopes nearly cancel, first in small groups and then in the few directions that link groups. Iterations grow little with the number of rows: 2 to 20× faster on hard panels with slopes (#668).
 - Rust, `schwarz-precond`: a stop refuted at `maxiter` with restarts left is `LsmrStopReason::MaxIterations`, not `FalseConvergence` (#575).
 - Input errors name the response, as in `response 2 at index 17 must be finite`, and the argument of an `Effect` or `Preconditioner.apply` with the wrong dtype. Python's `LsmrOptions` and `ScalingConfig` refuse an invalid tolerance themselves (#824, #826, #835).
 - An overflow or an indefinite preconditioner in a solve names the response, as in `right-hand side 2: ...` (#814, #835).

@@ -1,5 +1,8 @@
 //! Shared dense linear-algebra kernels.
 
+use schwarz_precond::MemStack;
+use serde::{Deserialize, Serialize};
+
 pub(crate) fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let s = a + b;
     let b_virtual = s - a;
@@ -45,12 +48,112 @@ pub(crate) fn dot(left: &[f64], right: &[f64]) -> f64 {
     left.iter().zip(right).map(|(&x, &y)| x * y).sum()
 }
 
+/// Square blocks: block `b` is the next `widths[b]` of `slots` and the next `widths[b]²` of `values`,
+/// row-major. [`push`](Self::push) holds that shape, for the build and for decoded bytes alike.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(try_from = "DenseBlocksWire")]
+pub(crate) struct DenseBlocks {
+    widths: Vec<u32>,
+    slots: Vec<u32>,
+    values: Vec<f64>,
+    /// The widest block, and the end of the slots.
+    #[serde(skip)]
+    pub(crate) widest: usize,
+    #[serde(skip)]
+    pub(crate) end: usize,
+}
+
+#[derive(Deserialize)]
+struct DenseBlocksWire {
+    widths: Vec<u32>,
+    slots: Vec<u32>,
+    values: Vec<f64>,
+}
+
+impl TryFrom<DenseBlocksWire> for DenseBlocks {
+    type Error = &'static str;
+
+    fn try_from(wire: DenseBlocksWire) -> Result<Self, Self::Error> {
+        let (mut slots, mut values) = (&wire.slots[..], &wire.values[..]);
+        // Blocks that share one would not commute, and their product not be symmetric.
+        let mut sorted = slots.to_vec();
+        sorted.sort_unstable();
+        if !sorted.is_sorted_by(|a, b| a < b) {
+            return Err("a slot is one block's");
+        }
+        let mut blocks = Self::default();
+        for k in wire.widths.into_iter().map(|k| k as usize) {
+            let on = slots.split_off(..k).ok_or("a block has k slots")?;
+            let kk = k.checked_mul(k).ok_or("a block's size overflows")?;
+            let block = values.split_off(..kk).ok_or("a block has k² values")?;
+            blocks.push(on, block)?;
+        }
+        match (slots, values) {
+            ([], []) => Ok(blocks),
+            _ => Err("each slot and value is a block's"),
+        }
+    }
+}
+
+impl DenseBlocks {
+    /// Appends a block on `slots`, its `values` row-major; refuses one without a slot, or of another shape.
+    pub(crate) fn push(&mut self, slots: &[u32], values: &[f64]) -> Result<(), &'static str> {
+        let k = slots.len();
+        if k == 0 || values.len() != k * k {
+            return Err("a block is k × k values, k at least 1");
+        }
+        self.slots.extend_from_slice(slots);
+        self.values.extend_from_slice(values);
+        let ends = slots.iter().map(|&slot| (slot as usize).saturating_add(1));
+        self.end = ends.fold(self.end, usize::max);
+        self.widths.push(k as u32);
+        self.widest = self.widest.max(k);
+        Ok(())
+    }
+
+    /// Each block's slots and values.
+    pub(crate) fn blocks(&self) -> impl Iterator<Item = (&[u32], &[f64])> {
+        let (mut slots, mut values) = (&self.slots[..], &self.values[..]);
+        self.widths.iter().map(move |&k| {
+            let k = k as usize;
+            let on = slots.split_off(..k).expect("a block has k slots");
+            (
+                on,
+                values.split_off(..k * k).expect("a block has k² values"),
+            )
+        })
+    }
+
+    /// `x ← B x` on `K` columns for each block `B`, or `x ← Bᵀ x`, a block at a time through `stack`.
+    pub(crate) fn apply<const K: usize>(
+        &self,
+        transposed: bool,
+        x: &mut [[f64; K]],
+        stack: &mut MemStack,
+    ) {
+        for (slots, block) in self.blocks() {
+            let k = slots.len();
+            let (y, _) = stack.collect(slots.iter().map(|&slot| x[slot as usize]));
+            for (at, &slot) in slots.iter().enumerate() {
+                let (start, step) = if transposed { (at, k) } else { (at * k, 1) };
+                let entries = block[start..].iter().step_by(step);
+                // From -0.0, the additive identity, as a sum of floats starts.
+                x[slot as usize] = (entries.zip(&*y)).fold([-0.0; K], |sum, (a, y)| {
+                    std::array::from_fn(|c| sum[c] + a * y[c])
+                });
+            }
+        }
+    }
+}
+
 /// Rank tolerance, on the share of its norm a column has left: one below it drops, and two this close
 /// are equal.
 const RANK_TOL: f64 = 1e-5;
 
 /// Orthonormalizes `v×v` Gramians; reused, a sweep over Gramians allocates nothing.
 pub(crate) struct GramBasisWorkspace {
+    /// Per column the rounding in its variance: a residual below that drops it too. 0 unless set.
+    pub(crate) noise: Vec<f64>,
     gram: Vec<f64>,
     residual: Vec<f64>,
     q: Vec<f64>,
@@ -77,6 +180,7 @@ pub(crate) struct GramBasis<'a> {
 impl GramBasisWorkspace {
     pub(crate) fn new(v: usize) -> Self {
         Self {
+            noise: vec![0.0; v],
             gram: vec![0.0; v * v],
             residual: vec![0.0; v],
             q: vec![0.0; v],
@@ -92,6 +196,7 @@ impl GramBasisWorkspace {
         fill: impl FnOnce(&mut [f64]),
     ) -> GramBasis<'_> {
         let Self {
+            noise,
             gram,
             residual,
             q,
@@ -112,7 +217,8 @@ impl GramBasisWorkspace {
             // drop beside the other they are equal, and rounding hardly ever chooses.
             let variance = |j: usize| gram[j * v + j];
             let share = |j: usize| (residual[j] / variance(j)).sqrt();
-            let mut left = (0..v).filter(|&j| !kept[j] && share(j) > RANK_TOL);
+            let mut left =
+                (0..v).filter(|&j| !kept[j] && share(j) > RANK_TOL && residual[j] > noise[j]);
             let pivot = match order {
                 PivotOrder::Largest => {
                     let most = left.clone().map(share).fold(0.0, f64::max);
@@ -149,7 +255,47 @@ impl GramBasisWorkspace {
 
 #[cfg(test)]
 mod tests {
+    use schwarz_precond::{MemBuffer, StackReq};
+
     use super::*;
+
+    /// Blocks decode only in their shape: `k` slots and `k²` values each, `k` at least 1.
+    #[test]
+    fn malformed_blocks_do_not_decode() {
+        let decode = |widths: &[u32], slots: &[u32], n_values: usize| {
+            let bytes = postcard::to_stdvec(&(widths, slots, vec![0.0; n_values]));
+            postcard::from_bytes::<DenseBlocks>(&bytes.expect("serialize"))
+        };
+        for (widths, slots, n_values) in [
+            (&[0][..], &[][..], 0),
+            (&[2], &[0], 1),
+            (&[2], &[0, 1], 3),
+            (&[1], &[0], 2),
+            (&[1], &[0, 1], 1),
+            (&[1, 1], &[0, 0], 2),
+            (&[u32::MAX], &[0], 1),
+        ] {
+            assert!(decode(widths, slots, n_values).is_err(), "{widths:?}");
+        }
+        let blocks = decode(&[1, 2], &[3, 0, 1], 5).expect("a 1×1 and a 2×2 block decode");
+        assert_eq!((blocks.end, blocks.widest), (4, 2));
+    }
+
+    #[test]
+    fn blocks_apply_on_their_slots() {
+        let mut blocks = DenseBlocks::default();
+        (blocks.push(&[2, 0], &[1.0, 2.0, 0.0, 3.0])).expect("a 2×2 block");
+        blocks.push(&[1], &[0.5]).expect("a 1×1 block");
+        let mut buffer = MemBuffer::new(StackReq::new::<f64>(2 * blocks.widest));
+        for (transposed, expected) in [
+            (false, [[3.0, 30.0], [1.0, 10.0], [5.0, 50.0]]),
+            (true, [[9.0, 90.0], [1.0, 10.0], [3.0, 30.0]]),
+        ] {
+            let mut x = [[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]];
+            blocks.apply(transposed, &mut x, MemStack::new(&mut buffer));
+            assert_eq!(x, expected);
+        }
+    }
 
     #[test]
     fn orthonormalizes_under_a_non_monotonic_pivot_order() {

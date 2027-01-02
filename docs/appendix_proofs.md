@@ -136,7 +136,7 @@ of $A_e$: the **absorbed** columns. Since $G_{ee}$ is diagonal, $S$'s entries ar
 without forming $S$, which is how the preconditioners of chapter 3 build on it.
 
 **Relied on by.** `crates/within/src/system.rs` ($\mathrm{diag}(S)$, the absorbed columns),
-`crates/within/src/system/level_blocks.rs` (the level blocks), `crates/within/src/system/operator.rs` (holding $x$ at 0 on the absorbed
+`crates/within/src/system/level_groups/blocks.rs` (the level blocks), `crates/within/src/system/operator.rs` (holding $x$ at 0 on the absorbed
 columns) and `crates/within/src/precond/schwarz/pairs.rs` ($G$'s pair factors).
 
 ---
@@ -189,8 +189,10 @@ $\Delta$ is the diagonal of $G$ on the kept DOFs.
    $S_{jj} > 0$ of some kept channel that has one, the sum of all weights is at most the number of kept
    channels.
 4. Let $B_i = H_i^{+}$ with $X_i = R_i$ for pairs, complements and level blocks, and let the weights of
-   these add up to at least $\tau$ on every DOF with $S_{jj} > 0$. Then the least nonzero eigenvalue of
-   $M^{-1}S$ is at least $\tau/2$ times that of $\Delta^{+}S$.
+   these add up to at least $\tau$ on every DOF with $S_{jj} > 0$. A level block may be that of a set joined whole (6.10), over
+   levels of $t$ kept terms at most; let $m = \max(2, t)$. Where sets link these, let $c \ge 1$ be the largest
+   eigenvalue of $W S W^\top$ on one, at most the number of blocks in it; else $c = 1$. Then the least nonzero
+   eigenvalue of $M^{-1}S$ is at least $\tau/(cm)$ times that of $\Delta^{+}S$.
 5. A subdomain whose weights differ by DOF, $\Omega$ on both sides of $H^{+}$, has no bound as in part 3: its
    term alone has $\lambda_{\max} \ge \frac{(\Omega v)^\top S_{ii}\, \Omega v}{v^\top H v}$ for every
    $v \neq 0$ in $\mathrm{range}\, H$, $S_{ii} = R_i S R_i^\top$.
@@ -210,16 +212,19 @@ $\Delta$ is the diagonal of $G$ on the kept DOFs.
    $i \in I$, $Y_i Y_i^\top = H_i^{+1/2} X_i S X_i^\top H_i^{+1/2} \preceq I$, so its term has norm at most
    $\omega_i$. Pick such a DOF of each kept channel: every subdomain holds one of them, and the weights on each add
    up to at most 1.
-4. Each such $H_i$ has $H_i \preceq 2\Delta_i$, $\Delta_i$ being $\Delta$ on its DOFs: a pair block
+4. Each such $H_i$ has $H_i \preceq m\Delta_i$, $\Delta_i$ being $\Delta$ on its DOFs: a pair block
    $\begin{pmatrix} \Delta_q & C \\ C^\top & \Delta_r \end{pmatrix}$ because flipping the sign of $C$
-   leaves it PSD, a complement and a level block of $S$ because they are $\Delta_i$ less a PSD part, a
-   term's channels being orthogonal (A.2). Let $x = Su$. If
+   leaves it PSD, a complement because it is $\Delta_i$ less a PSD part, and a block of $S$ over levels of $t$
+   terms because it is $G$'s less a PSD part: $G$'s is $\Delta_i$ within a term, whose channels are orthogonal
+   (A.2), and $\|\sum_{k \le t} a_k\|^2 \le t \sum_k \|a_k\|^2$ over the terms. Let $x = Su$. If
    $H_i z = 0$, then $S R_i^\top z = 0$: for pairs and complements as $R_i S R_i^\top \preceq H_i$, for level
    blocks one block at a time. So $R_i x \perp \ker H_i$, and
    $(R_i x)^\top H_i^{+} R_i x = \max_y\, 2 y^\top R_i x - y^\top H_i y \ge
-   \max_y\, 2 y^\top R_i x - 2 y^\top \Delta_i y = \tfrac12 (R_i x)^\top \Delta_i^{+} R_i x$, as $x$ is 0
-   where $S_{jj}$ is, and so where $\Delta$ is. Weighted and summed,
-   $x^\top M^{-1} x \ge \frac{\tau}{2} x^\top \Delta^{+} x$ on the range of $S$; with $x = S^{1/2}w$, that is the claim.
+   \max_y\, 2 y^\top R_i x - m\, y^\top \Delta_i y = \tfrac1m (R_i x)^\top \Delta_i^{+} R_i x$, as $x$ is 0
+   where $S_{jj}$ is, and so where $\Delta$ is. Sets change the level blocks' inverses $J = W^\top W$ to
+   $W^\top T W$, $T$ the inverse of $C = W S W^\top$ on each set, a generalized one where it is singular, and $I$
+   elsewhere. On the range of $S$ that is at least $J/c$, as $C \preceq cI$ on a set and $W R_i x$ lies in its range. Weighted and summed,
+   $x^\top M^{-1} x \ge \frac{\tau}{cm} x^\top \Delta^{+} x$ on the range of $S$; with $x = S^{1/2}w$, that is the claim.
 5. $\Omega H^{+} \Omega S_{ii}$ has the nonzero eigenvalues of
    $Z = H^{+1/2} \Omega S_{ii} \Omega H^{+1/2}$, and $y = H^{1/2} v$ gives $H^{+1/2} y = v$, so
    $y^\top Z y / y^\top y$ is the quotient claimed. ∎
@@ -234,6 +239,8 @@ $T^\top S T \preceq H$ (6.8). It does not cover the level blocks, which leave ou
 channel $q$ has a complement subdomain that holds $q$ alone, and all its DOFs with $S_{jj} > 0$ lie in the same
 subdomains. That subdomain's full DOF is one of $q$'s, so all of them are full: $\tau = 1$ without shared
 covariates, and with them, 1 less their weights.
+Where levels of a one-channel term are in a set (6.10), its other levels lie in one subdomain fewer and need not
+be full; $\tau$ is then at least the least weight, $1/\max_j c_j$, as every such DOF is in a complement subdomain.
 
 Part 5 is what happens to a pair with $c_q \neq c_r$ under weights $1/\sqrt{c_j}$. Where few rows tell $q$
 from $r$, take $v$ that raises some levels of $q$ and lowers those of $r$ they go with: $v^\top G_{qr} v$ is

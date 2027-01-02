@@ -254,7 +254,7 @@ of rows, quickly. That is chapter 4.
 | The stall rule (`Staleness`, window 4, threshold 0.7) | `crates/schwarz-precond/src/lsmr.rs` |
 | Rungs and the default ladder | `crates/within/src/config.rs` (`PreconditionerConfig`), `crates/within/src/precond/ladder.rs` |
 | $\mathrm{diag}(S)$ | `crates/within/src/system.rs` |
-| The level blocks (`LevelBlocks`) | `crates/within/src/system/level_blocks.rs` |
+| The level blocks (6.9) and the levels solved together (6.10) | `crates/within/src/system/level_groups.rs`, `crates/within/src/precond/schwarz.rs` |
 | The pair blocks (`PairBlock`: kept or complement) | `crates/within/src/precond/schwarz/pairs.rs` |
 | Subdomains | `crates/within/src/precond/schwarz.rs` |
 | Applying $M^{-1}$: restriction, weights, local solves, prolongation | `crates/schwarz-precond/src/schwarz/preconditioner.rs`, on the weights and sums of `overlap.rs` |

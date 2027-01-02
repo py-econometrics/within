@@ -1,13 +1,13 @@
 //! The least-squares system in solve coordinates for one weighting `W`: `D̃ = D·R` with the term the
 //! rows are sorted by, `e`, eliminated: `A_r = (I − P_e) W^{1/2} D̃_k` and `S = A_rᵀA_r`, and the
 //! change of variables to and from the caller's problem: `b = (I − P_e) W^{1/2} P y` in; `x_e`,
-//! `β = R x̂` and `y − D β` out. The preconditioners read `S` and `G` from it: `diag(S)`, its level
-//! blocks ([`LevelBlocks`]), and `D̃`'s channel blocks and `√W`, from which Schwarz forms `G`'s
-//! pair factors.
+//! `β = R x̂` and `y − D β` out. The preconditioners read `S` and `G` from it: `diag(S)`, the inverses
+//! of its blocks on linked levels ([`linked_levels`]), and `D̃`'s channel blocks and `√W`, from which
+//! Schwarz forms `G`'s pair factors.
 
 mod basis;
 mod blocks;
-mod level_blocks;
+mod level_groups;
 mod operator;
 mod response;
 mod shared;
@@ -16,7 +16,7 @@ mod term;
 mod tests;
 mod weights;
 
-pub(crate) use level_blocks::LevelBlocks;
+pub(crate) use level_groups::{linked_levels, LinkedLevels};
 pub(crate) use operator::SystemMatrix;
 pub(crate) use response::norm;
 pub(crate) use shared::{shared_covariates, SharedCovariate};

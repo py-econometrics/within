@@ -17,7 +17,7 @@ pub(crate) use level_segments::LEVEL_LEAF;
 pub(crate) use level_segments::{
     Columns, FittedMap, FittedSum, Group, LevelSegments, RowMap, Whole,
 };
-use row_index::RowIndex;
+pub(crate) use row_index::RowIndex;
 
 use std::borrow::Cow;
 use std::sync::Arc;

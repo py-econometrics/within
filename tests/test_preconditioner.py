@@ -119,6 +119,7 @@ class TestAdvancedConfigs:
     def test_schur_complement_defaults(self):
         sc = LocalSolverConfig()
         assert sc.dense_threshold == 24
+        assert sc.max_linked == 64
         assert sc.approx_chol.seed == 0
         assert sc.approx_chol.split_merge == 2
         assert repr(sc.schur) == "Schur.approximate(split=1)"
@@ -219,6 +220,7 @@ class TestFePreconditioner:
                 approx_chol=ApproxCholConfig(seed=41, split_merge=3),
                 schur=Schur.approximate(ApproxSchurConfig(split=2)),
                 dense_threshold=0,
+                max_linked=0,
             ),
         )
 
@@ -233,6 +235,7 @@ class TestFePreconditioner:
         assert actual.local_solver.approx_chol.split_merge == 3
         assert repr(actual.local_solver.schur) == "Schur.approximate(split=2)"
         assert actual.local_solver.dense_threshold == 0
+        assert actual.local_solver.max_linked == 0
         assert actual.local_solver.scaling.on_failure == "warn"
 
         restored = pickle.loads(pickle.dumps(precond))
