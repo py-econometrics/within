@@ -20,6 +20,7 @@ ndarray = "0.17"
 rayon.workspace = true
 thiserror.workspace = true
 rustc-hash = "2"
+once_cell = { version = "1.21", default-features = false, features = ["alloc", "race"] }
 
 [dev-dependencies]
 inflight = { workspace = true, features = ["testing"] }

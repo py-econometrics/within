@@ -1743,6 +1743,7 @@ dependencies = [
  "criterion",
  "inflight",
  "ndarray",
+ "once_cell",
  "postcard",
  "proptest",
  "rand",
