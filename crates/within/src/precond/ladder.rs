@@ -1,11 +1,13 @@
 //! The solver's preconditioner ladder: the rungs of its configuration, each built at most once,
 //! the first at construction and each later one on a stall of the rung below.
 
-use std::sync::{Mutex, OnceLock, TryLockError};
+use std::process;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use inflight::Scope;
+use once_cell::race::OnceBox;
 use schwarz_precond::{
     mlsmr, EscalationPolicy, IdentityOp, LsmrResult, MlsmrOptions, Operator, RightHandSide,
     SolveError,
@@ -29,9 +31,27 @@ pub(crate) struct Ladder {
     config: PreconditionerConfig,
     /// One cell per rung; a rung the system does not offer settles without a map at construction,
     /// a design's own build failure settles too, a failed isolation pool or a stopped build retries.
-    built: Vec<OnceLock<Built>>,
-    /// Held by the solve that builds a deferred rung.
-    building: Mutex<()>,
+    /// Not a `OnceLock`, on which a child forked within its store would wait for ever (#845).
+    built: Vec<OnceBox<Built>>,
+    /// The process whose solve builds a deferred rung, 0 for none.
+    builder: AtomicU32,
+}
+
+/// The right to build a deferred rung, for one solve of this process at a time. A child forked within
+/// the build inherits the claim, not the thread that gives it back (#845), and takes it over.
+struct Claim<'l>(&'l AtomicU32);
+
+impl<'l> Claim<'l> {
+    fn try_new(builder: &'l AtomicU32) -> Option<Self> {
+        let here = process::id();
+        (builder.swap(here, Ordering::Acquire) != here).then(|| Self(builder))
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::Release);
+    }
 }
 
 /// The rung a solve runs on, and the stall that hands it to the next.
@@ -86,7 +106,7 @@ impl Ladder {
             .filter(|(r, _)| r.offers(design))
         {
             let first = ladder.build(design, 0, rung, scope)?;
-            let _ = ladder.built[0].set(Ok(first));
+            let _ = ladder.built[0].set(Box::new(Ok(first)));
         }
         ladder.decline_unoffered(design);
         Ok(ladder)
@@ -109,20 +129,20 @@ impl Ladder {
         validate(&map.config)?;
         let ladder = Self::unbuilt(map.config.clone());
         let at = map.rung;
-        let _ = ladder.built[at].set(Ok(RungBuild {
+        let _ = ladder.built[at].set(Box::new(Ok(RungBuild {
             map: Some(map),
             warnings: Vec::new(),
-        }));
+        })));
         ladder.decline_unoffered(design);
         Ok(ladder)
     }
 
     fn unbuilt(config: PreconditionerConfig) -> Self {
-        let built = config.rungs().map(|_| OnceLock::new()).collect();
+        let built = config.rungs().map(|_| OnceBox::new()).collect();
         Self {
             config,
             built,
-            building: Mutex::new(()),
+            builder: AtomicU32::new(0),
         }
     }
 
@@ -131,10 +151,10 @@ impl Ladder {
     fn decline_unoffered(&self, design: &ReducedDesign<'_>) {
         for (cell, (rung, _)) in self.built.iter().zip(self.config.rungs()) {
             if !rung.offers(design) {
-                let _ = cell.set(Ok(RungBuild {
+                let _ = cell.set(Box::new(Ok(RungBuild {
                     map: None,
                     warnings: self.warnings().to_vec(),
-                }));
+                })));
             }
         }
     }
@@ -234,26 +254,23 @@ impl Ladder {
         rung: Rung<'_>,
         scope: &Scope<'_, Step>,
     ) -> Result<&Built, BuildError> {
-        let _building = loop {
-            match self.building.try_lock() {
-                Ok(building) => break building,
-                // A build that panicked left nothing behind.
-                Err(TryLockError::Poisoned(panicked)) => break panicked.into_inner(),
-                Err(TryLockError::WouldBlock) => scope.check()?,
+        let _claim = loop {
+            if let Some(claim) = Claim::try_new(&self.builder) {
+                break claim;
             }
+            scope.check()?;
             thread::sleep(Duration::from_millis(1));
         };
-        if let Some(built) = self.built[at].get() {
-            return Ok(built);
-        }
-        // A worker stealing a solve that waits on this build is the #371 deadlock.
-        let built = inflight::parallel::isolated(|| self.build(design, at, rung, scope))
-            .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
-        match built {
-            // A stop settles nothing: a later solve builds it again.
-            Err(e @ BuildError::Interrupted(_)) => Err(e),
-            built => Ok(self.built[at].get_or_init(|| built)),
-        }
+        self.built[at].get_or_try_init(|| {
+            // A worker stealing a solve that waits on this build is the #371 deadlock.
+            let built = inflight::parallel::isolated(|| self.build(design, at, rung, scope))
+                .map_err(|e| BuildError::ThreadPool(e.to_string()))?;
+            match built {
+                // A stop settles nothing: a later solve builds it again.
+                Err(e @ BuildError::Interrupted(_)) => Err(e),
+                built => Ok(Box::new(built)),
+            }
+        })
     }
 
     /// The map a solve starts on: the highest rung built so far.
@@ -274,5 +291,20 @@ impl Ladder {
             .rev()
             .find_map(|cell| cell.get()?.as_ref().ok())
             .map_or(&[], |build| &build.warnings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_claim_keeps_out_its_own_process_only() {
+        let parent = process::id() + 1;
+        let builder = AtomicU32::new(parent);
+        let claim = Claim::try_new(&builder);
+        assert!(claim.is_some() && Claim::try_new(&builder).is_none());
+        drop(claim);
+        assert!(Claim::try_new(&builder).is_some());
     }
 }

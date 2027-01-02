@@ -71,6 +71,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Python: a call without `threads=` raises a `RuntimeError` where the OS refuses its threads, as at a container's thread limit, and later calls work once threads are free; each raised a `PanicException` until the process restarted (#795).
 - Python: calls at the same time no longer wait for each other, which could hold one far past its `timeout`, or for as long as new ones came: those with the same `threads=`, and those without it where `y` has several columns (#842).
 - A solve that waits while another builds the preconditioner of their `Solver` now hears its own stop, as its `timeout` (#842).
+- A child process forked while another thread's solve builds the preconditioner of a `Solver` no longer hangs when it solves on that `Solver` (#845).
 
 ## [0.5.1] - 2026-12-28
 
