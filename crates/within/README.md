@@ -61,8 +61,8 @@ The crate is organized in four layers, each depending only on the ones above it:
    each level, with the term the rows are sorted by, `e`, eliminated;
    `SystemMatrix` is `A_r = (I − P_e) sqrt(W) D̃_k`, the system matrix LSMR
    iterates on. The preconditioners read `S = A_rᵀA_r` from it: `diag(S)`,
-   its level blocks (`LevelBlocks`), and `D̃`'s channel blocks for `G`'s pair
-   factors.
+   its blocks on linked levels (`linked_levels`), and `D̃`'s channel blocks for
+   `G`'s pair factors.
 
 3. **`precond`** — `M ≈ S`: the diagonal and the additive Schwarz
    preconditioner, whose channel-pair subdomains (`build_subdomains`,

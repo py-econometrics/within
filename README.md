@@ -173,7 +173,7 @@ the configuration used to construct it as `.config`, preserved across pickling a
 
 | Class | Description |
 |---|---|
-| `LocalSolverConfig(approx_chol?, schur?, dense_threshold=24, scaling?)` | Schur reduction + approximate Cholesky. Omit `schur` for the library-default approximate variant; pass `schur=Schur.exact()` to request an exact Schur (slower, used for validation). |
+| `LocalSolverConfig(approx_chol?, schur?, dense_threshold=24, scaling?, max_linked=64)` | Schur reduction + approximate Cholesky. Omit `schur` for the library-default approximate variant; pass `schur=Schur.exact()` to request an exact Schur (slower, used for validation). `max_linked` is how many unknowns of linked levels are solved together, after whole levels, an eighth as many; with several slopes per effect 128 can be faster, and `0` turns it off. |
 | `Schur.approximate(config?)` / `Schur.exact()` | Schur-reduction mode passed as `LocalSolverConfig(schur=...)`. |
 | `ApproxCholConfig(seed=0, split_merge=2)` | Approximate Cholesky parameters. |
 | `ApproxSchurConfig(split=1)` | Approximate Schur complement sampling parameters; draws from `ApproxCholConfig.seed`. |
@@ -274,7 +274,7 @@ each response still running at its last `x`, with `Stop::Interrupted`.
 | `LsmrOptions` | `{ tol: f64, maxiter: usize, local_size: Option<usize> }` |
 | `PreconditionerConfig` | `Off` \| `Schwarz(Schwarz)` \| `Diagonal` \| `Adaptive { stall: Staleness, schwarz: Schwarz }` (`#[non_exhaustive]`) |
 | `Schwarz` | `{ local_solver: LocalSolverConfig }` |
-| `LocalSolverConfig` | `{ approx_chol, schur: SchurMode, dense_threshold, scaling }` |
+| `LocalSolverConfig` | `{ approx_chol, schur: SchurMode, dense_threshold, scaling, max_linked }` |
 | `SchurMode` | `Approximate(ApproxSchurConfig)` \| `Exact` |
 | `ResponseInput` | `ResponseInput::new(y)`, `.with_start(x)`; `&y` converts into one that starts at zero |
 | `Preconditioner` | Opaque built handle — reuse via `Solver::new(.., precond, control)` (owned or `&`) |
